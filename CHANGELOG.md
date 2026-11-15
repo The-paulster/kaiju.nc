@@ -4,6 +4,8 @@ All notable changes to the "KAIJU.NC" extension will be documented in this file.
 
 ## [0.7.0]
 
+- Alert adds a default-on yellow caution for F values on explicit rapid blocks such as G00 X20.00 F1.00, configurable with `kaijuNC.alerts.rapidFeed.enabled`.
+
 - Machine Profiles adds Requires % delimiters (default off). Reconstructor adds missing standalone % boundaries without duplicating existing delimiters; semicolon insertion preserves % lines.
 
 - Vision projects turning moves on the C0 lathe plane after C-axis cancellation even when the machine profile retains C. Playback identifies retained C in Lathe mode; dotted connectors mark projection changes on cancellation and re-engagement without adding travel or time.

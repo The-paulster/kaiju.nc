@@ -24,6 +24,20 @@ as a G-code document. Its deliberately flawed blocks show Alert diagnostics
 in the editor; hovering a marked range shows the finding. Each case below
 compares a flagged block with a version that avoids that specific check.
 
+## Feed rate on a rapid block
+
+`G00 X20.00 F1.00` shows a yellow caution under `F1.00`:
+"Feed rate on a rapid block. Check whether a feed move was intended."
+If a feed move was intended, use `G01 X20.00 F1.00`. If rapid was intended,
+review whether the F value belongs on that block.
+
+This check is on by default and recognizes G0/G00, including lowercase and
+compact code. It follows the active profile's rapid binding, ignores comments
+and angle-bracket text, and includes macro/expression F values. It checks only
+explicit rapid commands on the same block, not inherited rapid mode. Turn it
+off with `kaijuNC.alerts.rapidFeed.enabled` in Settings if setting feed on rapid
+blocks is intentional.
+
 ## Macro expressions and aliases
 
 ### Unclosed macro-expression bracket

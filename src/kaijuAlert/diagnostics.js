@@ -12,7 +12,7 @@ const {
 	getUndefinedAliasOccurrences
 } = require("../kaijuAlias");
 const { getAliasOptions } = require("../kaijuAlias/options");
-const { analyzeArcsInDocument, parseWords } = require("../MetaMotionEngine");
+const { analyzeArcsInDocument, parseWords, getMotionCodeForGCode } = require("../MetaMotionEngine");
 const { buildConditionalStructures } = require("../MetaExecutionTrace");
 const { onDidChangeMachineMode } = require("../MetaMachineMode");
 const { getAlertOptions } = require("./options");
@@ -125,6 +125,9 @@ function updateDiagnostics(document, diagnostics, updateOptions = {}) {
 		if (options.warnUnboundGCodes) {
 			warnings.push(...makeUnboundGCodeWarnings(line, lineNumber, options, bindingMode, boundGCodes));
 		}
+		if (options.warnRapidFeed) {
+			warnings.push(...makeRapidFeedWarnings(line, lineNumber, options));
+		}
 
 		const directAddressRegex = /\b([XYZUVWABCIJKRFxyzuvwabcijkrf])([-+]?\d+)(?![.\d])/g;
 
@@ -182,6 +185,25 @@ function updateDiagnostics(document, diagnostics, updateOptions = {}) {
 	}
 
 	diagnostics.set(document.uri, warnings);
+}
+
+function makeRapidFeedWarnings(line, lineNumber, options) {
+	const words = parseWords(maskProtectedRanges(line));
+	const hasRapid = words.some(word => word.letter === "G"
+		&& /^[-+]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(word.raw)
+		&& getMotionCodeForGCode(word.value, options) === 0);
+	if (!hasRapid) return [];
+
+	return words.filter(word => word.letter === "F").map(word => {
+		const diagnostic = new vscode.Diagnostic(
+			new vscode.Range(lineNumber, word.start, lineNumber, word.end),
+			"Feed rate on a rapid block. Check whether a feed move was intended.",
+			vscode.DiagnosticSeverity.Warning
+		);
+		diagnostic.source = DIAGNOSTIC_SOURCE;
+		diagnostic.code = "rapidFeed";
+		return diagnostic;
+	});
 }
 
 function makeUnboundGCodeWarnings(line, lineNumber, options, mode, boundGCodes) {

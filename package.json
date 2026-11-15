@@ -475,6 +475,12 @@
             "scope": "resource",
             "description": "Warn when a literal G code is missing from the selected G-code profile's active Mill or Lathe bindings."
           },
+          "kaijuNC.alerts.rapidFeed.enabled": {
+            "type": "boolean",
+            "default": true,
+            "scope": "resource",
+            "description": "Show a caution when an F value appears on a block with an explicit rapid command, such as G00 X20.00 F1.00."
+          },
           "kaijuNC.alerts.illegalArcs.enabled": {
             "type": "boolean",
             "default": true,

@@ -23,6 +23,7 @@ function getAlertOptions(document) {
 		warnUnresolvedGotos: syntaxConfig.get("unresolvedGotos.enabled", true),
 		warnIllegalArcs: config.get("illegalArcs.enabled", true),
 		warnUnboundGCodes: config.get("unboundGCodes.enabled", false),
+		warnRapidFeed: config.get("rapidFeed.enabled", true),
 		arcTolerance: clampNumber(config.get("illegalArcs.tolerance", 0.001), 0, 10, 0.001),
 		machineMode: profile.id,
 		cAxisCoordinates: machineMode.machineSettings && machineMode.machineSettings.cAxisCoordinates,

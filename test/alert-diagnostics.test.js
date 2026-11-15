@@ -27,6 +27,68 @@ function getUnboundWarnings(source) {
 	return getDiagnostics(makeDocument(source)).filter(warning => warning.code === "unboundGCode");
 }
 
+function getRapidFeedWarnings(source) {
+	return getDiagnostics(makeDocument(source)).filter(warning => warning.code === "rapidFeed");
+}
+
+test("rapid feed caution defaults on and highlights the feed word in yellow", () => {
+	const source = "G00 x20.00 f1.00";
+	const warnings = getRapidFeedWarnings(source);
+	assert.equal(warnings.length, 1);
+	assert.equal(warnings[0].severity, 1);
+	assert.equal(warnings[0].source, "Kaiju Alert");
+	assert.equal(source.slice(warnings[0].range.start.character, warnings[0].range.end.character), "f1.00");
+	assert.equal(warnings[0].message, "Feed rate on a rapid block. Check whether a feed move was intended.");
+	const section = require("../package.json").contributes.configuration.find(section => section.properties["kaijuNC.alerts.rapidFeed.enabled"]);
+	assert.equal(section.properties["kaijuNC.alerts.rapidFeed.enabled"].default, true);
+});
+
+test("rapid feed caution supports compact words, word order and macro feeds", () => {
+	for (const source of ["G0X20.00F1.00", "f1.00 g00 x20.00", "G00 F#100", "G0 F[#100 * 2.]", "G00 F0."]) {
+		assert.equal(getRapidFeedWarnings(source).length, 1, source);
+	}
+});
+
+test("rapid feed caution excludes protected text, expressions and inherited mode", () => {
+	for (const source of [
+		"G01 X20.00 F1.00", "G00 X20.00", "G00 X20.00 (F1.00)",
+		"(G00) X20.00 F1.00", "<G00 F1.00>", "G00 <F1.00>",
+		"#G0 = 1.\nF1.00", "G00 #F100 = 1.", "G[0] F1.00", "G#100 F1.00",
+		"#100 = [G0]\nF1.00", "G00\nX20.00 F1.00", "G0.1 F1.00"
+	]) {
+		assert.equal(getRapidFeedWarnings(source).length, 0, source);
+	}
+});
+
+test("rapid feed caution can be disabled", () => {
+	configurationValues.set("kaijuNC.alerts.rapidFeed.enabled", false);
+	try { assert.equal(getRapidFeedWarnings("G00 X20.00 F1.00").length, 0); }
+	finally { configurationValues.delete("kaijuNC.alerts.rapidFeed.enabled"); }
+	assert.equal(getRapidFeedWarnings("G00 X20.00 F1.00").length, 1);
+});
+
+test("rapid feed caution follows the active profile rapid binding", async () => {
+	let stored = {};
+	machineMode.initializeMachineMode({ workspaceState: {
+		get(key, fallback) { return stored[key] || fallback; },
+		async update(key, value) { stored[key] = value; }
+	} });
+	dialect.setCustomGCodeDialectProfiles([{
+		id: "rapid-alert-custom", label: "Rapid Alert Custom",
+		bindings: { mill: {}, lathe: { [dialect.G_CODE_OPERATIONS.MOTION_RAPID]: { code: 123 } } }
+	}]);
+	const document = makeDocument("G0 F1.00\nG123 F1.00", { uri: "rapid-alert-custom.nc" });
+	try {
+		await machineMode.setMachineMode(document, "latheDiameter");
+		await machineMode.setGCodeDialect(document, "rapid-alert-custom");
+		const warnings = getDiagnostics(document).filter(warning => warning.code === "rapidFeed");
+		assert.deepEqual(warnings.map(warning => warning.range.start.line), [1]);
+	} finally {
+		dialect.setCustomGCodeDialectProfiles([]);
+		machineMode.initializeMachineMode({ workspaceState: { get(key, fallback) { return fallback; }, async update() {} } });
+	}
+});
+
 test("unbound G codes warn on exact ranges, including compact and decimal words", () => {
 	const warnings = getUnboundWarnings("N10G123X1. g 012.2 G001 G12.10 G50 M123");
 	assert.deepEqual(warnings.map(warning => [warning.range.start.character, warning.range.end.character]), [[3, 7], [11, 18]]);

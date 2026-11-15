@@ -25,6 +25,15 @@ messages, refresh lifecycle, and false-positive avoidance.
 
 ## Boundary
 
+The default-on `rapidFeed.enabled` caution highlights each F word on a block
+containing an explicit literal rapid command (normally G0/G00). It uses Warning
+severity and asks whether a feed move was intended; setting a feed rate on a
+rapid block can be intentional. Shared word scanning and profile-aware motion
+lookup keep comments, angle-bracket text, macro names, and expression G values
+out of the check. Macro/expression F values are included. It does not track
+inherited rapid mode from earlier blocks. Disable it with
+`kaijuNC.alerts.rapidFeed.enabled` when that programming style is intentional.
+
 The default-off `unboundGCodes.enabled` warning, when enabled, marks literal G words absent
 from the selected G-code profile's active Mill/Lathe binding table, obtained
 through `MetaMachineMode`. Alert consumes `MetaMotionEngine.parseWords` after
