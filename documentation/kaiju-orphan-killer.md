@@ -30,6 +30,10 @@ exclusive `end` source offsets from the existing protected-text-aware scan.
 
 - Uses `MetaMacroEngine` for macro alias/reference modeling.
 - Uses `MetaTextRanges` while scanning source text.
+- Consumes `MetaMacroInspection.inspectOrphanMacros`, the shared static
+  relationship inspector also used by Alert. Its existing exported
+  `inspectOrphanMacros` remains a compatibility re-export. `options.js`
+  supplies ignored-macro configuration; the shared inspector owns its default.
 - Is adjacent to Alias and Sense macro hovers, but does not own their commands
   or UI.
 
@@ -37,6 +41,9 @@ exclusive `end` source offsets from the existing protected-text-aware scan.
 
 This feature inspects and reports; it does not edit aliases or become a generic
 macro engine. Add shared macro parsing to Meta, then render the result here.
+
+Alert's per-file On/Off preference affects only editor cautions. Orphan Killer
+continues to show its full report when explicitly opened.
 
 
 `getOrphanSettingsSnapshot(document)` returns saved choices and effective options, including the normalized Live toggle, for File Settings.

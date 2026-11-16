@@ -92,7 +92,7 @@ Decomposition can be part of the writing workflow, not just a way to inspect
 an existing program:
 
 1. Write and edit the compact macro-driven source.
-2. Set its initial values, including any `{number}` header defaults, and run
+2. Set its initial values, including any `{number}` or `[@number]` header defaults, and run
    Decomposition. Resolve any input prompts and read the warnings.
 3. Check the expanded G-code against the source and inspect its motion. The
    three-pass example above becomes three explicit `G01 X...` moves instead
@@ -107,11 +107,15 @@ those notes, program setup, tool changes, feeds, and the end sequence requires
 separate verification. A different initial value can produce a different flat
 program.
 
-## Header initial values with `{}`
+## Header initial values with `{}` or `[@]`
 
-A numeric value in curly braces at the **end of a macro's header comment**
+A numeric value in `{number}` or `[@number]` at the **end of a macro's header comment**
 provides an initial value for Decomposition and the shared Trace. The comment
 must precede the first executable G or M block:
+
+Both spellings have identical rules. For example,
+`(#100 = Diameter [mm][@150.000])` supplies the same starting value as
+`(#100 = Diameter [mm]{150.000})`: Trace starts `#100` at `150.000`.
 
 ```gcode
 (#109 = TOOL LIFE COUNTER [parts] {0})
@@ -134,7 +138,8 @@ uses `1`. The comment-only form provides a starting value for a macro that
 has not yet been assigned in the program.
 
 The value must be a plain finite decimal number such as `{0}`, `{-2}`, or
-`{12.5}`. The braces must end the comment, which must be in the initial header.
+`{12.5}` (equivalently `[@0]`, `[@-2]`, or `[@12.5]`). The marker must end the
+comment, which must be in the initial header.
 `{UNKNOWN}` or a comment placed after the first executable G/M block does not
 provide an initial value. If the macro is needed and has no other known value,
 the interactive Decomposition command prompts for a number instead. Values

@@ -2,7 +2,7 @@
   "name": "kaiju-nc",
   "displayName": "KAIJU.NC",
   "description": "VSCode extension for working with .nc files. Provides syntax highlighting, warnings, automatic formatting, and basic diagnostic tools.",
-  "version": "0.7.0",
+  "version": "0.6.4",
   "scripts": {
     "test": "node --test test/*.test.js",
     "test:examples": "node --test test/examples.test.js",
@@ -480,6 +480,12 @@
             "default": false,
             "scope": "resource",
             "description": "Warn when a literal G code is missing from the selected G-code profile's active Mill or Lathe bindings."
+          },
+          "kaijuNC.alerts.orphanAlerts.enabled": {
+            "type": "boolean",
+            "default": true,
+            "scope": "resource",
+            "description": "Show a yellow caution at the first use of each macro never assigned in this file. KAIJU Quick Toggles > Orphan alerts saves an On/Off override for the current file; files without an override follow this setting."
           },
           "kaijuNC.alerts.rapidFeed.enabled": {
             "type": "boolean",
@@ -1472,6 +1478,14 @@
         "title": "KAIJU Warpaint"
       },
       {
+        "command": "kaijuNC.quickToggle.orphanAlertsOn",
+        "title": "Orphan alerts: On"
+      },
+      {
+        "command": "kaijuNC.quickToggle.orphanAlertsOff",
+        "title": "Orphan alerts: Off"
+      },
+      {
         "command": "kaijuNC.quickToggle.sequenceNumberOrderOn",
         "title": "Out-of-Order N Alerts: On"
       },
@@ -1670,6 +1684,16 @@
         }
       ],
       "kaijuNC.quickTogglesMenu": [
+        {
+          "command": "kaijuNC.quickToggle.orphanAlertsOn",
+          "when": "editorLangId == gcode && kaijuNC.quickToggle.orphanAlertsEnabled",
+          "group": "navigation@3"
+        },
+        {
+          "command": "kaijuNC.quickToggle.orphanAlertsOff",
+          "when": "editorLangId == gcode && !kaijuNC.quickToggle.orphanAlertsEnabled",
+          "group": "navigation@3"
+        },
         {
           "command": "kaijuNC.quickToggle.unboundGCodesOn",
           "when": "editorLangId == gcode && kaijuNC.quickToggle.unboundGCodesEnabled",

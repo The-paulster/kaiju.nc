@@ -18,6 +18,9 @@ function getVisionOptions(document, rawOptions = {}) {
 	const defaultPlane = getDefaultVisionPlane(config, profile);
 
 	return {
+		offsetsDirty: rawOptions.offsetsDirty === true,
+		offsetPanelOpen: rawOptions.offsetPanelOpen === true,
+		workOffsetsSource: machineMode.workOffsetsSource,
 		analysisMode: rawOptions.analysisMode === "asWritten" ? "asWritten" : "trace",
 		showTraceLine: rawOptions.showTraceLine !== false,
 		plane: VISION_PLANES.has(rawOptions.plane)

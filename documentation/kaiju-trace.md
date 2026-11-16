@@ -42,6 +42,12 @@ NC text to motion consumers. An inline `IF [...] THEN action ELSE action` also
 contributes only its selected action. Unmatched `ELSE` or `ENDIF`, duplicate
 `ELSE`, and missing `ENDIF` markers are reported through the shared flow checks.
 
+Shared conditional matching and execution recognize a leading optional-block
+prefix `/` or `/1` through `/9`, including sequence-numbered IF/ELSE/ENDIF
+blocks. Source positions remain unchanged. These prefixes do not enable a
+block-delete switch: Trace continues to inspect the included blocks. Comments,
+angle-bracket text, and division operators do not act as block prefixes.
+
 An explicit playback consumer may request initial macro state, recorded
 per-occurrence macro deltas, and source-defined decimal precision for macro
 assignments. Ordinary passive Trace runs do not create that extra snapshot
@@ -49,5 +55,7 @@ data. Playback restores and reuses the prepared data; it does not evaluate
 source text while navigating.
 
 To supply a passive default, place an initial header comment before the first
-executable G/M block, for example `(#100 {3.000})`. The trailing numeric braces
-provide Trace's value for `#100`.
+executable G/M block, for example `(#100 {3.000})` or
+`(#100 = Diameter [mm][@150.000])`. A trailing `{number}` or `[@number]`
+provides Trace's initial value using the same rules. Both accept signed decimal
+literals, not expressions; ordinary unit brackets such as `[mm]` are unchanged.

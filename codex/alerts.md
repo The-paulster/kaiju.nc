@@ -40,6 +40,19 @@ blocks is intentional.
 
 ## Macro expressions and aliases
 
+### Orphan alerts
+
+A macro used but never assigned anywhere in this file gets one yellow caution
+at its first use. The hover notes that a calling program or the controller may
+supply it and explains how to turn the caution off. This does not warn about
+unused assignments or determine execution order.
+
+Right-click **KAIJU Quick Toggles > Orphan alerts: On/Off** to change this file
+only. The choice is remembered in this workspace and produces no popup.
+Set `kaijuNC.alerts.orphanAlerts.enabled` to false in Settings to change the
+default for files without an override; explicit file choices take precedence.
+The check shares Orphan Killer's ignored-macro ranges (default `1001-`).
+
 ### Unclosed macro-expression bracket
 
 > **Bad — flagged**
@@ -169,6 +182,9 @@ The numeric macro remains available without an alias definition.
 
 `WHILE DO1` needs `END1`. Alert also checks unmatched structured
 `IF` / `ELSE` / `ENDIF` markers.
+Optional-block prefixes such as `/IF ... THEN`, `/ELSE`, and `/ENDIF` are
+recognized, including numbered prefixes `/1` through `/9`. Trace inspects
+these blocks without simulating the controller's block-delete switches.
 
 > **Bad — loop has no END1**
 >

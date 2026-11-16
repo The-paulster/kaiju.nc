@@ -16,11 +16,15 @@ const { analyzeArcsInDocument, parseWords, getMotionCodeForGCode } = require("..
 const { buildConditionalStructures } = require("../MetaExecutionTrace");
 const { onDidChangeMachineMode } = require("../MetaMachineMode");
 const { getAlertOptions } = require("./options");
+const { inspectOrphanMacros } = require("../MetaMacroInspection");
+const { getOrphanKillerOptions } = require("../kaijuOrphanKiller/options");
+const { initializeAlertState, onDidChangeOrphanAlerts } = require("./state");
 
 const DIAGNOSTIC_SOURCE = "Kaiju Alert";
 const UNDEFINED_ALIAS_DIAGNOSTIC_DELAY_MS = 900;
 
 function registerDiagnostics(context) {
+	initializeAlertState(context);
 	const diagnostics = vscode.languages.createDiagnosticCollection("gcode");
 	const undefinedAliasTimers = new Map();
 	context.subscriptions.push(diagnostics);
@@ -30,6 +34,7 @@ function registerDiagnostics(context) {
 	}
 
 	context.subscriptions.push(
+		onDidChangeOrphanAlerts(document => updateDiagnostics(document, diagnostics)),
 		vscode.window.onDidChangeActiveTextEditor(editor => {
 			if (editor) {
 				updateDiagnostics(editor.document, diagnostics);
@@ -42,6 +47,7 @@ function registerDiagnostics(context) {
 		vscode.workspace.onDidChangeConfiguration(event => {
 			if (
 				event.affectsConfiguration("kaijuNC.alerts")
+				|| event.affectsConfiguration("kaijuNC.orphanKiller.ignoredMacros")
 				|| event.affectsConfiguration("kaijuNC.alias")
 				|| event.affectsConfiguration("kaijuNC.chronoblade.machineMode")
 				|| event.affectsConfiguration("kaijuNC.chronoblade.gCodeDialect")
@@ -74,6 +80,15 @@ function updateDiagnostics(document, diagnostics, updateOptions = {}) {
 	const includeUndefinedAliases = updateOptions.includeUndefinedAliases !== false;
 	const warnings = [];
 	const options = getAlertOptions(document);
+	if (options.profileError) {
+		const diagnostic = new vscode.Diagnostic(new vscode.Range(0, 0, 0, Math.max(1, document.lineAt(0).text.length)),
+			`Profile unavailable: ${options.profileError} Open KAIJU Machine Profile or G-code Profile to repair it. Motion analysis is unavailable.`, vscode.DiagnosticSeverity.Warning);
+		diagnostic.source = DIAGNOSTIC_SOURCE;
+		diagnostic.code = "profileUnavailable";
+		warnings.push(diagnostic);
+		options.warnUnboundGCodes = false;
+		options.warnRapidFeed = false;
+	}
 	const seenSequenceNumbers = new Map();
 	const sequenceNumberOrder = { previous: null };
 	const arcAnalyses = options.warnIllegalArcs ? analyzeArcsInDocument(document, options) : new Map();
@@ -84,6 +99,9 @@ function updateDiagnostics(document, diagnostics, updateOptions = {}) {
 
 	if (options.warnUnresolvedGotos) {
 		warnings.push(...makeUnresolvedGotoTargetWarnings(document));
+	}
+	if (options.warnOrphanMacros) {
+		warnings.push(...makeOrphanMacroWarnings(document));
 	}
 	if (options.warnMixedAliasMode) {
 		warnings.push(...makeMixedAliasModeWarnings(document));
@@ -187,6 +205,20 @@ function updateDiagnostics(document, diagnostics, updateOptions = {}) {
 	}
 
 	diagnostics.set(document.uri, warnings);
+}
+
+function makeOrphanMacroWarnings(document) {
+	return inspectOrphanMacros(document, getOrphanKillerOptions(document)).undefinedUses.map(item => {
+		const first = item.occurrences[0];
+		const diagnostic = new vscode.Diagnostic(
+			new vscode.Range(first.line, first.start, first.line, first.end),
+			`${item.macro} is used but never assigned in this file. It may be supplied by a calling program or the controller. Turn off via KAIJU Quick Toggles > Orphan alerts for this file, or disable Orphan Alerts in Settings.`,
+			vscode.DiagnosticSeverity.Warning
+		);
+		diagnostic.source = DIAGNOSTIC_SOURCE;
+		diagnostic.code = "orphanMacro";
+		return diagnostic;
+	});
 }
 
 function makeRapidFeedWarnings(line, lineNumber, options) {

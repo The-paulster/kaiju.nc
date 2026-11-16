@@ -24,17 +24,24 @@ function registerMachineProfileEditor(context) {
 			return;
 		}
 		const loadError = reloadConfiguredGCodeDialectProfiles(document);
-		if (loadError) { vscode.window.showErrorMessage(loadError); return; }
+		if (loadError) { void vscode.window.showWarningMessage(loadError); }
 		let profiles;
 		try { profiles = getMachineProfiles(document); }
-		catch (error) { vscode.window.showErrorMessage(error.message); return; }
+		catch (error) {
+			void vscode.window.showErrorMessage(`${error.message} Repair the custom machine profiles in Settings.`, "Open Settings").then(choice => {
+				if (choice === "Open Settings") return vscode.commands.executeCommand("workbench.action.openSettings", "kaijuNC.machineProfiles.customProfiles");
+			});
+			return;
+		}
 		const mode = getMachineModeForDocument(document);
+		const inspected = vscode.workspace.getConfiguration("kaijuNC.machineProfiles", document.uri).inspect?.("customProfiles");
+		const scope = inspected?.workspaceFolderValue !== undefined ? "Workspace Folder" : inspected?.workspaceValue !== undefined ? "Workspace" : "User";
 		const panel = vscode.window.createWebviewPanel("kaijuMachineProfiles", "KAIJU Machine Profiles", vscode.ViewColumn.Beside, { enableScripts: true, retainContextWhenHidden: true });
 		panels.set(key, panel);
 		context.subscriptions.push(panel);
 		panel.onDidDispose(() => panels.delete(key));
 		panel.webview.html = renderMachineProfilesHtml({ profiles, dialects: getGCodeDialectProfiles().map(({ id, label }) => ({ id, label })),
-			defaultId: getDefaultMachineProfileId(document), currentId: mode.machineProfile.id, tab: options.tab });
+			defaultId: getDefaultMachineProfileId(document), currentId: mode.machineProfile.id, tab: options.tab, scope });
 		let busy = false;
 		panel.webview.onDidReceiveMessage(async message => {
 			if (!message || !["save", "use", "default"].includes(message.type) || busy) return;
@@ -95,7 +102,7 @@ input[type=checkbox] { width:auto; } textarea { resize:vertical; }
 @media(max-width:650px) { main { grid-template-columns:1fr; } aside { border-right:0; border-bottom:1px solid var(--vscode-panel-border); } .field { grid-template-columns:1fr; gap:4px; } }
 </style></head><body>
 <script nonce="${nonce}" type="application/json" id="profileData">${initial}</script>
-<main><aside><h1>Machine profiles</h1><div class="actions"><button id="newProfile">New</button><button id="copyProfile">Duplicate</button></div>
+<main><aside><h1>Machine profiles</h1><p>Saved in: ${["User", "Workspace", "Workspace Folder"].includes(data.scope) ? data.scope : "User"}</p><div class="actions"><button id="newProfile">New</button><button id="copyProfile">Duplicate</button></div>
 <div id="createForm" hidden><label for="newName">Name</label><input id="newName" maxlength="80"><label for="copyFrom">Copy settings from</label><select id="copyFrom"></select><div class="actions"><button id="createProfile" class="primary">Create</button><button id="cancelCreate">Cancel</button></div></div>
 <div id="profileList"></div></aside>
 <section><h1 id="heading"></h1>

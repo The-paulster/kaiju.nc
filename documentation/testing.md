@@ -14,7 +14,7 @@ from today's output or screenshots.
 | Example | Required default Alert results | Additional checks |
 | --- | --- | --- |
 | 01 Reconstructor | Missing decimal on the loop's `z-10` | T9/T606 normalization, documented formatting, alert cleared after formatting |
-| 02 Diagnostics | Missing GOTO999 destination, stray END2, duplicate N100, out-of-order N90, impossible R5 arc | Undefined #199 and unused #190; applying all documented fixes clears both reports |
+| 02 Diagnostics | Missing GOTO999 destination, stray END2, duplicate N100, out-of-order N90, impossible R5 arc, first-use yellow #199 orphan caution | Undefined #199 and unused #190; applying all documented fixes clears both reports |
 | 03 Syntax gallery | No default alerts with Mill/FANUC | Protected text, execution/finite geometry, expected unused calculation variables; mixed snippets are not controller-validity claims |
 | 04 Rounded plate | No default alerts with Mill/FANUC | Three depths, four R5 corners per pass, R8 central circle, tools, cutting distance, one-second dwell |
 | 05 C-axis/polar | No default alerts with Lathe Diameter/FANUC | Physical R20 quarter turns, two-turn sweep, linear polar rectangle, retained C90 orientation; unknown rotary timing remains explicit |
@@ -57,6 +57,13 @@ opacity, tooltip, and playback visibility are checked. Real scrubber seeks
 verify the retained-C readout at mode-only blocks, turning moves, and a stop,
 including backward seeks. A screenshot captures the turning state for review.
 
+An orphan-alert fixture verifies one real Warning diagnostic for repeated uses
+of the same undefined macro, its source range and off instructions, and the
+registered per-file toggle clearing and restoring diagnostics. Closing and
+reopening the file preserves the off choice without editing the source. Node
+tests additionally verify saved-state reload, Settings inheritance, file
+isolation, ignored ranges and alias handling.
+
 `KAIJU_VSCODE_VERSION` selects a particular VS Code version instead of stable.
 `KAIJU_VSCODE_EXECUTABLE` selects an existing VS Code executable and avoids the
 download. The default stable download must satisfy `engines.vscode` in the
@@ -76,3 +83,10 @@ command/lifecycle checks; their complete browser interactions are not covered.
 Machine settings are explicit for each case, and optional Alert checks retain
 their defaults. Example 05 uses G94, which is not a FANUC lathe feed-mode binding
 (G98 is), so no numeric rotary timing baseline is asserted.
+
+Profile reliability tests cover invalid unrelated entries, missing selected
+machines/controllers, recovery, blocked motion results, scope-preserving saves,
+shadowed settings, and draft offsets. The real host suite exercises offset
+source labels, draft retention through profile changes, Apply/Reset, unavailable
+profile UI/diagnostics, and the profile editor's save-scope label. Screenshots
+are retained with the other integration artifacts.

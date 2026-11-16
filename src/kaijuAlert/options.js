@@ -1,6 +1,7 @@
 // Role: own KAIJU Alert configuration reads. Keep diagnostic construction in
 // diagnostics.js.
 const vscode = require("vscode");
+const { getOrphanAlertOverride } = require("./state");
 const {
 	getMachineModeForDocument
 } = require("../MetaMachineMode");
@@ -25,6 +26,7 @@ function getAlertOptions(document) {
 		warnIllegalArcs: config.get("illegalArcs.enabled", true),
 		warnUnboundGCodes: config.get("unboundGCodes.enabled", false),
 		warnRapidFeed: config.get("rapidFeed.enabled", true),
+		warnOrphanMacros: getOrphanAlertsEnabled(document),
 		arcTolerance: clampNumber(config.get("illegalArcs.tolerance", 0.001), 0, 10, 0.001),
 		machineMode: profile.id,
 		cAxisCoordinates: machineMode.machineSettings && machineMode.machineSettings.cAxisCoordinates,
@@ -37,6 +39,12 @@ function getAlertOptions(document) {
 	};
 }
 
+function getOrphanAlertsEnabled(document) {
+	const defaultValue = vscode.workspace.getConfiguration("kaijuNC.alerts", document.uri)
+		.get("orphanAlerts.enabled", true);
+	return getOrphanAlertOverride(document) ?? defaultValue;
+}
+
 function clampNumber(value, minimum, maximum, fallback) {
 	const number = Number(value);
 
@@ -44,5 +52,6 @@ function clampNumber(value, minimum, maximum, fallback) {
 }
 
 module.exports = {
-	getAlertOptions
+	getAlertOptions,
+	getOrphanAlertsEnabled
 };

@@ -24,11 +24,11 @@ flowchart TB
 | [Trace](kaiju-trace.md) | Passive execution-trace health status | Execution trace, Sense |
 | [Codex](kaiju-codex.md) | Packaged user-reference navigation | Shared cycle catalog |
 | [Language support](language-support.md) | G-code language declaration and token scopes | VS Code editor presentation |
-| [Alert](kaiju-alert.md) | Static editor diagnostics | Text ranges, Alias state |
+| [Alert](kaiju-alert.md) | Static editor diagnostics and per-file orphan-alert preferences | Text ranges, Alias state, shared macro inspection |
 | [Alias](kaiju-alias.md) | Alias editing and mode state | Macro engine, text ranges |
 | [Chronoblade](kaiju-chronoblade.md) | Cycle-time report | Motion engine, execution trace, Decomposition line mapping, machine mode |
 | [Decomposition](kaiju-decomposition.md) | Readable execution trace | Macro engine, formatter, text ranges |
-| [Orphan Killer](kaiju-orphan-killer.md) | Macro definition/reference report | Macro engine, text ranges |
+| [Orphan Killer](kaiju-orphan-killer.md) | Macro definition/reference report | Shared macro inspection |
 | [Quick Toggles](kaiju-quick-toggles.md) | Context-menu switches for existing settings | Warpaint and Alert settings |
 | [Rangefinder](kaiju-rangefinder.md) | Tool/N-label selection | Tool model, text ranges |
 | [Reconstructor](kaiju-reconstructor.md) | Document formatting | Its command and options files, machine semicolon and % delimiter defaults |

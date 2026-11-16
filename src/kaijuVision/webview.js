@@ -95,6 +95,11 @@ async function showVisionPanel(editor, mode, options) {
 			if (!message) {
 				return;
 			}
+			if (message.type === "openProfiles") {
+				const document = getVisionSourceEditor()?.document;
+				if (document) await vscode.commands.executeCommand("kaijuNC.machineProfiles.manage", { document });
+				return;
+			}
 
 			if (message.type === "saveOffsets") {
 				await saveOffsetsFromWebview(message.offsets, message.referenceFrame, message.options || {});
@@ -102,6 +107,13 @@ async function showVisionPanel(editor, mode, options) {
 			}
 			if (message.type === "previewOffsets") {
 				await previewOffsetsFromWebview(message.offsets, message.referenceFrame, message.options || {});
+				return;
+			}
+			if (message.type === "offsetDraft" && visionState) {
+				visionState.options = Object.assign({}, visionState.options, message.options || {}, {
+					workOffsets: normalizeVisionWorkOffsets(message.offsets),
+					referenceFrame: normalizeVisionReferenceFrame(message.referenceFrame), offsetsDirty: true, offsetPanelOpen: true
+				});
 				return;
 			}
 			if (message.type === "resetOffsets") {
@@ -204,7 +216,7 @@ async function saveOffsetsFromWebview(offsets, referenceFrame, rawOptions) {
 
 	const options = makeVisionOptions(editor.document, Object.assign({}, rawOptions, {
 		workOffsets: normalizedOffsets,
-		referenceFrame: normalizedReferenceFrame
+		referenceFrame: normalizedReferenceFrame, offsetsDirty: false
 	}));
 	const mode = visionState && visionState.mode ? visionState.mode : "whole";
 
@@ -223,7 +235,7 @@ async function previewOffsetsFromWebview(offsets, referenceFrame, rawOptions) {
 	if (!editor || editor.document.languageId !== "gcode") return;
 	const options = makeVisionOptions(editor.document, Object.assign({}, rawOptions, {
 		workOffsets: normalizeVisionWorkOffsets(offsets),
-		referenceFrame: normalizeVisionReferenceFrame(referenceFrame)
+		referenceFrame: normalizeVisionReferenceFrame(referenceFrame), offsetsDirty: true
 	}));
 	options.offsetPanelOpen = true;
 	const mode = visionState && visionState.mode ? visionState.mode : "whole";
@@ -248,6 +260,7 @@ async function resetOffsetsFromWebview(rawOptions) {
 	delete settings.workOffsets;
 	delete settings.referenceFrame;
 	delete settings.initialPosition;
+	settings.offsetsDirty = false;
 	await saveDocumentVisionSettings(editor.document, settings);
 	const options = makeVisionOptions(editor.document, settings);
 	const mode = visionState && visionState.mode ? visionState.mode : "whole";
@@ -284,10 +297,10 @@ async function resetVisionPlaneForMachineMode(document) {
 
 	if (!visionState || visionState.documentUriText !== document.uri.toString()) return;
 	const refreshed = Object.assign({}, visionState.options, { plane });
-	delete refreshed.workOffsets;
+	if (!refreshed.offsetsDirty) delete refreshed.workOffsets;
 	const options = makeVisionOptions(document, refreshed);
 	visionState = Object.assign({}, visionState, { options });
-	if (!visionState.playbackLocked) {
+	if (!visionState.playbackLocked || options.profileError) {
 		const editor = getVisionSourceEditor();
 		if (editor && editor.document.uri.toString() === document.uri.toString()) {
 			await renderVisionPanel(editor, visionState.mode, options);
@@ -399,6 +412,10 @@ async function revealVisionSourceLine(rawLineNumber) {
 }
 
 async function renderVisionPanel(editor, mode, options) {
+	if (options.profileError) {
+		visionPanel.webview.html = `<html><body><h2>Profile unavailable</h2><p>${escapeHtml(options.profileError)}</p><p>Motion analysis is unavailable until the profile is repaired.</p><button id="openProfiles">Open Profiles</button><script>const api=acquireVsCodeApi();document.getElementById('openProfiles').onclick=()=>api.postMessage({type:'openProfiles'});</script></body></html>`;
+		return false;
+	}
 	const range = getRangeForMode(editor, mode);
 
 	if (mode === "selection" && !range) {
@@ -1307,7 +1324,7 @@ function renderVisionHtml(document, mode, options, result) {
 	</section>
 
 	${renderVisionViewPanel(options, result.rows, coordinateFrameLabels)}
-	${renderVisionOffsetPanel(options.workOffsets, options.referenceFrame, options.initialPosition, options.offsetPanelOpen, coordinateFrameLabels)}
+	${renderVisionOffsetPanel(options.workOffsets, options.referenceFrame, options.initialPosition, options.offsetPanelOpen, coordinateFrameLabels, options.offsetsDirty ? "Preview — not applied" : options.workOffsetsSource === "program" ? "Using program overrides" : "Using machine defaults")}
 	${renderVisionMacroPanel(macroVariables, savedMacroInputs, options.overrideProgramInitialValues)}
 	<section class="summary">
 		<span>${escapeHtml(summary.moveCount)} move(s)</span>
@@ -1532,6 +1549,7 @@ function renderVisionHtml(document, mode, options, result) {
 
 		function collectVisionOptions() {
 			return {
+				offsetPanelOpen: offsetPanel.classList.contains("open"),
 				analysisMode: analysisModeSelect.value,
 				showTraceLine: lineDataSelect.value === "trace",
 				plane: planeSelect.value,
@@ -4628,6 +4646,10 @@ function renderVisionHtml(document, mode, options, result) {
 		document.querySelectorAll("[data-offset-reference]").forEach(input => input.addEventListener("change", () => selectOffsetReference(input)));
 		document.querySelectorAll("[data-offset-zero]").forEach(input => input.addEventListener("change", render));
 		document.querySelectorAll("[data-offset-axis]").forEach(input => input.addEventListener("change", previewOffsets));
+		document.querySelectorAll("[data-offset-axis], [data-offset-note], [data-start-axis]").forEach(input => input.addEventListener("input", () => {
+			vscode.postMessage({ type: "offsetDraft", offsets: collectWorkOffsets(), referenceFrame: collectReferenceFrame(), options: collectVisionOptions() });
+			document.getElementById("offsetSource").textContent = "Preview — not applied";
+		}));
 		document.querySelector("[data-start-frame]").addEventListener("change", previewOffsets);
 		document.querySelectorAll("[data-start-axis]").forEach(input => input.addEventListener("change", previewOffsets));
 		document.getElementById("resetOffsets").addEventListener("click", () => {
@@ -4670,7 +4692,7 @@ function getVisionCoordinateFrameLabels(options = {}) {
 	return labels;
 }
 
-function renderVisionOffsetPanel(workOffsets, referenceFrame, initialPosition, isOpen = false, frameLabels = getVisionCoordinateFrameLabels()) {
+function renderVisionOffsetPanel(workOffsets, referenceFrame, initialPosition, isOpen = false, frameLabels = getVisionCoordinateFrameLabels(), sourceLabel = "Using machine defaults") {
 	const reference = normalizeVisionReferenceFrame(referenceFrame);
 	const normalizedOffsets = normalizeVisionWorkOffsets(workOffsets);
 	const referenceOffset = normalizedOffsets[reference];
@@ -4692,6 +4714,7 @@ function renderVisionOffsetPanel(workOffsets, referenceFrame, initialPosition, i
 		</tr>`;
 	}).join("");
 	return `<section id="offsetPanel" class="offset-panel${isOpen ? " open" : ""}">
+		<p id="offsetSource">${escapeHtml(sourceLabel)}</p>
 		<div class="offset-actions" title="Vision draws the first move from this assumed physical tool position. The coordinates are expressed in the selected frame.">
 			<label>Assumed start
 				<select data-start-frame>${VISION_COORDINATE_FRAME_CODES.map(code => `<option value="${escapeAttribute(code)}"${code === start.coordinateSystem ? " selected" : ""}>${escapeHtml(frameLabels[code] || code)}</option>`).join("")}</select>
@@ -4715,7 +4738,7 @@ function renderVisionOffsetPanel(workOffsets, referenceFrame, initialPosition, i
 			</thead>
 			<tbody>${rows}</tbody>
 		</table>
-		<div class="offset-actions"><button id="saveOffsets">Apply</button><button id="resetOffsets">Reset to defaults</button></div>
+		<div class="offset-actions"><button id="saveOffsets">Apply</button><button id="resetOffsets">Reset to machine defaults</button></div>
 	</section>`;
 }
 

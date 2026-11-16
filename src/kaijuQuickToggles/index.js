@@ -1,5 +1,7 @@
 // Role: own right-click quick setting toggles for high-frequency KAIJU controls.
 const vscode = require("vscode");
+const { getOrphanAlertsEnabled } = require("../kaijuAlert/options");
+const { setOrphanAlertOverride, onDidChangeOrphanAlerts } = require("../kaijuAlert/state");
 
 const TOGGLES = {
 	unboundGCodes: {
@@ -27,6 +29,13 @@ const TOGGLES = {
 };
 
 function registerKaijuQuickToggles(context) {
+	for (const suffix of ["On", "Off"]) {
+		context.subscriptions.push(vscode.commands.registerCommand(`kaijuNC.quickToggle.orphanAlerts${suffix}`, async () => {
+			const document = vscode.window.activeTextEditor?.document;
+			if (!document || document.languageId !== "gcode") return;
+			await setOrphanAlertOverride(document, !getOrphanAlertsEnabled(document));
+		}));
+	}
 	for (const toggle of Object.values(TOGGLES)) {
 		for (const command of toggle.commands) {
 			context.subscriptions.push(
@@ -41,9 +50,10 @@ function registerKaijuQuickToggles(context) {
 
 	update();
 	context.subscriptions.push(
+		onDidChangeOrphanAlerts(update),
 		vscode.window.onDidChangeActiveTextEditor(update),
 		vscode.workspace.onDidChangeConfiguration(event => {
-			if (Object.values(TOGGLES).some(toggle => event.affectsConfiguration(`${toggle.section}.${toggle.key}`))) {
+			if (event.affectsConfiguration("kaijuNC.alerts.orphanAlerts.enabled") || Object.values(TOGGLES).some(toggle => event.affectsConfiguration(`${toggle.section}.${toggle.key}`))) {
 				update();
 			}
 		})
@@ -64,6 +74,8 @@ async function toggleSetting(toggle) {
 
 function updateQuickToggleContexts() {
 	const editor = vscode.window.activeTextEditor;
+	vscode.commands.executeCommand("setContext", "kaijuNC.quickToggle.orphanAlertsEnabled",
+		editor?.document ? !!getOrphanAlertsEnabled(editor.document) : false);
 	const uri = editor && editor.document ? editor.document.uri : null;
 
 	for (const toggle of Object.values(TOGGLES)) {

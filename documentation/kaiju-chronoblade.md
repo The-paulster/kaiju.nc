@@ -141,3 +141,7 @@ analysis changes, verify its Sense and Vision consumers too.
 
 
 `getChronobladeSettingsSnapshot(document)` returns saved report controls and effective options through the existing report resolver for File Settings.
+
+Unavailable selected profiles expose a shared profile error. Machine-derived
+analysis is suppressed until repaired; Alert reports the reason, the configuration
+status opens Profiles, and reports present a repair state instead of fallback results.

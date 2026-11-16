@@ -12,6 +12,7 @@ rather than replicate its capabilities.
 
 | Component | Owns | Consumers |
 | --- | --- | --- |
+| `MetaMacroInspection.js` | Static macro definitions/references, undefined uses, unused definitions, alias grouping, ignored ranges and source occurrences | Orphan Killer, Alert |
 | `MetaMotionEngine.js` | Modal state, motion geometry, one-pass document arc validation, cycle/time and distance summaries, shared report rows including Chronoblade custom timing events, and status-modal read model | Alert, Sense, Vision, Chronoblade |
 | `MetaExecutionTrace.js` | Sole control-flow execution pass, including GOTO, WHILE, inline IF, and nested IF THEN / ELSE / ENDIF branches; debounced cache, occurrence stream, macro history, initial-value overrides, assumed-zero inputs, safety state, and execution-to-formatted-line mapping | Trace, Decomposition, Sense, Vision, Chronoblade, Alert |
 | `MetaMacroEngine.js` | Macro aliases, assignment tokenization, header defaults, expression evaluation, normalization, and value resolution | Alias, Trace, Sense, Decomposition, Orphan Killer, Tool Model, Motion Engine |
@@ -27,6 +28,12 @@ rather than replicate its capabilities.
 `MetaCannedCycles/` owns cycle variants, conventional commands, parameter state, and generated moves. `MetaGCodeDialect` owns their actual profile bindings; `MetaMotionEngine` calculates geometry/time from their generated moves. See [Canned cycles](canned-cycles.md).
 
 ## Boundary
+
+`MetaMacroEngine.buildInitialMacroDefaults` accepts equivalent trailing
+`{number}` and `[@number]` header defaults, such as
+`(#100 = Diameter [mm][@150.000])`. Both use the existing alias/header discovery,
+numeric-literal restrictions and precedence. Trace and Decomposition consume
+this shared result rather than parsing default markers themselves.
 
 `MetaMachineMode` validates and persists the optional Boolean
 `requiresPercentDelimiters`, defaulting it to false for Generic Machine and
@@ -194,3 +201,9 @@ Meta only when it is genuinely reusable and has no product-specific UI policy.
 
 
 `getDocumentMachineSettings(document)` returns a copy of the saved program selection plus the shared work-offset override (undefined means inherit). File Settings combines this with the existing resolved machine context.
+
+Profile-resolution errors are explicit in MetaMachineMode's shared read model.
+MetaGCodeDialect does not substitute FANUC for a missing explicit ID. Shared
+motion consumers suppress calculations under `profileError`; report owners show
+the repair UI. Profile scope selection is shared through
+`getProfileConfigurationTarget`; both editors reread effective saved settings.

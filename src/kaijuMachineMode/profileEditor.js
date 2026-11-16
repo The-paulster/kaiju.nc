@@ -9,7 +9,7 @@ const {
 	setCustomGCodeDialectProfiles,
 	normalizeCustomGCodeDialectProfiles
 } = require("../MetaGCodeDialect");
-const { setGCodeDialect } = require("../MetaMachineMode");
+const { setGCodeDialect, getProfileConfigurationTarget, notifyMachineProfilesChanged } = require("../MetaMachineMode");
 
 const { getCannedCycles, getCannedCycle } = require("../MetaCannedCycles");
 
@@ -34,7 +34,12 @@ function reloadConfiguredGCodeDialectProfiles(document) {
 		setCustomGCodeDialectProfiles(configured);
 		return undefined;
 	} catch (error) {
-		setCustomGCodeDialectProfiles([]);
+		// Keep independently valid controllers available when another entry is bad.
+		const valid = [];
+		for (const entry of Array.isArray(configured) ? configured : []) {
+			try { normalizeCustomGCodeDialectProfiles([...valid, entry]); valid.push(entry); } catch {}
+		}
+		setCustomGCodeDialectProfiles(valid);
 		return error instanceof Error ? error.message : String(error);
 	}
 }
@@ -56,8 +61,15 @@ async function showGCodeProfileEditor(document) {
 			try {
 				if (!targetDocument) throw new Error("The profile editor no longer has an associated G-code document. Reopen it and try again.");
 				const profiles = normalizeCustomGCodeDialectProfiles(message.profiles);
-				await vscode.workspace.getConfiguration("kaijuNC.gCodeDialect", targetDocument.uri).update(CUSTOM_PROFILES_SETTING, serializeProfiles(profiles), true);
-				setCustomGCodeDialectProfiles(profiles);
+				const config = vscode.workspace.getConfiguration("kaijuNC.gCodeDialect", targetDocument.uri);
+				const serialized = serializeProfiles(profiles);
+				await config.update(CUSTOM_PROFILES_SETTING, serialized, getProfileConfigurationTarget(config, CUSTOM_PROFILES_SETTING));
+				const loadError = reloadConfiguredGCodeDialectProfiles(targetDocument);
+				if (loadError) throw new Error(loadError);
+				const effectiveConfig = vscode.workspace.getConfiguration("kaijuNC.gCodeDialect", targetDocument.uri);
+				const effective = serializeProfiles(normalizeCustomGCodeDialectProfiles(effectiveConfig.get(CUSTOM_PROFILES_SETTING, [])));
+				if (JSON.stringify(effective) !== JSON.stringify(serialized)) throw new Error("Saved profiles are overridden by another Settings layer. Review Workspace and language-specific Settings.");
+				notifyMachineProfilesChanged();
 				if (message.type === "useGCodeProfile") {
 					const selected = getGCodeDialectProfile(message.profileId);
 					await setGCodeDialect(targetDocument, selected.id);
@@ -80,7 +92,10 @@ async function renderGCodeProfileEditor(document, loadError, notice) {
 	const builtInIds = new Set(getBuiltInGCodeDialectProfiles().map(profile => profile.id));
 	const profiles = getGCodeDialectProfiles().map(profile => Object.assign(serializeProfile(profile), { builtIn: builtInIds.has(profile.id) }));
 	const current = getCurrentDialectId(document);
-	profilesPanel.webview.html = renderGCodeProfilesHtml(profiles, current, loadError, notice);
+	const config = vscode.workspace.getConfiguration("kaijuNC.gCodeDialect", document.uri);
+	const inspected = config.inspect?.(CUSTOM_PROFILES_SETTING);
+	const scope = inspected?.workspaceFolderValue !== undefined ? "Workspace Folder" : inspected?.workspaceValue !== undefined ? "Workspace" : "User";
+	profilesPanel.webview.html = renderGCodeProfilesHtml(profiles, current, loadError, notice, scope);
 }
 
 function getCurrentDialectId(document) {
@@ -119,7 +134,7 @@ function serializeBindingTable(table) {
 	}));
 }
 
-function renderGCodeProfilesHtml(profiles, currentProfileId, loadError, notice) {
+function renderGCodeProfilesHtml(profiles, currentProfileId, loadError, notice, scope = "User") {
 	const nonce = makeWebviewNonce();
 	const initialData = JSON.stringify({ profiles, currentProfileId, operations: G_CODE_OPERATION_DEFINITIONS, cycles: getCannedCycles().map(({ id, label, mode, commonCode, support }) => ({ id, label, mode, commonCode, support })), loadError, notice }).replace(/</g, "\\u003c");
 	return `<!DOCTYPE html>
@@ -173,6 +188,7 @@ function renderGCodeProfilesHtml(profiles, currentProfileId, loadError, notice) 
 <main>
 	<aside>
 		<h1>G-code profiles</h1>
+		<p>Saved in: ${["User", "Workspace", "Workspace Folder"].includes(scope) ? scope : "User"}</p>
 		<div class="actions"><button id="newProfile" type="button">New</button><button id="duplicateProfile" type="button">Duplicate</button></div>
 		<div id="profileList" class="profile-list"></div>
 	</aside>

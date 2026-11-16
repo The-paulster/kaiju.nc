@@ -2,7 +2,7 @@
 // report rendering in index.js.
 const vscode = require("vscode");
 
-const DEFAULT_IGNORED_MACROS = "1001-";
+const { DEFAULT_IGNORED_MACROS } = require("../MetaMacroInspection");
 
 function getOrphanKillerOptions(document) {
 	const config = vscode.workspace.getConfiguration("kaijuNC.orphanKiller", document.uri);

@@ -85,6 +85,29 @@ async function run() {
     console.log(`PASS ${item.file}: real diagnostics, reviewed analysis and three report commands`);
     await vscode.commands.executeCommand('workbench.action.closeAllEditors');
   }
+  // Exercise the orphan caution and file toggle through the real extension host.
+  const orphanFile = path.join(process.env.KAIJU_TEST_WORKSPACE, 'orphan-alert.nc');
+  fs.writeFileSync(orphanFile, 'G01 X#199 Y#199\nM30\n');
+  const orphanDocument = await vscode.workspace.openTextDocument(vscode.Uri.file(orphanFile));
+  await vscode.window.showTextDocument(orphanDocument, vscode.ViewColumn.One);
+  const orphanCautions = () => vscode.languages.getDiagnostics(orphanDocument.uri).filter(item => item.code === 'orphanMacro');
+  await eventually(() => {
+    const warnings = orphanCautions();
+    assert.equal(warnings.length, 1);
+    assert.equal(warnings[0].severity, vscode.DiagnosticSeverity.Warning);
+    assert.equal(orphanDocument.getText(warnings[0].range), '#199');
+    assert.match(warnings[0].message, /Turn off via KAIJU Quick Toggles > Orphan alerts/);
+  }, 'Orphan first-use yellow caution');
+  await vscode.commands.executeCommand('kaijuNC.quickToggle.orphanAlertsOn');
+  await eventually(() => assert.equal(orphanCautions().length, 0), 'Orphan file toggle off');
+  await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+  await vscode.window.showTextDocument(orphanDocument, vscode.ViewColumn.One);
+  await eventually(() => assert.equal(orphanCautions().length, 0), 'Orphan file override retained after reopening');
+  await vscode.commands.executeCommand('kaijuNC.quickToggle.orphanAlertsOff');
+  await eventually(() => assert.equal(orphanCautions().length, 1), 'Orphan file toggle on');
+  assert.equal(orphanDocument.isDirty, false);
+  console.log('PASS orphan alerts: real yellow diagnostic, quiet file toggle, reopen and restore');
+  await vscode.commands.executeCommand('workbench.action.closeAllEditors');
   // This fixture and its machine settings live only in the disposable workspace.
   const machine = require('../../src/MetaMachineMode');
   const fixture = 'retained-c-axis.nc';
@@ -101,7 +124,27 @@ async function run() {
   assert.equal(document.isDirty, false);
   assert.equal(document.getText(), source, 'Retained-C inspection preserves fixture source');
   await vscode.commands.executeCommand('workbench.action.closeAllEditors');
-  console.log(`PASS all ${contracts.cases.length} example programs and retained-C regression in VS Code ${vscode.version}`);
+  // Profile refresh must retain an unapplied draft, while Apply and Reset expose
+  // the saved source. All mutations remain in this disposable workspace.
+  await vscode.window.showTextDocument(document, vscode.ViewColumn.One);
+  await vscode.commands.executeCommand('kaijuNC.vision');
+  await browserCheck({type:'profileUI',phase:'draft'});
+  const updated = {...machine.GENERIC_MACHINE_PROFILE,id:'ci-retained-c',label:'CI retained C',machineMode:'latheDiameter',workOffsets:{G54:{x:999}}};
+  await machine.saveMachineProfiles(document,[updated]);
+  await browserCheck({type:'profileUI',phase:'preserved'});
+  await browserCheck({type:'profileUI',phase:'apply'});
+  assert.equal(machine.getDocumentWorkOffsets(document).G54.x,123);
+  await browserCheck({type:'profileUI',phase:'reset'});
+  assert.equal(machine.getDocumentWorkOffsets(document),undefined);
+  await vscode.workspace.getConfiguration('kaijuNC.machineProfiles',document.uri).update('customProfiles',[{...updated,gCodeDialectId:'removed-controller'}],vscode.ConfigurationTarget.Workspace);
+  await browserCheck({type:'profileUI',phase:'unavailable'});
+  await eventually(()=>assert.ok(vscode.languages.getDiagnostics(document.uri).some(item=>item.code==='profileUnavailable')),'Unavailable profile diagnostic');
+  await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+  await vscode.window.showTextDocument(document,vscode.ViewColumn.One);
+  await vscode.commands.executeCommand('kaijuNC.machineProfiles.manage');
+  await browserCheck({type:'profileUI',phase:'scope'});
+  await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+  console.log(`PASS all ${contracts.cases.length} example programs, profile UI and retained-C regression in VS Code ${vscode.version}`);
 }
 
 module.exports = { run };

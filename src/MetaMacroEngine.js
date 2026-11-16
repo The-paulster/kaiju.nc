@@ -209,9 +209,9 @@ function buildInitialMacroDefaults(document, macroAliases = buildMacroAliasMap(d
 	const defaults = new Map();
 
 	for (const entry of buildAliasEntries(document)) {
-		const match = String(entry.comment || "").match(/\{\s*([-+]?(?:\d+(?:\.\d*)?|\.\d+))\s*\}\s*$/);
+		const match = String(entry.comment || "").match(/(?:\{\s*([-+]?(?:\d+(?:\.\d*)?|\.\d+))\s*\}|\[@\s*([-+]?(?:\d+(?:\.\d*)?|\.\d+))\s*\])\s*$/);
 		if (match) {
-			setMacroValue(defaults, entry.macro, Number(match[1]), macroAliases);
+			setMacroValue(defaults, entry.macro, Number(match[1] ?? match[2]), macroAliases);
 		}
 	}
 

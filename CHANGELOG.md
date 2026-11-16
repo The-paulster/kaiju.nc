@@ -2,7 +2,17 @@
 
 All notable changes to the "KAIJU.NC" extension will be documented in this file.
 
-## [0.7.0]
+## [0.6.4]
+
+- Added a setting to disable multiple comment-parenthesis warnings.
+
+- Missing/invalid selected profiles now show a repair state instead of silently substituting Generic Machine or FANUC; unrelated invalid profiles no longer displace valid machines. Profile saves preserve their settings scope and verify effective values. Vision labels offset sources and retains unapplied drafts through profile refreshes.
+
+- Fixed false unmatched-ENDIF alerts and conditional branch handling for optional-block-prefixed IF/ELSE/ENDIF, including `/1` through `/9` (issue #3).
+
+- Header macro defaults now also accept `[@number]`, such as `(#100 = Diameter [mm][@150.000])`, with the same rules as `{number}` in Trace and Decomposition.
+
+- Alert adds yellow orphan-macro cautions at the first use of macros never assigned in the file, with off instructions in the hover. Orphan alerts has a quiet remembered per-file Quick Toggle and a default-on Settings option, sharing Orphan Killer's inspection and ignored ranges.
 
 - Alert adds a default-on yellow caution for F values on explicit rapid blocks such as G00 X20.00 F1.00, configurable with `kaijuNC.alerts.rapidFeed.enabled`.
 

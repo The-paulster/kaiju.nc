@@ -11,7 +11,7 @@ trace output formatting, and its configuration reads. Its generated notes are co
 single-line meta-comments: `/assignment` records resolved assignments,
 `/comparison` records resolved macro values, the numeric test, Boolean result,
 and the conditional body, and `/flow` records unconditional control flow.
-In the initial comment section, a macro label ending in `{number}` seeds a
+In the initial comment section, a macro label ending in `{number}` or `[@number]` seeds a
 shared Trace default—for example `(#109 Tool life counter 5 {0})` gives
 `#109` the value `0` without prompting for manual input. Other unresolved
 macro inputs are requested when the user explicitly runs Decomposition.

@@ -74,7 +74,7 @@ async function showChronobladePanel(editor, mode, options) {
 
 		chronobladePanel.webview.onDidReceiveMessage(async message => {
 			if (!message) return;
-			if (message.type === "editMachineTiming") {
+			if (message.type === "editMachineTiming" || message.type === "openProfiles") {
 				const document = (vscode.workspace.textDocuments || []).find(document => document.uri.toString() === chronobladeState.documentUriText)
 					|| getChronobladeSourceEditor()?.document;
 				if (document && document.uri.toString() === chronobladeState.documentUriText) await vscode.commands.executeCommand("kaijuNC.machineProfiles.manage", { document, tab: "timing" });
@@ -98,6 +98,10 @@ async function showChronobladePanel(editor, mode, options) {
 }
 
 async function renderChronobladePanel(editor, mode, options) {
+	if (options.profileError) {
+		chronobladePanel.webview.html = `<html><body><h2>Profile unavailable</h2><p>${escapeHtml(options.profileError)}</p><p>Time analysis is unavailable until the profile is repaired.</p><button id="openProfiles">Open Profiles</button><script>const api=acquireVsCodeApi();document.getElementById('openProfiles').onclick=()=>api.postMessage({type:'openProfiles'});</script></body></html>`;
+		return;
+	}
 	const range = getRangeForMode(editor, mode);
 
 	if (mode === "selection" && !range) {

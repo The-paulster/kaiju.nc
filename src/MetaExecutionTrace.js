@@ -691,12 +691,12 @@ function findTopLevelKeyword(text, keyword) {
 }
 
 function findBlockElse(codeLine) {
-	const match = String(codeLine || "").match(/^\s*(?:N\d+\s*)?ELSE\b([\s\S]*)$/i);
+	const match = maskBlockSkipPrefix(codeLine).match(/^\s*(?:N\d+\s*)?ELSE\b([\s\S]*)$/i);
 	return match ? { body: match[1].trim(), start: match.index, end: match.index + 4 } : undefined;
 }
 
 function findBlockEnd(codeLine) {
-	const match = String(codeLine || "").match(/^\s*(?:N\d+\s*)?ENDIF\b/i);
+	const match = maskBlockSkipPrefix(codeLine).match(/^\s*(?:N\d+\s*)?ENDIF\b/i);
 	return match ? { start: match.index, end: match.index + match[0].length } : undefined;
 }
 
@@ -759,7 +759,15 @@ function findLoopEnd(codeLine) {
 	return match ? { doNumber: match[1] } : undefined;
 }
 
+// Recognize optional-block prefixes without changing source offsets or choosing
+// a controller block-delete switch state. Division elsewhere remains untouched.
+function maskBlockSkipPrefix(codeLine) {
+	return String(codeLine || "").replace(/^\s*(?:N\d+\s*)?\/[1-9]?(?!\d)\s*/i,
+		prefix => " ".repeat(prefix.length));
+}
+
 function readConditionalStatement(codeLine, keyword) {
+	codeLine = maskBlockSkipPrefix(codeLine);
 	const keywordMatch = codeLine.match(new RegExp(`\\b${keyword}\\b`, "i"));
 	if (!keywordMatch) {
 		return undefined;

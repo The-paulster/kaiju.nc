@@ -79,3 +79,7 @@ Sense status bar, while Meta remains the owner of modal detection and defaults.
 Keep its subfeatures separate: N-label navigation is `nLabels.js`; ambiguous
 fork notifications are `fork.js`; macro hovers are `macro.js`; macro history is
 `macroHistory.js`; motion hovers are `hover.js`; cursor status is `statusBar.js`.
+
+Unavailable selected profiles expose a shared profile error. Machine-derived
+analysis is suppressed until repaired; Alert reports the reason, the configuration
+status opens Profiles, and reports present a repair state instead of fallback results.

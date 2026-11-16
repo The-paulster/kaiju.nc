@@ -10,10 +10,15 @@ messages, refresh lifecycle, and false-positive avoidance.
 
 ## Connections
 
+- Consumes `MetaMacroInspection.inspectOrphanMacros` for static undefined uses,
+  using Orphan Killer's owner-provided ignored-macro options. It does not scan
+  macro relationships separately from the report.
 - Uses `MetaTextRanges` to exclude comments and angle-bracket text before
   scanning.
 - Uses `MetaExecutionTrace`'s structural conditional matcher for unmatched
   `IF THEN` / `ELSE` / `ENDIF` diagnostics; it does not duplicate that parser.
+  The matcher accepts optional-block `/` and `/1` through `/9` prefixes on
+  conditional delimiters, avoiding false unmatched-ENDIF findings.
 - Consults Alias state/options where alias-aware diagnostics need that context.
 - Consumes `MetaMotionEngine`'s one-pass document arc geometry validation for
   explicit `G2`/`G3` diagnostics, using the active program's machine profile X
@@ -24,6 +29,23 @@ messages, refresh lifecycle, and false-positive avoidance.
   settings but do not create Alert diagnostics.
 
 ## Boundary
+
+The default-on `orphanAlerts.enabled` caution marks only the first occurrence
+of each macro used but never assigned anywhere in the file. It is a yellow
+Warning, not a claim that the macro is unset at runtime: a caller or controller
+may supply it. The message explains both off switches. Unused assignments do
+not produce this caution. It shares Orphan Killer's alias handling, protected
+text exclusions, and ignored ranges (default `1001-`); it performs no execution
+order or cross-file analysis.
+
+`kaijuNC.alerts.orphanAlerts.enabled` supplies the default. Alert's `state.js`
+owns Boolean URI-keyed overrides in workspace state; `getOrphanAlertsEnabled`
+resolves the effective value. Quick Toggles uses `setOrphanAlertOverride` and
+the change event to refresh diagnostics and menu state immediately, without
+notifications. Overrides survive closing files and restarting the workspace.
+An explicit file choice takes precedence over later Settings default changes.
+Removing an override through the state API restores inheritance. Alert refreshes
+when the shared ignored-macro setting changes as well.
 
 The default-on `rapidFeed.enabled` caution highlights each F word on a block
 containing an explicit literal rapid command (normally G0/G00). It uses Warning
@@ -62,3 +84,7 @@ difference in program units and defaults to `0.001`, preventing routine
 rounding noise from becoming an error. It deliberately does not claim a
 controller-specific arc format is illegal when the active profile lacks that
 controller convention.
+
+Unavailable selected profiles expose a shared profile error. Machine-derived
+analysis is suppressed until repaired; Alert reports the reason, the configuration
+status opens Profiles, and reports present a repair state instead of fallback results.

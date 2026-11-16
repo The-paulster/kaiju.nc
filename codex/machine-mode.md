@@ -179,3 +179,19 @@ Mill bindings and Lathe bindings include **Work coordinate system 1** through
 **Work coordinate system 6**, with G54-G59 defaults. Copy a profile to change
 or clear these bindings. The selector word can change; the associated offset
 values still belong to their G54-G59 slots in Machine Profiles and Vision.
+
+## Unavailable profiles
+
+If a selected machine or controller is missing or invalid, KAIJU shows **Profile
+unavailable** instead of silently using Generic Machine or FANUC. Click the
+status indicator or Open Profiles in the report to repair the selection. Motion
+and timing results resume after repair. An unrelated invalid machine does not
+change your valid selected machine.
+
+Both profile editors show **Saved in: User / Workspace / Workspace Folder** and
+preserve that scope. If another settings layer overrides a save, the editor
+reports the conflict.
+
+Vision's Offsets panel identifies machine defaults, saved program overrides, or
+an unapplied preview. Profile refreshes retain preview edits; Apply saves them,
+and Reset to machine defaults discards them.

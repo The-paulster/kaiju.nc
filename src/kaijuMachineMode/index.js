@@ -79,11 +79,14 @@ function registerMachineModeStatusBar(context) {
 			if (event.affectsConfiguration("kaijuNC.gCodeDialect.customProfiles")) {
 				const profileLoadError = reloadConfiguredGCodeDialectProfiles(getActiveDocument());
 				if (profileLoadError) vscode.window.showWarningMessage(`KAIJU could not load custom G-code profiles: ${profileLoadError}`);
+				notifyMachineProfilesChanged();
 			}
 			if (event.affectsConfiguration("kaijuNC.machineProfiles")) notifyMachineProfilesChanged();
+			if (event.affectsConfiguration("kaijuNC.gCodeDialect.defaultProfile")) notifyMachineProfilesChanged();
 			if (
 				event.affectsConfiguration("kaijuNC.chronoblade.machineMode")
 				|| event.affectsConfiguration("kaijuNC.gCodeDialect.defaultProfile")
+				|| event.affectsConfiguration("kaijuNC.gCodeDialect.customProfiles")
 				|| event.affectsConfiguration("kaijuNC.machineProfiles")
 				|| event.affectsConfiguration("kaijuNC.alias")
 				|| event.affectsConfiguration("kaijuNC.display.statusBarModeColors")
@@ -108,6 +111,10 @@ function updateMachineModeStatusBar(statusBar) {
 	const inferredSuffix = machineMode.machineModeSource === "inferred" ? " (Auto)" : "";
 	statusBar.machineItem.text = `KAIJU: ${machineMode.machineProfile.label} · ${machineMode.gCodeDialect.label}`;
 	statusBar.machineItem.tooltip = `Machine: ${machineMode.machineProfile.label}\nMachine Mode: ${profile.label}${inferredSuffix}\nG-code profile: ${machineMode.gCodeDialect.label}`;
+	if (machineMode.profileError) {
+		statusBar.machineItem.text = "$(warning) KAIJU: Profile unavailable";
+		statusBar.machineItem.tooltip = `${machineMode.profileError}\nClick to open Profiles. Analysis is unavailable until repaired.`;
+	}
 	statusBar.machineItem.command = "kaijuNC.machineProfiles.manage";
 	statusBar.machineItem.color = useModeColors ? MACHINE_MODE_STATUS_COLORS[profile.id] || MACHINE_MODE_STATUS_COLORS.latheDiameter : undefined;
 	statusBar.machineItem.show();

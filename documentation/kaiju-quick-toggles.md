@@ -13,6 +13,11 @@ and preserve its existing workspace-folder, workspace, or global scope.
 
 ## Connections
 
+- **Orphan alerts: On/Off** shows the current file's effective state and toggles
+  a remembered override for that file through Alert's state API. It displays no
+  notification. Files without an override follow
+  `kaijuNC.alerts.orphanAlerts.enabled` (default On). File overrides take
+  precedence over that default and do not change other files or Settings.
 - Writes a setting owned by Alert.
 - Is registered by the Extension Host and represented in `package.json` menus.
 

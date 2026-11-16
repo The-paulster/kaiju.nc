@@ -142,7 +142,7 @@ relative to the selected reference.
 The expanded View panel also contains the optional Grid control and program-unit
 Size field, plus Tools and WCS visibility filters. The grid is off by default,
 is anchored to the displayed zero coordinates, and draws behind the toolpath.
-G53 is selected under Show axes by default. Reset to defaults removes the
+G53 is selected under Show axes by default. Reset to machine defaults removes the
 per-program values and restores the selected machine profile's offsets and
 the G53 reference/visibility defaults.
 
@@ -273,3 +273,10 @@ cache misses can still require synchronous work.
 
 
 `getVisionSettingsSnapshot(document)` returns saved panel settings, effective options, the saved reference frame, and normalized macro initial values/overrides for File Settings. It does not build an execution trace or open the report.
+
+The Offsets panel identifies **Using machine defaults**, **Using program
+overrides**, or **Preview ? not applied**. Input drafts are retained in the open
+panel across profile refreshes, including before blur, until Apply saves them or
+Reset to machine defaults discards them. They are not saved across panel closure.
+Unavailable profiles replace the plot with a repair message and Open Profiles;
+saved offsets and drafts are retained for recovery.

@@ -137,6 +137,42 @@ async function checkRetainedCAxis(browser, frame, request, artifactDirectory) {
   console.log(`PASS ${request.file}: C0 turning plane, retained-C readout, dotted connectors and reverse playback`);
 }
 
+async function checkProfileUI(browser, request, artifacts) {
+  if (request.phase === 'unavailable' || request.phase === 'scope') {
+    const frame = await retry(async () => {
+      for (const page of browser.contexts().flatMap(context => context.pages())) for (const frame of page.frames()) {
+        try {
+          if (request.phase === 'unavailable' ? await frame.locator('#openProfiles').count() : await frame.locator('#newProfile').count()) return frame;
+        } catch {}
+      }
+      throw new Error('Profile panel not ready');
+    }, 'Locate profile panel');
+    const text = await frame.locator('body').innerText();
+    assert.match(text, request.phase === 'unavailable' ? /Profile unavailable/ : /Saved in: Workspace/);
+    await frame.locator('body').screenshot({path:path.join(artifacts, `profile-${request.phase}.png`)});
+    return;
+  }
+  let frame = await visionFrame(browser);
+  const input = '[data-offset-code="G54"] [data-offset-axis="x"]';
+  if (request.phase === 'draft') {
+    await frame.locator('#offsetsToggle').click();
+    await frame.locator(input).fill('123');
+    // Input notification protects even an edit which has not been committed by blur.
+  }
+  if (request.phase === 'apply') await frame.locator('#saveOffsets').click();
+  if (request.phase === 'reset') await frame.locator('#resetOffsets').click();
+  await retry(async () => {
+    frame = await visionFrame(browser);
+    assert.equal(Number(await frame.locator(input).inputValue()), request.phase === 'reset' ? 999 : 123);
+    const source = await frame.locator('#offsetSource').textContent();
+    assert.match(source, request.phase === 'apply' ? /Using program overrides/ : request.phase === 'reset' ? /Using machine defaults/ : /Preview.*not applied/);
+  }, 'Offset source and retained draft');
+  await retry(async () => {
+    frame = await visionFrame(browser);
+    await frame.locator('#offsetPanel').screenshot({path:path.join(artifacts, `profile-offsets-${request.phase}.png`)});
+  }, 'Capture refreshed offsets panel');
+}
+
 function monitorWebviews(endpoint, workspace) {
   let stopped = false, browser;
   const task = (async () => {
@@ -152,7 +188,8 @@ function monitorWebviews(endpoint, workspace) {
           let error;
           try {
             browser ||= await retry(() => chromium.connectOverCDP(endpoint, { timeout: 2000 }), 'Connect to isolated VS Code');
-            if (request.type !== 'connect') await checkVision(browser, request, artifacts);
+            if (request.type === 'profileUI') await checkProfileUI(browser, request, artifacts);
+            else if (request.type !== 'connect') await checkVision(browser, request, artifacts);
           } catch (failure) {
             error = failure.stack || String(failure);
             if (browser) {

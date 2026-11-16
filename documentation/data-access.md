@@ -5,13 +5,20 @@ lookup. Feature modules own presentation; these Meta APIs own shared facts.
 
 ## Source text and macros
 
+For static macro relationships, use `inspectOrphanMacros(document, options)`
+from `MetaMacroInspection`. It returns `{ undefinedUses, unusedDefinitions }`;
+each item contains `macro`, `name`, deduplicated one-based `lines`, and exact
+zero-based `{ line, start, end }` occurrences with exclusive end. Pass the
+owner-provided Orphan Killer options to share configured ignored ranges.
+This is source inspection, not proof of runtime assignment or call semantics.
+
 | Need | Import | Contract |
 | --- | --- | --- |
 | Ignore comments and angle-bracket text | `maskProtectedRanges` from `MetaTextRanges` | Returns text of identical length with protected characters replaced by spaces. Source offsets remain valid. |
 | Inspect protected spans | `getCommentRanges`, `getAngleBracketRanges`, `isInsideRange` from `MetaTextRanges` | Inclusive `{ start, end }` offsets into the original line. |
 | Find assignments | `findMacroAssignments` from `MetaMacroEngine` | Returns normalized macro name plus the unevaluated value expression. |
 | Resolve aliases or expressions | `buildMacroAliasMap`, `evaluateNumericExpression`, `resolveMacroAlias`, `setMacroValue` from `MetaMacroEngine` | One numeric/alias interpretation for every consumer. |
-| Read header defaults | `buildInitialMacroDefaults` from `MetaMacroEngine` | Returns the shared trailing-`{number}` defaults as a `Map`. |
+| Read header defaults | `buildInitialMacroDefaults` from `MetaMacroEngine` | Returns the shared trailing-`{number}` or `[@number]` defaults as a `Map`, with identical header and numeric-literal rules. |
 | Read a macro or address-value token | `readMacroToken`, `readNumericValueToken` from `MetaMacroEngine` | Returns `{ text, start, end }` with exclusive end, or `undefined`; balances nested brackets and recognizes `#[expression]`. |
 | Resolve an assignment target | `resolveMacroReference` from `MetaMacroEngine` | Returns the numeric/alias target in the supplied macro state, or `undefined` for an invalid indirect address. |
 | Collect evaluated macro references | `getExpressionMacroReferences` from `MetaMacroEngine` | Returns unique direct references and resolved indirect variables, including address inputs, using the supplied values and aliases. |
@@ -34,7 +41,9 @@ the complete per-program interpretation context:
 
 | Field | Meaning |
 | --- | --- |
-| `profile` | Mill/lathe profile and default feed behavior. |
+| `profileError` | Undefined for a usable selection; otherwise the reason analysis is unavailable. Consumers must not present substitute-machine results. Included in `motionOptions`. |
+| `workOffsetsSource` | `program` for saved per-file offsets or `machine` for inherited defaults. |
+| `profile` | Mill/lathe profile and default feed behavior; only authoritative when `profileError` is absent. |
 | `machineProfile` | Selected named machine definition, including its G-code profile and behavior settings. |
 | `machineSettings` | Active named machine settings, or undefined while preserving legacy settings/mode records. Pass C-axis coordinate/reset behavior; use rapid/tool and `customTimes` timing defaults in reports, `requiresSemicolons` as the semicolon formatter default, and `requiresPercentDelimiters` as the default for outer program delimiters. |
 | `motionOptions` | Shared derived machine options: axis rapid rates, turret indexing, C travel/feed rules, physical spindle maximum, CSS units, startup defaults, and effective work offsets. Spread after legacy fallbacks; legacy mode records still receive shared program offsets. |
@@ -135,3 +144,11 @@ and that cannot be expressed through an existing owner.
 
 
 File Settings consumes owner-provided `getChronobladeSettingsSnapshot`, `getVisionSettingsSnapshot`, `getOrphanSettingsSnapshot`, and `getWarpaintSettingsSnapshot` functions. Saved feature storage remains private to each owner. `getDocumentMachineSettings` exposes saved machine selections and inherited/overridden work offsets without recreating resolution logic.
+
+An explicit missing G-code ID returns an unavailable profile with empty binding
+tables, retaining that ID. Only an omitted ID uses the default FANUC profile.
+Shared motion APIs return no motion/modal/arc results for unavailable profiles;
+range results expose `profileError` and Chronoblade total time is NaN. Report
+consumers must show the repair state instead of interpreting empty rows as zero.
+`getMachineProfileState(document)` exposes independently valid machines and
+per-ID errors; editors continue strict whole-list validation before saving.

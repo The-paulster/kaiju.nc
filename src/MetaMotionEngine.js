@@ -24,6 +24,7 @@ const {
 	formatHumanTime
 } = require("./MetaHumanFormat");
 const {
+	getGCodeDialectProfile,
 	G_CODE_OPERATIONS,
 	G_CODE_OPERATION_DEFINITIONS,
 	resolveGCodeOperations,
@@ -45,6 +46,7 @@ const { getCannedCycle } = require("./MetaCannedCycles");
 const { makeCycleSitePosition, applyCannedCyclePositionUpdate, getCannedCycleTopZ } = require("./MetaCannedCycles/mill/common");
 
 function estimateMotionAtLine(document, targetLineNumber, hoveredMotion, options) {
+	if (getMotionProfileError(options)) return undefined;
 	const state = makeInitialState(options);
 	const macroValues = new Map();
 	const macroAliases = buildMacroAliasMap(document);
@@ -79,6 +81,7 @@ function estimateMotionAtLine(document, targetLineNumber, hoveredMotion, options
 // position. Dialect-owned movement/modal groups come from MetaGCodeDialect;
 // unrelated status-only groups remain in MetaModalDefs.json.
 function getModalStateAtLine(document, targetLineNumber, options = {}) {
+	if (getMotionProfileError(options)) return { modalGroups: [], profileError: getMotionProfileError(options) };
 	const state = makeInitialState(options);
 	const statusState = makeInitialStatusModalState(options);
 	const macroValues = new Map();
@@ -275,6 +278,7 @@ function getMotionCode(words, options = {}) {
 }
 
 function getMotionCodeForGCode(gCode, options = {}) {
+	if (getMotionProfileError(options)) return undefined;
 	const value = Number(gCode);
 	return Number.isFinite(value) ? getMotionCode([{ letter: "G", value }], options) : undefined;
 }
@@ -397,6 +401,7 @@ function disablePolarInterpolation(state) {
 // present a failure; this reports only conditions established from the
 // program's resolved modal state.
 function analyzeArcAtLine(document, targetLineNumber, options = {}) {
+	if (getMotionProfileError(options)) return undefined;
 	const state = makeInitialState(options);
 	const macroValues = new Map();
 	const macroAliases = buildMacroAliasMap(document);
@@ -423,6 +428,7 @@ function analyzeArcAtLine(document, targetLineNumber, options = {}) {
 // Modal and macro state advance once through the source rather than replaying
 // the program from line zero for every diagnostic candidate.
 function analyzeArcsInDocument(document, options = {}) {
+	if (getMotionProfileError(options)) return new Map();
 	const state = makeInitialState(options);
 	const macroValues = new Map();
 	const macroAliases = buildMacroAliasMap(document);
@@ -1652,7 +1658,15 @@ function hasKnownPosition(position) {
 	return Number.isFinite(position.x) || Number.isFinite(position.y) || Number.isFinite(position.z);
 }
 
+function getMotionProfileError(options = {}) {
+	return options.profileError || (getGCodeDialectProfile(options.gCodeDialectId).unavailable
+		? `G-code profile "${options.gCodeDialectId}" is unavailable.` : undefined);
+}
+
 function analyzeChronobladeRange(document, range, options) {
+	const profileError = getMotionProfileError(options);
+	if (profileError) return { rows: [], range: normalizeLineRange(range, document.lineCount), profileError,
+		summary: { ...summarizeChronobladeRows([]), totalTimeSeconds: NaN } };
 	const state = makeInitialState(options);
 	const macroValues = new Map();
 	const macroAliases = buildMacroAliasMap(document);
@@ -1850,6 +1864,8 @@ function attachChronobladeLineData(row, lineNumber, executionEntry) {
 }
 
 function analyzeVisionRange(document, range, options) {
+	const profileError = getMotionProfileError(options);
+	if (profileError) return { rows: [], positionEvents: [], range: normalizeLineRange(range, document.lineCount), profileError, motionDisplayWords: {} };
 	// Projection state is local to this inspection pass; never alter caller options.
 	options = { ...options };
 	const state = makeInitialState(options);

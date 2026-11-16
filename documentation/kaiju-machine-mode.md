@@ -66,8 +66,8 @@ machine again restores its G-code choice.
 
 If a referenced G-code profile is removed, the editor retains the machine and
 marks that controller as unavailable. Select an existing controller before
-saving. Shared dialect lookup retains its existing FANUC / ISO fallback until
-the reference is repaired.
+saving. An unavailable controller is never replaced by FANUC / ISO; its table
+has no bindings and motion analysis is unavailable until repaired.
 
 The C-coordinate choices are **Wrap angle to 0–360°** and **Continuous angle
 (can exceed 360°)**. Continuous angles retain signed multi-turn positions.
@@ -222,3 +222,22 @@ stay in Meta. Adding another consumer must not add feature-specific UI back to
 
 
 When enabled through `kaijuNC.fileSettings.showInContextMenu` (default off), **KAIJU File Settings** appears immediately below Machine Profile and G-code Profile in the same editor context-menu group. Its separate feature presents a read-only snapshot of the program configuration and remains available from the Command Palette; see [File Settings](kaiju-file-settings.md).
+
+## Profile errors and save scope
+
+Profile resolution validates machine entries independently: an invalid unrelated
+entry cannot replace the selected machine. Missing or invalid selected machines
+and missing controllers expose `profileError`, retain their requested identity,
+and show **Profile unavailable** in the status bar and Alert. Vision and
+Chronoblade replace the report with a repair message and **Open Profiles** action;
+Sense suppresses motion/modal results. Restoring or selecting a valid profile
+restores analysis. Generic/FANUC defaults still apply when no explicit selection
+exists. Invalid machine JSON can be repaired through the editor's Open Settings
+action; strict save validation prevents accidentally overwriting invalid entries.
+
+Both profile editors preserve the existing Workspace Folder, Workspace, or User
+scope, in that order, and show **Saved in**. After saving they reread effective
+configuration and report shadowing by another layer instead of claiming success.
+`getProfileConfigurationTarget(config, key)` in MetaMachineMode owns this shared
+scope selection. G-code profile loading retains independently valid controllers
+when an unrelated entry is invalid, reporting the load error.

@@ -224,7 +224,9 @@ function makeProfile(profile) {
 }
 
 function getGCodeDialectProfile(profileId) {
-	return customGCodeDialectProfiles[profileId] || BUILT_IN_G_CODE_DIALECT_PROFILES[profileId] || BUILT_IN_G_CODE_DIALECT_PROFILES.fanucIso;
+	if (!profileId) return BUILT_IN_G_CODE_DIALECT_PROFILES.fanucIso;
+	return customGCodeDialectProfiles[profileId] || BUILT_IN_G_CODE_DIALECT_PROFILES[profileId]
+		|| { id: profileId, label: `Unavailable: ${profileId}`, unavailable: true, bindings: { mill: {}, lathe: {} } };
 }
 
 function getGCodeDialectProfiles() {

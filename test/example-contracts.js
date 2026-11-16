@@ -17,6 +17,7 @@ const cases = [
     alerts: [{ line: 'g1x[40-[#100*2]]z-10f.2', token: 'z-10', severity: 1, message: /missing a decimal point/ }] },
   { file: '02-diagnostics-and-orphan-killer.nc', mode: 'latheDiameter', motions: 6, tools: [],
     alerts: [
+      { line: 'G01 X#100 Z#199 F#101', token: '#199', severity: 1, message: /used but never assigned in this file/ },
       { line: 'IF [#100 LT 0.000] GOTO999', token: '999', message: /has no matching N label/ },
       { line: 'END2', token: 'END2', message: /has no matching WHILE DO2/ },
       { line: 'N100 (INTENTIONALLY DUPLICATED - CHANGE TO N200)', token: 'N100', message: /Duplicate sequence number/ },

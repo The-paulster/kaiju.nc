@@ -66,13 +66,21 @@ flowchart TD
 	alert --> machine
 	alert --> motion
 	alert --> alertOptions[kaijuAlert/options.js]
+	alert --> macroInspection[MetaMacroInspection.js]
+	alert --> orphanOptions[kaijuOrphanKiller/options.js]
+	alert --> alertState[kaijuAlert/state.js]
+	alertOptions --> alertState
+	quickToggles --> alertOptions
+	quickToggles --> alertState
 
 	alias --> text
 	alias --> aliasOptions[kaijuAlias/options.js]
 
-	orphan --> text
-	orphan --> macro
+	orphan --> macroInspection
 	orphan --> orphanOptions[kaijuOrphanKiller/options.js]
+	orphanOptions --> macroInspection
+	macroInspection --> macro
+	macroInspection --> text
 
 	rangefinder --> tool
 	rangefinder --> text

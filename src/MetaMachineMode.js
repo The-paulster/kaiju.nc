@@ -124,6 +124,23 @@ function getMachineProfiles(document) {
 	return [{ ...GENERIC_MACHINE_PROFILE }, ...normalizeMachineProfiles(config.get("customProfiles", []), { validateGCodeProfiles: false })];
 }
 
+// Resolve independently so a malformed, unrelated entry cannot replace a valid
+// selected machine. Editors retain strict whole-list validation before saving.
+function getMachineProfileState(document) {
+	const raw = vscode.workspace.getConfiguration("kaijuNC.machineProfiles", document && document.uri).get("customProfiles", []);
+	const profiles = [{ ...GENERIC_MACHINE_PROFILE }], errors = new Map();
+	if (!Array.isArray(raw)) return { profiles, errors, error: "Machine profiles must be a list." };
+	const counts = new Map();
+	for (const item of raw) counts.set(item?.id, (counts.get(item?.id) || 0) + 1);
+	for (const item of raw) {
+		try {
+			if (counts.get(item?.id) > 1) throw new Error("Machine profile ID is duplicated.");
+			profiles.push(...normalizeMachineProfiles([item], { validateGCodeProfiles: false }));
+		} catch (error) { errors.set(item?.id, error.message); }
+	}
+	return { profiles, errors };
+}
+
 function normalizeMachineWorkOffsets(value = {}) {
 	if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Work offsets must contain coordinate frames.");
 	const offsets = {};
@@ -181,6 +198,9 @@ async function saveMachineProfiles(document, profiles) {
 	const normalized = normalizeMachineProfiles(profiles);
 	const config = vscode.workspace.getConfiguration("kaijuNC.machineProfiles", document && document.uri);
 	await config.update("customProfiles", normalized, machineProfileConfigurationTarget(config, "customProfiles"));
+	const effectiveConfig = vscode.workspace.getConfiguration("kaijuNC.machineProfiles", document && document.uri);
+	const effective = normalizeMachineProfiles(effectiveConfig.get("customProfiles", []));
+	if (JSON.stringify(effective) !== JSON.stringify(normalized)) throw new Error("Saved machine profiles are overridden by another Settings layer. Review Workspace and language-specific Settings.");
 	notifyMachineProfilesChanged();
 }
 
@@ -240,6 +260,7 @@ async function setMachineMode(document, profileId) {
 
 async function setGCodeDialect(document, dialectId) {
 	const dialect = getGCodeDialectProfile(dialectId);
+	if (dialect.unavailable) throw new Error(`G-code profile "${dialectId}" is unavailable.`);
 
 	if (document) {
 		const allProfiles = getStoredMachineModes();
@@ -266,11 +287,12 @@ async function setGCodeDialect(document, dialectId) {
 
 function getMachineModeForDocument(document) {
 	const stored = getStoredMachineModes()[getMachineModeDocumentKey(document)];
-	let profiles;
-	try { profiles = getMachineProfiles(document); } catch { profiles = [{ ...GENERIC_MACHINE_PROFILE }]; }
+	const { profiles, errors, error } = getMachineProfileState(document);
 	const defaultId = getDefaultMachineProfileId(document);
 	const selectedId = stored ? stored.machineProfileId || "generic" : defaultId;
-	const machineProfile = profiles.find(candidate => candidate.id === selectedId) || profiles[0];
+	const selected = profiles.find(candidate => candidate.id === selectedId);
+	let profileError = !selected ? `Machine profile "${selectedId}" is unavailable. ${errors.get(selectedId) || error || "Select an existing profile."}` : undefined;
+	const machineProfile = selected || { ...GENERIC_MACHINE_PROFILE, id: selectedId, label: `Unavailable: ${selectedId}`, rapidRate: 0, toolChangeSeconds: 0, extraStationSeconds: 0 };
 	// Preserve legacy Settings and saved mode records until a machine profile is selected.
 	const machineConfig = vscode.workspace.getConfiguration("kaijuNC.machineProfiles", document && document.uri);
 	const explicitDefault = getConfiguredValue(machineConfig, "defaultProfile", undefined) !== undefined;
@@ -280,12 +302,16 @@ function getMachineModeForDocument(document) {
 	const inferred = !(stored && stored.profileId) && configuredProfileId === "auto" ? inferMachineModeForDocument(document) : undefined;
 	const profile = getMachineModeProfile(stored && stored.profileId || inferred && inferred.profileId || configuredProfileId);
 	const gCodeDialect = getGCodeDialectProfile(stored && stored.gCodeDialectId || (useMachineSettings ? machineProfile.gCodeDialectId : getConfiguredGCodeDialectId(document, profile)));
+	if (gCodeDialect.unavailable) profileError = [profileError, `G-code profile "${gCodeDialect.id}" is unavailable. Select an existing profile.`].filter(Boolean).join(" ");
 
 	return {
+		profileError,
+		workOffsetsSource: getDocumentWorkOffsets(document) !== undefined ? "program" : "machine",
 		profile,
 		machineProfile,
 		machineSettings: useMachineSettings ? machineProfile : undefined,
 		motionOptions: {
+			profileError,
 			...(useMachineSettings ? {
 			rapidRates: machineProfile.rapidRates, turretStationCount: machineProfile.turretStationCount, turretIndexing: machineProfile.turretIndexing,
 			cAxisTravel: machineProfile.cAxisTravel, rotaryFeedRule: machineProfile.rotaryFeedRule, rotaryFeedScale: machineProfile.rotaryFeedScale,
@@ -409,6 +435,8 @@ function hasConfiguredValue(config, key) {
 }
 
 module.exports = {
+	getProfileConfigurationTarget: machineProfileConfigurationTarget,
+	getMachineProfileState,
 	normalizeMachineWorkOffsets,
 	getDocumentWorkOffsets,
 	saveDocumentWorkOffsets,
