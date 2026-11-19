@@ -57,8 +57,9 @@ opacity, tooltip, and playback visibility are checked. Real scrubber seeks
 verify the retained-C readout at mode-only blocks, turning moves, and a stop,
 including backward seeks. A screenshot captures the turning state for review.
 
-An orphan-alert fixture verifies one real Warning diagnostic for repeated uses
-of the same undefined macro, its source range and off instructions, and the
+An orphan-alert fixture verifies that numeric and named references covered by
+Alias header declarations produce no cautions. It verifies one real Warning diagnostic for
+repeated uses of an undefined macro, its source range and off instructions, and the
 registered per-file toggle clearing and restoring diagnostics. Closing and
 reopening the file preserves the off choice without editing the source. Node
 tests additionally verify saved-state reload, Settings inheritance, file

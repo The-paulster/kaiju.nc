@@ -2,6 +2,10 @@
 
 All notable changes to the "KAIJU.NC" extension will be documented in this file.
 
+## [Unreleased]
+
+- Alert and Orphan Killer accept existing KAIJU Alias header declarations for both numeric and named macro reads.
+
 ## [0.6.4]
 
 - Added a setting to disable multiple comment-parenthesis warnings.

@@ -45,5 +45,8 @@ macro engine. Add shared macro parsing to Meta, then render the result here.
 Alert's per-file On/Off preference affects only editor cautions. Orphan Killer
 continues to show its full report when explicitly opened.
 
+The shared inspector uses KAIJU Alias's header declarations for both numeric
+and named reads. The unused assignment check counts executable assignments.
+
 
 `getOrphanSettingsSnapshot(document)` returns saved choices and effective options, including the normalized Live toggle, for File Settings.

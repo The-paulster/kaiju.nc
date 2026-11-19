@@ -10,6 +10,8 @@ from `MetaMacroInspection`. It returns `{ undefinedUses, unusedDefinitions }`;
 each item contains `macro`, `name`, deduplicated one-based `lines`, and exact
 zero-based `{ line, start, end }` occurrences with exclusive end. Pass the
 owner-provided Orphan Killer options to share configured ignored ranges.
+Macros declared by `MetaMacroEngine.buildAliasEntries` are excluded from
+`undefinedUses` when Alias supplies a name for them.
 This is source inspection, not proof of runtime assignment or call semantics.
 
 | Need | Import | Contract |

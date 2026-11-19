@@ -485,7 +485,7 @@
             "type": "boolean",
             "default": true,
             "scope": "resource",
-            "description": "Show a yellow caution at the first use of each macro never assigned in this file. KAIJU Quick Toggles > Orphan alerts saves an On/Off override for the current file; files without an override follow this setting."
+            "description": "Show a yellow caution at the first use of each macro without an assignment or an Alias declaration in this file. KAIJU Quick Toggles > Orphan alerts saves an On/Off override for the current file; files without an override follow this setting."
           },
           "kaijuNC.alerts.rapidFeed.enabled": {
             "type": "boolean",

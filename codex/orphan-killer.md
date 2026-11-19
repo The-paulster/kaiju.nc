@@ -31,17 +31,17 @@ assignment. The left-side target is not itself counted as a reference.
 | `#100 = #100 + 1` | Yes | Yes |
 
 The report groups occurrences by variable. **Used but not defined** means at
-least one reference exists but no assignment to that variable appears
-anywhere in the document. **Defined but not used** means at least one
+least one reference exists but the document has neither an assignment nor an
+Alias declaration for that variable. **Defined but not used** means at least one
 assignment exists but no reference appears anywhere in the document. A macro
 can be assigned several times; this report does not evaluate whether each
 individual assignment contributes to a later result.
 
-Parenthesis comments and angle-bracket text are excluded from both scans.
-Thus `(#150 IS AN INPUT)` and `<#150>` do not count as references or
-definitions. A comment-only Alias declaration names a macro but does not
-assign it a value; an actual `#number = ...` line still supplies the
-definition.
+Executable references and assignments exclude parenthesis comments and
+angle-bracket text. The undefined-use check recognizes the same header comments
+as KAIJU Alias. For example, `(#100 = input start thickness)` before the first
+executable G/M block covers both `#100` and `#input_start_thickness`.
+The unused-definition check counts executable assignments.
 
 ## Reading a finding
 

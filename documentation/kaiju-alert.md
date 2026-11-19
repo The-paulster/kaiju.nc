@@ -31,8 +31,8 @@ messages, refresh lifecycle, and false-positive avoidance.
 ## Boundary
 
 The default-on `orphanAlerts.enabled` caution marks only the first occurrence
-of each macro used but never assigned anywhere in the file. It is a yellow
-Warning, not a claim that the macro is unset at runtime: a caller or controller
+of each macro used without an assignment or an Alias declaration in the file.
+It is a yellow Warning, not a claim that the macro is unset at runtime: a caller or controller
 may supply it. The message explains both off switches. Unused assignments do
 not produce this caution. It shares Orphan Killer's alias handling, protected
 text exclusions, and ignored ranges (default `1001-`); it performs no execution

@@ -5,6 +5,7 @@ const { updateDiagnostics, registerDiagnostics } = require("../src/kaijuAlert/di
 const { registerKaijuQuickToggles } = require("../src/kaijuQuickToggles");
 const { initializeAlertState, setOrphanAlertOverride } = require("../src/kaijuAlert/state");
 const { getOrphanAlertsEnabled } = require("../src/kaijuAlert/options");
+const { inspectOrphanMacros } = require("../src/kaijuOrphanKiller");
 
 function cautions(document) {
 	let result;
@@ -31,6 +32,36 @@ test("orphan cautions respect the shared ignore list and resolve defined aliases
 	try {
 		assert.equal(cautions(makeDocument("#140 = 0.2 (FINISH ALLOWANCE)\nG1 X#finish_allowance Y#199")).length, 0);
 	} finally { configurationValues.delete("kaijuNC.orphanKiller.ignoredMacros"); }
+});
+
+test("orphan checks accept the same header declarations as Alias regardless of heading", () => {
+	const document = makeDocument([
+		"<C18-528-19T>",
+		"(----------operator setup----------)",
+		"(#100 = input start thickness)",
+		"(#101 = input start diameter)",
+		"(#103 = gaikei tool use counter)",
+		"(#104 = tanmen tool use counter)",
+		"(----cutting conditions [TANMEN]----)",
+		"#131 = 0.80 (min feed)",
+		"(--shadow register/maths/switches--)",
+		"(#160 shadow start thickness)",
+		"(#161 = shadow start diameter)",
+		"(#198)",
+		"M86 (close door)",
+		"(#199 = too late for Alias)",
+		"IF [#100 GT 24.50] GOTO 182",
+		"IF [#input_start_diameter LT 530.00] GOTO 182",
+		"IF [#gaikei_tool_use_counter GT 10] GOTO 182",
+		"IF [#160 GT #shadow_start_diameter] GOTO 182",
+		"IF [#198 GT #199] GOTO 182",
+		"N182 M30"
+	].join("\n"));
+	const warnings = cautions(document);
+	assert.deepEqual(warnings.map(item => document.lineAt(item.range.start.line).text.slice(item.range.start.character, item.range.end.character)), ["#198", "#199"]);
+	const report = inspectOrphanMacros(document);
+	assert.deepEqual(report.undefinedUses.map(item => item.macro), ["#198", "#199"]);
+	assert.deepEqual(report.unusedDefinitions.map(item => item.macro), ["#131"]);
 });
 
 test("orphan toggle persists per file, refreshes diagnostics immediately and follows Settings for other files", async () => {

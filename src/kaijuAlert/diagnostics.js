@@ -212,7 +212,7 @@ function makeOrphanMacroWarnings(document) {
 		const first = item.occurrences[0];
 		const diagnostic = new vscode.Diagnostic(
 			new vscode.Range(first.line, first.start, first.line, first.end),
-			`${item.macro} is used but never assigned in this file. It may be supplied by a calling program or the controller. Turn off via KAIJU Quick Toggles > Orphan alerts for this file, or disable Orphan Alerts in Settings.`,
+			`${item.macro} is used without an assignment or an Alias declaration in this file. It may be supplied by a calling program or the controller. Turn off via KAIJU Quick Toggles > Orphan alerts for this file, or disable Orphan Alerts in Settings.`,
 			vscode.DiagnosticSeverity.Warning
 		);
 		diagnostic.source = DIAGNOSTIC_SOURCE;

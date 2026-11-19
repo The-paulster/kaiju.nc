@@ -87,7 +87,15 @@ async function run() {
   }
   // Exercise the orphan caution and file toggle through the real extension host.
   const orphanFile = path.join(process.env.KAIJU_TEST_WORKSPACE, 'orphan-alert.nc');
-  fs.writeFileSync(orphanFile, 'G01 X#199 Y#199\nM30\n');
+  fs.writeFileSync(orphanFile, [
+    '(----------operator setup----------)',
+    '(#100 = input start thickness)',
+    '(#101 = input start diameter)',
+    'G01 X#100 Y#input_start_diameter Z#199',
+    'G01 X#199',
+    'M30',
+    ''
+  ].join('\n'));
   const orphanDocument = await vscode.workspace.openTextDocument(vscode.Uri.file(orphanFile));
   await vscode.window.showTextDocument(orphanDocument, vscode.ViewColumn.One);
   const orphanCautions = () => vscode.languages.getDiagnostics(orphanDocument.uri).filter(item => item.code === 'orphanMacro');

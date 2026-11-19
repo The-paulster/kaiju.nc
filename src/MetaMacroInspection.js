@@ -39,7 +39,7 @@ function inspectOrphanMacros(document, options = {}) {
 
 	return {
 		undefinedUses: [...references.keys()]
-			.filter(macro => !definitions.has(macro))
+			.filter(macro => !definitions.has(macro) && !macroAliases.has(macro))
 			.sort(compareMacroNames)
 			.map(macro => makeResultItem(macro, references.get(macro), macroAliases)),
 		unusedDefinitions: [...definitions.keys()]
