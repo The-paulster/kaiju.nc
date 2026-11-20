@@ -29,6 +29,7 @@ async function visionFrame(browser) {
 
 async function checkVision(browser, request, artifactDirectory) {
   let frame = await visionFrame(browser);
+  if (request.programmedWorkOffsets) return checkProgrammedWorkOffsets(browser, frame, request, artifactDirectory);
   await frame.locator('#plane').selectOption('xy');
   if (request.retainedCAxis) return checkRetainedCAxis(browser, frame, request, artifactDirectory);
   await retry(async () => {
@@ -77,6 +78,66 @@ async function checkVision(browser, request, artifactDirectory) {
     }, 'Real playback seeks to the expected position');
   }
   console.log(`PASS ${request.file}: real WebGL pixels, Dual View and forward/reverse playback`);
+}
+
+async function checkProgrammedWorkOffsets(browser, frame, request, artifactDirectory) {
+  await frame.locator('#plane').selectOption('xz');
+  await frame.locator('#offsetsToggle').click();
+  assert.match(await frame.locator('#workReferenceShift').innerText(), /X10 Y-20 Z320/);
+  await frame.locator('#offsetsToggle').click();
+  await frame.locator('#viewToggle').click();
+  await frame.locator('#zeroLines').check();
+  await frame.locator('#viewToggle').click();
+  await retry(async () => {
+    assert.equal(await frame.locator('line[data-zero-frame="G54"][y1="-100"][y2="-100"]').count(), 1);
+    assert.equal(await frame.locator('line[data-zero-frame="G53"][y1="0"][y2="0"]').count(), 1);
+  }, 'Vision projects both starting origins in machine coordinates');
+  await frame.locator('#motionTableToggle').click();
+  await retry(async () => {
+    const table = frame.locator('#visionTableWrap');
+    assert.ok(await table.isVisible());
+    const text = await table.textContent();
+    assert.match(text, /G10 L2 P1 writes G54/);
+    assert.match(text, /P0 common shift is unsupported/);
+    const firstMove = table.locator('tbody tr').first();
+    assert.match(await firstMove.locator('td').nth(5).innerText(), /Z0\.000/);
+    assert.match(await firstMove.locator('td').nth(6).innerText(), /Z0\.000/);
+    assert.ok(await frame.getByText('Work-offset warning', { exact: true }).isVisible());
+  }, 'Vision renders the work-offset write in the motion table');
+  const stopHover = await frame.evaluate(() => {
+    const stop = data.rows.find(row => row.markerKind === 'programEnd');
+    return makePointHoverHtml(stop.position, stop);
+  });
+  assert.match(stopHover, /G53/);
+  assert.match(stopHover, /Z-250\.000/);
+  await frame.locator('#visionTableWrap').screenshot({ path: path.join(artifactDirectory, request.file + '-table.png') });
+  await frame.locator('#playbackToggle').click();
+  let rows;
+  await retry(async () => {
+    frame = await visionFrame(browser);
+    const data = await frame.evaluate(() => JSON.parse(document.getElementById('vision-data').textContent));
+    assert.equal(data.playback?.autoStart, true);
+    rows = data.rows.filter(row => [2, 3, 4, 7].includes(row.lineNumber));
+    assert.deepEqual(rows.map(row => row.type), ['motion', 'event', 'motion', 'event']);
+    assert.deepEqual(rows[0].points.at(-1), { x: 20, y: -20, z: 120 });
+    assert.deepEqual(rows[1].point, rows[0].points.at(-1));
+    assert.deepEqual(rows[2].points[0], rows[1].point);
+    assert.deepEqual(rows[2].points.at(-1), { x: 30, y: -20, z: 130 });
+    assert.deepEqual(data.rows.find(row => row.lineNumber === 6).points.at(-1), { x: 0, y: 0, z: -250 });
+    assert.equal(rows[3].coordinateSystem, 'G53');
+  }, 'Vision shows the work-offset write between the two moves');
+  for (const [row, z] of [[rows[0], 20], [rows[1], -10], [rows[2], 0], [rows[3], -250], [rows[1], -10], [rows[0], 20]]) {
+    await frame.locator('#playbackScrubber').evaluate((input, value) => {
+      input.value = String(value); input.dispatchEvent(new Event('input', { bubbles: true }));
+    }, row.executionIndex + 1);
+    await retry(async () => {
+      assert.match(await frame.locator('#playbackPosition').textContent(), new RegExp(`Event ${row.executionIndex + 1} /`));
+      const location = await frame.evaluate(() => getPlaybackLocation(getProjectedPlaneData(getPrimaryPlaneKey(), planes[getPrimaryPlaneKey()])));
+      assert.equal(location.position.z, z);
+      assert.ok(location.point);
+    }, 'Vision restores the correct work coordinates on each seek');
+  }
+  console.log('PASS programmed work offsets: real Vision table, path placement and forward/reverse playback');
 }
 
 async function checkRetainedCAxis(browser, frame, request, artifactDirectory) {
@@ -138,7 +199,7 @@ async function checkRetainedCAxis(browser, frame, request, artifactDirectory) {
 }
 
 async function checkProfileUI(browser, request, artifacts) {
-  if (request.phase === 'unavailable' || request.phase === 'scope') {
+  if (['unavailable', 'scope', 'sharedWorkShift'].includes(request.phase)) {
     const frame = await retry(async () => {
       for (const page of browser.contexts().flatMap(context => context.pages())) for (const frame of page.frames()) {
         try {
@@ -149,6 +210,15 @@ async function checkProfileUI(browser, request, artifacts) {
     }, 'Locate profile panel');
     const text = await frame.locator('body').innerText();
     assert.match(text, request.phase === 'unavailable' ? /Profile unavailable/ : /Saved in: Workspace/);
+    if (request.phase === 'sharedWorkShift') {
+      await frame.locator('#offsetsTab').click();
+      assert.match(await frame.locator('#workReferenceShiftHelp').innerText(), /shared touch-off puts work Z0 at machine Z\+100/);
+      for (const [axis, value] of [['X', '10'], ['Y', '-20'], ['Z', '320']]) {
+        await frame.locator('#workShift' + axis).fill(value);
+      }
+      await frame.locator('#save').click();
+      await retry(async () => assert.match(await frame.locator('#notice').innerText(), /Profiles saved/), 'Save the shared work reference shift');
+    }
     await frame.locator('body').screenshot({path:path.join(artifacts, `profile-${request.phase}.png`)});
     return;
   }

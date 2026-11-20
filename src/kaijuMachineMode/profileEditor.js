@@ -2,7 +2,10 @@
 // validation and interpretation remain in MetaGCodeDialect.
 const vscode = require("vscode");
 const {
+	G_CODE_OPERATIONS,
 	G_CODE_OPERATION_DEFINITIONS,
+	STANDARD_WORK_OFFSET_TARGETS,
+	WORK_OFFSET_WRITE_RULES,
 	getGCodeDialectProfiles,
 	getGCodeDialectProfile,
 	getBuiltInGCodeDialectProfiles,
@@ -129,14 +132,21 @@ function serializeBindingTable(table) {
 			letter: binding.letter || "G",
 			code: binding.code,
 			requiredWords: [...(binding.requiredWords || [])],
-			argumentWord: binding.argumentWord
+			argumentWord: binding.argumentWord,
+			workOffsetWrite: binding.workOffsetWrite
 		} : null];
 	}));
 }
 
 function renderGCodeProfilesHtml(profiles, currentProfileId, loadError, notice, scope = "User") {
 	const nonce = makeWebviewNonce();
-	const initialData = JSON.stringify({ profiles, currentProfileId, operations: G_CODE_OPERATION_DEFINITIONS, cycles: getCannedCycles().map(({ id, label, mode, commonCode, support }) => ({ id, label, mode, commonCode, support })), loadError, notice }).replace(/</g, "\\u003c");
+	const initialData = JSON.stringify({
+		profiles, currentProfileId, operations: G_CODE_OPERATION_DEFINITIONS,
+		coordinateSetting: G_CODE_OPERATIONS.COORDINATE_SETTING,
+		workOffsetTargets: STANDARD_WORK_OFFSET_TARGETS, workOffsetRules: WORK_OFFSET_WRITE_RULES,
+		cycles: getCannedCycles().map(({ id, label, mode, commonCode, support }) => ({ id, label, mode, commonCode, support })),
+		loadError, notice
+	}).replace(/</g, "\\u003c");
 	return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -179,6 +189,8 @@ function renderGCodeProfilesHtml(profiles, currentProfileId, loadError, notice, 
 	th { position: sticky; top: 0; background: var(--vscode-editor-background); }
 	td:first-child { width: 43%; }
 	.binding-input { max-width: 16rem; font-family: var(--vscode-editor-font-family); }
+	.offset-fields { display: grid; gap: 6px; margin-top: 6px; }
+	.offset-fields input { font-family: var(--vscode-editor-font-family); }
 	.operation-code { color: var(--vscode-descriptionForeground); font-family: var(--vscode-editor-font-family); font-size: .9em; }
 	.hidden { display: none; }
 </style>
@@ -197,7 +209,7 @@ function renderGCodeProfilesHtml(profiles, currentProfileId, loadError, notice, 
 		<div class="profile-actions"><h2 id="profileHeading"></h2><button id="deleteProfile" type="button">Delete</button><button id="saveProfile" class="primary" type="button" disabled>Save profiles</button><button id="useProfile" class="primary" type="button">Use for this program</button></div>
 		<div class="field"><label for="profileName">Profile name</label><input id="profileName" maxlength="80" placeholder="My controller"></div>
 		<div class="field"><label for="profileDescription">Description</label><textarea id="profileDescription" maxlength="240" placeholder="Optional notes about this controller."></textarea></div>
-		<p class="key-help">Each row is one KAIJU function. Enter a G word such as <code>G98</code>, or an M word such as <code>M45</code> for C-axis mode. Use <code>G50 S</code> when the function reads an <code>S</code> companion word. Leave a cell blank to leave that function unbound. Reusing a word in this table clears its previous binding.</p>
+		<p class="key-help">Each row is one KAIJU function. Enter a G word such as <code>G98</code>, or an M word such as <code>M45</code> for C-axis mode. Use <code>G50 S</code> when the function reads an <code>S</code> companion word. Use <code>G10 L2 P</code> on Coordinate setting to enable work-offset writes. Leave a cell blank to unbind it. Reusing a word in this table clears its previous binding.</p>
 		<div class="binding-section">
 			<h2>Bindings</h2>
 			<div class="tabs"><button class="mode-tab primary" data-mode="mill" type="button">Mill bindings</button><button class="mode-tab" data-mode="lathe" type="button">Lathe bindings</button></div>
@@ -258,8 +270,19 @@ function renderGCodeProfilesHtml(profiles, currentProfileId, loadError, notice, 
 	function renderFunctionRow(operation, definition, profile, editable, bindingMode) {
 		const binding = profile.bindings[bindingMode][operation];
 		const letter = definition.wordLetter || 'G';
-		const value = binding ? (binding.letter || 'G') + formatCode(binding.code) + (binding.requiredWords && binding.requiredWords.length ? ' ' + binding.requiredWords.join(' ') : '') : '';
-		return '<tr><td><strong>' + escapeHtml(definition.label || operation) + '</strong><div class="operation-code">' + escapeHtml(operation) + '</div></td><td><input class="binding-input" data-operation="' + escapeAttribute(operation) + '" value="' + escapeAttribute(value) + '" placeholder="Unbound" title="' + letter + ' word, optionally followed by one companion letter"' + (editable ? '' : ' disabled') + '></td></tr>';
+		const write = binding && binding.workOffsetWrite;
+		const suffix = write ? ' L' + write.l + ' P' : binding && binding.requiredWords.length ? ' ' + binding.requiredWords.join(' ') : '';
+		const value = binding ? (binding.letter || 'G') + formatCode(binding.code) + suffix : '';
+		const disabled = editable ? '' : ' disabled';
+		const title = operation === initial.coordinateSetting ? 'G word or G word with L value and P, such as G10 L2 P' : letter + ' word, optionally followed by one companion letter';
+		return '<tr><td><strong>' + escapeHtml(definition.label || operation) + '</strong><div class="operation-code">' + escapeHtml(operation) + '</div></td><td><input class="binding-input" data-operation="' + escapeAttribute(operation) + '" value="' + escapeAttribute(value) + '" placeholder="Unbound" title="' + title + '"' + disabled + '>' + (write ? renderOffsetFields(write, disabled) : '') + '</td></tr>';
+	}
+	function renderOffsetFields(write, disabled) {
+		const ruleOptions = Object.entries(initial.workOffsetRules).map(([key, label]) =>
+			'<option value="' + escapeAttribute(key) + '"' + (write.rule === key ? ' selected' : '') + '>' + escapeHtml(label) + '</option>').join('');
+		const targets = Object.entries(write.targets).map(([p, frame]) => 'P' + p + '=' + frame).join(', ');
+		return '<div class="offset-fields"><label>Write rule <select data-offset-field="rule"' + disabled + '>' + ruleOptions + '</select></label>'
+			+ '<label>P to work frame <input data-offset-field="targets" value="' + escapeAttribute(targets) + '"' + disabled + '></label></div>';
 	}
 	function renderBindings(profile, editable) {
 		if (!profile) { bindingsBody.innerHTML = ''; return; }
@@ -278,10 +301,18 @@ function renderGCodeProfilesHtml(profiles, currentProfileId, loadError, notice, 
 		}).join('');
 	}
 	function formatCode(code) { return Number.isInteger(Number(code)) ? String(Number(code)) : String(code); }
-	function parseBinding(value, operation) {
+	function parseBinding(value, operation, previous) {
 		const text = String(value || '').trim();
 		if (!text) return null;
 		const letter = initial.operations[operation].wordLetter || 'G';
+		if (operation === initial.coordinateSetting) {
+			const write = /^G\\s*(\\d+(?:\\.\\d+)?)\\s+L(\\d+)\\s+P$/i.exec(text);
+			if (write && Number.isSafeInteger(Number(write[2]))) {
+				const defaults = previous && previous.workOffsetWrite || { rule: 'modal', targets: initial.workOffsetTargets };
+				return { letter, code: Number(write[1]), requiredWords: [], workOffsetWrite: { ...defaults, l: Number(write[2]) } };
+			}
+			if (!/^G\\s*\\d+(?:\\.\\d+)?$/i.test(text)) throw new Error('Enter a G word or a work-offset binding such as G10 L2 P.');
+		}
 		const match = /^([GM])\\s*(\\d+(?:\\.\\d+)?)\\s*(?:([A-Z])\\s*)?$/i.exec(text);
 		if (!match || match[1].toUpperCase() !== letter) throw new Error('Use a ' + letter + ' word or leave the cell blank.');
 		const companion = match[3] ? match[3].toUpperCase() : undefined;
@@ -291,13 +322,24 @@ function renderGCodeProfilesHtml(profiles, currentProfileId, loadError, notice, 
 	function setBinding(operation, value, bindingMode) {
 		const selected = getSelected();
 		if (!isCustom(selected)) return;
-		const binding = parseBinding(value, operation);
+		const binding = parseBinding(value, operation, selected.bindings[bindingMode][operation]);
 		selected.bindings[bindingMode][operation] = binding;
 		if (binding) {
 			for (const [otherOperation, otherBinding] of Object.entries(selected.bindings[bindingMode])) {
 				if (otherOperation !== operation && bindingKey(otherBinding) === bindingKey(binding)) selected.bindings[bindingMode][otherOperation] = null;
 			}
 		}
+	}
+	function parseOffsetTargets(value) {
+		const targets = {};
+		for (const pair of value.split(',')) {
+			const match = /^P([1-9]\\d*)\\s*=\\s*(G5[4-9])$/i.exec(pair.trim());
+			if (!match || !Number.isSafeInteger(Number(match[1])) || Object.hasOwn(targets, match[1])) {
+				throw new Error('Use distinct P values mapped to G54 through G59, for example P1=G54, P2=G55.');
+			}
+			targets[match[1]] = match[2].toUpperCase();
+		}
+		return targets;
 	}
 	function escapeHtml(value) { return String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;'); }
 	function escapeAttribute(value) { return escapeHtml(value); }
@@ -310,6 +352,20 @@ function renderGCodeProfilesHtml(profiles, currentProfileId, loadError, notice, 
 	document.getElementById('cycleCodex').addEventListener('click', event => { event.preventDefault(); vscode.postMessage({ type: 'openCycleCodex', topic: 'cannedCycles' }); });
 	cyclesBody.addEventListener('click', event => { const link = event.target.closest('[data-cycle-codex]'); if (link) { event.preventDefault(); vscode.postMessage({ type: 'openCycleCodex', topic: link.dataset.cycleCodex }); } });
 	for (const body of [bindingsBody, cyclesBody]) body.addEventListener('change', event => { const input = event.target.closest('.binding-input'); if (!input) return; try { setBinding(input.dataset.operation, input.value, body === cyclesBody ? cycleMode : mode); markDirty(); showNotice(''); renderBindings(getSelected(), true); renderCycles(getSelected(), true); } catch (error) { showNotice(error.message, true); input.focus(); } });
+	bindingsBody.addEventListener('change', event => {
+		const field = event.target.dataset.offsetField;
+		const selected = getSelected();
+		if (!field || !isCustom(selected)) return;
+		try {
+			const write = selected.bindings[mode][initial.coordinateSetting].workOffsetWrite;
+			write[field] = field === 'targets' ? parseOffsetTargets(event.target.value) : event.target.value;
+			markDirty();
+			showNotice('');
+		} catch (error) {
+			showNotice(error.message, true);
+			event.target.focus();
+		}
+	});
 	for (const tab of document.querySelectorAll('.mode-tab')) tab.addEventListener('click', () => { mode = tab.dataset.mode; render(); });
 	for (const tab of document.querySelectorAll('.cycle-mode-tab')) tab.addEventListener('click', () => { cycleMode = tab.dataset.mode; render(); });
 	saveProfile.addEventListener('click', () => { if (dirty) vscode.postMessage({ type: 'saveGCodeProfiles', profiles: customProfiles }); });

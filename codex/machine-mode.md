@@ -106,6 +106,12 @@ C-axis mode rows accept M words. Both built-in lathe profiles use `M45/M46`
 for engagement/disengagement. Polar interpolation has separate on/off bindings.
 These are KAIJU's profile defaults; verify the bindings against your machine.
 
+The **Coordinate setting** row in FANUC / ISO and DMG MORI recognizes
+`G10 L2 P1` through `G10 L2 P6` as writes to G54 through G59. In a custom
+profile, use `G10 L2 P` in that row to set the command, then edit its P map
+and write rule. FANUC / ISO and DMG MORI Mill use G90 to replace and G91 to
+add. DMG MORI Lathe uses X/Z to replace and U/W to add.
+
 **Save profiles** stores custom tables in `kaijuNC.gCodeDialect.customProfiles`
 and confirms **Profiles saved.** It is disabled when there are no changes.
 **Use for this program** assigns the selected profile to the program that opened
@@ -155,6 +161,13 @@ Linear values use machine units and the profile's X convention; C uses degrees.
 Unspecified values are zero. Vision's **Apply** saves shared program offsets
 that take priority over machine defaults. **Reset to defaults** clears that
 program override. Merely changing a work frame does not create travel.
+
+Use **Shared work reference shift** in **Offsets** when all tools are touched
+off to the same reference. Enter the difference between the expected machine
+position of work zero and the position given by the work offset alone, for
+each affected axis. If work Z0 is at machine Z+100 and G54 lists Z−220,
+enter +320 for Z. The shift contributes to G54–G59 in Vision and timing
+estimates. G53 uses machine coordinates.
 
 ## Missing bindings and profile problems
 

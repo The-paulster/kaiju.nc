@@ -58,7 +58,7 @@ const G_CODE_OPERATION_DEFINITIONS = Object.freeze({
 	[G_CODE_OPERATIONS.C_AXIS_DISABLE]: operationDefinition({ wordLetter: "M", label: "C-axis mode off" }),
 	[G_CODE_OPERATIONS.DWELL]: operationDefinition(),
 	[G_CODE_OPERATIONS.MACHINE_COORDINATE]: operationDefinition(),
-	[G_CODE_OPERATIONS.COORDINATE_SETTING]: operationDefinition(),
+	[G_CODE_OPERATIONS.COORDINATE_SETTING]: operationDefinition({ label: "Coordinate setting" }),
 	[G_CODE_OPERATIONS.WORK_COORDINATE_1]: operationDefinition({ statusGroup: "coordinateSystem", label: "Work coordinate system 1", coordinateSystem: "G54" }),
 	[G_CODE_OPERATIONS.WORK_COORDINATE_2]: operationDefinition({ statusGroup: "coordinateSystem", label: "Work coordinate system 2", coordinateSystem: "G55" }),
 	[G_CODE_OPERATIONS.WORK_COORDINATE_3]: operationDefinition({ statusGroup: "coordinateSystem", label: "Work coordinate system 3", coordinateSystem: "G56" }),
@@ -72,13 +72,21 @@ function operationDefinition(value = {}) {
 	return Object.freeze(Object.assign({}, value));
 }
 
+const STANDARD_WORK_OFFSET_TARGETS = Object.freeze({
+	1: "G54", 2: "G55", 3: "G56", 4: "G57", 5: "G58", 6: "G59"
+});
+const WORK_OFFSET_WRITE_RULES = Object.freeze({
+	modal: "Follow distance mode",
+	absolute: "Always replace",
+	latheAddresses: "X/Z replace, U/W add"
+});
 const COMMON_BINDINGS = Object.freeze({
 	[G_CODE_OPERATIONS.MOTION_RAPID]: binding(0),
 	[G_CODE_OPERATIONS.MOTION_LINEAR]: binding(1),
 	[G_CODE_OPERATIONS.MOTION_ARC_CW]: binding(2),
 	[G_CODE_OPERATIONS.MOTION_ARC_CCW]: binding(3),
 	[G_CODE_OPERATIONS.DWELL]: binding(4),
-	[G_CODE_OPERATIONS.COORDINATE_SETTING]: binding(10),
+	[G_CODE_OPERATIONS.COORDINATE_SETTING]: binding(10, { workOffsetWrite: { l: 2, rule: "modal" } }),
 	[G_CODE_OPERATIONS.PLANE_XY]: binding(17),
 	[G_CODE_OPERATIONS.PLANE_XZ]: binding(18),
 	[G_CODE_OPERATIONS.PLANE_YZ]: binding(19),
@@ -139,6 +147,7 @@ const BUILT_IN_G_CODE_DIALECT_PROFILES = Object.freeze({
 				[G_CODE_OPERATIONS.CYCLE_RETURN_R]: binding(99)
 			},
 			lathe: {
+				[G_CODE_OPERATIONS.COORDINATE_SETTING]: binding(10, { workOffsetWrite: { l: 2, rule: "latheAddresses" } }),
 				[G_CODE_OPERATIONS.FEED_PER_MINUTE]: binding(98),
 				[G_CODE_OPERATIONS.FEED_PER_REVOLUTION]: binding(99),
 				[G_CODE_OPERATIONS.POLAR_INTERPOLATION_ENABLE]: binding(12.1),
@@ -166,8 +175,25 @@ function binding(code, options = {}) {
 		letter,
 		code: numericCode,
 		requiredWords: Object.freeze(requiredWords),
-		argumentWord
+		argumentWord,
+		...(options.workOffsetWrite === undefined ? {} : { workOffsetWrite: normalizeWorkOffsetWrite(options.workOffsetWrite) })
 	});
+}
+
+function normalizeWorkOffsetWrite(write) {
+	if (!write || !Number.isSafeInteger(write.l) || write.l < 0 || typeof write.rule !== "string" || !Object.hasOwn(WORK_OFFSET_WRITE_RULES, write.rule)) {
+		throw new Error("Work-offset writes need a nonnegative integer L value and a valid write rule.");
+	}
+	const targets = write.targets === undefined ? STANDARD_WORK_OFFSET_TARGETS : write.targets;
+	if (!targets || typeof targets !== "object" || Array.isArray(targets) || !Object.keys(targets).length) {
+		throw new Error("Work-offset writes need a P-to-work-frame map.");
+	}
+	for (const [parameter, frame] of Object.entries(targets)) {
+		if (!/^[1-9]\d*$/.test(parameter) || !Number.isSafeInteger(Number(parameter)) || typeof frame !== "string" || !/^G5[4-9]$/.test(frame)) {
+			throw new Error("Work-offset writes map positive integer P values to G54 through G59.");
+		}
+	}
+	return Object.freeze({ l: write.l, rule: write.rule, targets: Object.freeze({ ...targets }) });
 }
 
 function makeBindingTable(...sources) {
@@ -185,6 +211,9 @@ function makeBindingTable(...sources) {
 			}
 			if ((candidate.letter || "G") !== (G_CODE_OPERATION_DEFINITIONS[operation].wordLetter || "G")) {
 				throw new Error(`${operation} requires a ${(G_CODE_OPERATION_DEFINITIONS[operation].wordLetter || "G")} word.`);
+			}
+			if (candidate.workOffsetWrite && (operation !== G_CODE_OPERATIONS.COORDINATE_SETTING || candidate.requiredWords.length)) {
+				throw new Error("Work-offset writes belong on the coordinate-setting binding without companion-word requirements.");
 			}
 
 			const triggerKey = getBindingTriggerKey(candidate);
@@ -404,6 +433,8 @@ function validateProfiles(profiles) {
 }
 
 module.exports = {
+	STANDARD_WORK_OFFSET_TARGETS,
+	WORK_OFFSET_WRITE_RULES,
 	G_CODE_OPERATIONS,
 	G_CODE_OPERATION_DEFINITIONS,
 	G_CODE_DIALECT_PROFILES: BUILT_IN_G_CODE_DIALECT_PROFILES,

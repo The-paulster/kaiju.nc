@@ -4,6 +4,14 @@ All notable changes to the "KAIJU.NC" extension will be documented in this file.
 
 ## [Unreleased]
 
+## [0.6.5]
+
+- Vision keeps start and stop readouts in the frame of the commanded point when work offsets shift the plotted path.
+
+- Added a shared X/Y/Z work reference shift in Machine Profile → Offsets for machines where all tools use the same touch-off reference.
+
+- Vision and shared motion analysis apply programmed G54–G59 work-offset writes from `G10 L2` in the FANUC / ISO and DMG MORI profiles. The G-code profile editor exposes the work-frame map and write rule.
+
 - Alert and Orphan Killer accept existing KAIJU Alias header declarations for both numeric and named macro reads.
 
 ## [0.6.4]

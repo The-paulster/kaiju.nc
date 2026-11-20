@@ -169,6 +169,23 @@ frame and its destination using the newly active frame. A G53 move therefore
 ends at its authored machine-coordinate target rather than inheriting the
 previous work offset.
 
+Labels and hovers use the start position's original frame and the destination's
+commanded frame. A stop after G53 retains that machine-coordinate endpoint
+in the node label, hover, and playback.
+
+When Vision encounters a bound `G10 L2` write, **Motion table** opens the
+rows for inspection. The Offsets panel supplies initial values for the
+run. Each write applies to later moves, preserves omitted axes and the tool's
+physical position, and stays local to the analysis. A selected display reference
+uses its starting origin for the whole plot. The motion table flags unresolved
+or unsupported writes, including the P0 common shift and extended L20 frames.
+The summary shows a warning when a write is skipped.
+
+When the machine profile has a shared work reference shift, the **Offsets**
+panel lists it separately. The editable values remain the starting work
+offsets. The plotted path and zero lines incorporate the shift using the
+selected display reference.
+
 After a non-modal G53 move, or whenever the active work frame changes, Vision
 rebases its stored position into the frame used by the next command. An X-only
 move therefore preserves the tool's physical Y/Z position rather than treating

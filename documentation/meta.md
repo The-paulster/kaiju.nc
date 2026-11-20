@@ -52,11 +52,18 @@ the relevant execution context. See the data-access contract for returned fields
 `saveDocumentWorkOffsets(document, offsets)` saves or clears an override,
 migrates the legacy entry, and emits `onDidChangeWorkOffsets` for report refresh.
 Machine-change events remain separate so offset edits do not reset view planes.
+`MetaMachineMode` normalizes the machine profile's signed X/Y/Z
+`workReferenceShift` and supplies it separately from the resolved work offsets.
+`MetaMotionEngine.getWorkFrameDisplayOffset` applies the shift to G54–G59
+when converting between frames, including the chosen display reference.
+Vision uses the same helper for the starting zero lines.
 `MetaMotionEngine` rebases position into the destination frame before computing
 travel/time, preserves physical axes across frame changes and non-modal G53,
 and projects C offsets into rotary rendering. Returned `pathCoordinateSystem`
-identifies the calculation path's frame; displayed start/end coordinates may
-retain their respective source/destination frames.
+identifies the calculation path's frame. Displayed start/end coordinates
+retain their source/destination frames. Non-motion blocks preserve the last
+position's frame, while coordinate writes update the position reading for the
+affected frame.
 
 `MetaMacroEngine` resolves indirect numeric variables such as `#[#100]`,
 computed addresses such as `#[#100+1]`, and nested indirect reads. The same
@@ -169,7 +176,11 @@ Work-frame selection is dialect-owned through `coordinate.work1` to
 `coordinate.work6`, with G54-G59 defaults in both mode tables. Each operation
 selects a stable G54-G59 offset slot in MetaMotionEngine. The profile spelling
 appears in Sense; rebinding or unbinding never falls back to a literal selector.
-The shared offset storage and frame-rebasing calculations remain unchanged.
+An optional `workOffsetWrite` on the coordinate-setting binding supplies the L
+value, P-to-slot map, and replacement or increment rule. MetaMotionEngine
+applies the write to its run-local offsets after resolving the block's modal
+state. It rebases the current coordinates while preserving physical position.
+Coordinate-setting axes are excluded from motion and canned-cycle parameters.
 
 `MetaGCodeDialect` is a deliberately bounded rebinding layer. Authored G/M words
 resolve to stable operations such as `feed.perMinute`, `motion.linear`, or

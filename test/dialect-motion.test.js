@@ -47,6 +47,101 @@ test("both mode tables pre-bind work coordinate systems 1-6 to G54-G59", () => {
 	}
 });
 
+test("G10 L2 keeps the physical position and the plot reference when rewriting the active frame", () => {
+	const document = makeDocument("G90 G54 G0 X5 Y7 Z10\nG0 Z20\nG10 L2 P1 X0.00 Z-191.400\nG0 Z0");
+	const workOffsets = Object.freeze({ G54: Object.freeze({ x: 100, y: 30, z: 50 }) });
+	for (const gCodeDialectId of ["fanucIso", "dmgMori"]) {
+		const options = { machineMode: "mill", gCodeDialectId, rapidRate: 600, workOffsets, referenceFrame: "G54" };
+		const { rows } = motion.analyzeVisionRange(document, undefined, options);
+		assert.deepEqual(rows.map(row => row.type), ["motion", "event", "motion"]);
+		const [before, write, after] = rows;
+		assert.equal(write.instruction, "G10 L2 P1 writes G54");
+		assert.equal(write.markerKind, "workOffset");
+		for (const axis of ["x", "y", "z"]) assert.ok(Math.abs(write.point[axis] - before.points.at(-1)[axis]) < 1e-9);
+		assert.deepEqual(after.points[0], write.point);
+		assert.deepEqual(after.points.at(-1), { x: 5, y: 7, z: -241.4 });
+		assert.equal(after.end.y, 7);
+		const minutes = motion.analyzeChronobladeRange(document, undefined, options).rows.at(-1).timeSeconds / 60;
+		assert.ok(Math.abs(minutes - 261.4 / 600) < 1e-9);
+		const hover = motion.estimateMotionAtLine(document, 3, { code: 0 }, options);
+		assert.equal(hover.distance, after.distance);
+		assert.equal(options.workOffsets, workOffsets);
+		assert.equal(options.referenceWorkOffset, undefined);
+	}
+});
+
+test("executed incremental offset writes accumulate by occurrence and skip untaken writes", () => {
+	const document = makeDocument([
+		"G90 G54 G0 X0 Y0 Z0",
+		"#100=0",
+		"WHILE [#100 LT 2] DO1",
+		"#100=#100+1",
+		"G10 L2 P[1+1] Z[-#100*10] G91",
+		"G90 G55 G0 Z0",
+		"END1",
+		"IF [#100 EQ 1] THEN",
+		"G10 L2 P2 Z100",
+		"ENDIF",
+		"G0 Z5"
+	].join("\n"));
+	const options = {
+		machineMode: "mill", gCodeDialectId: "dmgMori", rapidRate: 600,
+		workOffsets: { G55: { z: 40 } },
+		executionTrace: buildExecutionTrace(document, { includeExecutionEntries: true })
+	};
+	const visibleRange = { start: { line: 5 }, end: { line: 10 } };
+	const full = motion.analyzeVisionRange(document, undefined, options).rows;
+	const events = full.filter(row => row.type === "event");
+	assert.deepEqual(events.map(row => row.lineNumber), [5, 5]);
+	assert.ok(events[0].executionIndex < events[1].executionIndex);
+	const selected = motion.analyzeVisionRange(document, visibleRange, options).rows;
+	assert.deepEqual(selected.filter(row => row.type === "motion").map(row => row.points.at(-1).z), [30, 10, 15]);
+	assert.equal(selected[0].coordinateSystem, "G55");
+});
+
+test("DMG MORI lathe writes use X/Z replacement and U/W increments", () => {
+	const document = makeDocument("G55 G0 X40 Z0\nG10 L2 P2 X50 Z-20\nG10 L2 P2 U4 W-5\nG0 X0 Z0");
+	const options = { machineMode: "lathe", gCodeDialectId: "dmgMori", xAxisMode: "diameter", rapidRate: 600,
+		workOffsets: { G55: { x: 100, z: 40 } } };
+	const { rows } = motion.analyzeVisionRange(document, undefined, options);
+	assert.deepEqual(rows.map(row => row.type), ["event", "event", "motion"]);
+	assert.deepEqual(rows[0].point, rows[1].point);
+	assert.deepEqual(rows[1].point, rows[2].points[0]);
+	assert.equal(rows[2].points.at(-1).x, 27);
+	assert.equal(rows[2].points.at(-1).z, -25);
+});
+
+test("unsupported G10 work-offset inputs do not move the tool or partially change offsets", () => {
+	const document = makeDocument([
+		"G0 X0 Y0 Z0", "G10 L10 P1 X900", "G10 L2 P0 X900", "G10 L20 P1 X900",
+		"G10 L2 X900", "G10 L2 P1 X900 Y#100", "G0 Z5"
+	].join("\n"));
+	const { rows } = motion.analyzeVisionRange(document, undefined, { machineMode: "mill", rapidRate: 600 });
+	assert.deepEqual(rows.filter(row => row.warnings.length).map(row => row.lineNumber), [3, 4, 5, 6]);
+	assert.equal(rows.filter(row => row.type === "motion").length, 1);
+	assert.deepEqual(rows.at(-1).points.at(-1), { x: 0, y: 0, z: 5 });
+});
+
+test("a custom coordinate setting binding can change the command, L value, P map and write rule", () => {
+	const custom = { id: "offset-dialect", label: "Offset dialect", bindings: { mill: {
+		[dialect.G_CODE_OPERATIONS.COORDINATE_SETTING]: { code: 110, workOffsetWrite: { l: 8, rule: "absolute", targets: { 10: "G55" } } },
+		[dialect.G_CODE_OPERATIONS.WORK_COORDINATE_2]: { code: 155 }
+	} } };
+	const options = { machineMode: "mill", gCodeDialectId: custom.id, rapidRate: 600, workOffsets: { G55: { z: 40 } } };
+	try {
+		dialect.setCustomGCodeDialectProfiles([custom]);
+		const doc = makeDocument("G54 G0 X0 Y0 Z0\nG91 G110 L8 P10 Z-10\nG90 G155 G0 Z0");
+		const { rows } = motion.analyzeVisionRange(doc, undefined, options);
+		assert.equal(rows[0].instruction, "G110 L8 P10 writes G55");
+		assert.equal(rows.at(-1).points.at(-1).z, -10);
+		delete custom.bindings.mill[dialect.G_CODE_OPERATIONS.COORDINATE_SETTING].workOffsetWrite;
+		dialect.setCustomGCodeDialectProfiles([custom]);
+		const legacy = motion.analyzeVisionRange(doc, undefined, options).rows;
+		assert.equal(legacy.length, 1);
+		assert.equal(legacy[0].points.at(-1).z, 40);
+	} finally { dialect.setCustomGCodeDialectProfiles([]); }
+});
+
 test("rebinding a work coordinate system preserves Vision geometry, timing and Sense meaning", () => {
 	const operation = dialect.G_CODE_OPERATIONS.WORK_COORDINATE_2;
 	const source = "G54 G0 X10 Y5 Z20\nG55\nG0 X0\nG1 X10 F100";
@@ -318,8 +413,10 @@ test("Vision draws its assumed start in the selected coordinate frame", () => {
 		referenceFrame: "G53"
 	});
 	const row = result.rows.find(candidate => candidate.type === "motion");
-	assert.equal(row.start.x, -100);
+	assert.equal(row.start.x, 0);
+	assert.equal(row.startCoordinateSystem, "G53");
 	assert.equal(row.end.x, 10);
+	assert.equal(row.endCoordinateSystem, "G54");
 	assert.equal(row.points[0].x, 0);
 	assert.equal(row.points.at(-1).x, 110);
 });
@@ -334,8 +431,10 @@ test("Vision preserves physical axes when the next move resumes the active work 
 		referenceFrame: "G53"
 	});
 	const row = result.rows.find(candidate => candidate.type === "motion" && candidate.coordinateSystem === "G54");
-	assert.equal(row.start.z, -350);
+	assert.equal(row.start.z, -250);
+	assert.equal(row.startCoordinateSystem, "G53");
 	assert.equal(row.end.z, -350);
+	assert.equal(row.endCoordinateSystem, "G54");
 	assert.equal(row.points[0].z, -250);
 	assert.equal(row.points.at(-1).z, -250);
 	assert.equal(row.points.at(-1).x, 150);
@@ -354,8 +453,25 @@ test("Vision preserves the prior work frame at the start of a G53 move", () => {
 
 	assert.equal(g53Row.start.x, 10);
 	assert.equal(g53Row.end.x, 0);
+	assert.equal(g53Row.startCoordinateSystem, "G54");
+	assert.equal(g53Row.endCoordinateSystem, "G53");
 	assert.equal(g53Row.points[0].x, 110);
 	assert.equal(g53Row.points.at(-1).x, 0);
+});
+
+test("Vision keeps the commanded Z0 at a stop after G53 even with a shared work shift", () => {
+	const document = makeDocument("G90 G54 G0 X0 Y0 Z0\nG53 G0 X0 Y0 Z0\nG54\n\nM30");
+	const options = {
+		machineMode: "mill", workReferenceShift: { z: 450 },
+		initialPosition: { coordinateSystem: "G53", x: 0, y: 0, z: 0 }
+	};
+	for (const referenceFrame of ["G53", "G54"]) {
+		const { rows: [workMove, machineMove, stop] } = motion.analyzeVisionRange(document, undefined, { ...options, referenceFrame });
+		assert.deepEqual([workMove.start.z, workMove.end.z, machineMove.end.z, stop.position.z], [0, 0, 0, 0]);
+		assert.equal(stop.coordinateSystem, "G53");
+		assert.deepEqual(stop.point, machineMove.points.at(-1));
+		assert.equal(workMove.points.at(-1).z - stop.point.z, 450);
+	}
 });
 
 test("only the profile G50 S binding supplies a CSS RPM limit", () => {

@@ -158,6 +158,9 @@ input[type=checkbox] { width:auto; } textarea { resize:vertical; }
 <div id="customTimes"></div><button id="addTiming" type="button">Add M code</button>
 </div>
 <div id="offsetsPane" role="tabpanel" aria-labelledby="offsetsTab" hidden>
+<h2>Shared work reference shift</h2>
+<p id="workReferenceShiftHelp" class="help">Use this when all tools are touched off to the same reference and the work origin in Vision needs to match that reference on the machine. Enter signed values in machine units, with X in the profile’s radius or diameter convention. If the G54 Z offset is −220 and the shared touch-off puts work Z0 at machine Z+100, enter +320 for Z. This shift applies to G54–G59. G53 uses machine coordinates.</p>
+${['X','Y','Z'].map(axis => `<div class="field"><label for="workShift${axis}">${axis} shift</label><input id="workShift${axis}" type="number" step="any" required aria-describedby="workReferenceShiftHelp"></div>`).join('')}
 <h2>Default work offsets</h2>
 <p class="help">Frame origins relative to G53 machine zero. X/Y/Z use machine units and the selected radius/diameter convention; C uses degrees. Vision and Chronoblade use these unless this program has saved offset overrides. Offsets shift coordinates; selecting another frame does not itself move the tool.</p>
 <table><thead><tr><th>Frame</th><th>X</th><th>Y</th><th>Z</th><th>C (degrees)</th></tr></thead><tbody>
@@ -174,6 +177,8 @@ let profiles = copy(initial.profiles), selectedId = initial.currentId, defaultId
 let dirty = false, busy = false;
 const keys = ['label','description','machineMode','gCodeDialectId','rapidRate','toolChangeSeconds','extraStationSeconds','cAxisCoordinates','cAxisResetOnDisable','requiresSemicolons','requiresPercentDelimiters','cssSurfaceSpeedUnit','maxSpindleRpm','cAxisTravel','rotaryFeedRule','rotaryFeedScale','startupFeedMode','startupPlane','startupDistanceMode','startupSpindleMode','turretStationCount','turretIndexing','rapidX','rapidY','rapidZ','rapidC'];
 const axisKeys = { rapidX: 'x', rapidY: 'y', rapidZ: 'z', rapidC: 'c' };
+const shiftKeys = { workShiftX: 'x', workShiftY: 'y', workShiftZ: 'z' };
+keys.push(...Object.keys(shiftKeys));
 const offsetKeys = {};
 for (const code of ['G54','G55','G56','G57','G58','G59']) for (const axis of ['x','y','z','c']) { const id = 'offset-' + code + '-' + axis; offsetKeys[id] = { code, axis }; keys.push(id); }
 const checkboxes = new Set(['cAxisResetOnDisable','requiresSemicolons','requiresPercentDelimiters']);
@@ -204,7 +209,12 @@ function list() {
 function render() {
  const profile = selected(); selectedId = profile.id;
  byId('heading').textContent = profile.label;
- for (const key of keys) { if (offsetKeys[key]) { const {code, axis} = offsetKeys[key]; byId(key).value = profile.workOffsets?.[code]?.[axis] ?? 0; } else if (checkboxes.has(key)) byId(key).checked = profile[key] === true; else byId(key).value = axisKeys[key] ? (profile.rapidRates && profile.rapidRates[axisKeys[key]]) ?? '' : profile[key]; }
+ for (const key of keys) {
+  if (offsetKeys[key]) { const {code, axis} = offsetKeys[key]; byId(key).value = profile.workOffsets?.[code]?.[axis] ?? 0; }
+  else if (shiftKeys[key]) byId(key).value = profile.workReferenceShift?.[shiftKeys[key]] ?? 0;
+  else if (checkboxes.has(key)) byId(key).checked = profile[key] === true;
+  else byId(key).value = axisKeys[key] ? (profile.rapidRates && profile.rapidRates[axisKeys[key]]) ?? '' : profile[key];
+ }
  feedHelp();
  renderTimes(); list(); controls();
 }
@@ -266,6 +276,7 @@ byId('createProfile').onclick = () => {
 for (const key of keys) byId(key).addEventListener('input', () => {
  if (selected().id === 'generic' || busy) return;
  if (offsetKeys[key]) { const {code, axis} = offsetKeys[key]; selected().workOffsets = { ...selected().workOffsets, [code]: { ...selected().workOffsets?.[code], [axis]: byId(key).value === '' ? null : Number(byId(key).value) } }; }
+ else if (shiftKeys[key]) selected().workReferenceShift = { ...selected().workReferenceShift, [shiftKeys[key]]: byId(key).value === '' ? null : Number(byId(key).value) };
  else if (axisKeys[key]) { selected().rapidRates = { ...selected().rapidRates, [axisKeys[key]]: byId(key).value === '' ? null : Number(byId(key).value) }; }
  else selected()[key] = checkboxes.has(key) ? byId(key).checked : numeric.has(key) ? (byId(key).value === '' ? null : Number(byId(key).value)) : byId(key).value;
  if (key === 'rotaryFeedRule') feedHelp();
@@ -273,6 +284,7 @@ for (const key of keys) byId(key).addEventListener('input', () => {
 });
 function send(type) {
  if (busy) return;
+ if (profiles.some(profile => Object.values(profile.workReferenceShift || {}).some(shift => !Number.isFinite(shift)))) { setTab('offsets'); notice('Shared work reference shift needs finite X, Y, and Z values.', true); return; }
  if (profiles.some(profile => Object.values(profile.workOffsets || {}).some(offset => ['x','y','z','c'].some(axis => offset[axis] !== undefined && (typeof offset[axis] !== 'number' || !Number.isFinite(offset[axis])))))) { setTab('offsets'); notice('Each work offset needs finite X/Y/Z/C values.', true); return; }
  if (profiles.some(profile => !profile.label.trim() || [...numeric].some(key => typeof profile[key] !== 'number' || !Number.isFinite(profile[key]) || profile[key] < 0))) { notice('Each profile needs a name and valid non-negative timings.', true); return; }
  if (profiles.some(profile => !Number.isSafeInteger(profile.turretStationCount) || (profile.rotaryFeedRule === 'scaledDegrees' && profile.rotaryFeedScale <= 0) || Object.values(profile.rapidRates || {}).some(rate => rate !== null && (typeof rate !== 'number' || !Number.isFinite(rate) || rate < 0)))) { notice('Check the station count, axis rates, and angular feed scale.', true); return; }

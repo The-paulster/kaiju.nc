@@ -2,7 +2,7 @@
   "name": "kaiju-nc",
   "displayName": "KAIJU.NC",
   "description": "VSCode extension for working with .nc files. Provides syntax highlighting, warnings, automatic formatting, and basic diagnostic tools.",
-  "version": "0.6.4",
+  "version": "0.6.5",
   "scripts": {
     "test": "node --test test/*.test.js",
     "test:examples": "node --test test/examples.test.js",
@@ -1214,6 +1214,17 @@
                       ],
                       "minimum": 0
                     }
+                  },
+                  "additionalProperties": false
+                },
+                "workReferenceShift": {
+                  "type": "object",
+                  "default": { "x": 0, "y": 0, "z": 0 },
+                  "description": "Signed X/Y/Z shift in machine units for the shared touch-off reference used by G54 through G59.",
+                  "properties": {
+                    "x": { "type": "number", "default": 0 },
+                    "y": { "type": "number", "default": 0 },
+                    "z": { "type": "number", "default": 0 }
                   },
                   "additionalProperties": false
                 },

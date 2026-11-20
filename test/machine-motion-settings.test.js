@@ -35,6 +35,27 @@ test("C work offsets preserve physical angle at frame changes and affect rotary 
 	close(vision.points[0].x, 0); close(vision.points[0].y, 20);
 	close(vision.points.at(-1).x, -20); close(vision.points.at(-1).y, 0);
 });
+
+test("shared XYZ shift places work moves and machine moves in one physical frame", () => {
+	const options = {
+		...BASE, initialPosition: { coordinateSystem: "G53", x: 0, y: 0, z: 0 },
+		workOffsets: { G54: { z: -220 }, G55: { x: 10, z: -220 } },
+		workReferenceShift: { x: 10, y: -20, z: 320 }
+	};
+	const document = makeDocument("G54 G0 X0 Y0 Z0\nG55 G0 X0\nG53 G0 Z-250\nG54 G0 X0");
+	const result = motion.analyzeVisionRange(document, undefined, options).rows;
+	assert.deepEqual(result.map(row => row.points.at(-1)), [
+		{ x: 10, y: -20, z: 100 }, { x: 20, y: -20, z: 100 },
+		{ x: 20, y: -20, z: -250 }, { x: 10, y: -20, z: -250 }
+	]);
+	assert.equal(result[2].distance, 350);
+	assert.equal(motion.estimateMotionAtLine(document, 2, { code: 0 }, options).distance, 350);
+	assert.equal(motion.analyzeChronobladeRange(document, undefined, options).rows.find(row => row.lineNumber === 3).distance, 350);
+	const rebased = motion.analyzeVisionRange(document, undefined, { ...options, referenceFrame: "G54" }).rows;
+	assert.deepEqual(rebased[0].points.at(-1), { x: 0, y: 0, z: 0 });
+	assert.deepEqual(rebased[2].points.at(-1), { x: 10, y: 0, z: -350 });
+	assert.equal(rebased[2].distance, 350);
+});
 function rows(source, options = {}) {
 	return motion.analyzeVisionRange(makeDocument(source), undefined, { ...BASE, ...options }).rows.filter(row => row.type === "motion");
 }

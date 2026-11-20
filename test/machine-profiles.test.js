@@ -29,16 +29,24 @@ function profile(id, options = {}) {
 test("work-offset defaults are shared and program overrides survive machine changes and reset", async () => {
 	const context = setup();
 	const document = makeDocument("G54 G0 X0\nG55 G0 X0", {uri: "offsets.nc"});
-	await machine.saveMachineProfiles(document, [profile("first", {workOffsets: {G55: {x: 100, c: 90}}}), profile("second", {workOffsets: {G55: {x: -50}}})]);
+	const workReferenceShift = { x: 10, y: -20, z: 320 };
+	await machine.saveMachineProfiles(document, [
+		profile("first", { workReferenceShift, workOffsets: { G55: { x: 100, c: 90 } } }),
+		profile("second", { workReferenceShift: undefined, workOffsets: { G55: { x: -50 } } })
+	]);
 	await machine.setMachineProfile(document, "first");
 	assert.equal(getVisionOptions(document).workOffsets.G55.x, 100);
 	assert.equal(getChronobladeOptions(document).workOffsets.G55.c, 90);
 	assert.equal(getVisionOptions(document, {workOffsets: {G55: {x: 0}}}).workOffsets.G55.x, 0);
 	await machine.saveDocumentWorkOffsets(document, {G55: {x: 25, c: -90}});
+	for (const getOptions of [getVisionOptions, getChronobladeOptions, getSenseOptions]) {
+		assert.deepEqual(getOptions(document).workReferenceShift, workReferenceShift);
+	}
 	await machine.setMachineProfile(document, "second");
 	machine.initializeMachineMode(context);
 	assert.equal(getVisionOptions(document).workOffsets.G55.x, 25);
 	assert.equal(getChronobladeOptions(document).workOffsets.G55.x, 25);
+	assert.deepEqual(getVisionOptions(document).workReferenceShift, { x: 0, y: 0, z: 0 });
 	await machine.saveDocumentWorkOffsets(document, undefined);
 	assert.equal(getChronobladeOptions(document).workOffsets.G55.x, -50);
 	await context.workspaceState.update("kaijuVision.workOffsetsByDocument", {"offsets.nc": {G55: {x: 77}}});
@@ -46,6 +54,9 @@ test("work-offset defaults are shared and program overrides survive machine chan
 	await machine.saveDocumentWorkOffsets(document, undefined);
 	assert.equal(getChronobladeOptions(document).workOffsets.G55.x, -50);
 	for (const workOffsets of [{G60: {x: 1}}, {G54: {c: NaN}}, {G54: {x: "1"}}, null]) assert.throws(() => machine.normalizeMachineProfiles([profile("bad", {workOffsets})]));
+	for (const workReferenceShift of [{ x: "10" }, { y: Infinity }, { c: 90 }, null]) {
+		assert.throws(() => machine.normalizeMachineProfiles([profile("bad", { workReferenceShift })]), /Shared work reference shift/);
+	}
 });
 
 test("default machines apply to unassigned code while saved machine selections survive reopen and default changes", async () => {
@@ -330,6 +341,10 @@ test("generated page creates independent copies, selects their controller, and s
 	node('offsetsTab').onclick(); assert.equal(node('offsetsPane').hidden, false);
 	node('offset-G55-x').value = "-100"; node('offset-G55-x').handlers.input();
 	node('offset-G55-c').value = "90"; node('offset-G55-c').handlers.input();
+	for (const [axis, value] of [["X", "10"], ["Y", "-20"], ["Z", "320"]]) {
+		node(`workShift${axis}`).value = value;
+		node(`workShift${axis}`).handlers.input();
+	}
 	node('use').onclick();
 	assert.equal(page.messages[0].type, "use");
 	assert.equal(page.messages[0].profiles.find(profile => profile.id === "source").rapidRate, 2222);
@@ -339,6 +354,10 @@ test("generated page creates independent copies, selects their controller, and s
 	assert.equal(copied.rotaryFeedScale, 2); assert.equal(copied.turretStationCount, 12);
 	assert.equal(copied.startupPlane, "xz"); assert.equal(copied.cssSurfaceSpeedUnit, "sfm");
 	assert.equal(copied.workOffsets.G55.x, -100); assert.equal(copied.workOffsets.G55.c, 90);
+	assert.equal(copied.workReferenceShift.x, 10);
+	assert.equal(copied.workReferenceShift.y, -20);
+	assert.equal(copied.workReferenceShift.z, 320);
+	assert.equal(page.messages[0].profiles.find(profile => profile.id === "source").workReferenceShift.z, 0);
 	assert.equal(page.messages[0].profiles.find(profile => profile.id === "source").workOffsets.G55, undefined);
 	assert.equal(page.messages[0].profiles.find(profile => profile.id === "source").rapidRates.x, null);
 	page.listeners.message({ data: { type: "saved", currentId: page.messages[0].selectedId, defaultId: "generic", notice: "Saved" } });

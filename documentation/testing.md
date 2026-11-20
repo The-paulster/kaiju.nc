@@ -57,6 +57,14 @@ opacity, tooltip, and playback visibility are checked. Real scrubber seeks
 verify the retained-C readout at mode-only blocks, turning moves, and a stop,
 including backward seeks. A screenshot captures the turning state for review.
 
+The programmed-offset fixture saves a shared X/Y/Z reference shift through
+the machine profile editor and checks the resulting zero lines, G54 path and
+G53 endpoint in the real Vision webview. The table shows the G54 write and P0
+warning. The endpoint stays physically fixed across the write, and forward
+and reverse playback recover the work coordinates for each occurrence.
+The readout checks also cover a machine-coordinate stop after a G53 move and
+the original assumed-start coordinates shown in the motion table.
+
 An orphan-alert fixture verifies that numeric and named references covered by
 Alias header declarations produce no cautions. It verifies one real Warning diagnostic for
 repeated uses of an undefined macro, its source range and off instructions, and the

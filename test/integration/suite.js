@@ -40,7 +40,8 @@ async function openReport(document, command, title, item) {
   }, command);
   if (command === 'kaijuNC.vision') {
     await vscode.commands.executeCommand('notifications.clearAll');
-    await browserCheck({ file: item.file, motions: item.motions, motionRows: item.motionRows, retainedCAxis: item.retainedCAxis });
+    await browserCheck({ file: item.file, motions: item.motions, motionRows: item.motionRows,
+      retainedCAxis: item.retainedCAxis, programmedWorkOffsets: item.programmedWorkOffsets });
   }
   assert.equal(await vscode.window.tabGroups.close(tab, true), true, `Close ${title}`);
   await eventually(() => assert.ok(!tabs().includes(tab)), `Dispose ${title}`);
@@ -64,6 +65,28 @@ async function run() {
   for (const command of ['kaijuNC.vision', 'kaijuNC.chronoblade', 'kaijuNC.orphanKiller']) {
     assert.ok(commands.includes(command), `${command} registered during activation`);
   }
+  const machine = require('../../src/MetaMachineMode');
+  const offsetFile = 'programmed-work-offsets.nc';
+  const offsetPath = path.join(process.env.KAIJU_TEST_WORKSPACE, offsetFile);
+  const offsetSource = 'G90 G54 G0 X0. Y0. Z0.\nG0 X10. Z20.\nG10 L2 P1 Z-190.\nG0 X20. Z0.\nG10 L2 P0 Z100.\nG53 G0 X0. Y0. Z-250.\nM30\n';
+  fs.writeFileSync(offsetPath, offsetSource);
+  const offsetDocument = await vscode.workspace.openTextDocument(vscode.Uri.file(offsetPath));
+  await vscode.window.showTextDocument(offsetDocument, vscode.ViewColumn.One);
+  await vscode.workspace.getConfiguration('kaijuNC.machineProfiles', offsetDocument.uri).update('customProfiles', [{
+    ...machine.GENERIC_MACHINE_PROFILE, id: 'ci-work-shift', label: 'CI shared work shift',
+    machineMode: 'mill', gCodeDialectId: 'dmgMori',
+    workOffsets: { G54: { z: -220, showZeroLines: true } }
+  }], vscode.ConfigurationTarget.Workspace);
+  await machine.setMachineProfile(offsetDocument, 'ci-work-shift');
+  await vscode.commands.executeCommand('kaijuNC.machineProfiles.manage');
+  await browserCheck({ type: 'profileUI', phase: 'sharedWorkShift' });
+  assert.deepEqual(machine.getMachineModeForDocument(offsetDocument).motionOptions.workReferenceShift, { x: 10, y: -20, z: 320 });
+  await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+  await openReport(offsetDocument, 'kaijuNC.vision', 'KAIJU Vision', { file: offsetFile, programmedWorkOffsets: true });
+  assert.equal(machine.getDocumentWorkOffsets(offsetDocument), undefined);
+  assert.equal(offsetDocument.getText(), offsetSource);
+  await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+
   for (const item of contracts.cases) {
     const filename = path.join(process.env.KAIJU_TEST_WORKSPACE, item.file);
     const document = await vscode.workspace.openTextDocument(vscode.Uri.file(filename));
@@ -117,7 +140,6 @@ async function run() {
   console.log('PASS orphan alerts: real yellow diagnostic, quiet file toggle, reopen and restore');
   await vscode.commands.executeCommand('workbench.action.closeAllEditors');
   // This fixture and its machine settings live only in the disposable workspace.
-  const machine = require('../../src/MetaMachineMode');
   const fixture = 'retained-c-axis.nc';
   const filename = path.join(process.env.KAIJU_TEST_WORKSPACE, fixture);
   const source = 'G18\nG0 X40.000 Z20.000\nM45\nG0 C90.000\nM46\nG98 G1 Z10.000 F100.000\nM0\nM45\nG1 Z0.000\nM30\n';

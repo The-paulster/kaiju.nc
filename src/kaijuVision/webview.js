@@ -6,6 +6,7 @@ const { G_CODE_OPERATIONS, G_CODE_OPERATION_DEFINITIONS, getGCodeWordForOperatio
 const {
 	analyzeVisionRange,
 	formatNumber,
+	getWorkFrameDisplayOffset,
 	summarizeVisionRows
 } = require("../MetaMotionEngine");
 const {
@@ -684,6 +685,8 @@ function renderVisionHtml(document, mode, options, result) {
 		? "Whole program"
 		: `Lines ${result.range.startLine + 1}-${result.range.endLine + 1}`;
 	const summary = summarizeVisionRows(result.rows);
+	const workOffsetRows = result.rows.filter(row => row.markerKind === "workOffset");
+	const hasWorkOffsetWarnings = workOffsetRows.some(row => row.warnings?.length);
 	const rapidMotionLabel = result.motionDisplayWords && result.motionDisplayWords.rapid || "Rapid";
 	const cuttingMotionLabel = result.motionDisplayWords && result.motionDisplayWords.cutting.length
 		? result.motionDisplayWords.cutting.join("/")
@@ -696,6 +699,7 @@ function renderVisionHtml(document, mode, options, result) {
 	const payload = {
 		coordinateFrameNumbers,
 		coordinateFrameLabels,
+		workFrameDisplayOffsets: Object.fromEntries(VISION_COORDINATE_FRAME_CODES.map(code => [code, getWorkFrameDisplayOffset(code, options)])),
 		rows: result.rows,
 		positionEvents: result.positionEvents || [],
 		options,
@@ -1194,6 +1198,7 @@ function renderVisionHtml(document, mode, options, result) {
 			margin-top: 10px;
 			position: relative;
 		}
+		.table-wrap.open { display: block; }
 
 		table {
 			width: 100%;
@@ -1324,13 +1329,15 @@ function renderVisionHtml(document, mode, options, result) {
 	</section>
 
 	${renderVisionViewPanel(options, result.rows, coordinateFrameLabels)}
-	${renderVisionOffsetPanel(options.workOffsets, options.referenceFrame, options.initialPosition, options.offsetPanelOpen, coordinateFrameLabels, options.offsetsDirty ? "Preview — not applied" : options.workOffsetsSource === "program" ? "Using program overrides" : "Using machine defaults")}
+	${renderVisionOffsetPanel(options.workOffsets, options.referenceFrame, options.initialPosition, options.offsetPanelOpen, coordinateFrameLabels, options.offsetsDirty ? "Preview — not applied" : options.workOffsetsSource === "program" ? "Using program overrides" : "Using machine defaults", options.workReferenceShift)}
 	${renderVisionMacroPanel(macroVariables, savedMacroInputs, options.overrideProgramInitialValues)}
 	<section class="summary">
 		<span>${escapeHtml(summary.moveCount)} move(s)</span>
 		<span>${escapeHtml(formatNumber(summary.totalDistance, options.humanFormat))} total distance</span>
 		${summary.unknownRows ? `<span>${escapeHtml(summary.unknownRows)} row(s) have incomplete path data</span>` : ""}
 		<span class="legend"><span><span class="swatch" style="background: var(--rapid)"></span>${escapeHtml(rapidMotionLabel)}</span><span><span class="swatch" style="background: var(--cut)"></span>${escapeHtml(cuttingMotionLabel)}</span><span id="zoomLabel" class="zoom-readout" title="View zoom">100%</span></span>
+		${workOffsetRows.length ? '<button id="motionTableToggle" type="button" aria-expanded="false" aria-controls="visionTableWrap">Motion table</button>' : ""}
+		${hasWorkOffsetWarnings ? '<span class="trace-warning" title="Open Motion table to see which offset writes were skipped.">Work-offset warning</span>' : ""}
 		${result.traceWarning ? `<span class="trace-warning" title="${escapeAttribute(result.traceWarning)}">⚠ TRACE WARNING</span>` : ""}
 		<span id="liveWarning" class="trace-warning" hidden></span>
 	</section>
@@ -1399,6 +1406,7 @@ function renderVisionHtml(document, mode, options, result) {
 		const playbackPositionReadout = document.getElementById("playbackPositionReadout");
 		const tableWrap = document.getElementById("visionTableWrap");
 		const tableBody = document.getElementById("visionTableBody");
+		const motionTableToggle = document.getElementById("motionTableToggle");
 		const zoomLabel = document.getElementById("zoomLabel");
 		const zoomStep = Math.max(1.01, Number(data.options.zoomStep) || 1.75);
 		const wheelZoomStep = Math.max(1.01, Number(data.options.wheelZoomStep) || 1.36);
@@ -4204,15 +4212,14 @@ function renderVisionHtml(document, mode, options, result) {
 
 		function renderZeroAxes(bounds, plane) {
 			const lines = [];
-			const offsets = collectWorkOffsets();
-			const referenceOffset = offsets[collectReferenceFrame()] || { x: 0, y: 0, z: 0 };
 
-			for (const [code, offset] of Object.entries(offsets)) {
-				if (!offset.showZeroLines) continue;
+			for (const input of document.querySelectorAll("[data-offset-zero]:checked")) {
+				const code = input.closest("[data-offset-code]").getAttribute("data-offset-code");
+				const offset = data.workFrameDisplayOffsets[code];
 				const origin = project({
-					x: data.options.xAxisMode === "diameter" ? (offset.x - referenceOffset.x) / 2 : offset.x - referenceOffset.x,
-					y: offset.y - referenceOffset.y,
-					z: offset.z - referenceOffset.z
+					x: data.options.xAxisMode === "diameter" ? offset.x / 2 : offset.x,
+					y: offset.y,
+					z: offset.z
 				}, plane);
 				if (!origin) continue;
 				if (bounds.minY <= origin.y && bounds.minY + bounds.height >= origin.y) {
@@ -4626,6 +4633,12 @@ function renderVisionHtml(document, mode, options, result) {
 		bindViewerNavigation(secondaryViewer, "secondary");
 		markerLegendToggle.addEventListener("change", () => { updateMarkerLegend(); saveVisionSettings(); });
 		viewToggle.addEventListener("click", () => viewPanel.classList.toggle("open"));
+		motionTableToggle?.addEventListener("click", () => {
+			const open = tableWrap.classList.toggle("open");
+			motionTableToggle.setAttribute("aria-expanded", String(open));
+			updateVirtualTable(false);
+			renderFrame();
+		});
 		offsetsToggle.addEventListener("click", () => {
 			offsetPanel.classList.toggle("open");
 		});
@@ -4692,7 +4705,7 @@ function getVisionCoordinateFrameLabels(options = {}) {
 	return labels;
 }
 
-function renderVisionOffsetPanel(workOffsets, referenceFrame, initialPosition, isOpen = false, frameLabels = getVisionCoordinateFrameLabels(), sourceLabel = "Using machine defaults") {
+function renderVisionOffsetPanel(workOffsets, referenceFrame, initialPosition, isOpen = false, frameLabels = getVisionCoordinateFrameLabels(), sourceLabel = "Using machine defaults", workReferenceShift) {
 	const reference = normalizeVisionReferenceFrame(referenceFrame);
 	const normalizedOffsets = normalizeVisionWorkOffsets(workOffsets);
 	const referenceOffset = normalizedOffsets[reference];
@@ -4715,6 +4728,9 @@ function renderVisionOffsetPanel(workOffsets, referenceFrame, initialPosition, i
 	}).join("");
 	return `<section id="offsetPanel" class="offset-panel${isOpen ? " open" : ""}">
 		<p id="offsetSource">${escapeHtml(sourceLabel)}</p>
+		${workReferenceShift && Object.values(workReferenceShift).some(value => value !== 0)
+			? `<p id="workReferenceShift">Machine profile shared shift ${["x", "y", "z"].map(axis => `${axis.toUpperCase()}${escapeHtml(formatOffsetInputValue(workReferenceShift[axis] ?? 0))}`).join(" ")}</p>`
+			: ""}
 		<div class="offset-actions" title="Vision draws the first move from this assumed physical tool position. The coordinates are expressed in the selected frame.">
 			<label>Assumed start
 				<select data-start-frame>${VISION_COORDINATE_FRAME_CODES.map(code => `<option value="${escapeAttribute(code)}"${code === start.coordinateSystem ? " selected" : ""}>${escapeHtml(frameLabels[code] || code)}</option>`).join("")}</select>

@@ -125,6 +125,14 @@ override; Reset to defaults removes it and returns to the selected machine.
 Existing saved Vision offsets remain readable and migrate on the next save.
 Changing work frames alone changes coordinates without creating a motion.
 
+**Shared work reference shift** in **Offsets** accepts signed X/Y/Z values for
+machines where every tool uses a common touch-off reference. It adds to all
+G54–G59 origins, including saved program overrides and programmed offset writes.
+G53 addresses machine coordinates directly. Each axis defaults to zero and
+uses machine units, with X in the profile's radius or diameter convention.
+For example, enter Z +320 when the G54 offset is Z −220 and the shared
+touch-off puts work Z0 at machine Z +100.
+
 - Reads and writes shared state only through `MetaMachineMode`.
 - Lists available controller profiles from `MetaGCodeDialect`.
 - Reads Alias feature state solely to present the adjacent Alias indicator.
@@ -196,6 +204,22 @@ Explicit null unbinds a selector; assigning its word elsewhere follows the exist
 collision rule. Rebinding changes the selector word, while offsets remain stored
 under the corresponding G54-G59 work-frame slots. Vision, Chronoblade and Sense
 consume the same profile-resolved selection. Frame selection alone creates no motion.
+
+**Coordinate setting** accepts a work-offset write binding such as `G10 L2 P`.
+The binding editor exposes the write rule and a comma-separated map such as
+`P1=G54, P2=G55`. The map targets the same stable slots as the work frame selectors.
+The built-in FANUC / ISO and DMG MORI tables bind `G10 L2` with `P1`–`P6`
+mapped to G54–G59. The FANUC / ISO tables and DMG MORI **Mill** table replace
+the specified X/Y/Z offsets under G90 and add under G91. DMG MORI **Lathe**
+uses X/Z for replacement and U/W for increments. Custom profiles can also
+choose **Always replace** for X/Y/Z.
+
+A plain `G10` binding keeps coordinate-setting recognition without applying a
+write. This also preserves the behavior of saved custom tables that already
+contain a plain binding. Existing tables that omit the row inherit the default.
+The saved binding holds `workOffsetWrite` with `l`, `rule`
+(`modal`, `absolute`, or `latheAddresses`), and optional `targets`
+(a map from positive integer P values to G54–G59, defaulting to P1–P6).
 
 ## Canned cycle bindings
 

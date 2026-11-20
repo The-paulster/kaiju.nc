@@ -43,6 +43,7 @@ const GENERIC_MACHINE_PROFILE = Object.freeze({
 	turretStationCount: 0, turretIndexing: "shortest",
 	rapidRates: Object.freeze({ x: null, y: null, z: null, c: null }),
 	workOffsets: Object.freeze({}),
+	workReferenceShift: Object.freeze({ x: 0, y: 0, z: 0 }),
 	cAxisTravel: "direct", rotaryFeedRule: "degrees", rotaryFeedScale: 1,
 	maxSpindleRpm: 0, cssSurfaceSpeedUnit: "mPerMin",
 	startupFeedMode: "machine", startupPlane: "xy", startupDistanceMode: "absolute", startupSpindleMode: "fixed"
@@ -109,6 +110,7 @@ function normalizeMachineProfiles(value, { validateGCodeProfiles = true } = {}) 
 		if (raw.rapidRates !== undefined && (!raw.rapidRates || typeof raw.rapidRates !== "object" || Array.isArray(raw.rapidRates))) throw new Error("Rapid rates must contain axis rates.");
 		profile.rapidRates = {};
 		profile.workOffsets = normalizeMachineWorkOffsets(raw.workOffsets);
+		profile.workReferenceShift = normalizeWorkReferenceShift(raw.workReferenceShift);
 		for (const axis of ["x", "y", "z", "c"]) {
 			const rate = raw.rapidRates && raw.rapidRates[axis];
 			profile.rapidRates[axis] = rate === undefined || rate === null ? null : rate;
@@ -158,6 +160,17 @@ function normalizeMachineWorkOffsets(value = {}) {
 		offsets[code] = offset;
 	}
 	return offsets;
+}
+
+function normalizeWorkReferenceShift(value = {}) {
+	if (!value || typeof value !== "object" || Array.isArray(value) || Object.keys(value).some(axis => !["x", "y", "z"].includes(axis))) {
+		throw new Error("Shared work reference shift accepts only X, Y, and Z.");
+	}
+	return Object.fromEntries(["x", "y", "z"].map(axis => {
+		const shift = value[axis] === undefined ? 0 : value[axis];
+		if (!Number.isFinite(shift)) throw new Error(`Shared work reference shift ${axis.toUpperCase()} must be a finite number.`);
+		return [axis, shift];
+	}));
 }
 
 function getDocumentWorkOffsets(document) {
@@ -319,7 +332,8 @@ function getMachineModeForDocument(document) {
 			startupPlane: machineProfile.startupPlane, startupDistanceMode: machineProfile.startupDistanceMode, startupSpindleMode: machineProfile.startupSpindleMode,
 			defaultFeedMode: machineProfile.startupFeedMode === "machine" ? profile.defaultFeedMode : machineProfile.startupFeedMode
 			} : {}),
-			workOffsets: getDocumentWorkOffsets(document) || (useMachineSettings ? machineProfile.workOffsets : {})
+			workOffsets: getDocumentWorkOffsets(document) || (useMachineSettings ? machineProfile.workOffsets : {}),
+			workReferenceShift: useMachineSettings ? machineProfile.workReferenceShift : GENERIC_MACHINE_PROFILE.workReferenceShift
 		},
 		// X convention is part of the selected machine profile. The legacy
 		// chronoblade.xAxisMode setting can otherwise leave an inferred Mill

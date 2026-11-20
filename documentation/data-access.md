@@ -48,7 +48,7 @@ the complete per-program interpretation context:
 | `profile` | Mill/lathe profile and default feed behavior; only authoritative when `profileError` is absent. |
 | `machineProfile` | Selected named machine definition, including its G-code profile and behavior settings. |
 | `machineSettings` | Active named machine settings, or undefined while preserving legacy settings/mode records. Pass C-axis coordinate/reset behavior; use rapid/tool and `customTimes` timing defaults in reports, `requiresSemicolons` as the semicolon formatter default, and `requiresPercentDelimiters` as the default for outer program delimiters. |
-| `motionOptions` | Shared derived machine options: axis rapid rates, turret indexing, C travel/feed rules, physical spindle maximum, CSS units, startup defaults, and effective work offsets. Spread after legacy fallbacks; legacy mode records still receive shared program offsets. |
+| `motionOptions` | Shared derived machine options: axis rapid rates, turret indexing, C travel/feed rules, physical spindle maximum, CSS units, startup defaults, effective work offsets and the machine's shared X/Y/Z work reference shift. Spread after legacy fallbacks; legacy mode records still receive shared program offsets. |
 | `xAxisMode` | Radius or diameter interpretation used by motion geometry. |
 | `gCodeDialect` / `gCodeDialectId` | Selected controller keybinding table. |
 | `machineModeSource` | `document` for a saved selection, `inferred` for confident automatic detection, or `fallback` for the configured/ambiguous fallback. |
@@ -81,6 +81,11 @@ identify those slots, even when a profile changes the authored selector word.
 Dialect operation definitions carry the target `coordinateSystem`; consumers
 must not derive frame identity by subtracting a number from the authored G word.
 
+`analyzeVisionRange` returns programmed work-offset writes as non-motion event
+rows with `markerKind: "workOffset"`. Follow `warnings` for skipped writes.
+Geometry and timing already include successfully applied writes in execution
+order. The configured offsets are the starting values for the pass.
+
 ## Motion and modal data
 
 Use `MetaMotionEngine` for all motion/modal interpretation:
@@ -103,6 +108,10 @@ Vision rows and `positionEvents` expose `cAxisMode` (undefined before an explici
 mode command) and `cAxisRetained` (profile reset disabled). Their points already
 use the C0 lathe plane after cancellation, while start/end/position retain the
 programmed C state. Mode transitions are projection events with no travel/time.
+Vision motion rows identify the frames for `start` and `end` with
+`startCoordinateSystem` and `endCoordinateSystem`. Frame keys are canonical;
+`instruction` carries the controller spelling. Stops use the frame of the
+last position, so a stop after G53 retains the commanded machine coordinates.
 
 ## Canned cycles
 

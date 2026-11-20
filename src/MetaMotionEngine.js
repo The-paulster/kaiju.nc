@@ -47,6 +47,7 @@ const { makeCycleSitePosition, applyCannedCyclePositionUpdate, getCannedCycleTop
 
 function estimateMotionAtLine(document, targetLineNumber, hoveredMotion, options) {
 	if (getMotionProfileError(options)) return undefined;
+	options = { ...options };
 	const state = makeInitialState(options);
 	const macroValues = new Map();
 	const macroAliases = buildMacroAliasMap(document);
@@ -63,7 +64,7 @@ function estimateMotionAtLine(document, targetLineNumber, hoveredMotion, options
 		applyModalState(words, motionCode, state, options);
 
 		if (lineNumber === targetLineNumber) {
-			if (motionCode !== hoveredMotion.code || !HOVER_MOTION_CODES.has(motionCode)) {
+			if (motionCode !== hoveredMotion.code || !HOVER_MOTION_CODES.has(motionCode) || isCoordinateSettingLine(words, options)) {
 				return undefined;
 			}
 
@@ -82,6 +83,7 @@ function estimateMotionAtLine(document, targetLineNumber, hoveredMotion, options
 // unrelated status-only groups remain in MetaModalDefs.json.
 function getModalStateAtLine(document, targetLineNumber, options = {}) {
 	if (getMotionProfileError(options)) return { modalGroups: [], profileError: getMotionProfileError(options) };
+	options = { ...options };
 	const state = makeInitialState(options);
 	const statusState = makeInitialStatusModalState(options);
 	const macroValues = new Map();
@@ -311,6 +313,8 @@ function applyModalState(words, motionCode, state, options = {}) {
 	const fWord = lastWord(words, "F");
 	let hasRpmLimit = false;
 	let cycleMatch;
+	let coordinateSetting;
+	const previousFrame = state.positionCoordinateSystem || state.coordinateSystem;
 	let cancelCycle = Number.isFinite(motionCode);
 
 	for (const match of resolveGCodeOperations(words, options)) {
@@ -318,6 +322,7 @@ function applyModalState(words, motionCode, state, options = {}) {
 		if (definition.coordinateSystem) state.coordinateSystem = definition.coordinateSystem;
 		if (getCannedCycle(match.operation)) cycleMatch = match;
 		switch (match.operation) {
+			case G_CODE_OPERATIONS.COORDINATE_SETTING: coordinateSetting = match; break;
 			case G_CODE_OPERATIONS.DISTANCE_ABSOLUTE: state.distanceMode = "absolute"; break;
 			case G_CODE_OPERATIONS.DISTANCE_INCREMENTAL: state.distanceMode = "incremental"; break;
 			case G_CODE_OPERATIONS.FEED_PER_MINUTE: state.feedMode = "perMinute"; break;
@@ -363,6 +368,8 @@ function applyModalState(words, motionCode, state, options = {}) {
 		state.motionCode = motionCode;
 	}
 
+	if (coordinateSetting) return applyWorkOffsetWrite(words, coordinateSetting, previousFrame, state, options);
+
 	if (cancelCycle) {
 		state.cannedCycle = undefined;
 	} else if (cycleMatch) {
@@ -372,6 +379,62 @@ function applyModalState(words, motionCode, state, options = {}) {
 	} else if (state.cannedCycle) {
 		state.cannedCycle = getCannedCycle(state.cannedCycle.id).updateState(state.cannedCycle, words, state);
 	}
+}
+
+function applyWorkOffsetWrite(words, match, previousFrame, state, options) {
+	const binding = getPreferredGCodeBinding(G_CODE_OPERATIONS.COORDINATE_SETTING, options);
+	const write = binding.workOffsetWrite;
+	const lWord = lastWord(words, "L");
+	if (!write || !lWord) return;
+
+	const pWord = lastWord(words, "P");
+	const instruction = `${match.word.letter}${match.code} L${lWord.raw}${pWord ? ` P${pWord.raw}` : ""}`;
+	if (!Number.isFinite(lWord.value) || (lWord.value === 20 && write.l !== 20)) {
+		return { instruction, warnings: ["Work offset was not applied. The L value is unresolved or unsupported."] };
+	}
+	if (lWord.value !== write.l) return;
+
+	const frame = write.targets[pWord?.value];
+	if (pWord?.value === 0) return { instruction, warnings: ["Work offset was not applied. The P0 common shift is unsupported."] };
+	if (!frame) return { instruction, warnings: ["Work offset was not applied. P must identify a supported work frame."] };
+
+	const latheAddresses = write.rule === "latheAddresses";
+	const axes = latheAddresses ? { X: "x", Z: "z", U: "x", W: "z" } : { X: "x", Y: "y", Z: "z" };
+	const axisWords = words.filter(word => "XYZABCUVWHR".includes(word.letter));
+	const previousOffset = options.workOffsets?.[frame] || {};
+	const nextOffset = { ...previousOffset };
+	const writtenAxes = new Set();
+	for (const word of axisWords) {
+		const axis = axes[word.letter];
+		if (!axis || !Number.isFinite(word.value) || writtenAxes.has(axis)) {
+			return { instruction, warnings: [`Work offset was not applied. Invalid or unsupported axis word ${word.letter}${word.raw}.`] };
+		}
+		const incremental = latheAddresses ? word.letter === "U" || word.letter === "W"
+			: write.rule === "modal" && state.distanceMode === "incremental";
+		nextOffset[axis] = word.value + (incremental ? previousOffset[axis] ?? 0 : 0);
+		if (!Number.isFinite(nextOffset[axis])) {
+			return { instruction, warnings: [`Work offset was not applied. The resulting ${axis.toUpperCase()} offset is out of range.`] };
+		}
+		writtenAxes.add(axis);
+	}
+	if (!writtenAxes.size) return { instruction, warnings: ["Work offset was not applied. No supported axis values were specified."] };
+
+	// Pin the display reference to its starting origin so every row uses the
+	// same reference, even when the selected work frame is rewritten.
+	options.referenceWorkOffset ??= options.workOffsets?.[options.referenceFrame || "G53"] || {};
+	options.workOffsets = { ...options.workOffsets, [frame]: nextOffset };
+	state.positionCoordinateSystem = previousFrame;
+	if (previousFrame === frame) {
+		for (const axis of writtenAxes) {
+			const delta = (previousOffset[axis] ?? 0) - nextOffset[axis];
+			if (axis === "y" && state.polarInterpolation) {
+				if (Number.isFinite(state.polarPreviousY)) state.polarPreviousY += delta;
+			} else if (Number.isFinite(state.position[axis])) {
+				state.position[axis] += delta;
+			}
+		}
+	}
+	return { instruction: `${instruction} writes ${frame}`, warnings: [] };
 }
 
 function enablePolarInterpolation(state) {
@@ -402,6 +465,7 @@ function disablePolarInterpolation(state) {
 // program's resolved modal state.
 function analyzeArcAtLine(document, targetLineNumber, options = {}) {
 	if (getMotionProfileError(options)) return undefined;
+	options = { ...options };
 	const state = makeInitialState(options);
 	const macroValues = new Map();
 	const macroAliases = buildMacroAliasMap(document);
@@ -429,6 +493,7 @@ function analyzeArcAtLine(document, targetLineNumber, options = {}) {
 // the program from line zero for every diagnostic candidate.
 function analyzeArcsInDocument(document, options = {}) {
 	if (getMotionProfileError(options)) return new Map();
+	options = { ...options };
 	const state = makeInitialState(options);
 	const macroValues = new Map();
 	const macroAliases = buildMacroAliasMap(document);
@@ -454,14 +519,16 @@ function analyzeArcsInDocument(document, options = {}) {
 }
 
 function analyzeArcWords(words, motionCode, state, options) {
-	if (motionCode !== 2 && motionCode !== 3) {
+	if ((motionCode !== 2 && motionCode !== 3) || isCoordinateSettingLine(words, options)) {
 		return undefined;
 	}
 
 	const motionWord = [...words].reverse().find(word => word.letter === "G"
 		&& Number.isFinite(word.value)
 		&& Math.trunc(word.value) === motionCode);
-	const start = clonePosition(state.position);
+	const calculationState = { ...state, position: clonePosition(state.position) };
+	rebaseVisionPositionForCoordinateSystem(calculationState, state.coordinateSystem, options);
+	const start = calculationState.position;
 	const end = makeEndPosition(start, words, state.distanceMode, options, state.polarInterpolation);
 
 	return {
@@ -615,10 +682,11 @@ function lastWord(words, letter) {
 }
 
 function estimateMotion(words, motionCode, state, options) {
-	rebaseVisionPositionForCoordinateSystem(state, state.coordinateSystem, options);
 	const displayStart = clonePosition(state.position);
 	const startCoordinateSystem = state.positionCoordinateSystem || state.coordinateSystem;
-	const endCoordinateSystem = hasGCodeOperation(words, G_CODE_OPERATIONS.MACHINE_COORDINATE, options) ? "G53" : state.coordinateSystem;
+	const machineCoordinate = hasGCodeOperation(words, G_CODE_OPERATIONS.MACHINE_COORDINATE, options);
+	const endCoordinateSystem = machineCoordinate ? "G53" : state.coordinateSystem;
+	const frames = { machineCoordinate, coordinateSystem: state.coordinateSystem, startCoordinateSystem, endCoordinateSystem };
 	const calculationState = { ...state, position: clonePosition(state.position) };
 	rebaseVisionPositionForCoordinateSystem(calculationState, endCoordinateSystem, options);
 	const start = calculationState.position;
@@ -626,7 +694,10 @@ function estimateMotion(words, motionCode, state, options) {
 
 	if (!hasKnownPosition(start) || !hasKnownPosition(end)) {
 		applyPositionUpdate(words, state, options);
-		return makeUnavailableEstimate(motionCode, start, normalizeRotaryPosition(end, options, state.polarInterpolation), "Start or end position is incomplete.");
+		return {
+			...makeUnavailableEstimate(motionCode, displayStart, normalizeRotaryPosition(end, options, state.polarInterpolation), "Start or end position is incomplete."),
+			...frames
+		};
 	}
 
 	const path = buildPathPoints(motionCode, start, end, words, state.arcPlane, options, state.polarInterpolation);
@@ -681,13 +752,10 @@ function estimateMotion(words, motionCode, state, options) {
 	return {
 		motionCode,
 		motionWord: getMotionWord(motionCode, options),
-		machineCoordinate: hasGCodeOperation(words, G_CODE_OPERATIONS.MACHINE_COORDINATE, options),
+		...frames,
 		start: displayStart,
-		startCoordinateSystem,
-		endCoordinateSystem,
 		pathCoordinateSystem: endCoordinateSystem,
 		end: normalizeRotaryPosition(end, options, state.polarInterpolation),
-		coordinateSystem: state.coordinateSystem,
 		distance,
 		feedDistance: rotaryFeedDistance,
 		timeSeconds: timing.timeSeconds,
@@ -716,7 +784,6 @@ function estimateMotion(words, motionCode, state, options) {
 function makeUnavailableEstimate(motionCode, start, end, reason) {
 	return {
 		motionCode,
-		machineCoordinate: false,
 		start,
 		end,
 		distance: NaN,
@@ -735,15 +802,14 @@ function applyPositionUpdate(words, state, options) {
 		return;
 	}
 
+	if (!hasMotionAxisWords(words, options, state)) return;
 	const coordinateSystem = hasGCodeOperation(words, G_CODE_OPERATIONS.MACHINE_COORDINATE, options) ? "G53" : state.coordinateSystem;
 	rebaseVisionPositionForCoordinateSystem(state, coordinateSystem, options);
-	if (!hasMotionAxisWords(words, options, state)) return;
 	state.position = normalizeRotaryPosition(
 		makeEndPosition(state.position, words, state.distanceMode, options, state.polarInterpolation),
 		options,
 		state.polarInterpolation
 	);
-	if (hasMotionAxisWords(words, options, state)) state.positionCoordinateSystem = coordinateSystem;
 }
 
 function normalizeRotaryPosition(position, options, polarInterpolation) {
@@ -1667,6 +1733,7 @@ function analyzeChronobladeRange(document, range, options) {
 	const profileError = getMotionProfileError(options);
 	if (profileError) return { rows: [], range: normalizeLineRange(range, document.lineCount), profileError,
 		summary: { ...summarizeChronobladeRows([]), totalTimeSeconds: NaN } };
+	options = { ...options };
 	const state = makeInitialState(options);
 	const macroValues = new Map();
 	const macroAliases = buildMacroAliasMap(document);
@@ -1904,8 +1971,7 @@ function analyzeVisionRange(document, range, options) {
 		const previousProjectionOptions = cAxisTransition ? { ...options } : undefined;
 		const resetCoordinateSystem = state.positionCoordinateSystem || state.coordinateSystem;
 
-		applyModalState(words, motionCode, state, options);
-		rebaseVisionPositionForCoordinateSystem(state, state.coordinateSystem, options);
+		const workOffsetEvent = applyModalState(words, motionCode, state, options);
 		options.visionLathePlane = state.cAxisMode === false && !state.polarInterpolation;
 		options.visionCAxisMode = state.cAxisMode;
 		if (cAxisTransition) {
@@ -1943,9 +2009,13 @@ function analyzeVisionRange(document, range, options) {
 			));
 		}
 
-		if ((isProgramStopLine(words) || isCompensationLine(words) || isSpeedChangeLine(words)) && !hasMotionAxisWords(words, options, state) && isLineInRange(lineNumber, targetRange)) {
+		if ((workOffsetEvent || isProgramStopLine(words) || isCompensationLine(words) || isSpeedChangeLine(words)) && !hasMotionAxisWords(words, options, state) && isLineInRange(lineNumber, targetRange)) {
+			const event = makeVisionEventMarkerRow(lineNumber, words, state.position, startCoordinateSystem, options);
+			if (workOffsetEvent) {
+				Object.assign(event, workOffsetEvent, { markerKind: "workOffset", tool: getToolRangeAtLine(toolRanges, lineNumber)?.tool || "" });
+			}
 			rows.push(attachVisionLineData(
-				makeVisionEventMarkerRow(lineNumber, words, state.position, state.positionCoordinateSystem || state.coordinateSystem, options),
+				event,
 				line,
 				executionEntry
 			));
@@ -1977,17 +2047,10 @@ function analyzeVisionRange(document, range, options) {
 			positionWasUpdated = true;
 		} else if (REPORT_MOTION_CODES.has(activeMotionCode) && hasMotionAxisWords(words, options, state)) {
 			const estimate = estimateMotion(words, activeMotionCode, state, options);
-			const isMachineCoordinate = hasGCodeOperation(words, G_CODE_OPERATIONS.MACHINE_COORDINATE, options);
-			estimate.machineCoordinate = isMachineCoordinate;
-			estimate.startCoordinateSystem = startCoordinateSystem;
-			estimate.endCoordinateSystem = isMachineCoordinate
-				? getGCodeWordForOperation(G_CODE_OPERATIONS.MACHINE_COORDINATE, options) || "G53"
-				: state.coordinateSystem;
 			positionWasUpdated = true;
 
 			const isFirstProgramMotion = !hasSeenProgramMotion;
 			hasSeenProgramMotion = true;
-			state.positionCoordinateSystem = estimate.endCoordinateSystem;
 			if ((!isFirstProgramMotion || hasKnownPosition(options.initialPosition || {})) && isLineInRange(lineNumber, targetRange)) {
 				const row = makeVisionMotionRow(lineNumber, words, activeMotionCode, estimate, options, getToolRangeAtLine(toolRanges, lineNumber));
 				attachVisionLineData(row, line, executionEntry);
@@ -1997,11 +2060,6 @@ function analyzeVisionRange(document, range, options) {
 
 		if (!positionWasUpdated) {
 			applyPositionUpdate(words, state, options);
-			if (hasMotionAxisWords(words, options, state)) {
-				state.positionCoordinateSystem = hasGCodeOperation(words, G_CODE_OPERATIONS.MACHINE_COORDINATE, options)
-					? getGCodeWordForOperation(G_CODE_OPERATIONS.MACHINE_COORDINATE, options) || "G53"
-					: state.coordinateSystem;
-			}
 		}
 	}
 
@@ -2082,7 +2140,7 @@ function getCannedCycleCode(words, options) {
 }
 
 function hasActiveCannedCycleOperation(words, state, cycleCode, options) {
-	if (!state.cannedCycle || hasGCodeOperation(words, G_CODE_OPERATIONS.CYCLE_CANCEL, options)) {
+	if (!state.cannedCycle || isCoordinateSettingLine(words, options) || hasGCodeOperation(words, G_CODE_OPERATIONS.CYCLE_CANCEL, options)) {
 		return false;
 	}
 
@@ -2090,7 +2148,7 @@ function hasActiveCannedCycleOperation(words, state, cycleCode, options) {
 }
 
 function hasCycleSiteAxisWords(words, options) {
-	return !isCoordinateSettingLine(words, options) && words.some(word => ["X", "Y", "Z", "R", "U", "V", "W"].includes(word.letter));
+	return words.some(word => ["X", "Y", "Z", "R", "U", "V", "W"].includes(word.letter));
 }
 
 function hasMotionAxisWords(words, options, state) {
@@ -2329,9 +2387,8 @@ function makeDwellReportRow(lineNumber, words, toolRange) {
 function makeVisionMotionRow(lineNumber, words, motionCode, estimate, options, toolRange) {
 	const toolColor = getToolColor(toolRange);
 	const machineCoordinateWord = getGCodeWordForOperation(G_CODE_OPERATIONS.MACHINE_COORDINATE, options) || "G53";
-	const coordinateSystem = estimate.machineCoordinate ? machineCoordinateWord : estimate.coordinateSystem || "";
+	const coordinateSystem = estimate.endCoordinateSystem || estimate.coordinateSystem || "";
 	const startCoordinateSystem = estimate.startCoordinateSystem || estimate.coordinateSystem || "";
-	const endCoordinateSystem = estimate.endCoordinateSystem || coordinateSystem;
 	const start = clonePosition(estimate.start);
 	const end = clonePosition(estimate.end);
 	const marker = makeVisionEndpointMarker(words);
@@ -2348,6 +2405,8 @@ function makeVisionMotionRow(lineNumber, words, motionCode, estimate, options, t
 		tool: toolRange ? toolRange.tool : "",
 		toolColor,
 		coordinateSystem,
+		startCoordinateSystem,
+		endCoordinateSystem: coordinateSystem,
 		start,
 		end,
 		startLabel: formatPosition(start, options.humanFormat),
@@ -2357,7 +2416,7 @@ function makeVisionMotionRow(lineNumber, words, motionCode, estimate, options, t
 		points: (estimate.pathPoints || []).map((point, index) => toVisionPoint(
 			point,
 			options,
-			estimate.pathCoordinateSystem || (index === 0 ? startCoordinateSystem : endCoordinateSystem)
+			estimate.pathCoordinateSystem || (index === 0 ? startCoordinateSystem : coordinateSystem)
 		)),
 		markerClass: marker.className,
 		markerKind: marker.kind,
@@ -2531,7 +2590,7 @@ function toVisionPoint(point, options, coordinateSystem, machineCoordinate = fal
 
 function shiftVisionPosition(point, coordinateSystem, options = {}, machineCoordinate = false) {
 	const shifted = clonePosition(point || {});
-	const offset = getVisionWorkOffset(machineCoordinate ? "G53" : coordinateSystem, options);
+	const offset = getWorkFrameDisplayOffset(machineCoordinate ? "G53" : coordinateSystem, options);
 
 	if (!offset) {
 		return shifted;
@@ -2554,8 +2613,8 @@ function rebaseVisionPositionForCoordinateSystem(state, coordinateSystem, option
 		return;
 	}
 
-	const previousOffset = getVisionWorkOffset(previousCoordinateSystem, options);
-	const nextOffset = getVisionWorkOffset(coordinateSystem, options);
+	const previousOffset = getWorkFrameDisplayOffset(previousCoordinateSystem, options);
+	const nextOffset = getWorkFrameDisplayOffset(coordinateSystem, options);
 	for (const axis of ["x", "y", "z", "c"]) {
 		if (Number.isFinite(state.position[axis])) {
 			state.position[axis] += (Number(previousOffset[axis]) || 0) - (Number(nextOffset[axis]) || 0);
@@ -2564,15 +2623,18 @@ function rebaseVisionPositionForCoordinateSystem(state, coordinateSystem, option
 	state.positionCoordinateSystem = coordinateSystem;
 }
 
-function getVisionWorkOffset(coordinateSystem, options = {}) {
+function getWorkFrameDisplayOffset(coordinateSystem, options = {}) {
 	const offsets = options.workOffsets || {};
 	const offset = offsets[coordinateSystem] || {};
-	const referenceOffset = offsets[options.referenceFrame || "G53"] || {};
+	const referenceFrame = options.referenceFrame || "G53";
+	const referenceOffset = options.referenceWorkOffset || offsets[referenceFrame] || {};
+	const shift = options.workReferenceShift;
+	const shiftDirection = Number(/^G5[4-9]$/.test(coordinateSystem)) - Number(/^G5[4-9]$/.test(referenceFrame));
 
 	return {
-		x: (Number.isFinite(offset.x) ? offset.x : 0) - (Number.isFinite(referenceOffset.x) ? referenceOffset.x : 0),
-		y: (Number.isFinite(offset.y) ? offset.y : 0) - (Number.isFinite(referenceOffset.y) ? referenceOffset.y : 0),
-		z: (Number.isFinite(offset.z) ? offset.z : 0) - (Number.isFinite(referenceOffset.z) ? referenceOffset.z : 0),
+		x: (Number.isFinite(offset.x) ? offset.x : 0) - (Number.isFinite(referenceOffset.x) ? referenceOffset.x : 0) + shiftDirection * (shift?.x ?? 0),
+		y: (Number.isFinite(offset.y) ? offset.y : 0) - (Number.isFinite(referenceOffset.y) ? referenceOffset.y : 0) + shiftDirection * (shift?.y ?? 0),
+		z: (Number.isFinite(offset.z) ? offset.z : 0) - (Number.isFinite(referenceOffset.z) ? referenceOffset.z : 0) + shiftDirection * (shift?.z ?? 0),
 		c: (Number.isFinite(offset.c) ? offset.c : 0) - (Number.isFinite(referenceOffset.c) ? referenceOffset.c : 0)
 	};
 }
@@ -2731,6 +2793,7 @@ module.exports = {
 	getStatusModalGroups,
 	analyzeChronobladeRange,
 	analyzeVisionRange,
+	getWorkFrameDisplayOffset,
 	summarizeVisionRows,
 	formatPosition,
 	formatNumber,
