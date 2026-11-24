@@ -27,6 +27,20 @@ async function visionFrame(browser) {
   }, 'Locate real Vision frame', 25000);
 }
 
+async function checkDecimalQSyntax(browser, artifactDirectory) {
+  const page = browser.contexts().flatMap(context => context.pages())
+    .find(candidate => candidate.url().startsWith('vscode-file:'));
+  assert.ok(page, 'VS Code workbench is available');
+  const line = page.locator('.view-lines .view-line').filter({ hasText: 'G83' });
+  const word = line.getByText('Q5.000', { exact: true });
+  await retry(async () => {
+    assert.equal(await word.count(), 1, 'Q5.000 renders as one token');
+    assert.equal(await word.evaluate(element => getComputedStyle(element).color), 'rgb(206, 145, 120)');
+  }, 'Decimal Q word uses the Q syntax color');
+  await line.screenshot({ path: path.join(artifactDirectory, 'decimal-q.png') });
+  console.log('PASS decimal Q word: VS Code colors the complete Q5.000 token');
+}
+
 async function checkVision(browser, request, artifactDirectory) {
   let frame = await visionFrame(browser);
   if (request.programmedWorkOffsets) return checkProgrammedWorkOffsets(browser, frame, request, artifactDirectory);
@@ -259,6 +273,7 @@ function monitorWebviews(endpoint, workspace) {
           try {
             browser ||= await retry(() => chromium.connectOverCDP(endpoint, { timeout: 2000 }), 'Connect to isolated VS Code');
             if (request.type === 'profileUI') await checkProfileUI(browser, request, artifacts);
+            else if (request.type === 'decimalQSyntax') await checkDecimalQSyntax(browser, artifacts);
             else if (request.type !== 'connect') await checkVision(browser, request, artifacts);
           } catch (failure) {
             error = failure.stack || String(failure);

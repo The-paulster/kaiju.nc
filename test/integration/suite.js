@@ -65,6 +65,13 @@ async function run() {
   for (const command of ['kaijuNC.vision', 'kaijuNC.chronoblade', 'kaijuNC.orphanKiller']) {
     assert.ok(commands.includes(command), `${command} registered during activation`);
   }
+  const qSyntaxPath = path.join(process.env.KAIJU_TEST_WORKSPACE, 'decimal-q.nc');
+  fs.writeFileSync(qSyntaxPath, 'G83 Z[#183] R-3.000 Q5.000 F100.000\nG80\n');
+  const qSyntaxDocument = await vscode.workspace.openTextDocument(qSyntaxPath);
+  await vscode.window.showTextDocument(qSyntaxDocument, vscode.ViewColumn.One);
+  await browserCheck({ type: 'decimalQSyntax' });
+  await vscode.commands.executeCommand('workbench.action.closeActiveEditor');
+
   const machine = require('../../src/MetaMachineMode');
   const offsetFile = 'programmed-work-offsets.nc';
   const offsetPath = path.join(process.env.KAIJU_TEST_WORKSPACE, offsetFile);

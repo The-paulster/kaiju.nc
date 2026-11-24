@@ -13,7 +13,8 @@ execution parser.
 The grammar highlights `IF`, `THEN`, `ELSE`, and `ENDIF` as control-flow
 keywords. It does not decide whether a particular controller can execute them.
 G-code scopes accept decimal numeric words such as `G12.1` as well as ordinary
-integer codes.
+integer codes. The `support.code.q.gcode` scope covers the complete Q word,
+including decimal values such as `Q5.000`.
 
 ## Connections
 

@@ -12,6 +12,7 @@ const {
 	buildInitialMacroDefaults,
 	evaluateNumericExpression,
 	readMacroToken,
+	readNumericValueToken,
 	resolveMacroReference,
 	getExpressionMacroReferences,
 	findMacroAssignments,
@@ -242,8 +243,8 @@ function buildExecutionTrace(document, options = {}) {
 				);
 			}
 
-			if (macroAlarm || programEnd) {
-				stopReason = macroAlarm ? "terminal" : "complete";
+			if (control.flowError || macroAlarm || programEnd) {
+				stopReason = control.flowError ? "error" : macroAlarm ? "terminal" : "complete";
 				break;
 			}
 
@@ -392,14 +393,20 @@ function formatTraceNumber(value) {
 
 function executeControlLine(codeLine, lineNumber, context) {
 	const ifGoto = findIfGoto(codeLine);
-	if (ifGoto) {
-		const condition = evaluateConditionDetails(ifGoto.condition, lineNumber, context);
-		const targetLine = condition.value ? resolveTargetLabel(ifGoto.target, lineNumber, context) : undefined;
+	const gotoTarget = ifGoto ? ifGoto.target : readGotoTarget(maskBlockSkipPrefix(codeLine));
+	if (gotoTarget !== undefined) {
+		const condition = ifGoto && evaluateConditionDetails(ifGoto.condition, lineNumber, context);
+		const taken = !condition || condition.value;
+		const jump = taken ? resolveGoto(gotoTarget, lineNumber, context) : undefined;
+		const target = jump?.target ?? gotoTarget;
 		return {
 			handled: true,
-			nextLine: targetLine,
+			nextLine: jump?.targetLine,
+			flowError: jump?.invalid,
 			effectiveCodeLine: "",
-			detail: { kind: "ifGoto", condition, body: ifGoto.body, target: ifGoto.target, taken: condition.value }
+			detail: condition
+				? { kind: "ifGoto", condition, body: `GOTO ${target}`, target, taken }
+				: { kind: "goto", target, targetLine: jump.targetLine }
 		};
 	}
 
@@ -509,17 +516,6 @@ function executeControlLine(codeLine, lineNumber, context) {
 			nextLine: loop.startLine,
 			effectiveCodeLine: "",
 			detail: { kind: "loopEnd", doNumber: loopEnd.doNumber, targetLine: loop.startLine }
-		};
-	}
-
-	const gotoTarget = findGoto(codeLine);
-	if (gotoTarget !== undefined) {
-		const targetLine = resolveTargetLabel(gotoTarget, lineNumber, context);
-		return {
-			handled: true,
-			nextLine: targetLine,
-			effectiveCodeLine: "",
-			detail: { kind: "goto", target: gotoTarget, targetLine }
 		};
 	}
 
@@ -651,8 +647,8 @@ function getMacroHistory(trace, lineNumber, macro, macroAliases = new Map()) {
 
 function findIfGoto(codeLine) {
 	const statement = readConditionalStatement(codeLine, "IF");
-	const match = statement && statement.rest.match(/^\s*GOTO\s*N?(\d+)/i);
-	return match ? { condition: statement.condition, target: match[1], body: `GOTO ${match[1]}` } : undefined;
+	const target = statement && readGotoTarget(statement.rest);
+	return target === undefined ? undefined : { condition: statement.condition, target };
 }
 
 function findIfThen(codeLine) {
@@ -743,9 +739,12 @@ function buildConditionalStructures(document) {
 	return { blocks, elses, problems };
 }
 
-function findGoto(codeLine) {
-	const match = codeLine.match(/\bGOTO\s*N?(\d+)/i);
-	return match ? match[1] : undefined;
+function readGotoTarget(codeLine) {
+	const statement = codeLine.match(/^\s*(?:N\d+\s*)?GOTO\s*([^;]*)/i);
+	if (!statement) return undefined;
+	const target = statement[1].trim();
+	if (target.startsWith("#") || target.startsWith("[")) return target;
+	return target.match(/^N?(\d+)/i)?.[1];
 }
 
 function findWhileStart(codeLine) {
@@ -808,6 +807,25 @@ function buildLabelMap(document) {
 		}
 	}
 	return labels;
+}
+
+function resolveGoto(target, lineNumber, context) {
+	if (/^\d+$/.test(target)) {
+		return { target, targetLine: resolveTargetLabel(target, lineNumber, context) };
+	}
+	const token = readNumericValueToken(target);
+	let value;
+	if (token?.end === target.length) {
+		assumeUnknownMacros(target, lineNumber, context);
+		value = evaluateNumericExpression(target, context.macroValues, context.macroAliases);
+	}
+	if (!Number.isSafeInteger(value) || value < 0) {
+		addProblem(context, lineNumber, `GOTO ${target} must resolve to a non-negative whole sequence number.`);
+		return { invalid: true };
+	}
+	const sequence = String(value);
+	const targetLine = resolveTargetLabel(sequence, lineNumber, context);
+	return { target: sequence, targetLine, invalid: targetLine === undefined };
 }
 
 function resolveTargetLabel(target, lineNumber, context) {

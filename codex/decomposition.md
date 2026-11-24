@@ -153,7 +153,10 @@ number of loop passes.
 ## Trace limits and verification
 
 Decomposition can follow loops, `IF` branches, and `GOTO` paths that KAIJU can
-resolve. If a path cannot be resolved or exceeds an inspection limit, the
+resolve. For `GOTO #198` and `IF [...] GOTO #198`, a taken jump uses the
+current value of `#198` to select an `N` label. Bracketed targets such as
+`GOTO [#198 + 1]` work the same way. The generated notes show the resolved
+destination. If a path cannot be resolved or exceeds an inspection limit, the
 **Warnings** section identifies why the visible output may be incomplete.
 The **KAIJU Trace: Max Execution Steps** setting applies to Decomposition,
 Vision, Chronoblade, Macro Hunter, and the passive Trace status. Its default is

@@ -3,7 +3,7 @@ const assert = require("node:assert/strict");
 const { configurationValues, makeDocument } = require("./helpers");
 const { buildExecutionTrace, buildConditionalStructures } = require("../src/MetaExecutionTrace");
 const { decomposeDocument } = require("../src/kaijuDecomposition");
-const { analyzeChronobladeRange } = require("../src/MetaMotionEngine");
+const { analyzeChronobladeRange, analyzeVisionRange } = require("../src/MetaMotionEngine");
 
 const LOOP_PROGRAM = `(#100 counter {0})
 #101=2
@@ -64,6 +64,105 @@ test("Decomposition formats the shared Trace occurrences", async () => {
 	assert.equal((result.text.match(/G01 X/g) || []).length, 2);
 	assert.match(result.text, /#100=2, #101=2; 2 LT 2 AND 2 EQ 2; FALSE; DO1/);
 	assert.doesNotMatch(result.text, /#3000 alarm, stopped execution/);
+});
+
+test("a shared drilling block returns to each current macro GOTO target", async () => {
+	const document = makeDocument(`G90 G94
+G00 X150 Y150 Z2
+#198=111
+GOTO118
+N0111
+G00 X150 Y-150
+#198=112
+GOTO N118
+N112
+G00 X-150 Y-150
+#198=113
+GOTO 118
+N113
+G00 X-150 Y150
+#198=114
+GOTO 118
+N114
+GOTO 120
+N118
+G01 Z-5 F100
+G00 Z2
+GOTO #198
+N120
+M30`);
+	const trace = buildExecutionTrace(document, { includeDecompositionData: true });
+	const returns = trace.executionEntries.filter(entry => entry.sourceLine === "GOTO #198");
+	assert.equal(trace.status, "ready");
+	assert.deepEqual(trace.problems, []);
+	assert.deepEqual(returns.map(entry => entry.control.target), ["111", "112", "113", "114"]);
+	assert.deepEqual(returns.map(entry => trace.executionEntries[entry.executionIndex + 1].sourceLine),
+		["N0111", "N112", "N113", "N114"]);
+	assert.ok(returns.every(entry => entry.effectiveCodeLine === ""));
+
+	const result = await decomposeDocument(document, { executionTrace: trace, promptForUnknownMacros: false });
+	assert.equal(result.decompositionLines.filter(entry => entry.sourceLineNumber === 19).length, 4);
+	assert.deepEqual([...result.text.matchAll(/\/flow L22: GOTO (\d+)/g)].map(match => match[1]),
+		["111", "112", "113", "114"]);
+
+	const options = {
+		executionTrace: trace,
+		machineMode: "mill",
+		gCodeDialectId: "fanucIso",
+		defaultFeedMode: "perMinute",
+		xAxisMode: "radius"
+	};
+	for (const analyze of [analyzeVisionRange, analyzeChronobladeRange]) {
+		const report = analyze(document, undefined, options);
+		assert.equal(report.rows.filter(row => row.type === "motion" && row.lineNumber === 20).length, 4);
+	}
+});
+
+test("conditional GOTO only evaluates the computed target when taken", () => {
+	const document = makeDocument(`#100=101
+#101=198
+#destination=2
+IF [1 EQ 0] GOTO #197
+N110 /1 IF [1 EQ 1] GOTO [#[#100] + #destination]; (GOTO 300)
+G00 X999
+N0200 G00 X20
+M30`);
+	const trace = buildExecutionTrace(document, { includeDecompositionData: true });
+	const conditions = trace.executionEntries.filter(entry => entry.control?.kind === "ifGoto");
+	assert.deepEqual(conditions.map(entry => [entry.control.taken, entry.control.body]),
+		[[false, "GOTO #197"], [true, "GOTO 200"]]);
+	assert.deepEqual([...trace.assumptions], []);
+	assert.deepEqual(trace.problems, []);
+	assert.equal(trace.executionEntries[5].sourceLine, "N0200 G00 X20");
+});
+
+test("invalid or missing computed GOTO targets stop at the branch", () => {
+	for (const [target, message] of [
+		["#198", /non-negative whole sequence number/],
+		["#[1.5]", /non-negative whole sequence number/],
+		["[500 - 1]", /Could not find target N499/]
+	]) {
+		const document = makeDocument(`#198=111.5\nGOTO${target}\nG00 X999\nN111\nM30`);
+		const trace = buildExecutionTrace(document, { includeDecompositionData: true });
+		assert.equal(trace.status, "error");
+		assert.equal(trace.executionEntries.at(-1).lineNumber, 1);
+		assert.equal(trace.problems.length, 1);
+		assert.equal(trace.problems[0].lineNumber, 1);
+		assert.match(trace.problems[0].message, message);
+	}
+});
+
+test("a computed GOTO records a missing input and accepts an explicit value", () => {
+	const document = makeDocument("GOTO #198\nG00 X999\nN111\nM30");
+	const passive = buildExecutionTrace(document);
+	assert.deepEqual([...passive.assumptions.get("#198")], [0]);
+	assert.equal(passive.status, "error");
+	const resolved = buildExecutionTrace(document, {
+		includeExecutionEntries: true,
+		initialMacroValues: { "#198": 111 }
+	});
+	assert.equal(resolved.status, "ready");
+	assert.deepEqual(resolved.executionEntries.map(entry => entry.sourceLine), ["GOTO #198", "N111", "M30"]);
 });
 
 test("Trace executes only selected nested IF THEN / ELSE / ENDIF branches", () => {

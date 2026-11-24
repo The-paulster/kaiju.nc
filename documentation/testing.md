@@ -40,6 +40,9 @@ registration, published Problems diagnostics, and the same reviewed analysis
 contracts. It opens and closes Vision, Chronoblade, and Orphan Killer for every
 example and checks that inspection leaves the source unchanged.
 
+The editor check opens a disposable `G83` block and verifies that the entire
+`Q5.000` word renders in the default Q color. It saves a screenshot of the line.
+
 Playwright attaches to this isolated VS Code's local Chromium debugging port
 before report creation. The real webview's motion points, endpoints, tools, and
 source/execution links must match the reviewed analysis. Vision checks also

@@ -4,6 +4,11 @@ All notable changes to the "KAIJU.NC" extension will be documented in this file.
 
 ## [Unreleased]
 
+## [0.6.6]
+
+- Trace, Decomposition, Vision, and Chronoblade follow macro-variable and bracketed `GOTO` targets, including conditional jumps.
+- Syntax highlighting colors the full decimal Q word, such as `Q5.000` in a `G83` block.
+
 ## [0.6.5]
 
 - Vision keeps start and stop readouts in the frame of the commanded point when work offsets shift the plotted path.

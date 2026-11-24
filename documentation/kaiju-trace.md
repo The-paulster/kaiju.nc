@@ -35,6 +35,13 @@ control flow. The passive trace never prompts for values: unresolved macros are
 assumed to be zero and reported visibly, while execution caps and repeated
 states prevent an unresolved loop from running indefinitely.
 
+Trace evaluates computed targets such as `GOTO #198`, `GOTO [#198 + 1]`, and
+`IF [#199 GT 0] GOTO #198` with the current macro values each time the branch
+is taken. The target must resolve to a non-negative safe integer and a matching
+`N` label. Trace records the destination for Decomposition and passes only the
+resulting execution order to motion consumers. An invalid computed target or
+missing destination stops the trace with a flow problem at the branch line.
+
 Structured conditional syntax is interpreted whenever it appears in a program;
 it is not enabled or disabled by the active machine profile. Trace pairs nested
 blocks, executes only the selected branch, and exposes that branch's effective
