@@ -140,6 +140,8 @@ Lathe polar interpolation is also dialect-owned: built-in lathe profiles map
 `MetaMotionEngine` maps authored `X/C` (and incremental `U/H`) motion into its
 Cartesian point stream, including sampled I/J and R arcs; Vision and
 Chronoblade consume that same geometry.
+Centre offsets (`I`/`J`/`K`) are radius values on FANUC-family lathes, even when
+X is programmed as a diameter, so `toArcOffsetDistance` uses them as written.
 An omitted in-plane I/J/K centre offset is zero, including NLX-style polar
 full circles such as `G3 I-6.`.
 
