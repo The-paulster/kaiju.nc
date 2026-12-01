@@ -357,6 +357,9 @@ function makeMachineFromPreset(presetId, { label, existingIds = new Set() } = {}
 		revision: 1
 	};
 	delete machine.checked;
+	// A name the user typed is the name they expect in the bottom bar, so the
+	// preset's own short name only stays when the preset's name is kept.
+	if (name !== preset.machine.label) delete machine.shortName;
 	const gCodeProfile = preset.gCodeProfile
 		? { ...preset.gCodeProfile, id: `${id}-codes`, label: `${name} codes` }
 		: undefined;

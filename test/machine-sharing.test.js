@@ -52,6 +52,8 @@ test("a machine made from a preset gets a unique ID and remembers its preset", (
 	assert.notEqual(first.machine.id, second.machine.id);
 	assert.deepEqual(first.machine.basedOn, { preset: "fanuc-mill", version: 1 });
 	assert.equal(first.machine.label, "Mill 1");
+	assert.equal(first.machine.shortName, undefined, "a typed name replaces the preset's short name in the bottom bar");
+	assert.equal(machine.makeMachineFromPreset("fanuc-mill", { existingIds: new Set() }).machine.shortName, "FANUC mill", "keeping the preset's name keeps its short name");
 	assert.throws(() => machine.makeMachineFromPreset("no-such-preset"), /isn't available/);
 });
 

@@ -13,11 +13,17 @@ the figure as a floor, not a quality score. CI runs this on Linux.
 
 Some suites deserve a note:
 
-- `extension-activation.test.js` activates the real extension against a
-  recording fake of the VS Code API. It checks that every contributed command
-  and menu command is registered, and drives Sense's motion and macro hovers,
-  bottom bar, N-label navigation and tool marks, the Trace item, and Format
-  Document (provider and command). Extend the fake there, not in `helpers.js`.
+- `fake-vscode-host.js` is a recording fake of the VS Code host for tests that
+  activate the real extension. Tests script the user's answers (`host.ui`),
+  keep files in memory (`host.files`), and read back registered commands and
+  providers, status bar items, decorations and messages. Settings writes fire
+  configuration events as in VS Code. Extend it there, not in `helpers.js`.
+- `extension-activation.test.js` uses it to check that every contributed
+  command and menu command is registered, and drives Sense's motion and macro
+  hovers, bottom bar, N-label navigation and tool marks, the Trace item, and
+  Format Document (provider and command).
+- `machine-picker.test.js` drives the current-machine commands as a user would:
+  the picker, presets, the shop folder, export/import and copy/paste.
 - `fuzz-properties.test.js` runs 250 seeded random programs through every
   consumer (no throws, no hangs) and checks that Format Document is idempotent
   and keeps the toolpath of every example and several edge-case programs.
