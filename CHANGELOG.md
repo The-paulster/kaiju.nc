@@ -28,6 +28,8 @@ All notable changes to the "KAIJU.NC" extension will be documented in this file.
 - Alert now recognises `WHILE` and `END` written straight after a sequence number, such as `N5WHILE[#1LT3]DO1` and `N6END1`.
 - Alert: new cautions for **a feed move before any feed rate is set** (the first `G01`/`G02`/`G03` or canned cycle with no `F` yet, or `F0`; subprograms ending in `M99` are skipped) and **an address used twice in one block** (`G01 X10. X20.`). Each has its own setting.
 - New **Arc centres absolute / incremental** rows in the keybinding table. The LinuxCNC preset binds them to `G90.1`/`G91.1`, so arcs with absolute I/J/K centres are drawn and timed correctly, and the bottom bar shows the mode.
+- Alert now checks arc lines that continue a modal `G02`/`G03` (a block with axis words after a `G02`), not only blocks that repeat the code. An arc that gives both `R` and `I`/`J`/`K` is still flagged, now explaining that controls disagree on which one wins.
+- Example 03 (syntax gallery): the address-colour line now starts with `G01`, so it's no longer an accidental arc under the earlier `G03`.
 - An arc whose centre offsets give different start and end radii (which the control rejects) now says "Illegal arc" in Vision, Chronoblade and the Sense hover too, not only in Alert.
 - Moves made while cutter compensation (`G41`/`G42`) or lathe nose radius compensation is on now say, in Vision's Notes, Chronoblade and the Sense hover, that the programmed path is drawn, not the tool centre.
 - `,R` corner rounding and `,C` chamfer are no longer read as the arc radius `R` or a C-axis move: `G02 X20. Y10. R10. ,R1.` is drawn as the R10 arc it is. KAIJU doesn't round or chamfer the corner yet, so the sharp corner is drawn and the block says so.

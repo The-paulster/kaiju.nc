@@ -101,7 +101,10 @@ positive cases and near-miss false positives.
 
 The `illegalArcs.enabled` alert reports only definite geometry errors: missing
 or conflicting arc definitions, impossible `R` geometry, and centre-offset
-radius mismatches. `illegalArcs.tolerance` controls the permitted radius
+radius mismatches. Blocks that continue a modal `G02`/`G03` (axis words, no
+motion code) are checked as arcs too (`getArcCheckMotionCode`), with the whole
+block underlined. `R` together with `I`/`J`/`K` stays an error by the owner's
+choice: controls disagree on which wins, so mixing them is treated as a mistake. `illegalArcs.tolerance` controls the permitted radius
 difference in program units and defaults to `0.001`, preventing routine
 rounding noise from becoming an error. It deliberately does not claim a
 controller-specific arc format is illegal when the active profile lacks that

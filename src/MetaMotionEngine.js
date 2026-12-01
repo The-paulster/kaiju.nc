@@ -690,7 +690,7 @@ function analyzeDocumentMotionChecks(document, options = {}, checks = { arcs: tr
 		applyModalState(words, motionCode, state, options);
 
 		if (checks.arcs) {
-			const arc = analyzeArcWords(words, motionCode, state, options);
+			const arc = analyzeArcWords(words, getArcCheckMotionCode(words, motionCode, state, options), state, options);
 			if (arc) {
 				result.arcs.set(lineNumber, arc);
 			}
@@ -717,6 +717,16 @@ function analyzeDocumentMotionChecks(document, options = {}, checks = { arcs: tr
 
 	if (returnsToCaller && !endsProgram) result.missingFeeds = [];
 	return result;
+}
+
+// The block's own G2/G3, or the modal one when a block with axis words
+// continues an arc: on FANUC, G02 X10. R5. then X20. R10. cuts two arcs.
+function getArcCheckMotionCode(words, motionCode, state, options) {
+	if (Number.isFinite(motionCode)) return motionCode;
+	if (state.motionCode !== 2 && state.motionCode !== 3) return undefined;
+	if (isDwellLine(words, options) || hasGCodeOperation(words, G_CODE_OPERATIONS.REFERENCE_RETURN, options)) return undefined;
+	if (hasActiveCannedCycleOperation(words, state, getCannedCycleCode(words, options), options)) return undefined;
+	return hasMotionAxisWords(words, options, state) ? state.motionCode : undefined;
 }
 
 // A block that cuts at the modal feed: G1/G2/G3 motion, or a canned cycle hole.
@@ -754,7 +764,9 @@ function analyzeArcWords(words, motionCode, state, options) {
 	return {
 		motionCode,
 		arcPlane: state.arcPlane,
-		motionRange: motionWord ? { start: motionWord.start, end: motionWord.end } : undefined,
+		// A modal continuation has no G2/G3 word: underline the whole block.
+		motionRange: motionWord ? { start: motionWord.start, end: motionWord.end }
+			: words.length ? { start: words[0].start, end: words[words.length - 1].end } : undefined,
 		validation: validateArcGeometry(toArcOffsetWords(words, start, state, options), start, end, state.arcPlane, options, state.polarInterpolation)
 	};
 }
@@ -956,7 +968,11 @@ function estimateMotion(words, motionCode, state, options) {
 		// The same validator and default tolerance as Alert's illegal-arc check,
 		// so an arc the control would reject never looks fine in the report.
 		const validation = validateArcGeometry(arcWords, start, end, state.arcPlane, { ...options, arcTolerance: options.arcTolerance ?? DEFAULT_ARC_RADIUS_TOLERANCE }, state.polarInterpolation);
-		if (validation && validation.valid === false) warnings.push(`Illegal arc: ${validation.message} The control would alarm.`);
+		if (validation && validation.valid === false) {
+			warnings.push(validation.code === "conflictingDefinition"
+				? `Illegal arc: ${validation.message} KAIJU draws the I/J/K centre.`
+				: `Illegal arc: ${validation.message} The control would alarm.`);
+		}
 	}
 	if ((Number.isFinite(rotaryFeedDistance) ? rotaryFeedDistance : distance) <= 0 && !(motionCode === 0 && path.rotaryMotion)) {
 		warnings.push("Move distance is zero.");
@@ -1506,7 +1522,9 @@ function validateArcGeometry(words, start, end, arcPlane, options, polarInterpol
 	const hasPlaneOffset = Boolean(primaryWord || secondaryWord);
 
 	if (rWord && hasAnyOffset) {
-		return makeInvalidArc("conflictingDefinition", "Arc cannot use both R and I/J/K centre offsets.");
+		// Controls disagree on which wins (many use R, some refuse the block), so
+		// mixing them is always flagged as a mistake to fix.
+		return makeInvalidArc("conflictingDefinition", "Arc gives both R and I/J/K centre offsets. Controls disagree on which one wins (many use R, some alarm), so use one or the other.");
 	}
 
 	if (!rWord && !hasPlaneOffset) {

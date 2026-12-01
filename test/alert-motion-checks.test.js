@@ -9,7 +9,7 @@ const MILL = { machineMode: "mill", xAxisMode: "radius", defaultFeedMode: "perMi
 function diagnosticsFor(source, code) {
 	let warnings = [];
 	updateDiagnostics(makeDocument(source), { set(uri, value) { warnings = value; }, delete() {} });
-	return warnings.filter(warning => warning.code === code);
+	return code === undefined ? warnings : warnings.filter(warning => warning.code === code);
 }
 
 function underlined(source, warning) {
@@ -115,4 +115,16 @@ test("an arc right after G28 is judged from machine zero, as on the control and 
 	}
 	const row = motion.analyzeVisionRange(makeDocument(source), undefined, MILL).rows.find(candidate => candidate.type === "motion" && candidate.lineNumber === 4);
 	assert.match(row.warnings.join(" "), /can't be drawn as programmed|Illegal arc/, "Vision agrees");
+});
+
+test("a modal arc line (G02 stays active) is checked like the G02 block itself", () => {
+	const source = "G17 G90 G94\nG0 X0 Y0 Z0\nG2 X10. Y0 R5. F100.\nX20. Y0 R4.\nX30. Y0 R5.\nG1 X40.\nX50. Y0 R1.\nM30";
+	configurationValues.set("kaijuNC.chronoblade.machineMode", "mill");
+	try {
+		const warnings = diagnosticsFor(source, undefined).filter(warning => /^Illegal arc:/.test(warning.message));
+		assert.deepEqual(warnings.map(warning => warning.range.start.line), [3], "only the impossible continuation; G1 ends the arc mode");
+		assert.equal(underlined(source, warnings[0]), "X20. Y0 R4.", "the whole block is underlined");
+	} finally {
+		configurationValues.delete("kaijuNC.chronoblade.machineMode");
+	}
 });

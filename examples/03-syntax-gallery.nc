@@ -30,7 +30,7 @@ N200 (ADDRESS COLOURS AND NUMBER FORMS)
 (/ XYZ are linear axes; UVW are incremental words in common lathe dialects.)
 (/ ABC are rotary addresses; IJK are arc offsets; R and F have own scopes.)
 (/ Plus signs, minus signs, leading dots, and trailing dots are shown here.)
-X+10.000 Y-.500 Z5. U-1.000 V.250 W-2.000
+G01 X+10.000 Y-.500 Z5. U-1.000 V.250 W-2.000
 A15.000 B30.000 C90.000 I-5.000 J0.000 K2.000 R10.000 F200.000
 (/ T tool, S spindle, and L/P/Q cycle or call parameters.)
 (/ G43 H selects a tool-length offset; G01 H is incremental C on a C-axis lathe.)
