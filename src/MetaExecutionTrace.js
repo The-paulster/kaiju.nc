@@ -11,6 +11,8 @@ const {
 	buildMacroAliasMap,
 	buildInitialMacroDefaults,
 	evaluateNumericExpression,
+	explainNumericExpression,
+	describeNumericExpressionError,
 	readMacroToken,
 	readNumericValueToken,
 	resolveMacroReference,
@@ -225,8 +227,13 @@ function buildExecutionTrace(document, options = {}) {
 				? control.assignments || []
 				: applyAssignments(codeLine, lineNumber, context);
 			const effectiveCodeLine = control.effectiveCodeLine === undefined ? codeLine : control.effectiveCodeLine;
-			const macroAlarm = control.handled ? control.terminal === true : isMacroAlarmLine(effectiveCodeLine);
-			const programEnd = isProgramEndLine(effectiveCodeLine);
+			// An expression the control would alarm on (division by zero) stops
+			// execution exactly like a #3000 alarm.
+			const alarmReason = context.pendingAlarmReason;
+			context.pendingAlarmReason = undefined;
+			const macroAlarm = Boolean(alarmReason)
+				|| (control.handled ? control.terminal === true : isMacroAlarmLine(effectiveCodeLine));
+			const programEnd = !macroAlarm && isProgramEndLine(effectiveCodeLine);
 
 			recordLineMacroValues(codeLine, lineNumber, context, assignments);
 			if (traceOptions.includeExecutionEntries) {
@@ -239,7 +246,7 @@ function buildExecutionTrace(document, options = {}) {
 					macroValuesBeforeLine,
 					control,
 					assignments,
-					{ macroAlarm, programEnd }
+					alarmReason ? { macroAlarm, programEnd, alarmReason } : { macroAlarm, programEnd }
 				);
 			}
 
@@ -554,39 +561,142 @@ function findFirstExecutableGMLine(document) {
 
 function evaluateConditionDetails(conditionText, lineNumber, context) {
 	assumeUnknownMacros(conditionText, lineNumber, context);
+	const result = evaluateConditionExpression(conditionText, context);
+	if (result.error) {
+		addProblem(context, lineNumber, `Couldn't evaluate the condition ${String(conditionText).trim()}: ${result.error}. KAIJU treats it as false.`);
+	}
 	return {
 		text: conditionText,
-		value: evaluateConditionExpression(conditionText, context),
+		value: result.value,
+		...(result.error ? { error: result.error } : {}),
 		macroValues: captureExpressionMacroValues(conditionText, context)
 	};
 }
 
+// FANUC conditions: comparisons (EQ NE GT GE LT LE) joined by AND, OR and XOR,
+// with or without spaces (IF[#1EQ1]...) and with or without brackets around each
+// comparison. Here AND/OR/XOR are logical and bind more loosely than comparisons:
+// OR and XOR loosest, then AND. Returns { value, error? }.
 function evaluateConditionExpression(conditionText, context) {
-	const expression = stripOuterBrackets(conditionText);
-	const andParts = splitTopLevelLogicalAnd(expression);
-	if (andParts) {
-		return andParts.every(part => evaluateConditionExpression(part, context));
+	const expression = stripBalancedOuterBrackets(conditionText);
+	for (const keywords of [["OR", "XOR"], ["AND"]]) {
+		const parts = splitTopLevelConditionWords(expression, keywords);
+		if (!parts) continue;
+		let { value, error } = evaluateConditionExpression(parts[0].text, context);
+		for (const part of parts.slice(1)) {
+			const next = evaluateConditionExpression(part.text, context);
+			error = error || next.error;
+			value = part.operator === "AND" ? value && next.value
+				: part.operator === "OR" ? value || next.value
+					: value !== next.value;
+		}
+		return { value, error };
 	}
-	const comparison = splitComparison(expression);
+	const comparison = splitTopLevelComparison(expression);
+	if (comparison && comparison.error) return { value: false, error: comparison.error };
 	if (!comparison) {
-		const value = evaluateNumericExpression(expression, context.macroValues, context.macroAliases);
-		return Number.isFinite(value) && value !== 0;
+		const result = explainNumericExpression(expression, context.macroValues, context.macroAliases);
+		return result.error
+			? { value: false, error: describeNumericExpressionError(result.error) }
+			: { value: result.value !== 0 };
 	}
-	const left = evaluateNumericExpression(comparison.left, context.macroValues, context.macroAliases);
-	const right = evaluateNumericExpression(comparison.right, context.macroValues, context.macroAliases);
-	return Number.isFinite(left)
-		&& Number.isFinite(right)
-		&& compareValues(left, right, comparison.operator, context.options.comparisonTolerance);
+	const left = explainNumericExpression(comparison.left, context.macroValues, context.macroAliases);
+	const right = explainNumericExpression(comparison.right, context.macroValues, context.macroAliases);
+	const failure = left.error || right.error;
+	if (failure) return { value: false, error: describeNumericExpressionError(failure) };
+	return { value: compareValues(left.value, right.value, comparison.operator, context.options.comparisonTolerance) };
 }
 
+const CONDITION_COMPARISONS = new Set(["EQ", "NE", "GT", "GE", "LT", "LE"]);
+
+// Letter runs outside macro names, with their bracket depth. Compact FANUC
+// text such as #1EQ1 or [#2]LT3AND#4GE5 yields EQ, LT, AND and GE.
+function scanConditionWords(expression) {
+	const words = [];
+	let depth = 0;
+	for (let index = 0; index < expression.length;) {
+		const char = expression[index];
+		if (char === "#") {
+			const token = readMacroToken(expression, index);
+			index = token ? token.end : index + 1;
+			continue;
+		}
+		if (char === "[") { depth++; index++; continue; }
+		if (char === "]") { depth = Math.max(0, depth - 1); index++; continue; }
+		const run = expression.slice(index).match(/^[A-Za-z_]+/);
+		if (run) {
+			words.push({ word: run[0].toUpperCase(), start: index, end: index + run[0].length, depth });
+			index += run[0].length;
+			continue;
+		}
+		index++;
+	}
+	return words;
+}
+
+function splitTopLevelConditionWords(expression, keywords) {
+	const splits = scanConditionWords(expression).filter(word => word.depth === 0 && keywords.includes(word.word));
+	if (!splits.length) return undefined;
+	const parts = [];
+	let start = 0;
+	let operator;
+	for (const split of splits) {
+		parts.push({ operator, text: expression.slice(start, split.start).trim() });
+		operator = split.word;
+		start = split.end;
+	}
+	parts.push({ operator, text: expression.slice(start).trim() });
+	return parts;
+}
+
+function splitTopLevelComparison(expression) {
+	const comparisons = scanConditionWords(expression).filter(word => word.depth === 0 && CONDITION_COMPARISONS.has(word.word));
+	if (!comparisons.length) return undefined;
+	if (comparisons.length > 1) {
+		return { error: "it has more than one comparison without brackets or AND/OR between them" };
+	}
+	const [comparison] = comparisons;
+	return {
+		left: expression.slice(0, comparison.start).trim(),
+		operator: comparison.word,
+		right: expression.slice(comparison.end).trim()
+	};
+}
+
+function stripBalancedOuterBrackets(text) {
+	let trimmed = String(text || "").trim();
+	while (trimmed.startsWith("[")) {
+		const token = readBracketToken(trimmed, 0);
+		if (!token || token.end !== trimmed.length) break;
+		trimmed = trimmed.slice(1, -1).trim();
+	}
+	return trimmed;
+}
+
+// Assignment values. A value KAIJU can't evaluate leaves the macro vacant and
+// records why; division by zero also stops execution, as the control alarms.
 function evaluateExpression(expression, lineNumber, context) {
+	// #i = #0 deliberately empties #i. FANUC arithmetic reads an empty macro
+	// as zero, so store zero rather than leaving an unknown input.
+	if (/^\s*#0\s*$/.test(expression)) return 0;
 	assumeUnknownMacros(expression, lineNumber, context);
-	const value = evaluateNumericExpression(expression, context.macroValues, context.macroAliases);
-	return Number.isFinite(value) ? value : 0;
+	const result = explainNumericExpression(expression, context.macroValues, context.macroAliases);
+	if (!result.error) return result.value;
+	const text = String(expression).trim();
+	if (result.error.code === "divideByZero") {
+		const message = `Division by zero in ${text}: the control would alarm and stop here.`;
+		addProblem(context, lineNumber, message);
+		context.pendingAlarmReason = message;
+		return NaN;
+	}
+	addProblem(context, lineNumber, `Couldn't evaluate ${text}: ${describeNumericExpressionError(result.error)}. The macro is left without a value.`);
+	return NaN;
 }
 
 function assumeUnknownMacros(expression, lineNumber, context) {
 	evaluateNumericExpression(expression, context.macroValues, context.macroAliases, macro => {
+		// #0 is vacant by definition, never an unknown input.
+		if (macro === "#0") return;
 		const resolved = resolveMacroAlias(macro, context.macroAliases);
 		if (Number.isFinite(context.macroValues.get(macro)) || Number.isFinite(context.macroValues.get(resolved))) return;
 		setMacroValue(context.macroValues, macro, 0, context.macroAliases);
@@ -679,9 +789,10 @@ function findTopLevelKeyword(text, keyword) {
 		if (text[index] === "[") depth++;
 		else if (text[index] === "]") depth = Math.max(0, depth - 1);
 		if (depth !== 0 || text.slice(index, index + keyword.length).toUpperCase() !== keyword) continue;
+		// Letters-only boundaries so compact text such as THEN#2=5ELSE#2=6 works.
 		const before = text[index - 1];
 		const after = text[index + keyword.length];
-		if ((!before || !/[A-Za-z0-9_]/.test(before)) && (!after || !/[A-Za-z0-9_]/.test(after))) return index;
+		if ((!before || !/[A-Za-z_#]/.test(before)) && (!after || !/[A-Za-z_]/.test(after))) return index;
 	}
 	return -1;
 }
@@ -754,7 +865,9 @@ function findWhileStart(codeLine) {
 }
 
 function findLoopEnd(codeLine) {
-	const match = codeLine.match(/\bEND\s*(\d+)/i);
+	// Letters-only boundary: N20END1 is a loop end; a macro alias such as
+	// #LEGEND1 is not.
+	const match = codeLine.match(/(?:^|[^A-Za-z_#])END\s*(\d+)/i);
 	return match ? { doNumber: match[1] } : undefined;
 }
 
@@ -767,7 +880,9 @@ function maskBlockSkipPrefix(codeLine) {
 
 function readConditionalStatement(codeLine, keyword) {
 	codeLine = maskBlockSkipPrefix(codeLine);
-	const keywordMatch = codeLine.match(new RegExp(`\\b${keyword}\\b`, "i"));
+	// Letters-only boundary so N10IF[...] is found, but not a macro alias such
+	// as #MODIFY or #STOPWHILE.
+	const keywordMatch = codeLine.match(new RegExp(`(?:^|[^A-Za-z_#])${keyword}(?![A-Za-z_])`, "i"));
 	if (!keywordMatch) {
 		return undefined;
 	}
@@ -836,41 +951,6 @@ function resolveTargetLabel(target, lineNumber, context) {
 	return targetLine;
 }
 
-function splitComparison(expression) {
-	const match = String(expression || "").match(/^(.*?)\b(EQ|NE|GT|GE|LT|LE)\b(.*)$/i);
-	return match ? { left: match[1].trim(), operator: match[2].toUpperCase(), right: match[3].trim() } : undefined;
-}
-
-function splitTopLevelLogicalAnd(expression) {
-	const parts = [];
-	let depth = 0;
-	let partStart = 0;
-
-	for (let index = 0; index < expression.length; index++) {
-		if (expression[index] === "[") {
-			depth++;
-			continue;
-		}
-		if (expression[index] === "]") {
-			depth--;
-			continue;
-		}
-		if (depth !== 0 || expression.slice(index, index + 3).toUpperCase() !== "AND") continue;
-
-		const before = expression[index - 1];
-		const after = expression[index + 3];
-		if ((before && /[A-Za-z0-9_]/.test(before)) || (after && /[A-Za-z0-9_]/.test(after))) continue;
-
-		parts.push(expression.slice(partStart, index).trim());
-		partStart = index + 3;
-		index += 2;
-	}
-
-	if (!parts.length) return undefined;
-	parts.push(expression.slice(partStart).trim());
-	return parts;
-}
-
 function compareValues(left, right, operator, tolerance) {
 	const delta = left - right;
 	return operator === "EQ" ? Math.abs(delta) <= tolerance
@@ -879,11 +959,6 @@ function compareValues(left, right, operator, tolerance) {
 				: operator === "GE" ? delta >= -tolerance
 					: operator === "LT" ? delta < -tolerance
 						: operator === "LE" ? delta <= tolerance : false;
-}
-
-function stripOuterBrackets(text) {
-	const trimmed = String(text || "").trim();
-	return trimmed.startsWith("[") && trimmed.endsWith("]") ? trimmed.slice(1, -1).trim() : trimmed;
 }
 
 function isMacroAlarmLine(codeLine) {
