@@ -62,9 +62,10 @@ async function run() {
   for (const command of ['workbench.action.closeSidebar', 'workbench.action.closeAuxiliaryBar']) {
     if (commands.includes(command)) await vscode.commands.executeCommand(command);
   }
-  for (const command of ['kaijuNC.vision', 'kaijuNC.chronoblade', 'kaijuNC.orphanKiller']) {
-    assert.ok(commands.includes(command), `${command} registered during activation`);
-  }
+  // Every command the extension contributes is registered by activation.
+  const contributedCommands = require('../../package.json').contributes.commands.map(entry => entry.command);
+  const missingCommands = contributedCommands.filter(command => !commands.includes(command));
+  assert.deepEqual(missingCommands, [], 'every contributed command is registered during activation');
   const qSyntaxPath = path.join(process.env.KAIJU_TEST_WORKSPACE, 'decimal-q.nc');
   fs.writeFileSync(qSyntaxPath, 'G83 Z[#183] R-3.000 Q5.000 F100.000\nG80\n');
   const qSyntaxDocument = await vscode.workspace.openTextDocument(qSyntaxPath);
