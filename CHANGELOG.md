@@ -32,7 +32,7 @@ All notable changes to the "KAIJU.NC" extension will be documented in this file.
 - `,R` corner rounding and `,C` chamfer are no longer read as the arc radius `R` or a C-axis move: `G02 X20. Y10. R10. ,R1.` is drawn as the R10 arc it is. KAIJU doesn't round or chamfer the corner yet, so the sharp corner is drawn and the block says so.
 - Format Document with semicolons on no longer adds a lone `;` line at the end of a file that ends with a newline.
 - Every canned-cycle Codex page now has a worked example (new for the lathe cycles, `G87` and `G88`), checked against what Vision and Chronoblade do. Cycle and machine Codex pages now describe the machine page's Controls and Cycles tabs.
-- Every KAIJU panel, including the Macro History sidebar and the *Machine unavailable* page in Vision and Chronoblade, now runs under a strict Content Security Policy with a cryptographically random nonce. The unavailable page's button now opens the machine page as **Open Machines**.
+- Every KAIJU panel, including the Macro History sidebar and the *Machine unavailable* page in Vision and Chronoblade, now runs under a strict Content Security Policy with a cryptographically random nonce. The unavailable page uses VS Code's styling, speaks of machines rather than profiles, and its button opens the machine page as **Open Machines**.
 
 ## [0.6.6]
 

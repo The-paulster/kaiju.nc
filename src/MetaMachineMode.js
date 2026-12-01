@@ -534,7 +534,7 @@ function getMachineModeForDocument(document) {
 	const defaultId = getDefaultMachineProfileId(document);
 	const selectedId = stored ? stored.machineProfileId || "generic" : defaultId;
 	const selected = profiles.find(candidate => candidate.id === selectedId);
-	let profileError = !selected ? `Machine profile "${selectedId}" is unavailable. ${errors.get(selectedId) || error || "Select an existing profile."}` : undefined;
+	let profileError = !selected ? `Machine "${selectedId}" is unavailable. ${errors.get(selectedId) || error || "Choose another machine."}` : undefined;
 	const machineProfile = selected || { ...GENERIC_MACHINE_PROFILE, id: selectedId, label: `Unavailable: ${selectedId}`, rapidRate: 0, toolChangeSeconds: 0, extraStationSeconds: 0 };
 	// Preserve legacy Settings and saved mode records until a machine profile is selected.
 	const machineConfig = vscode.workspace.getConfiguration("kaijuNC.machineProfiles", document && document.uri);
@@ -545,7 +545,7 @@ function getMachineModeForDocument(document) {
 	const inferred = !(stored && stored.profileId) && configuredProfileId === "auto" ? inferMachineModeForDocument(document) : undefined;
 	const profile = getMachineModeProfile(stored && stored.profileId || inferred && inferred.profileId || configuredProfileId);
 	const gCodeDialect = getGCodeDialectProfile(stored && stored.gCodeDialectId || (useMachineSettings ? machineProfile.gCodeDialectId : getConfiguredGCodeDialectId(document, profile)));
-	if (gCodeDialect.unavailable) profileError = [profileError, `G-code profile "${gCodeDialect.id}" is unavailable. Select an existing profile.`].filter(Boolean).join(" ");
+	if (gCodeDialect.unavailable) profileError = [profileError, `The G-code bindings "${gCodeDialect.id}" this machine uses are unavailable. Choose another machine, or set its codes again on the machine page's Controls tab.`].filter(Boolean).join(" ");
 
 	return {
 		profileError,
