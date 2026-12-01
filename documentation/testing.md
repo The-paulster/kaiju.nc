@@ -41,6 +41,9 @@ Some suites deserve a note:
 - `performance.test.js` gives Trace, Alert, Vision, Chronoblade and Format
   Document a generous ceiling on a 20,000-line program and checks their time
   grows roughly linearly from 5,000 lines.
+- `edge-behaviours.test.js` pins behaviours that mutation testing showed no
+  other test protected (program end, WHILE exits, macro domains and brackets,
+  arc direction, tool attribution, `G10` targets).
 - `webview-security.test.js` scans `src/` so every webview script carries a
   nonce under a Content-Security-Policy; `codex-links.test.js` checks every
   Codex topic and relative Codex link resolves.
