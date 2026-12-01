@@ -80,6 +80,10 @@ subprogram and macro calls, recognised lathe cycles) are never read as motion;
 `getNotSimulatedOperation` lets Vision mark them, Chronoblade emit unknown-time
 rows for calls and cycles, and Alert add information notes. Active transforms
 are kept in `state.activeTransforms` and reported on every move while on.
+Cutter and nose radius compensation (`G41`/`G42`, LinuxCNC `G41.1`/`G42.1`,
+cancelled by `G40`; the non-dialect group in `MetaModalDefs.json`) is kept in
+`state.cutterCompensation`. KAIJU never offsets the path; each move made while
+it's on carries a note that the programmed path is drawn, not the tool centre.
 
 `MetaMacroEngine.explainNumericExpression` is the single macro-arithmetic
 evaluator: a small FANUC Custom Macro B parser (no JavaScript evaluation) with

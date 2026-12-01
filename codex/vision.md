@@ -134,6 +134,12 @@ used during playback. These colours describe *what happened at a point*;
 **Tool colors** assigns colours to path strokes by tool. Turning Tool colors
 on does not change the meanings of the marker or playback-dot colours.
 
+Vision draws the **programmed** path. While cutter compensation (`G41`/`G42`)
+or lathe nose radius compensation is on, the control moves the tool centre
+off that path by the tool radius, so each of those moves says so in the
+table's Notes column ("G41 cutter compensation is on: the programmed path is
+drawn, not the tool centre"). The note stops at `G40`.
+
 Outside playback, event markers use these colours:
 
 | Colour | Meaning |
