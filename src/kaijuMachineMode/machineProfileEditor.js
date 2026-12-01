@@ -165,6 +165,7 @@ ${BINDING_TABLE_STYLES}
 <div id="timingPane" role="tabpanel" aria-labelledby="timingTab" hidden>
 <h2>Motion &amp; tool timing</h2>
 <div class="field"><label for="rapidRate">G0 rapid rate</label><input id="rapidRate" type="number" min="0" step="any" required></div>
+<div class="field"><label for="rapidRateUnits">Rapid rate units</label><select id="rapidRateUnits" title="The unit you entered the rapid rates in. mm/min or in/min are converted for G20 (inch) and G21 (mm) programs."><option value="program">Program units per minute (as the program)</option><option value="mm">mm/min</option><option value="inch">in/min</option></select></div>
 <p class="help">Rapid rate is in machine units per minute. Zero leaves rapid time unknown.</p>
 <div class="field"><label for="rapidX">X rapid rate</label><input id="rapidX" type="number" min="0" step="any" placeholder="Use G0 rapid rate"></div>
 <div class="field"><label for="rapidY">Y rapid rate</label><input id="rapidY" type="number" min="0" step="any" placeholder="Use G0 rapid rate"></div>
@@ -205,7 +206,7 @@ const byId = id => document.getElementById(id);
 const copy = value => JSON.parse(JSON.stringify(value));
 let profiles = copy(initial.profiles), selectedId = initial.currentId, defaultId = initial.defaultId, currentId = initial.currentId;
 let dirty = false, busy = false;
-const keys = ['label','shortName','control','source','description','peckClearance','chipBreakRetract','semicolonMode','machineMode','gCodeDialectId','rapidRate','toolChangeSeconds','extraStationSeconds','cAxisCoordinates','cAxisResetOnDisable','requiresSemicolons','requiresPercentDelimiters','cssSurfaceSpeedUnit','maxSpindleRpm','cAxisTravel','rotaryFeedRule','rotaryFeedScale','startupFeedMode','startupPlane','startupDistanceMode','startupSpindleMode','turretStationCount','turretIndexing','rapidX','rapidY','rapidZ','rapidC'];
+const keys = ['label','shortName','control','source','description','peckClearance','chipBreakRetract','semicolonMode','rapidRateUnits','machineMode','gCodeDialectId','rapidRate','toolChangeSeconds','extraStationSeconds','cAxisCoordinates','cAxisResetOnDisable','requiresSemicolons','requiresPercentDelimiters','cssSurfaceSpeedUnit','maxSpindleRpm','cAxisTravel','rotaryFeedRule','rotaryFeedScale','startupFeedMode','startupPlane','startupDistanceMode','startupSpindleMode','turretStationCount','turretIndexing','rapidX','rapidY','rapidZ','rapidC'];
 const axisKeys = { rapidX: 'x', rapidY: 'y', rapidZ: 'z', rapidC: 'c' };
 const shiftKeys = { workShiftX: 'x', workShiftY: 'y', workShiftZ: 'z' };
 keys.push(...Object.keys(shiftKeys));

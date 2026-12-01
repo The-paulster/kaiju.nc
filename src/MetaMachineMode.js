@@ -60,6 +60,9 @@ const GENERIC_MACHINE_PROFILE = Object.freeze({
 	// What ";" means mid-line: the end of a block (FANUC, Haas) or the start
 	// of a comment (LinuxCNC, Mach).
 	semicolonMode: "endOfBlock",
+	// The unit of the rapid rates: the program's own units per minute (as
+	// before), or fixed mm/min or in/min converted for G20/G21 programs.
+	rapidRateUnits: "program",
 	startupFeedMode: "machine", startupPlane: "xy", startupDistanceMode: "absolute", startupSpindleMode: "fixed"
 });
 const machineModeChangeEmitter = new vscode.EventEmitter();
@@ -110,7 +113,7 @@ function normalizeMachineProfiles(value, { validateGCodeProfiles = true } = {}) 
 			rotaryFeedRule: ["degrees", "scaledDegrees", "physical", "linearOnly"], cssSurfaceSpeedUnit: ["mPerMin", "sfm"],
 			startupFeedMode: ["machine", "perMinute", "perRev"], startupPlane: ["xy", "xz", "yz"],
 			startupDistanceMode: ["absolute", "incremental"], startupSpindleMode: ["fixed", "css"],
-			semicolonMode: ["endOfBlock", "comment"]
+			semicolonMode: ["endOfBlock", "comment"], rapidRateUnits: ["program", "mm", "inch"]
 		};
 		for (const [key, values] of Object.entries(choices)) {
 			profile[key] = raw[key] === undefined ? GENERIC_MACHINE_PROFILE[key] : raw[key];
@@ -564,7 +567,7 @@ function getMachineModeForDocument(document) {
 			cAxisTravel: machineProfile.cAxisTravel, rotaryFeedRule: machineProfile.rotaryFeedRule, rotaryFeedScale: machineProfile.rotaryFeedScale,
 			maxSpindleRpm: machineProfile.maxSpindleRpm, cssSurfaceSpeedUnit: machineProfile.cssSurfaceSpeedUnit,
 			peckClearance: machineProfile.peckClearance, chipBreakRetract: machineProfile.chipBreakRetract,
-			semicolonMode: machineProfile.semicolonMode,
+			semicolonMode: machineProfile.semicolonMode, rapidRateUnits: machineProfile.rapidRateUnits,
 			startupPlane: machineProfile.startupPlane, startupDistanceMode: machineProfile.startupDistanceMode, startupSpindleMode: machineProfile.startupSpindleMode,
 			defaultFeedMode: machineProfile.startupFeedMode === "machine" ? profile.defaultFeedMode : machineProfile.startupFeedMode
 			} : {}),

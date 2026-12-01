@@ -75,6 +75,10 @@ Leading-zero spellings such as M05 and M5 identify the same event; duplicate ent
 rejected. Profiles created before these fields existed load with semicolons
 off and an empty custom-timing list. The page does not show the source path.
 
+**Rapid rate units** (`rapidRateUnits`, Timing tab) is `program` (the
+default: the program's units per minute), `mm` or `inch`; fixed units are
+converted for `G20`/`G21` programs.
+
 **A ; in the middle of a line** (`semicolonMode`, Machine tab) is
 `endOfBlock` (FANUC, Haas; the default) or `comment` (LinuxCNC, Mach). The
 LinuxCNC preset sets `comment`. Shared consumers read it from the motion

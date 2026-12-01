@@ -45,6 +45,10 @@ machine; a preset never contains work offsets.
    C-axis behaviour, formatting defaults, and what a `;` in the middle of a
    line means (see below).
 3. In **Timing**, enter rapid rates, tool-change timings and custom M-code times.
+   Set **Rapid rate units** to mm/min or in/min if your machine's rates are
+   fixed: KAIJU then converts them for `G20` (inch) and `G21` (metric)
+   programs. The default, *program units per minute*, reads them in whatever
+   units the program uses, as before. Feed rates never need converting.
 4. In **Offsets**, enter the default work offsets (G54–G59, measured from G53)
    and the **toolsetter offset**: where your common touch-off point sits.
 5. In **Controls** and **Cycles**, check the codes your control uses: type a

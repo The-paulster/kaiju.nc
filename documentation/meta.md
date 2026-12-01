@@ -41,6 +41,12 @@ this shared result rather than parsing default markers themselves.
 legacy profiles. Reconstructor consumes it as a formatting default; delimiter
 insertion itself stays in Reconstructor.
 
+The machine's `rapidRateUnits` (`program`, the default, `mm` or `inch`) says
+what unit its rapid rates are in. The engine tracks `G20`/`G21` in
+`state.programUnits` (the non-dialect units group) and
+`withProgramUnitRapidRates` converts linear rapid rates for the program's units
+before timing a rapid. Feeds are always in program units, C rates in degrees.
+
 The machine's `semicolonMode` (`endOfBlock`, the default, or `comment`) is
 passed in the motion options. `MetaMotionEngine.maskCodeLine` masks a `;`
 comment for every walker, and Alert masks it before its line checks. In
