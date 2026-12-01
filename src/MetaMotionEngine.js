@@ -4,7 +4,9 @@
 // are split between MetaGCodeDialect and the non-dialect MetaModalDefs table.
 const {
 	getCommentRanges,
-	maskProtectedRanges
+	maskProtectedRanges,
+	maskSemicolonComment,
+	findBlockSemicolon
 } = require("./MetaTextRanges");
 const {
 	buildMacroAliasMap,
@@ -49,7 +51,7 @@ function estimateMotionAtLine(document, targetLineNumber, hoveredMotion, options
 	if (getMotionProfileError(options)) return undefined;
 	if (targetLineNumber < 0 || targetLineNumber >= document.lineCount) return undefined;
 	const walk = getLineWalkBefore(document, targetLineNumber, options, "motion");
-	const codeLine = maskProtectedRanges(document.lineAt(targetLineNumber).text);
+	const codeLine = maskCodeLine(document.lineAt(targetLineNumber).text, walk.options);
 	trackMacroAssignments(codeLine, walk.macroValues, walk.macroAliases);
 	const words = parseWords(codeLine, walk.macroValues, walk.macroAliases);
 	const motionCode = getMotionCode(words, walk.options);
@@ -136,7 +138,7 @@ function makeLineWalk(options, kind) {
 }
 
 function stepLineWalk(document, walk, macroAliases, kind) {
-	const codeLine = maskProtectedRanges(document.lineAt(walk.line).text);
+	const codeLine = maskCodeLine(document.lineAt(walk.line).text, walk.options);
 	trackMacroAssignments(codeLine, walk.macroValues, macroAliases);
 	const words = parseWords(codeLine, walk.macroValues, macroAliases);
 	const motionCode = getMotionCode(words, walk.options);
@@ -329,6 +331,13 @@ function parseWords(codeLine, macroValues = new Map(), macroAliases = new Map())
 	}
 
 	return words;
+}
+
+// Comments and angle-bracket text are masked everywhere; on machines where ";"
+// starts a comment, so is everything after it.
+function maskCodeLine(line, options = {}) {
+	const masked = maskProtectedRanges(line);
+	return options && options.semicolonMode === "comment" ? maskSemicolonComment(masked) : masked;
 }
 
 function previousNonSpaceIndex(text, index) {
@@ -640,7 +649,7 @@ function analyzeArcAtLine(document, targetLineNumber, options = {}) {
 	const macroAliases = buildMacroAliasMap(document);
 
 	for (let lineNumber = 0; lineNumber <= targetLineNumber; lineNumber++) {
-		const codeLine = maskProtectedRanges(document.lineAt(lineNumber).text);
+		const codeLine = maskCodeLine(document.lineAt(lineNumber).text, options);
 		trackMacroAssignments(codeLine, macroValues, macroAliases);
 
 		const words = parseWords(codeLine, macroValues, macroAliases);
@@ -682,7 +691,7 @@ function analyzeDocumentMotionChecks(document, options = {}, checks = { arcs: tr
 	let endsProgram = false;
 
 	for (let lineNumber = 0; lineNumber < document.lineCount; lineNumber++) {
-		const codeLine = maskProtectedRanges(document.lineAt(lineNumber).text);
+		const codeLine = maskCodeLine(document.lineAt(lineNumber).text, options);
 		trackMacroAssignments(codeLine, macroValues, macroAliases);
 
 		const words = parseWords(codeLine, macroValues, macroAliases);
@@ -2035,7 +2044,7 @@ function analyzeChronobladeRange(document, range, options) {
 		const executionEntry = executionEntries ? executionEntries[entryIndex] : undefined;
 		const lineNumber = executionEntry ? executionEntry.lineNumber : entryIndex;
 		const line = executionEntry ? executionEntry.sourceLine : document.lineAt(lineNumber).text;
-		const codeLine = maskProtectedRanges(executionEntry && executionEntry.effectiveCodeLine !== undefined ? executionEntry.effectiveCodeLine : line);
+		const codeLine = maskCodeLine(executionEntry && executionEntry.effectiveCodeLine !== undefined ? executionEntry.effectiveCodeLine : line, options);
 		let positionWasUpdated = false;
 
 		if (executionEntry) {
@@ -2267,7 +2276,7 @@ function analyzeVisionRange(document, range, options) {
 		const executionEntry = executionEntries ? executionEntries[entryIndex] : undefined;
 		const lineNumber = executionEntry ? executionEntry.lineNumber : entryIndex;
 		const line = executionEntry ? executionEntry.sourceLine : document.lineAt(lineNumber).text;
-		const codeLine = maskProtectedRanges(executionEntry && executionEntry.effectiveCodeLine !== undefined ? executionEntry.effectiveCodeLine : line);
+		const codeLine = maskCodeLine(executionEntry && executionEntry.effectiveCodeLine !== undefined ? executionEntry.effectiveCodeLine : line, options);
 		let positionWasUpdated = false;
 
 		if (executionEntry) {
@@ -2527,7 +2536,7 @@ function isDrawableReferenceStep(step) {
 // leave them alone. Machine-aware through the selected bindings: lathe G76
 // threading isn't a bound cycle, so its K (thread height) is unaffected.
 function getCycleRepeatWordRanges(line, options = {}) {
-	const code = maskProtectedRanges(line);
+	const code = maskCodeLine(line, options);
 	if (!/K/i.test(code)) return [];
 	const words = parseWords(code);
 	if (!resolveGCodeOperations(words, options).some(match => getRuntimeCycle(match.operation))) return [];
@@ -2596,12 +2605,30 @@ function describeActiveTransforms(state) {
 
 // For editor diagnostics: why this block isn't simulated, or undefined.
 function describeNotSimulatedBlock(codeLine, options) {
-	if (!/[GgMm,]/.test(codeLine)) return undefined;
+	const secondBlock = describeSecondBlock(codeLine, options);
+	if (!/[GgMm,]/.test(codeLine)) return secondBlock;
 	const words = parseWords(codeLine);
 	const found = getNotSimulatedOperation(words, options);
 	if (found) return { message: describeNotSimulated(found), word: found.match.word, kind: found.definition.notSimulated || "transform" };
 	const corner = words.find(isCornerWord);
-	return corner ? { message: describeCornerWords(words), word: corner, kind: "corner" } : undefined;
+	return corner ? { message: describeCornerWords(words), word: corner, kind: "corner" } : secondBlock;
+}
+
+// Where ";" ends a block (FANUC, the default), words after it on the same line
+// are a second block. KAIJU reads one block per line, so it says so.
+function describeSecondBlock(codeLine, options = {}) {
+	if (options.semicolonMode === "comment") return undefined;
+	const index = findBlockSemicolon(codeLine);
+	if (index === -1) return undefined;
+	const rest = maskProtectedRanges(codeLine).slice(index + 1);
+	const firstCode = rest.search(/[A-Za-z#\/]/);
+	if (firstCode === -1) return undefined;
+	const start = index + 1 + firstCode;
+	return {
+		message: "Text after \";\" is a second block on this machine. KAIJU reads one block per line, so it's treated as part of this block. Put it on its own line.",
+		word: { start, end: codeLine.trimEnd().length },
+		kind: "secondBlock"
+	};
 }
 
 // FANUC/Haas-style ",R" corner rounding and ",C" chamfer between two moves.

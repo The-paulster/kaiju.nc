@@ -53,7 +53,23 @@ function maskProtectedRanges(line) {
 	return characters.join("");
 }
 
+// The index of the first ";" outside comments and angle-bracket text, or -1.
+function findBlockSemicolon(line) {
+	const masked = maskProtectedRanges(line);
+	return masked.indexOf(";");
+}
+
+// On controls where ";" starts a comment (LinuxCNC, Mach), everything after it
+// is masked like a parenthesis comment. Offsets are preserved.
+function maskSemicolonComment(line) {
+	const text = String(line || "");
+	const index = findBlockSemicolon(text);
+	return index === -1 ? text : text.slice(0, index) + " ".repeat(text.length - index);
+}
+
 module.exports = {
+	findBlockSemicolon,
+	maskSemicolonComment,
 	getCommentRanges,
 	getAngleBracketRanges,
 	isInsideRange,

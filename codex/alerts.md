@@ -72,6 +72,14 @@ change an arc's `R` or move the C axis, but it doesn't apply them yet: Vision
 draws and Chronoblade times the sharp corner. The block gets an information
 note saying so.
 
+## Two blocks on one line
+
+On a machine where `;` ends a block (FANUC and Haas, the default),
+`G01 X10. F100. ; Y5.` is two blocks. KAIJU reads one block per line, so it
+treats `Y5.` as part of the first block and adds an information note on it.
+Put the second block on its own line. On a machine where `;` starts a comment
+(LinuxCNC), the text is a comment and gets no note. See *Your machine*.
+
 ## Macro expressions and aliases
 
 ### Orphan alerts

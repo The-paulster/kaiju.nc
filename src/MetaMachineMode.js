@@ -57,6 +57,9 @@ const GENERIC_MACHINE_PROFILE = Object.freeze({
 	// Canned-cycle machine parameters (FANUC-style defaults, program units):
 	// G83 clearance above the previous peck, G73 chip-break retract.
 	peckClearance: 1, chipBreakRetract: 0.5,
+	// What ";" means mid-line: the end of a block (FANUC, Haas) or the start
+	// of a comment (LinuxCNC, Mach).
+	semicolonMode: "endOfBlock",
 	startupFeedMode: "machine", startupPlane: "xy", startupDistanceMode: "absolute", startupSpindleMode: "fixed"
 });
 const machineModeChangeEmitter = new vscode.EventEmitter();
@@ -106,7 +109,8 @@ function normalizeMachineProfiles(value, { validateGCodeProfiles = true } = {}) 
 			turretIndexing: ["shortest", "increasing", "decreasing"], cAxisTravel: ["direct", "shortest", "positive", "negative"],
 			rotaryFeedRule: ["degrees", "scaledDegrees", "physical", "linearOnly"], cssSurfaceSpeedUnit: ["mPerMin", "sfm"],
 			startupFeedMode: ["machine", "perMinute", "perRev"], startupPlane: ["xy", "xz", "yz"],
-			startupDistanceMode: ["absolute", "incremental"], startupSpindleMode: ["fixed", "css"]
+			startupDistanceMode: ["absolute", "incremental"], startupSpindleMode: ["fixed", "css"],
+			semicolonMode: ["endOfBlock", "comment"]
 		};
 		for (const [key, values] of Object.entries(choices)) {
 			profile[key] = raw[key] === undefined ? GENERIC_MACHINE_PROFILE[key] : raw[key];
@@ -560,6 +564,7 @@ function getMachineModeForDocument(document) {
 			cAxisTravel: machineProfile.cAxisTravel, rotaryFeedRule: machineProfile.rotaryFeedRule, rotaryFeedScale: machineProfile.rotaryFeedScale,
 			maxSpindleRpm: machineProfile.maxSpindleRpm, cssSurfaceSpeedUnit: machineProfile.cssSurfaceSpeedUnit,
 			peckClearance: machineProfile.peckClearance, chipBreakRetract: machineProfile.chipBreakRetract,
+			semicolonMode: machineProfile.semicolonMode,
 			startupPlane: machineProfile.startupPlane, startupDistanceMode: machineProfile.startupDistanceMode, startupSpindleMode: machineProfile.startupSpindleMode,
 			defaultFeedMode: machineProfile.startupFeedMode === "machine" ? profile.defaultFeedMode : machineProfile.startupFeedMode
 			} : {}),

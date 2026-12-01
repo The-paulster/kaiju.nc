@@ -5,7 +5,8 @@ const {
 	getCommentRanges,
 	getAngleBracketRanges,
 	isInsideRange,
-	maskProtectedRanges
+	maskProtectedRanges,
+	maskSemicolonComment
 } = require("../MetaTextRanges");
 const {
 	getAliasModeState,
@@ -131,7 +132,9 @@ function updateDiagnostics(document, diagnostics, updateOptions = {}) {
 	}
 
 	for (let lineNumber = 0; lineNumber < document.lineCount; lineNumber++) {
-		const line = document.lineAt(lineNumber).text;
+		// Where ";" starts a comment (LinuxCNC, Mach), nothing after it is code.
+		const rawLine = document.lineAt(lineNumber).text;
+		const line = options.semicolonMode === "comment" ? maskSemicolonComment(rawLine) : rawLine;
 		const ignoreRanges = [
 			...getCommentRanges(line),
 			...getAngleBracketRanges(line),
