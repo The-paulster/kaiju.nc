@@ -140,6 +140,7 @@ ${BINDING_TABLE_STYLES}
 <h2>General</h2>
 <div class="field"><label for="machineMode">Machine type</label><select id="machineMode"><option value="auto">Automatic</option><option value="mill">Mill</option><option value="latheDiameter">Lathe (Diameter)</option><option value="latheRadius">Lathe (Radius)</option></select></div>
 <div class="field"><label for="gCodeDialectId">G-code profile</label><select id="gCodeDialectId"></select></div>
+<div class="field"><label for="semicolonMode">A ; in the middle of a line</label><select id="semicolonMode" title="FANUC and Haas end the block at ;. LinuxCNC and Mach treat the rest of the line as a comment."><option value="endOfBlock">Ends the block (FANUC, Haas)</option><option value="comment">Starts a comment (LinuxCNC, Mach)</option></select></div>
 <div class="field"><label for="requiresSemicolons">Requires semicolons</label><div><input id="requiresSemicolons" type="checkbox"> <label for="requiresSemicolons">Add ; when formatting</label></div></div>
 <div class="field"><label for="requiresPercentDelimiters">Requires % delimiters</label><div><input id="requiresPercentDelimiters" type="checkbox"> <label for="requiresPercentDelimiters">Add % at the start and end when formatting</label></div></div>
 <div class="field"><label for="cssSurfaceSpeedUnit">CSS surface-speed units</label><select id="cssSurfaceSpeedUnit"><option value="mPerMin">m/min</option><option value="sfm">ft/min</option></select></div>
@@ -204,7 +205,7 @@ const byId = id => document.getElementById(id);
 const copy = value => JSON.parse(JSON.stringify(value));
 let profiles = copy(initial.profiles), selectedId = initial.currentId, defaultId = initial.defaultId, currentId = initial.currentId;
 let dirty = false, busy = false;
-const keys = ['label','shortName','control','source','description','peckClearance','chipBreakRetract','machineMode','gCodeDialectId','rapidRate','toolChangeSeconds','extraStationSeconds','cAxisCoordinates','cAxisResetOnDisable','requiresSemicolons','requiresPercentDelimiters','cssSurfaceSpeedUnit','maxSpindleRpm','cAxisTravel','rotaryFeedRule','rotaryFeedScale','startupFeedMode','startupPlane','startupDistanceMode','startupSpindleMode','turretStationCount','turretIndexing','rapidX','rapidY','rapidZ','rapidC'];
+const keys = ['label','shortName','control','source','description','peckClearance','chipBreakRetract','semicolonMode','machineMode','gCodeDialectId','rapidRate','toolChangeSeconds','extraStationSeconds','cAxisCoordinates','cAxisResetOnDisable','requiresSemicolons','requiresPercentDelimiters','cssSurfaceSpeedUnit','maxSpindleRpm','cAxisTravel','rotaryFeedRule','rotaryFeedScale','startupFeedMode','startupPlane','startupDistanceMode','startupSpindleMode','turretStationCount','turretIndexing','rapidX','rapidY','rapidZ','rapidC'];
 const axisKeys = { rapidX: 'x', rapidY: 'y', rapidZ: 'z', rapidC: 'c' };
 const shiftKeys = { workShiftX: 'x', workShiftY: 'y', workShiftZ: 'z' };
 keys.push(...Object.keys(shiftKeys));

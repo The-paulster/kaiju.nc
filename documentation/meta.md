@@ -17,7 +17,7 @@ rather than replicate its capabilities.
 | `MetaExecutionTrace.js` | Sole control-flow execution pass, including literal and computed GOTO targets, WHILE, inline IF, and nested IF THEN / ELSE / ENDIF branches; debounced cache, occurrence stream, macro history, initial-value overrides, assumed-zero inputs, safety state, and execution-to-formatted-line mapping | Trace, Decomposition, Sense, Vision, Chronoblade, Alert |
 | `MetaMacroEngine.js` | Macro aliases, assignment tokenization, header defaults, expression evaluation, normalization, and value resolution | Alias, Trace, Sense, Decomposition, Orphan Killer, Tool Model, Motion Engine |
 | `MetaToolModel.js` | Tool identity/ranges and stable tool colors | Sense, Rangefinder, Warpaint, Motion Engine |
-| `MetaTextRanges.js` | Comment and angle-bracket protected ranges plus offset-preserving masking | Features that scan code text; Macro Engine |
+| `MetaTextRanges.js` | Comment and angle-bracket protected ranges plus offset-preserving masking; `findBlockSemicolon` and `maskSemicolonComment` for machines where `;` starts a comment | Features that scan code text; Macro Engine; Motion Engine; Alert |
 | `MetaMachineMode.js` | Named machine-profile validation, defaults, per-program machine and mill/lathe persistence, Settings fallback, and change notifications | Machine Mode, Alert, Sense, Vision, Chronoblade, Reconstructor |
 | `MetaGCodeDialect.js` | Versioned canonical G-code operations, validated controller bindings, companion-word requirements, built-in profiles, and the live custom-profile registry | Machine Mode, Motion Engine |
 | `MetaHumanFormat.js` | Formatting already-calculated values for UI | Motion Engine and reports |
@@ -40,6 +40,12 @@ this shared result rather than parsing default markers themselves.
 `requiresPercentDelimiters`, defaulting it to false for Generic Machine and
 legacy profiles. Reconstructor consumes it as a formatting default; delimiter
 insertion itself stays in Reconstructor.
+
+The machine's `semicolonMode` (`endOfBlock`, the default, or `comment`) is
+passed in the motion options. `MetaMotionEngine.maskCodeLine` masks a `;`
+comment for every walker, and Alert masks it before its line checks. In
+`endOfBlock` mode the engine still reads one block per line;
+`describeNotSimulatedBlock` returns a `secondBlock` note for words after a `;`.
 
 `MetaMotionEngine.parseWords` exposes the existing shared address-word scanner
 for static consumers such as Alert's profile-binding check. Comma addresses

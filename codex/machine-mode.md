@@ -42,7 +42,8 @@ machine; a preset never contains work offsets.
 
 1. Add a machine from a preset, or choose **New** on the machine page.
 2. In **Machine**, check the machine type, startup modes, spindle limits,
-   C-axis behaviour and formatting defaults.
+   C-axis behaviour, formatting defaults, and what a `;` in the middle of a
+   line means (see below).
 3. In **Timing**, enter rapid rates, tool-change timings and custom M-code times.
 4. In **Offsets**, enter the default work offsets (G54–G59, measured from G53)
    and the **toolsetter offset**: where your common touch-off point sits.
@@ -130,6 +131,19 @@ Besides motion, planes and work offsets, the tables bind a few more functions:
 Lathe tables leave position set and the transforms unbound, because on FANUC
 lathes `G50` is the spindle limit and position set, and `G92` is the threading
 cycle (G-code system A). An unbound code is treated as not on this machine.
+
+## A semicolon in the middle of a line
+
+Controls disagree on `;`. On FANUC and Haas it **ends the block**, so text
+after it on the same line is a second block. On LinuxCNC and Mach it **starts a
+comment**. Set it per machine in **Machine** → *A ; in the middle of a line*;
+the default is FANUC's, and the LinuxCNC preset uses comments.
+
+- **Comment:** everything after the `;` is ignored, so `G1 X10. ; go to X50`
+  stays at X10.
+- **End of block:** KAIJU still reads one block per line, so the words after
+  the `;` are treated as part of this block. Alert adds a note asking you to put
+  the second block on its own line. A `;` at the end of a block is fine.
 
 ## Lathe arcs
 
