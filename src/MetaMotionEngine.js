@@ -224,7 +224,9 @@ function makeInitialState(options = {}) {
 		// Recognised-but-unapplied modal transforms (rotation, scaling, ...).
 		activeTransforms: {},
 		// G52 local coordinate shift currently applied to every work frame.
-		localShift: {}
+		localShift: {},
+		// The G41/G42 word while cutter (or nose radius) compensation is on.
+		cutterCompensation: undefined
 	};
 }
 
@@ -397,6 +399,7 @@ function getFeedModeWord(feedMode, options) {
 }
 
 function applyModalState(words, motionCode, state, options = {}) {
+	updateCutterCompensation(words, state);
 	const sWord = lastWord(words, "S");
 	const fWord = lastWord(words, "F");
 	let hasRpmLimit = false;
@@ -931,6 +934,8 @@ function estimateMotion(words, motionCode, state, options) {
 	if (transformWarning) warnings.push(transformWarning);
 	const cornerWarning = describeCornerWords(words);
 	if (cornerWarning) warnings.push(cornerWarning);
+	const compensationNote = describeCutterCompensation(state, options);
+	if (compensationNote) warnings.push(compensationNote);
 	if (path.usedArcFallback && (motionCode === 2 || motionCode === 3)) {
 		warnings.push("This arc can't be drawn as programmed (its radius or centre doesn't fit the end point), so it's shown as a straight line. The control would alarm.");
 	}
@@ -2510,6 +2515,24 @@ const TRANSFORM_LABELS = Object.freeze({
 	mirror: "Mirror image",
 	polarCoordinates: "Polar coordinates"
 });
+
+// G41/G42 (and LinuxCNC's dynamic G41.1/G42.1) turn compensation on, G40 off.
+// These are the non-dialect group in MetaModalDefs.json.
+function updateCutterCompensation(words, state) {
+	for (const word of words) {
+		if (word.letter !== "G" || !Number.isFinite(word.value)) continue;
+		if (Math.abs(word.value - 40) < 0.000001) state.cutterCompensation = undefined;
+		else if ([41, 42, 41.1, 42.1].some(code => Math.abs(word.value - code) < 0.000001)) state.cutterCompensation = `G${word.raw}`;
+	}
+}
+
+// KAIJU draws the programmed path; the control offsets the tool by its radius.
+function describeCutterCompensation(state, options) {
+	if (!state.cutterCompensation) return undefined;
+	return options.machineMode === "mill"
+		? `${state.cutterCompensation} cutter compensation is on: the programmed path is drawn, not the tool centre.`
+		: `${state.cutterCompensation} nose radius compensation is on: the programmed path is drawn, not the tool nose centre.`;
+}
 
 function describeActiveTransforms(state) {
 	const active = Object.entries(state.activeTransforms || {});

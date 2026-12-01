@@ -110,3 +110,15 @@ test("canned-cycle repeat counts (K) are whole numbers; other K words still need
 	assert.equal(await format("G1 I5 J0 K1"), "G01 I5.000 J0.000 K1.000");
 	assert.match(await format("G76 X17.8 Z-25. K1 D350 F2.", "latheDiameter"), /K1\.000/);
 });
+
+test("moves made while cutter or nose radius compensation is on say the programmed path is drawn", () => {
+	const rows = motionRows("G17 G90 G94\nG0 X0 Y0 Z0\nG41 D1 G1 X10. F100.\nY10.\nG40 G1 X20.\nM30");
+	assert.deepEqual(rows.map(row => (row.warnings || []).some(text => /G41 cutter compensation is on: the programmed path is drawn, not the tool centre/.test(text))), [true, true, false],
+		"on from the G41 block until G40");
+	const lathe = motionRows("G18 G90\nG0 X20. Z2.\nG42 G1 Z-10. F0.2\nX30.\nG40 G0 X50.\nM30", { ...mill, machineMode: "latheDiameter", defaultFeedMode: "perRev", rpm: 1000 });
+	assert.equal(lathe.length, 3, "the first move, from an unknown start, isn't drawn");
+	assert.match(lathe[0].warnings.join(" "), /G42 nose radius compensation is on: the programmed path is drawn, not the tool nose centre/);
+	assert.ok(!lathe[2].warnings.some(text => /compensation is on/.test(text)), "G40 turns it off");
+	const geometry = motionRows("G17 G90 G0 X0 Y0 Z0\nG41 D1 G1 X10. F100.").at(-1);
+	assert.deepEqual([geometry.points.at(-1).x, geometry.points.at(-1).y], [10, 0], "the drawn path itself is unchanged");
+});
