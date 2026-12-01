@@ -376,6 +376,8 @@ for (const id of new Set(profiles.map(profile => profile.gCodeDialectId))) {
 }
 render();
 setTab(['timing','offsets','controls','cycles'].includes(initial.tab) ? initial.tab : 'machine');
+// Handlers are attached: automation (and anything else) can interact now.
+document.body.setAttribute('data-ready', 'true');
 </script></body></html>`;
 }
 

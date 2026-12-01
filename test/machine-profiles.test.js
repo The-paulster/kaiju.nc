@@ -211,7 +211,7 @@ function runPage(data) {
 			replaceChildren() { this.children = []; }, addEventListener(type, listener) { this.handlers[type] = listener; },
 			focus() {}, reportValidity() { return true; } };
 	}
-	const document = { getElementById(id) { if (!elements.has(id)) elements.set(id, element()); return elements.get(id); }, createElement: element };
+	const document = { getElementById(id) { if (!elements.has(id)) elements.set(id, element()); return elements.get(id); }, createElement: element, body: element() };
 	document.getElementById('profileData').textContent = html.slice(dataStart, dataEnd);
 	const messages = [], listeners = {};
 	vm.runInNewContext(script, { document, window: { addEventListener: (type, listener) => { listeners[type] = listener; } }, acquireVsCodeApi: () => ({ postMessage: message => messages.push(message) }) });

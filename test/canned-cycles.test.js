@@ -97,7 +97,7 @@ test('G0 cancels active drilling and lathe G73/G74/G76 never use mill depth mark
 });
 
 test('partial cycles produce an explicit unknown-time report and a depth marker', () => {
-	const doc = makeDocument('G0 X0 Y0 Z10\nG83 Z-10 R2 Q2 F100');
+	const doc = makeDocument('G0 X0 Y0 Z10\nG87 Z-10 R2 Q2 F100');
 	const chrono = motion.analyzeChronobladeRange(doc, undefined, options);
 	assert.equal(chrono.summary.unknownTimeRows, 1);
 	assert.match(chrono.rows.at(-1).warnings[0], /not implemented/);

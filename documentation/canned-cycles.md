@@ -26,9 +26,16 @@ word parsing, macro evaluation, protected-text masking, or control-flow executio
 - Registry catalog entries do not import MetaGCodeDialect. The dialect imports registry
   metadata/defaults; the motion engine imports behavior, preventing dependency cycles.
 
-The first full expansion is basic mill drilling (G81 convention), G17/G90 along Z,
-without repetitions or parallel/rotary axes. Other mill scripts retain the previous
-schematic depth-marker behavior, with explicit unknown-time rows in Chronoblade.
+Mill cycles G73, G74, G76, G81-G86 and G89 are **simulated** through one shared
+engine (`common.js` `expandDrillFamily`, `simulatedCycle`): G17/G90 along Z,
+without repetitions or parallel/rotary axes. A behaviour selects the descent
+(straight, `peck: 'full'` for G83, `peck: 'chip'` for G73), an optional dwell
+(P milliseconds; dwell steps are `{ dwellSeconds }`, timed by Chronoblade and
+skipped by Vision), and the exit (`'rapid'`, or `'feed'` back to R for boring
+and tapping). `expand(cycle, words, state, options)` receives the motion
+options, including the machine's `peckClearance` and `chipBreakRetract`. Peck
+cycles need a positive Q and at most 1,000 pecks. G87 (back boring) and G88
+(manual return) keep the schematic depth marker with unknown-time rows.
 Lathe G70-G76 entries are **recognised**: `recognised: true` makes them bindable
 (FANUC / ISO lathe tables bind their common codes) without a behaviour script.
 Their operation definitions carry `nonMotion: true` and `notSimulated: "cycle"`,

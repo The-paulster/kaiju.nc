@@ -2017,6 +2017,14 @@ function analyzeChronobladeRange(document, range, options) {
 			if (isLineInRange(lineNumber, targetRange)) {
 				if (estimates) {
 					for (const step of estimates) {
+						if (step.dwellSeconds !== undefined) {
+							rows.push(attachChronobladeLineData({
+								type: "dwell", lineNumber: lineNumber + 1, instruction: `G${state.cannedCycle.code} dwell`,
+								toolColor: getToolColor(tool), start: "", end: "", distance: NaN, timeSeconds: step.dwellSeconds,
+								feed: NaN, feedMode: "", spindle: "", rpmUsed: "", warnings: [], cycleId: state.cannedCycle.id
+							}, lineNumber, executionEntry));
+							continue;
+						}
 						const row = makeMotionReportRow(lineNumber, step.motionCode, step.estimate, options, tool);
 						row.cycleId = state.cannedCycle.id;
 						row.cycleInstruction = `G${state.cannedCycle.code}`;
@@ -2241,6 +2249,7 @@ function analyzeVisionRange(document, range, options) {
 			const tool = getToolRangeAtLine(toolRanges, lineNumber);
 			if (estimates) {
 				for (const step of estimates) {
+					if (step.dwellSeconds !== undefined) continue;
 					const row = makeVisionMotionRow(lineNumber, step.words, step.motionCode, step.estimate, options, tool);
 					row.cycleId = state.cannedCycle.id;
 					row.cycleInstruction = `G${state.cannedCycle.code}`;
@@ -2333,10 +2342,12 @@ function expandActiveCycle(words, state, options) {
 	const entry = getCannedCycle(cycle.id);
 	if (!entry.expand) return undefined;
 	rebaseVisionPositionForCoordinateSystem(state, state.coordinateSystem, options);
-	const result = entry.expand(cycle, words, state);
+	const result = entry.expand(cycle, words, state, options);
 	cycle.warnings = result.warnings;
 	if (result.warnings.length) return undefined;
 	return result.steps.map(step => {
+		// A dwell at the bottom of the hole: time, but no motion.
+		if (Number.isFinite(step.dwellSeconds)) return { dwellSeconds: step.dwellSeconds };
 		const stepWords = Object.entries(step.end).map(([axis, value]) => ({ letter: axis.toUpperCase(), value, raw: String(value) }));
 		const motionState = { ...state, cannedCycle: undefined };
 		const estimate = estimateMotion(stepWords, step.motionCode, motionState, options);
