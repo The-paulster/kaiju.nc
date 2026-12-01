@@ -1754,11 +1754,6 @@
           "group": "z_kaijuGCodeDialect@1"
         },
         {
-          "command": "kaijuNC.gCodeDialect.manage",
-          "when": "editorLangId == gcode",
-          "group": "z_kaijuGCodeDialect@2"
-        },
-        {
           "command": "kaijuNC.fileSettings",
           "when": "editorLangId == gcode && config.kaijuNC.fileSettings.showInContextMenu",
           "group": "z_kaijuGCodeDialect@3"
