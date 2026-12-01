@@ -377,3 +377,24 @@ from that centre. With `I5. J0.`, both distances are 5 mm.
 > G00 X0. Y0.
 > G02 X10. Y0. I5. J0. F200.
 > ```
+
+### Arc lines that continue a G02 or G03
+
+`G02` and `G03` are modal: after a `G02` block, every following block with axis
+words is also a clockwise arc until another motion code. Those continuation
+lines are checked too, and the whole block is underlined.
+
+> **Bad — the second line is still a G02, and R4. can't reach**
+>
+> ```gcode
+> G21 G17 G90
+> G00 X0. Y0.
+> G02 X10. Y0. R5. F200.
+> X20. Y0. R4.
+> ```
+
+### R and I/J/K in the same block
+
+An arc that gives both `R` and centre offsets is flagged. Controls disagree on
+which one wins: many use `R`, some refuse the block. Write one or the other.
+Vision draws the I/J/K centre and says so.

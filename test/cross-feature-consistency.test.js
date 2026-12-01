@@ -41,28 +41,17 @@ function alertLines(document, pattern) {
 	return [...new Set(warnings.filter(warning => pattern.test(warning.message)).map(warning => warning.range.start.line))].sort((a, b) => a - b);
 }
 
-// Known gap, awaiting a decision: Alert validates only blocks with their own
-// G2/G3 word, so a modal arc continuation (X20. R4. after a G2 block) is
-// flagged by Vision but not by Alert. Checking those in Alert would add an
-// error to examples/03 line 33, whose reviewed contract expects no alerts.
-// Until that's decided, the two must agree everywhere else.
-const hasOwnArcWord = line => /(^|[^A-Z])G0*[23](?![\d.])/i.test(line.replace(/\([^)]*\)/g, ""));
-
 test("Alert's illegal-arc errors and Vision's arc warnings name the same lines", async () => {
-	const modalOnly = [];
-	for (const program of [...examples, ...arcPrograms, { name: "modal arc continuation", text: "G17 G90 G94\nG0 X0 Y0 Z0\nG2 X10. Y0 R5. F100.\nX20. Y0 R4.\nM30", mode: "mill" }]) {
+	const programs = [...examples, ...arcPrograms,
+		{ name: "modal arc continuation", text: "G17 G90 G94\nG0 X0 Y0 Z0\nG2 X10. Y0 R5. F100.\nX20. Y0 R4.\nM30", mode: "mill" }];
+	for (const program of programs) {
 		const document = await documentFor(program);
 		const fromAlert = alertLines(document, /^Illegal arc:/);
 		const rows = motion.analyzeVisionRange(document, undefined, getVisionOptions(document)).rows;
 		const fromVision = [...new Set(rows.filter(row => row.type === "motion" && (row.warnings || []).some(text => /^Illegal arc:|can't be drawn as programmed/.test(text)))
 			.map(row => row.lineNumber - 1))].sort((a, b) => a - b);
-		const sourceLines = program.text.split(/\r?\n/);
-		const visionOnly = fromVision.filter(line => !fromAlert.includes(line));
-		assert.deepEqual(fromAlert.filter(line => !fromVision.includes(line)), [], `${program.name}: every Alert arc error is also flagged in Vision`);
-		assert.deepEqual(visionOnly.filter(line => hasOwnArcWord(sourceLines[line])), [], `${program.name}: blocks with their own G2/G3 agree`);
-		modalOnly.push(...visionOnly.map(line => `${program.name}:${line + 1}`));
+		assert.deepEqual(fromVision, fromAlert, program.name);
 	}
-	assert.deepEqual(modalOnly, ["03-syntax-gallery.nc:33", "modal arc continuation:4"], "the known modal-continuation gap, and nothing else");
 });
 
 test("the Sense bottom bar and Vision agree on the motion code and work frame of every move", async () => {
