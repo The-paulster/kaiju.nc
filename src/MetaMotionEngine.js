@@ -2509,6 +2509,8 @@ function makeMotionReportRow(lineNumber, motionCode, estimate, options, toolRang
 		type: "motion",
 		lineNumber: lineNumber + 1,
 		instruction: estimate.motionWord || `G${motionCode}`,
+		// Rapid vs feed is decided here, never by matching instruction text.
+		rapid: motionCode === 0,
 		toolColor: getToolColor(toolRange),
 		start: formatPosition(estimate.start, humanFormat),
 		end: formatPosition(estimate.end, humanFormat),
@@ -2863,6 +2865,10 @@ function annotateLabelSectionTotals(rows) {
 	flush();
 }
 
+function isRapidReportRow(row) {
+	return row.rapid === true || row.instruction === "G0";
+}
+
 function summarizeChronobladeRows(rows) {
 	const summary = {
 		totalTimeSeconds: 0,
@@ -2883,7 +2889,7 @@ function summarizeChronobladeRows(rows) {
 
 		if (Number.isFinite(row.distance)) {
 			summary.totalDistance += row.distance;
-			if (row.type === "motion" && row.instruction !== "G0") {
+			if (row.type === "motion" && !isRapidReportRow(row)) {
 				summary.cuttingDistance += row.distance;
 			}
 		}
@@ -2901,7 +2907,7 @@ function summarizeChronobladeRows(rows) {
 			summary.dwellTimeSeconds += row.timeSeconds;
 		} else if (row.type === "other") {
 			summary.otherTimeSeconds += row.timeSeconds;
-		} else if (row.instruction === "G0") {
+		} else if (isRapidReportRow(row)) {
 			summary.rapidTimeSeconds += row.timeSeconds;
 		} else {
 			summary.cuttingTimeSeconds += row.timeSeconds;

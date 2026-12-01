@@ -75,6 +75,10 @@ test("lathe G28 U0. W0. homes X and Z, and Chronoblade times both legs", () => {
 	const legs = report.rows.filter(row => /^G28/.test(row.instruction));
 	assert.equal(legs.length, 2);
 	close(legs.reduce((sum, row) => sum + row.timeSeconds, 0), 295 / 6000 * 60, 1e-6);
+	// Reference-return legs are rapids: never cutting time or distance.
+	assert.equal(report.summary.cuttingDistance, 0);
+	assert.equal(report.summary.cuttingTimeSeconds, 0);
+	close(report.summary.rapidTimeSeconds, 295 / 6000 * 60, 1e-6);
 });
 
 async function diagnostics(source, mode = "mill") {
