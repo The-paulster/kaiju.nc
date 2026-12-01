@@ -25,6 +25,7 @@ All notable changes to the "KAIJU.NC" extension will be documented in this file.
 - Lathe cycles are bindable in the G-code profile's Lathe cycles list instead of showing *Unavailable*.
 - At startup, the already-open program is checked with its saved machine and G-code profile (including custom profiles) instead of the defaults.
 - Alert now recognises `WHILE` and `END` written straight after a sequence number, such as `N5WHILE[#1LT3]DO1` and `N6END1`.
+- Format Document with semicolons on no longer adds a lone `;` line at the end of a file that ends with a newline.
 - Every KAIJU panel, including the Macro History sidebar and the *Machine unavailable* page in Vision and Chronoblade, now runs under a strict Content Security Policy with a cryptographically random nonce. The unavailable page's button now opens the machine page as **Open Machines**.
 
 ## [0.6.6]

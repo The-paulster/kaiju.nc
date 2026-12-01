@@ -1,25 +1,27 @@
-# Boring, spindle stop - FANUC
+# Fine boring - FANUC
 
-[Cycle list](../README.md) | [KAIJU Codex](../../README.md)
+[Cycle list](../../README.md) | [KAIJU Codex](../../../README.md)
 
-**Common associated command:** `G86`  
+**Common associated command:** `G76`  
 **Machine mode:** Mill  
-**Entry ID:** `cycle.mill.fanuc.stopBoring`  
+**Entry ID:** `cycle.mill.fanuc.fineBoring`  
 **KAIJU support:** Simulated (G17, G90)
 
 ## What the machine does
 
-Bores in, stops the spindle, and rapids out.
+Bores in, stops the spindle at a fixed angle, shifts the tool off the wall by Q and rapids out without marking the bore.
 
 1. Position and rapid to R.
 2. Feed to Z.
-3. Stop the spindle and rapid back to R (G99) or the starting height (G98).
+3. Oriented spindle stop and a small shift by Q (not drawn).
+4. Rapid back to R (G99) or the starting height (G98).
 
 ## Words
 
 | Word | Meaning |
 | --- | --- |
 | X, Y, Z, R, F | As for G81 |
+| Q | Shift away from the wall before retracting |
 
 ## What KAIJU draws and times
 
@@ -30,7 +32,7 @@ Not simulated yet: incremental (`G91`) cycles, `K`/`L` repeats, and cycles in th
 ```gcode
 G17 G90 G94
 G0 X0. Y0. Z10.
-G99 G86 X10. Y0. Z-10. R2. F100.
+G99 G76 X10. Y0. Z-10. R2. F100.
 X20.
 G80
 ```
@@ -39,11 +41,10 @@ G80
 
 | Control | Code for this behaviour |
 | --- | --- |
-| FANUC 0i-MF / 30i-MB | G86 |
-| Haas NGC mill | G86 (bore and stop) |
-| Hurco ISNC | G86 (bore rapid out) |
-| Hurco BNC | Not this cycle: G86 is bore orient there |
-| LinuxCNC | G86 |
+| FANUC 0i-MF / 30i-MB | G76 |
+| Haas NGC mill | G76 |
+| Hurco ISNC / BNC | G76 (bore orient); BNC also uses G86 |
+| LinuxCNC | Not this cycle: G76 is lathe threading there |
 
 Bind the code your control uses on the machine page → **Cycles**. Built-in presets already do this for these controls.
 

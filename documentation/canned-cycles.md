@@ -53,12 +53,14 @@ are applied after defaults, so they retain ownership under the collision rule.
 Validation rejects a mill cycle assigned in a lathe table. Profile replacement uses
 binding-table identity to invalidate parsed-word resolution caches.
 
-Machine Mode presents a separate cycle section with independent milling/lathe tabs,
-a Canned cycles Codex link beneath those tabs, and per-entry Codex links. Entries
-show their common word and support level. It renders documented entries as unavailable.
+The machine page's **Cycles** tab lists the cycles for the machine's type (with
+milling/lathe tabs for an automatic machine), a Canned cycles Codex link, and
+per-entry Codex links. Entries show their common word and support level. It
+renders documented-only entries as unavailable.
 kaijuCodex opens packaged Markdown using allowlisted catalog IDs; it does not execute
 cycle scripts or arbitrary file paths supplied by webview messages.
 
 Each new variant gets a distinct stable ID, script, common command, mode, support
-label, and Codex page. A controller variant must not silently change an existing
+label, and Codex page (`codex/canned-cycles/<mode>/<family>/<name>.md`, named by
+its ID). A controller variant must not silently change an existing
 variant's parameter contract. New bindings, behavior, and reference pages ship together.

@@ -38,3 +38,18 @@ test("disabled percent insertion leaves boundaries alone while semicolons respec
 	assert.equal(formatDocumentText("%\nO1000\nM30\n%", options), "%\nO1000;\nM30;\n%");
 	assert.ok(!formatDocumentText("O1000\nM30", options).includes("%"));
 });
+
+test("semicolons keep the file's final newline instead of adding a lone ; line", () => {
+	const options = getFormattingOptions(makeDocument(""), { addPercentDelimiters: false, autoSemicolon: true });
+	assert.equal(formatDocumentText("O1000\nM30\n", options), "O1000;\nM30;\n");
+	assert.equal(formatDocumentText("O1000\r\nM30\r\n", options), "O1000;\r\nM30;\r\n");
+	assert.equal(formatDocumentText("O1000\nM30", options), "O1000;\nM30;");
+	assert.equal(formatDocumentText("O1000\n\nM30\n", options), "O1000;\n;\nM30;\n", "a blank block inside the program still gets its end-of-block");
+	assert.equal(formatDocumentText("%\nO1000\nM30\n%\n", options), "%\nO1000;\nM30;\n%\n");
+	assert.equal(formatDocumentText("", options), "");
+	for (const source of ["O1000\nM30\n", "O1000\n\nM30\n\n", "G0 X1.\n(comment)\n"]) {
+		const output = formatDocumentText(source, options);
+		assert.equal(formatDocumentText(output, options), output, "formatting twice changes nothing");
+		assert.ok(!/(^|\n);$/.test(output), `${JSON.stringify(output)} has no trailing lone ;`);
+	}
+});

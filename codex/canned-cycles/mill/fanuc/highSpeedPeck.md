@@ -1,38 +1,43 @@
-# Left-hand tapping - FANUC
+# High-speed peck drilling - FANUC
 
-[Cycle list](../README.md) | [KAIJU Codex](../../README.md)
+[Cycle list](../../README.md) | [KAIJU Codex](../../../README.md)
 
-**Common associated command:** `G74`  
+**Common associated command:** `G73`  
 **Machine mode:** Mill  
-**Entry ID:** `cycle.mill.fanuc.leftTapping`  
+**Entry ID:** `cycle.mill.fanuc.highSpeedPeck`  
 **KAIJU support:** Simulated (G17, G90)
 
 ## What the machine does
 
-Taps a left-hand thread: like G84 with the spindle reversed.
+Drills in pecks of Q, breaking the chip with a small retract instead of leaving the hole.
 
 1. Position and rapid to R.
-2. Feed to Z with the spindle reversed.
-3. Dwell for P milliseconds, if given.
-4. Spindle forward and feed back out to R.
-5. With G98, rapid up to the starting height.
+2. Feed down by Q.
+3. Rapid back up by the chip-break retract.
+4. Feed down again, and repeat until Z.
+5. Rapid back to R (G99) or the starting height (G98).
 
 ## Words
 
 | Word | Meaning |
 | --- | --- |
-| X, Y, Z, R, F, P | As for G84 |
+| X, Y, Z, R, F | As for G81 |
+| Q | Depth of each peck, positive |
+
+## Machine parameter
+
+**Chip-break retract** (machine page → Cycles; FANUC parameter, default 0.5 in program units): how far the tool backs off between pecks.
 
 ## What KAIJU draws and times
 
-**Simulated (G17, G90).** Vision draws every move of the cycle from the hole's position, with each move linked to its source line and Trace occurrence. Chronoblade times feeds at F, rapids at the machine's rapid rate, and dwells at P. Modal holes repeat the cycle at each new X/Y until `G80`.
+**Simulated (G17, G90).** Vision draws every move of the cycle from the hole's position, with each move linked to its source line and Trace occurrence. Chronoblade times feeds at F, rapids at the machine's rapid rate. Modal holes repeat the cycle at each new X/Y until `G80`.
 
 Not simulated yet: incremental (`G91`) cycles, `K`/`L` repeats, and cycles in the G18/G19 planes. Those blocks show a depth marker with the reason, and their time is counted as unknown, never guessed.
 
 ```gcode
 G17 G90 G94
 G0 X0. Y0. Z10.
-G99 G74 X10. Y0. Z-10. R2. F100.
+G99 G73 X10. Y0. Z-10. R2. Q4. F100.
 X20.
 G80
 ```
@@ -41,11 +46,10 @@ G80
 
 | Control | Code for this behaviour |
 | --- | --- |
-| FANUC 0i-MF / 30i-MB | G74 |
-| Haas NGC mill | G74 (reverse tap) |
-| Hurco ISNC | G74 |
-| Hurco BNC | Not this cycle: G74 is an arc there |
-| LinuxCNC | G74 |
+| FANUC 0i-MF / 30i-MB | G73 |
+| Haas NGC mill | G73 (high-speed peck) |
+| Hurco ISNC / BNC | G73 |
+| LinuxCNC | G73 (chip breaking) |
 
 Bind the code your control uses on the machine page → **Cycles**. Built-in presets already do this for these controls.
 

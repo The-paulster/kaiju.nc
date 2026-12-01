@@ -1,38 +1,39 @@
-# Fine boring - FANUC
+# Boring, dwell and feed out - FANUC
 
-[Cycle list](../README.md) | [KAIJU Codex](../../README.md)
+[Cycle list](../../README.md) | [KAIJU Codex](../../../README.md)
 
-**Common associated command:** `G76`  
+**Common associated command:** `G89`  
 **Machine mode:** Mill  
-**Entry ID:** `cycle.mill.fanuc.fineBoring`  
+**Entry ID:** `cycle.mill.fanuc.dwellBoring`  
 **KAIJU support:** Simulated (G17, G90)
 
 ## What the machine does
 
-Bores in, stops the spindle at a fixed angle, shifts the tool off the wall by Q and rapids out without marking the bore.
+Bores in, dwells, and feeds back out.
 
 1. Position and rapid to R.
 2. Feed to Z.
-3. Oriented spindle stop and a small shift by Q (not drawn).
-4. Rapid back to R (G99) or the starting height (G98).
+3. Dwell for P milliseconds.
+4. Feed back out to R.
+5. With G98, rapid up to the starting height.
 
 ## Words
 
 | Word | Meaning |
 | --- | --- |
 | X, Y, Z, R, F | As for G81 |
-| Q | Shift away from the wall before retracting |
+| P | Dwell at the bottom in milliseconds |
 
 ## What KAIJU draws and times
 
-**Simulated (G17, G90).** Vision draws every move of the cycle from the hole's position, with each move linked to its source line and Trace occurrence. Chronoblade times feeds at F, rapids at the machine's rapid rate. Modal holes repeat the cycle at each new X/Y until `G80`.
+**Simulated (G17, G90).** Vision draws every move of the cycle from the hole's position, with each move linked to its source line and Trace occurrence. Chronoblade times feeds at F, rapids at the machine's rapid rate, and dwells at P. Modal holes repeat the cycle at each new X/Y until `G80`.
 
 Not simulated yet: incremental (`G91`) cycles, `K`/`L` repeats, and cycles in the G18/G19 planes. Those blocks show a depth marker with the reason, and their time is counted as unknown, never guessed.
 
 ```gcode
 G17 G90 G94
 G0 X0. Y0. Z10.
-G99 G76 X10. Y0. Z-10. R2. F100.
+G99 G89 X10. Y0. Z-10. R2. P500 F100.
 X20.
 G80
 ```
@@ -41,10 +42,10 @@ G80
 
 | Control | Code for this behaviour |
 | --- | --- |
-| FANUC 0i-MF / 30i-MB | G76 |
-| Haas NGC mill | G76 |
-| Hurco ISNC / BNC | G76 (bore orient); BNC also uses G86 |
-| LinuxCNC | Not this cycle: G76 is lathe threading there |
+| FANUC 0i-MF / 30i-MB | G89 |
+| Haas NGC mill | G89 |
+| Hurco ISNC / BNC | G89 |
+| LinuxCNC | G89 |
 
 Bind the code your control uses on the machine page → **Cycles**. Built-in presets already do this for these controls.
 

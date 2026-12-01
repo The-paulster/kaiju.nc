@@ -3,9 +3,17 @@ const vscode = require("vscode");
 
 const { getCannedCycles } = require("../MetaCannedCycles");
 
+// A cycle ID is cycle.<mode>.<family>.<name>; its page lives at
+// canned-cycles/<mode>/<family>/<name>.md, so two controls' variants with the
+// same name (a FANUC and a Haas peck drilling) never share a page.
+function getCycleCodexPage(id) {
+	const [, mode, family, name] = String(id).split(".");
+	return `canned-cycles/${mode}/${family}/${name}.md`;
+}
+
 const TOPICS = Object.freeze({
 	cannedCycles: "canned-cycles/README.md",
-	...Object.fromEntries(getCannedCycles().map(cycle => [cycle.id, `canned-cycles/${cycle.mode}/${cycle.id.split(".").at(-1)}.md`])),
+	...Object.fromEntries(getCannedCycles().map(cycle => [cycle.id, getCycleCodexPage(cycle.id)])),
 	alerts: "alerts.md",
 	alias: "alias.md",
 	chronoblade: "chronoblade.md",
@@ -33,4 +41,4 @@ function registerKaijuCodex(context) {
 	}));
 }
 
-module.exports = { registerKaijuCodex };
+module.exports = { registerKaijuCodex, getCycleCodexPage, CODEX_TOPICS: TOPICS };

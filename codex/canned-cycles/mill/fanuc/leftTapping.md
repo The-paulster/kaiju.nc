@@ -1,27 +1,27 @@
-# Counterboring / dwell drilling - FANUC
+# Left-hand tapping - FANUC
 
-[Cycle list](../README.md) | [KAIJU Codex](../../README.md)
+[Cycle list](../../README.md) | [KAIJU Codex](../../../README.md)
 
-**Common associated command:** `G82`  
+**Common associated command:** `G74`  
 **Machine mode:** Mill  
-**Entry ID:** `cycle.mill.fanuc.spotDrilling`  
+**Entry ID:** `cycle.mill.fanuc.leftTapping`  
 **KAIJU support:** Simulated (G17, G90)
 
 ## What the machine does
 
-Feeds to depth, dwells, then rapids out (spot drilling, counterboring).
+Taps a left-hand thread: like G84 with the spindle reversed.
 
-1. Position and rapid to R as for G81.
-2. Feed to Z.
-3. Dwell for P milliseconds.
-4. Rapid back to R (G99) or the starting height (G98).
+1. Position and rapid to R.
+2. Feed to Z with the spindle reversed.
+3. Dwell for P milliseconds, if given.
+4. Spindle forward and feed back out to R.
+5. With G98, rapid up to the starting height.
 
 ## Words
 
 | Word | Meaning |
 | --- | --- |
-| X, Y, Z, R, F | As for G81 |
-| P | Dwell at the bottom in milliseconds (P500 is half a second) |
+| X, Y, Z, R, F, P | As for G84 |
 
 ## What KAIJU draws and times
 
@@ -32,7 +32,7 @@ Not simulated yet: incremental (`G91`) cycles, `K`/`L` repeats, and cycles in th
 ```gcode
 G17 G90 G94
 G0 X0. Y0. Z10.
-G99 G82 X10. Y0. Z-10. R2. P500 F100.
+G99 G74 X10. Y0. Z-10. R2. F100.
 X20.
 G80
 ```
@@ -41,10 +41,11 @@ G80
 
 | Control | Code for this behaviour |
 | --- | --- |
-| FANUC 0i-MF / 30i-MB | G82 |
-| Haas NGC mill | G82 (spot drill) |
-| Hurco ISNC / BNC | G82 (counter boring) |
-| LinuxCNC | G82 |
+| FANUC 0i-MF / 30i-MB | G74 |
+| Haas NGC mill | G74 (reverse tap) |
+| Hurco ISNC | G74 |
+| Hurco BNC | Not this cycle: G74 is an arc there |
+| LinuxCNC | G74 |
 
 Bind the code your control uses on the machine page → **Cycles**. Built-in presets already do this for these controls.
 

@@ -1,15 +1,15 @@
-# Back boring - FANUC
+# Boring, manual return - FANUC
 
-[Cycle list](../README.md) | [KAIJU Codex](../../README.md)
+[Cycle list](../../README.md) | [KAIJU Codex](../../../README.md)
 
-**Common associated command:** `G87`  
+**Common associated command:** `G88`  
 **Machine mode:** Mill  
-**Entry ID:** `cycle.mill.fanuc.backBoring`  
+**Entry ID:** `cycle.mill.fanuc.manualBoring`  
 **KAIJU support:** Depth marker only
 
 ## Controller purpose
 
-Orients and shifts the tool to bore a back face.
+Bores, dwells, stops spindle; withdrawal is manual.
 
 The FANUC machining-center cycle family is described in the FANUC Series 30i/31i/32i-B operator's manual (B-64484EN), drilling canned-cycle chapter. This entry identifies the basic family; controller options and parameter-dependent variants need separate implementations.
 
