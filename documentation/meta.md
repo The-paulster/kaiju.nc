@@ -84,6 +84,10 @@ Cutter and nose radius compensation (`G41`/`G42`, LinuxCNC `G41.1`/`G42.1`,
 cancelled by `G40`; the non-dialect group in `MetaModalDefs.json`) is kept in
 `state.cutterCompensation`. KAIJU never offsets the path; each move made while
 it's on carries a note that the programmed path is drawn, not the tool centre.
+Each arc move is also checked with `validateArcGeometry`, the validator behind
+Alert's illegal-arc check, at the same default tolerance (0.001): an arc the
+control would reject carries an "Illegal arc: …" warning even when it can still
+be drawn, such as centre offsets whose start and end radii differ.
 
 `MetaMacroEngine.explainNumericExpression` is the single macro-arithmetic
 evaluator: a small FANUC Custom Macro B parser (no JavaScript evaluation) with

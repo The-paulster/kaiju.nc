@@ -938,6 +938,11 @@ function estimateMotion(words, motionCode, state, options) {
 	if (compensationNote) warnings.push(compensationNote);
 	if (path.usedArcFallback && (motionCode === 2 || motionCode === 3)) {
 		warnings.push("This arc can't be drawn as programmed (its radius or centre doesn't fit the end point), so it's shown as a straight line. The control would alarm.");
+	} else if (motionCode === 2 || motionCode === 3) {
+		// The same validator and default tolerance as Alert's illegal-arc check,
+		// so an arc the control would reject never looks fine in the report.
+		const validation = validateArcGeometry(words, start, end, state.arcPlane, { ...options, arcTolerance: options.arcTolerance ?? DEFAULT_ARC_RADIUS_TOLERANCE }, state.polarInterpolation);
+		if (validation && validation.valid === false) warnings.push(`Illegal arc: ${validation.message} The control would alarm.`);
 	}
 	if ((Number.isFinite(rotaryFeedDistance) ? rotaryFeedDistance : distance) <= 0 && !(motionCode === 0 && path.rotaryMotion)) {
 		warnings.push("Move distance is zero.");

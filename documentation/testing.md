@@ -32,6 +32,15 @@ Some suites deserve a note:
   hole of a *Simulated* cycle is drawn and timed, a *Depth marker* shows its
   reason with unknown time, and a *Recognised* cycle gets the not-simulated
   marker and is never drawn as a move.
+- `cross-feature-consistency.test.js` checks that features reading the same
+  program agree: Alert's illegal-arc errors and Vision's arc warnings, the
+  Sense bottom bar's motion code and work frame and Vision's rows, and every
+  cycle or call Vision marks as not simulated being unknown time in
+  Chronoblade. It pins one known gap (Alert doesn't check modal arc
+  continuation lines) until that is decided.
+- `performance.test.js` gives Trace, Alert, Vision, Chronoblade and Format
+  Document a generous ceiling on a 20,000-line program and checks their time
+  grows roughly linearly from 5,000 lines.
 - `webview-security.test.js` scans `src/` so every webview script carries a
   nonce under a Content-Security-Policy; `codex-links.test.js` checks every
   Codex topic and relative Codex link resolves.
