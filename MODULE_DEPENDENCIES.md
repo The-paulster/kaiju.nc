@@ -23,6 +23,9 @@ flowchart TD
 	extension --> quickToggles[kaijuQuickToggles/index.js]
 	extension --> codex[kaijuCodex/index.js]
 	extension --> fileSettings[kaijuFileSettings/index.js]
+	extension --> settingsPage[kaijuSettings/index.js]
+	settingsPage --> reconFormatter
+	settingsPage --> humanFormat[MetaHumanFormat.js]
 	fileSettings --> machine
 	fileSettings --> chronoblade
 	fileSettings --> vision

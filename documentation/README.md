@@ -19,8 +19,9 @@ flowchart TB
 | [Meta](meta.md) | Shared non-UI interpretation, models, and helpers | Used by feature modules |
 | [Canned cycles](canned-cycles.md) | Shared cycle catalog, variant behavior, and generated cycle moves | Dialect bindings, Motion Engine, Machine Mode, Codex |
 | [Data access contracts](data-access.md) | Which shared API to call and which returned fields to present | Every feature consumer |
-| [Machine Mode](kaiju-machine-mode.md) | Machine-profile editor, profile commands, work-offset defaults and program overrides, custom keybinding editor, and right-side configuration status | Machine state, dialects, Alias state |
+| [Machine Mode](kaiju-machine-mode.md) | The current machine, its bottom-bar identity and picker, the machine page (with the keybinding table), presets and machine sharing, work-offset defaults and program overrides | Machine state, dialects, Alias state |
 | [File Settings](kaiju-file-settings.md) | Read-only per-file settings inspection | Machine state, feature-owned settings snapshots, VS Code configuration |
+| [Settings](kaiju-settings.md) | The KAIJU Settings page: explained, searchable settings with live examples and pictures | VS Code configuration, Reconstructor formatter, human number format |
 | [Trace](kaiju-trace.md) | Passive execution-trace health status | Execution trace, Sense |
 | [Codex](kaiju-codex.md) | Packaged user-reference navigation | Shared cycle catalog |
 | [Language support](language-support.md) | G-code language declaration and token scopes | VS Code editor presentation |

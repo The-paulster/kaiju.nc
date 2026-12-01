@@ -264,6 +264,25 @@ async function checkProfileUI(browser, request, artifacts) {
   }, 'Capture refreshed offsets panel');
 }
 
+// The KAIJU Settings page: renders every group, filters, and draws pictures.
+async function checkSettingsPage(browser, artifacts) {
+  const frame = await retry(async () => {
+    for (const page of browser.contexts().flatMap(context => context.pages())) for (const candidate of page.frames()) {
+      try { if (await candidate.locator('#search').count() && await candidate.locator('h1', { hasText: 'KAIJU Settings' }).count()) return candidate; } catch {}
+    }
+    throw new Error('Settings page not ready');
+  }, 'Locate KAIJU Settings');
+  const text = await frame.locator('#main').innerText();
+  for (const heading of ['Machine', 'Alerts', 'Trace', 'Vision']) assert.match(text, new RegExp(heading));
+  assert.match(text, /Live example: Format Document with your settings/);
+  assert.ok(await frame.locator('[data-picture="pathStyle"] svg').count() > 0, 'Vision pictures are drawn');
+  await frame.locator('body').screenshot({ path: path.join(artifacts, 'settings-page.png') });
+  await frame.locator('[data-filter="core"]').click();
+  assert.match(await frame.locator('#main').innerText(), /Impossible arcs/);
+  assert.doesNotMatch(await frame.locator('#main').innerText(), /Merge nearby points/);
+  await frame.locator('body').screenshot({ path: path.join(artifacts, 'settings-core.png') });
+}
+
 function monitorWebviews(endpoint, workspace) {
   let stopped = false, browser;
   const task = (async () => {
@@ -280,6 +299,7 @@ function monitorWebviews(endpoint, workspace) {
           try {
             browser ||= await retry(() => chromium.connectOverCDP(endpoint, { timeout: 2000 }), 'Connect to isolated VS Code');
             if (request.type === 'profileUI') await checkProfileUI(browser, request, artifacts);
+            else if (request.type === 'settingsPage') await checkSettingsPage(browser, artifacts);
             else if (request.type === 'decimalQSyntax') await checkDecimalQSyntax(browser, artifacts);
             else if (request.type !== 'connect') await checkVision(browser, request, artifacts);
           } catch (failure) {

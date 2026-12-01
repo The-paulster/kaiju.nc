@@ -17,6 +17,7 @@ const { registerKaijuWarpaint } = require("./kaijuWarpaint");
 const { registerKaijuQuickToggles } = require("./kaijuQuickToggles");
 const { registerKaijuCodex } = require("./kaijuCodex");
 const { registerFileSettings } = require("./kaijuFileSettings");
+const { registerKaijuSettings } = require("./kaijuSettings");
 
 function activate(context) {
 	// Machine Mode first: it loads saved machine selections that Alert, Sense
@@ -38,6 +39,7 @@ function activate(context) {
 	registerKaijuQuickToggles(context);
 	registerKaijuCodex(context);
 	registerFileSettings(context);
+	registerKaijuSettings(context);
 }
 
 function deactivate() {}

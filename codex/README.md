@@ -27,7 +27,8 @@ Click a program to open it in the editor. Each example includes comments explain
 - [Syntax and editor colours — identify G-code token types](syntax.md)
 - [Reconstructor — format G-code presentation](reconstructor.md)
 - [Rangefinder — select tool and N-label ranges](rangefinder.md)
-- [Machine Profiles and G-code Profiles — set machine and controller meanings](machine-mode.md)
+- [Your machine — the current machine, presets and sharing machines](machine-mode.md)
+- **KAIJU: Settings** — every setting explained, with live examples and pictures (Command Palette, or the KAIJU machine menu)
 
 ## Canned cycles
 
