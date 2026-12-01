@@ -144,6 +144,12 @@ flowchart TD
 	motion --> dialect[MetaGCodeDialect.js]
 	machine --> dialect
 	machine --> text
+	chronoblade --> webviewSecurity[MetaWebviewSecurity.js]
+	vision --> webviewSecurity
+	orphan --> webviewSecurity
+	warpaint --> webviewSecurity
+	profileEditor --> webviewSecurity
+	senseMacroHistory --> webviewSecurity
 	trace --> text
 	trace --> macro
 	macro --> text
@@ -192,7 +198,7 @@ flowchart LR
 
 	entryModules["extension.js"]
 	featureModules["kaijuSense/<br/>kaijuAlert/<br/>kaijuReconstructor/<br/>kaijuChronoblade/<br/>kaijuVision/<br/>kaijuDecomposition/<br/>kaijuMachineMode/<br/>kaijuTrace/<br/>kaijuRangefinder/<br/>kaijuAlias/<br/>kaijuOrphanKiller/<br/>kaijuWarpaint/<br/>kaijuQuickToggles/<br/>kaijuCodex/"]
-	metaModules["MetaMotionEngine.js<br/>MetaExecutionTrace.js<br/>MetaMachineMode.js<br/>MetaGCodeDialect.js<br/>MetaCannedCycles/<br/>MetaMacroEngine.js<br/>MetaToolModel.js<br/>MetaHumanFormat.js<br/>MetaModalDefs.json"]
+	metaModules["MetaMotionEngine.js<br/>MetaExecutionTrace.js<br/>MetaMachineMode.js<br/>MetaGCodeDialect.js<br/>MetaCannedCycles/<br/>MetaMacroEngine.js<br/>MetaToolModel.js<br/>MetaHumanFormat.js<br/>MetaWebviewSecurity.js<br/>MetaModalDefs.json"]
 	utilityModules["MetaTextRanges.js"]
 
 	entry --> entryModules
@@ -221,5 +227,7 @@ flowchart LR
 - `MetaMacroEngine.js` centralizes macro alias parsing and macro expression/value resolution for expression-aware features.
 - `MetaToolModel.js` owns tool colors and tool ranges; Sense and Rangefinder consume it.
 - `MetaTextRanges.js` is the low-level comment/angle-bracket helper used across features.
+- `MetaWebviewSecurity.js` supplies the random CSP nonce and the `<script>`-safe
+  JSON embedding every KAIJU webview uses; the webviews themselves stay in their features.
 - `MetaMachineMode.js` owns shared profile state; `kaijuMachineMode/` owns its
   commands, notifications, and right-side status presentation.

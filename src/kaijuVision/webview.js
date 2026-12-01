@@ -1,6 +1,7 @@
 // Role: render and run KAIJU Vision motion-table reports. Keep shared motion
 // interpretation in MetaMotionEngine.js and machine defaults in
 // MetaMachineMode.js.
+const { makeWebviewNonce, escapeScriptJson } = require("../MetaWebviewSecurity");
 const vscode = require("vscode");
 const { G_CODE_OPERATIONS, G_CODE_OPERATION_DEFINITIONS, getGCodeWordForOperation } = require("../MetaGCodeDialect");
 const {
@@ -412,9 +413,15 @@ async function revealVisionSourceLine(rawLineNumber) {
 	sourceEditor.revealRange(new vscode.Range(position, position), vscode.TextEditorRevealType.InCenterIfOutsideViewport);
 }
 
+// Shown instead of the report while the machine or its codes can't be loaded.
+function renderProfileUnavailableHtml(profileError) {
+	const nonce = makeWebviewNonce();
+	return `<!DOCTYPE html><html><head><meta charset="UTF-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-${nonce}';"></head><body><h2>Machine unavailable</h2><p>${escapeHtml(profileError)}</p><p>Motion analysis is unavailable until the machine is repaired or another machine is chosen.</p><button id="openProfiles">Open Machines</button><script nonce="${nonce}">const api=acquireVsCodeApi();document.getElementById('openProfiles').addEventListener('click',()=>api.postMessage({type:'openProfiles'}));</script></body></html>`;
+}
+
 async function renderVisionPanel(editor, mode, options) {
 	if (options.profileError) {
-		visionPanel.webview.html = `<html><body><h2>Profile unavailable</h2><p>${escapeHtml(options.profileError)}</p><p>Motion analysis is unavailable until the profile is repaired.</p><button id="openProfiles">Open Profiles</button><script>const api=acquireVsCodeApi();document.getElementById('openProfiles').onclick=()=>api.postMessage({type:'openProfiles'});</script></body></html>`;
+		visionPanel.webview.html = renderProfileUnavailableHtml(options.profileError);
 		return false;
 	}
 	const range = getRangeForMode(editor, mode);
@@ -4692,13 +4699,6 @@ function renderVisionHtml(document, mode, options, result) {
 </html>`;
 }
 
-function makeWebviewNonce() {
-	let nonce = "";
-	const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
-	for (let index = 0; index < 32; index++) nonce += alphabet.charAt(Math.floor(Math.random() * alphabet.length));
-	return nonce;
-}
-
 function getVisionCoordinateFrameLabels(options = {}) {
 	const labels = { G53: "G53" };
 	for (let number = 1; number <= 6; number++) {
@@ -4920,10 +4920,6 @@ function escapeHtml(text) {
 
 function escapeAttribute(text) {
 	return escapeHtml(text);
-}
-
-function escapeScriptJson(value) {
-	return JSON.stringify(value).replace(/</g, "\\u003c");
 }
 
 module.exports = {

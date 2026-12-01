@@ -4,6 +4,7 @@
 const vscode = require("vscode");
 const { buildAliasEntries } = require("../MetaMacroEngine");
 const { buildExecutionTrace } = require("../MetaExecutionTrace");
+const { makeWebviewNonce } = require("../MetaWebviewSecurity");
 
 const VIEW_ID = "kaijuNC.macroHistory";
 const COMMAND_ID = "kaijuNC.macroHistory";
@@ -159,14 +160,14 @@ function applyMacroChanges(values, changes) {
 	}
 }
 
-function renderMacroHistoryHtml() {
-	return `<!DOCTYPE html><html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><style>
+function renderMacroHistoryHtml(nonce = makeWebviewNonce()) {
+	return `<!DOCTYPE html><html><head><meta charset="UTF-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-${nonce}';"><meta name="viewport" content="width=device-width, initial-scale=1.0"><style>
 		body { padding: 0 10px; color: var(--vscode-foreground); font: 12px var(--vscode-font-family); }
 		header { position: sticky; top: 0; padding: 7px 0 5px; background: var(--vscode-sideBar-background); z-index: 1; }
 		.toolbar { display: flex; align-items: center; gap: 6px; } .pin { color: var(--vscode-button-foreground); background: var(--vscode-button-background); border: 1px solid var(--vscode-button-background); border-radius: 3px; padding: 4px 9px; cursor: pointer; font: inherit; font-weight: 600; box-shadow: inset 0 -1px rgba(0, 0, 0, .16); } .pin:hover { background: var(--vscode-button-hoverBackground); border-color: var(--vscode-button-hoverBackground); } .note { color: var(--vscode-descriptionForeground); }
 		.occurrence-control { display: flex; flex: 1; align-items: center; gap: 5px; color: var(--vscode-descriptionForeground); } select { min-width: 0; max-width: 100%; flex: 1; color: var(--vscode-foreground); background: var(--vscode-dropdown-background); border: 1px solid var(--vscode-dropdown-border); padding: 3px; } .pinned-line { margin-top: 4px; color: var(--vscode-descriptionForeground); }
 		table { width: max-content; min-width: 100%; border-collapse: collapse; font-family: var(--vscode-editor-font-family); } th { text-align: left; color: var(--vscode-descriptionForeground); font-weight: normal; } td, th { padding: 3px 4px; border-bottom: 1px solid var(--vscode-panel-border); white-space: nowrap; } .value-column { text-align: right; } .value-increased, .value-increased code { color: var(--vscode-testing-iconPassed, #73c991) !important; } .value-decreased, .value-decreased code { color: var(--vscode-testing-iconFailed, #f14c4c) !important; } .macro { cursor: pointer; } .macro:hover { text-decoration: underline; } .state { overflow-x: hidden; margin-top: 5px; } .horizontal-scroll { height: 16px; overflow-x: scroll; overflow-y: hidden; } .horizontal-width { height: 1px; } .history { margin-top: 8px; max-height: 180px; overflow: auto; }
-	</style></head><body><header id="toolbar"></header><main id="content" class="note">Move the caret through a G-code program.</main><script>
+	</style></head><body><header id="toolbar"></header><main id="content" class="note">Move the caret through a G-code program.</main><script nonce="${nonce}">
 		const vscode = acquireVsCodeApi(); let state; let selectedOccurrence = 0; let selectedMacro; let accessCheckpointCache; let tableResizeObserver;
 		const toolbar = document.getElementById("toolbar"), content = document.getElementById("content");
 		window.addEventListener("message", event => { if (event.data.type !== "state") return; state = event.data; selectedOccurrence = 0; selectedMacro = undefined; accessCheckpointCache = undefined; render(); });

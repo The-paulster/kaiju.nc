@@ -1,6 +1,7 @@
 // Role: render and run KAIJU Orphan Killer macro definition/reference reports.
 // Keep alias command behavior in kaijuAlias/ and Sense macro hovers in
 // kaijuSense/macro.js.
+const { makeWebviewNonce, escapeScriptJson } = require("../MetaWebviewSecurity");
 const vscode = require("vscode");
 const { inspectOrphanMacros } = require("../MetaMacroInspection");
 const { getOrphanKillerOptions } = require("./options");
@@ -356,7 +357,7 @@ function renderOrphanHtml(document, result, live, navigation = {}) {
 
 	<script nonce="${nonce}">
 		const vscode = acquireVsCodeApi();
-		const reportId = ${JSON.stringify(navigation.reportId || 0)};
+		const reportId = ${escapeScriptJson(navigation.reportId || 0)};
 		let stale = false;
 		function updateNavigation(state) {
 			stale = state.stale === true;
@@ -398,7 +399,7 @@ function renderOrphanHtml(document, result, live, navigation = {}) {
 		window.addEventListener("message", event => {
 			if (event.data.type === "navigation" && event.data.reportId === reportId) updateNavigation(event.data);
 		});
-		updateNavigation(${JSON.stringify(getOrphanNavigation(navigation))});
+		updateNavigation(${escapeScriptJson(getOrphanNavigation(navigation))});
 		document.getElementById("refresh").addEventListener("click", () => {
 			vscode.postMessage({ type: "refresh" });
 		});
@@ -408,13 +409,6 @@ function renderOrphanHtml(document, result, live, navigation = {}) {
 	</script>
 </body>
 </html>`;
-}
-
-function makeWebviewNonce() {
-	let nonce = "";
-	const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
-	for (let index = 0; index < 32; index++) nonce += alphabet.charAt(Math.floor(Math.random() * alphabet.length));
-	return nonce;
 }
 
 function renderRows(items) {

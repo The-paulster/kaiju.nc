@@ -1,5 +1,6 @@
 // Role: own the editable G-code profile/keybinding-table webview. Profile
 // validation and interpretation remain in MetaGCodeDialect.
+const { makeWebviewNonce } = require("../MetaWebviewSecurity");
 const vscode = require("vscode");
 const {
 	G_CODE_OPERATIONS,
@@ -376,13 +377,6 @@ function renderGCodeProfilesHtml(profiles, currentProfileId, loadError, notice, 
 </script>
 </body>
 </html>`;
-}
-
-function makeWebviewNonce() {
-	let nonce = "";
-	const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
-	for (let index = 0; index < 32; index++) nonce += alphabet.charAt(Math.floor(Math.random() * alphabet.length));
-	return nonce;
 }
 
 module.exports = {
