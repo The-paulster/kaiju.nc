@@ -132,3 +132,23 @@ test("a caller that leaves out the feed mode gets the machine type's usual defau
 	const status = motion.getModalStateAtLine(makeDocument(source), 2, { machineMode: "mill", gCodeDialectId: "fanucIso" });
 	assert.equal(status.feedMode, "perMinute", "the bottom bar agrees");
 });
+
+test("G90.1 absolute arc centres are followed where the machine's codes bind them", () => {
+	const dialect = require("../src/MetaGCodeDialect");
+	const made = machine.makeMachineFromPreset("linuxcnc-mill", { existingIds: new Set() });
+	dialect.setCustomGCodeDialectProfiles(dialect.normalizeCustomGCodeDialectProfiles([made.gCodeProfile]));
+	try {
+		const source = "G17 G90 G94 G90.1\nG0 X10. Y0 Z0\nG2 X20. Y10. I20. J0 F100.\nG91.1\nG2 X30. Y0 I0 J-10.\nM30";
+		const linuxcnc = motionRows(source, { ...mill, gCodeDialectId: made.gCodeProfile.id });
+		for (const row of linuxcnc) {
+			close(row.distance, Math.PI * 5, 0.01); // a sampled quarter circle of R10
+			assert.ok(!row.warnings.some(text => /Illegal arc/.test(text)), `line ${row.lineNumber} is a legal quarter circle`);
+		}
+		const status = motion.getModalStateAtLine(makeDocument(source), 2, { ...mill, gCodeDialectId: made.gCodeProfile.id });
+		assert.equal(status.modalGroups.find(group => group.key === "arcCenterMode").code, "G90.1", "the bottom bar shows the mode");
+		const fanuc = motionRows(source);
+		assert.match(fanuc[0].warnings.join(" "), /Illegal arc/, "FANUC tables don't bind G90.1, so the arc is read as offsets and flagged");
+	} finally {
+		dialect.setCustomGCodeDialectProfiles([]);
+	}
+});

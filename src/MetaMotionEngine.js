@@ -226,7 +226,10 @@ function makeInitialState(options = {}) {
 		// G52 local coordinate shift currently applied to every work frame.
 		localShift: {},
 		// The G41/G42 word while cutter (or nose radius) compensation is on.
-		cutterCompensation: undefined
+		cutterCompensation: undefined,
+		// I/J/K as offsets from the start point (G91.1, the usual) or as the
+		// centre in work coordinates (G90.1, where the profile binds it).
+		arcCenterMode: "incremental"
 	};
 }
 
@@ -430,6 +433,8 @@ function applyModalState(words, motionCode, state, options = {}) {
 			case G_CODE_OPERATIONS.COORDINATE_SETTING: coordinateSetting = match; break;
 			case G_CODE_OPERATIONS.DISTANCE_ABSOLUTE: state.distanceMode = "absolute"; break;
 			case G_CODE_OPERATIONS.DISTANCE_INCREMENTAL: state.distanceMode = "incremental"; break;
+			case G_CODE_OPERATIONS.ARC_CENTER_ABSOLUTE: state.arcCenterMode = "absolute"; break;
+			case G_CODE_OPERATIONS.ARC_CENTER_INCREMENTAL: state.arcCenterMode = "incremental"; break;
 			case G_CODE_OPERATIONS.FEED_PER_MINUTE: state.feedMode = "perMinute"; break;
 			case G_CODE_OPERATIONS.FEED_PER_REVOLUTION: state.feedMode = "perRev"; break;
 			case G_CODE_OPERATIONS.CYCLE_RETURN_INITIAL: state.cannedCycleRetractMode = "initial"; break;
@@ -749,7 +754,7 @@ function analyzeArcWords(words, motionCode, state, options) {
 		motionCode,
 		arcPlane: state.arcPlane,
 		motionRange: motionWord ? { start: motionWord.start, end: motionWord.end } : undefined,
-		validation: validateArcGeometry(words, start, end, state.arcPlane, options, state.polarInterpolation)
+		validation: validateArcGeometry(toArcOffsetWords(words, start, state, options), start, end, state.arcPlane, options, state.polarInterpolation)
 	};
 }
 
@@ -914,7 +919,8 @@ function estimateMotion(words, motionCode, state, options) {
 		};
 	}
 
-	const path = buildPathPoints(motionCode, start, end, words, state.arcPlane, options, state.polarInterpolation);
+	const arcWords = motionCode === 2 || motionCode === 3 ? toArcOffsetWords(words, start, state, options) : words;
+	const path = buildPathPoints(motionCode, start, end, arcWords, state.arcPlane, options, state.polarInterpolation);
 	const distance = sumPathDistance(path, options);
 	const rotaryFeedDistance = path.rotaryMotion && motionCode === 1
 		? options.rotaryFeedRule === "physical" ? integrateRotaryTravel(start, end, options) : getRotaryFeedDistance(start, end, options)
@@ -948,7 +954,7 @@ function estimateMotion(words, motionCode, state, options) {
 	} else if (motionCode === 2 || motionCode === 3) {
 		// The same validator and default tolerance as Alert's illegal-arc check,
 		// so an arc the control would reject never looks fine in the report.
-		const validation = validateArcGeometry(words, start, end, state.arcPlane, { ...options, arcTolerance: options.arcTolerance ?? DEFAULT_ARC_RADIUS_TOLERANCE }, state.polarInterpolation);
+		const validation = validateArcGeometry(arcWords, start, end, state.arcPlane, { ...options, arcTolerance: options.arcTolerance ?? DEFAULT_ARC_RADIUS_TOLERANCE }, state.polarInterpolation);
 		if (validation && validation.valid === false) warnings.push(`Illegal arc: ${validation.message} The control would alarm.`);
 	}
 	if ((Number.isFinite(rotaryFeedDistance) ? rotaryFeedDistance : distance) <= 0 && !(motionCode === 0 && path.rotaryMotion)) {
@@ -1211,6 +1217,19 @@ function getArcPlaneAxes(arcPlane) {
 	}
 
 	return { primaryAxis: "x", secondaryAxis: "y" };
+}
+
+// The arc maths works from offsets to the start point. Under G90.1, I/J/K name
+// the centre in work coordinates, so this block's values become offsets. Mills
+// only: a diameter-programmed X has no single absolute convention here.
+function toArcOffsetWords(words, start, state, options) {
+	if (state.arcCenterMode !== "absolute" || state.polarInterpolation || options.machineMode !== "mill") return words;
+	const axisOf = { I: "x", J: "y", K: "z" };
+	return words.map(word => {
+		const axis = axisOf[word.letter];
+		if (!axis || !Number.isFinite(word.value) || !Number.isFinite(start[axis])) return word;
+		return { ...word, value: word.value - start[axis] };
+	});
 }
 
 function getArcOffsetWord(words, axis) {

@@ -14,6 +14,7 @@
     "90.1": { "code": "G90.1", "millLabel": "Absolute arc centre", "latheLabel": "Absolute arc centre" },
     "91.1": { "code": "G91.1", "millLabel": "Incremental arc centre", "latheLabel": "Incremental arc centre" }
   } },
+  { "key": "arcCenterMode", "order": 25, "letter": "G", "codes": {} },
   { "key": "feedMode", "order": 40, "letter": "G", "codes": {
     "93": { "code": "G93", "millLabel": "Inverse time", "latheLabel": "Inverse time" }
   } },

@@ -8,6 +8,8 @@ const G_CODE_OPERATIONS = Object.freeze({
 	MOTION_ARC_CCW: "motion.arcCounterclockwise",
 	DISTANCE_ABSOLUTE: "distance.absolute",
 	DISTANCE_INCREMENTAL: "distance.incremental",
+	ARC_CENTER_ABSOLUTE: "arc.centerAbsolute",
+	ARC_CENTER_INCREMENTAL: "arc.centerIncremental",
 	FEED_PER_MINUTE: "feed.perMinute",
 	FEED_PER_REVOLUTION: "feed.perRevolution",
 	PLANE_XY: "plane.xy",
@@ -54,6 +56,10 @@ const G_CODE_OPERATION_DEFINITIONS = Object.freeze({
 	[G_CODE_OPERATIONS.MOTION_ARC_CCW]: operationDefinition({ motionCode: 3, statusGroup: "motion", label: "CCW arc" }),
 	[G_CODE_OPERATIONS.DISTANCE_ABSOLUTE]: operationDefinition({ statusGroup: "distanceMode", label: "Absolute" }),
 	[G_CODE_OPERATIONS.DISTANCE_INCREMENTAL]: operationDefinition({ statusGroup: "distanceMode", label: "Incremental" }),
+	// G90.1/G91.1 on LinuxCNC and Mach: whether I/J/K name the arc centre itself
+	// or its offset from the start point. FANUC tables leave them unbound.
+	[G_CODE_OPERATIONS.ARC_CENTER_ABSOLUTE]: operationDefinition({ statusGroup: "arcCenterMode", label: "Arc centres absolute (I/J/K)" }),
+	[G_CODE_OPERATIONS.ARC_CENTER_INCREMENTAL]: operationDefinition({ statusGroup: "arcCenterMode", label: "Arc centres incremental (I/J/K)" }),
 	[G_CODE_OPERATIONS.FEED_PER_MINUTE]: operationDefinition({ statusGroup: "feedMode", label: "Feed/min" }),
 	[G_CODE_OPERATIONS.FEED_PER_REVOLUTION]: operationDefinition({ statusGroup: "feedMode", label: "Feed/rev" }),
 	[G_CODE_OPERATIONS.CYCLE_RETURN_INITIAL]: operationDefinition({ statusGroup: "cannedCycleReturn", label: "Initial-plane return" }),
