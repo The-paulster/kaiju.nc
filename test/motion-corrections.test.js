@@ -162,3 +162,16 @@ test("lathe centre offsets are radius values, even when X is a diameter", () => 
 	assert.ok(!byOffset.warnings.some(text => /Illegal arc/.test(text)), "I10. from X20. (radius 10) to X40. (radius 20) is a legal R10 quarter arc");
 	assert.match(arc("G2 X40. Z-10. I20. K0").warnings.join(" "), /Illegal arc/, "a diameter-valued I is flagged");
 });
+
+test("rapid rates in mm/min or in/min are converted for inch and metric programs", () => {
+	const rapidTime = (program, distance, rapidRate, rapidRateUnits) => motion.analyzeChronobladeRange(makeDocument(`${program} G17 G90\nG0 X0 Y0 Z0\nG0 ${distance}\nM30`), undefined,
+		{ ...mill, rapidRate, rapidRateUnits, rapidRates: undefined }).rows.find(row => row.type === "motion").timeSeconds;
+	close(rapidTime("G20", "X10.", 10000, "mm"), 254 / 10000 * 60, 1e-9);
+	close(rapidTime("G21", "X254.", 400, "inch"), 10 / 400 * 60, 1e-9);
+	close(rapidTime("G21", "X10.", 10000, "mm"), 10 / 10000 * 60, 1e-9);
+	close(rapidTime("G20", "X10.", 10000, "program"), 10 / 10000 * 60, 1e-9, "the default keeps the old reading: program units per minute");
+	close(rapidTime("", "X10.", 10000, "mm"), 10 / 10000 * 60, 1e-9, "a program that doesn't say G20/G21 isn't converted");
+	const [machineProfile] = machine.normalizeMachineProfiles([{ ...machine.GENERIC_MACHINE_PROFILE, id: "units", label: "Units", machineMode: "mill", gCodeDialectId: "fanucIso" }]);
+	assert.equal(machineProfile.rapidRateUnits, "program");
+	assert.throws(() => machine.normalizeMachineProfiles([{ ...machine.GENERIC_MACHINE_PROFILE, id: "bad", label: "Bad", machineMode: "mill", gCodeDialectId: "fanucIso", rapidRateUnits: "furlongs" }]), /rapidRateUnits/);
+});

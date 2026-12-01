@@ -231,7 +231,9 @@ function makeInitialState(options = {}) {
 		cutterCompensation: undefined,
 		// I/J/K as offsets from the start point (G91.1, the usual) or as the
 		// centre in work coordinates (G90.1, where the profile binds it).
-		arcCenterMode: "incremental"
+		arcCenterMode: "incremental",
+		// "inch" after G20, "mm" after G21, undefined until the program says.
+		programUnits: undefined
 	};
 }
 
@@ -950,7 +952,7 @@ function estimateMotion(words, motionCode, state, options) {
 	const geometry = makeMotionGeometry(motionCode, start, end, path, options);
 	let timing;
 	if (motionCode === 0) {
-		timing = estimateRapidTime(distance, options, start, end, path.rotaryMotion);
+		timing = estimateRapidTime(distance, withProgramUnitRapidRates(options, state), start, end, path.rotaryMotion);
 	} else if (path.rotaryMotion && motionCode === 1 && options.rotaryFeedRule === "physical") {
 		timing = estimatePhysicalRotaryTime(start, end, state, options);
 	} else if (Number.isFinite(rotaryFeedDistance)) {
@@ -958,7 +960,7 @@ function estimateMotion(words, motionCode, state, options) {
 	} else if (path.rotaryMotion) {
 		timing = { timeSeconds: NaN, minRpm: NaN, maxRpm: NaN };
 	} else {
-		timing = motionCode === 0 ? estimateRapidTime(distance, options) : estimatePathTime(path, state, options);
+		timing = motionCode === 0 ? estimateRapidTime(distance, withProgramUnitRapidRates(options, state)) : estimatePathTime(path, state, options);
 	}
 	const warnings = collectUnresolvedWordWarnings(words, state.polarInterpolation
 		? ["X", "C", "Z", "U", "H", "W", "F"]
@@ -1857,6 +1859,25 @@ function addFiniteCandidate(candidates, value) {
 	}
 }
 
+// Rapid rates entered in mm/min or in/min are converted to the program's units
+// (G20 inch, G21 mm). "program" (the default) means they're already in the
+// program's units per minute, as before. Feeds need no conversion: F is
+// always in the program's units. C rates are degrees and never convert.
+const MM_PER_INCH = 25.4;
+
+function withProgramUnitRapidRates(options, state) {
+	const rateUnits = options.rapidRateUnits;
+	if ((rateUnits !== "mm" && rateUnits !== "inch") || !state.programUnits || state.programUnits === rateUnits) return options;
+	const factor = rateUnits === "mm" ? 1 / MM_PER_INCH : MM_PER_INCH;
+	const scale = rate => Number.isFinite(rate) ? rate * factor : rate;
+	const rates = options.rapidRates || {};
+	return {
+		...options,
+		rapidRate: scale(options.rapidRate),
+		rapidRates: { ...rates, x: scale(rates.x), y: scale(rates.y), z: scale(rates.z) }
+	};
+}
+
 function estimateRapidTime(distance, options, start, end, rotaryMotion = false) {
 	const rates = options.rapidRates || {};
 	if (rotaryMotion || ["x", "y", "z"].some(axis => Number.isFinite(rates[axis]))) {
@@ -2583,6 +2604,9 @@ const TRANSFORM_LABELS = Object.freeze({
 function updateCutterCompensation(words, state) {
 	for (const word of words) {
 		if (word.letter !== "G" || !Number.isFinite(word.value)) continue;
+		// G20/G21 are the non-dialect units group in MetaModalDefs.json.
+		if (word.value === 20) state.programUnits = "inch";
+		else if (word.value === 21) state.programUnits = "mm";
 		if (Math.abs(word.value - 40) < 0.000001) state.cutterCompensation = undefined;
 		else if ([41, 42, 41.1, 42.1].some(code => Math.abs(word.value - code) < 0.000001)) state.cutterCompensation = `G${word.raw}`;
 	}
