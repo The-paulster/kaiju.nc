@@ -87,7 +87,8 @@ function runPage(focusKey) {
 		},
 		querySelectorAll: () => [],
 		addEventListener(type, listener) { documentDouble.listeners[type] = listener; },
-		listeners: {}
+		listeners: {},
+		body: { attributes: {}, setAttribute(name, value) { this.attributes[name] = value; } }
 	};
 	const messages = [];
 	const windowDouble = { scrollY: 0, scrollTo() {}, addEventListener(type, listener) { windowDouble.listeners[type] = listener; }, listeners: {} };
@@ -105,6 +106,7 @@ test("the page renders groups, explanations, pictures and live examples, and sen
 	assert.match(html, /<label class="switch"><input type="checkbox" id="control-kaijuNC-alerts-rapidFeed-enabled"[^>]* checked/);
 	assert.match(html, /data-json="kaijuNC\.machineProfiles\.customProfiles">Edit in settings\.json/);
 	assert.match(page.nav.innerHTML, /href="#group-vision"/);
+	assert.equal(page.documentDouble.body.attributes["data-ready"], "true", "the page marks itself ready once handlers are attached");
 	page.search.listeners.input({ target: { value: "rapid" } });
 	assert.match(page.main.innerHTML, /Feed on a rapid/);
 	assert.doesNotMatch(page.main.innerHTML, /Warpaint/);

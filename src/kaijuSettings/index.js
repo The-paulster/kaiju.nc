@@ -381,6 +381,7 @@ function settingsClient(pictures) {
 	});
 	render();
 	focusSetting(initial.focusKey);
+	document.body.setAttribute("data-ready", "true");
 }
 
 module.exports = { registerKaijuSettings, renderSettingsHtml, getPageData, validateUpdate, settingsClient };

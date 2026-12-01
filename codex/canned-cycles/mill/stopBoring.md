@@ -5,31 +5,50 @@
 **Common associated command:** `G86`  
 **Machine mode:** Mill  
 **Entry ID:** `cycle.mill.fanuc.stopBoring`  
-**KAIJU support:** Depth marker only
+**KAIJU support:** Simulated (G17, G90)
 
-## Controller purpose
+## What the machine does
 
-Bores, stops spindle, retracts rapidly.
+Bores in, stops the spindle, and rapids out.
 
-The FANUC machining-center cycle family is described in the [FANUC 30i/31i/32i Model B machining-center operator manual](https://servicetex.ru/wp-content/uploads/lib/cnc/FANUC/30i%2031i%2032i%20-MB/%D0%A0%D1%83%D0%BA%D0%BE%D0%B2%D0%BE%D0%B4%D1%81%D1%82%D0%B2%D0%BE%20%D0%BF%D0%BE%20%D1%8D%D0%BA%D1%81%D0%BF%D0%BB%D1%83%D0%B0%D1%82%D0%B0%D1%86%D0%B8%D0%B8%20%D0%BD%D0%B0%20%D0%BC%D0%BD%D0%BE%D0%B3%D0%BE%D1%86%D0%B5%D0%BB%D0%B5%D0%B2%D1%8B%D1%85%20%D1%81%D1%82%D0%B0%D0%BD%D0%BA%D0%B0%D1%85.pdf), drilling canned-cycle chapter. This entry identifies the basic family; controller options and parameter-dependent variants need separate implementations.
+1. Position and rapid to R.
+2. Feed to Z.
+3. Stop the spindle and rapid back to R (G99) or the starting height (G98).
 
-## Binding and current behavior
+## Words
 
-This entry appears under **Milling cycles** in G-code Profiles. FANUC / ISO
-pre-binds its common command. Copy a profile to change the word or clear it.
-The mill binding is independent of the lathe table. Its **Codex** button opens this page.
+| Word | Meaning |
+| --- | --- |
+| X, Y, Z, R, F | As for G81 |
 
-The current behavior script retains authored Z depth, R retract plane, Q and P,
-and the initial plane. Vision shows a schematic R-to-Z depth marker at each
-recognized hole site. It does not generate the controller sequence described above.
-Chronoblade emits an unknown-time row instead of estimating the cycle as an ordinary move.
+## What KAIJU draws and times
 
-Peck/re-entry clearances, dwell duration, spindle reversal/orientation, tool shift,
-and manual return are not simulated by this entry. The marker must not be read
-as a complete cutting path. Expanded motion requires a future behavior implementation.
+**Simulated (G17, G90).** Vision draws every move of the cycle from the hole's position, with each move linked to its source line and Trace occurrence. Chronoblade times feeds at F, rapids at the machine's rapid rate. Modal holes repeat the cycle at each new X/Y until `G80`.
+
+Not simulated yet: incremental (`G91`) cycles, `K`/`L` repeats, and cycles in the G18/G19 planes. Those blocks show a depth marker with the reason, and their time is counted as unknown, never guessed.
+
+```gcode
+G17 G90 G94
+G0 X0. Y0. Z10.
+G99 G86 X10. Y0. Z-10. R2. F100.
+X20.
+G80
+```
+
+## Commands by machine
+
+| Control | Code for this behaviour |
+| --- | --- |
+| FANUC 0i-MF / 30i-MB | G86 |
+| Haas NGC mill | G86 (bore and stop) |
+| Hurco ISNC | G86 (bore rapid out) |
+| Hurco BNC | Not this cycle: G86 is bore orient there |
+| LinuxCNC | G86 |
+
+Bind the code your control uses on the machine page → **Cycles**. Built-in presets already do this for these controls.
+
+Sources: FANUC Series 0i-F machining-centre operator's manual (B-64604EN-2) and FANUC Series 30i/31i/32i-B operator's manual (B-64484EN), canned cycle chapter; [Haas mill G-codes](https://haascnc.com/service/online-operator-s-manuals/mill-operator-s-manual/mill---g-codes.html); [Hurco NC G-code table](https://support.hurco.com/wp-content/uploads/hurco_mill/NC_Programming/G_Code_Table.htm); [LinuxCNC G-code reference](https://linuxcnc.org/docs/html/gcode/g-code.html).
 
 ## Variant ownership
 
-A different controller behavior gets a new entry ID and behavior script. Rebinding
-this entry changes its trigger word; it does not change its parameter format or
-algorithm. New implementations must keep this page and their support label aligned.
+A different controller behavior gets a new entry ID and behavior script. Rebinding this entry changes its trigger word; it does not change its parameter format or algorithm. New implementations must keep this page and their support label aligned.

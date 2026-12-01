@@ -11,7 +11,7 @@
 
 Repeats an offset contour with progressively reduced stock offsets.
 
-The entry targets the FANUC turning cycle family with conventional system-A/B words, listed in the [FANUC 0i Model D operator manual](https://cnchospital.com.tr/wp-content/uploads/2021/12/B-64304EN_03.pdf). It does not represent every FANUC G-code system or a Haas variant.
+The entry targets the FANUC turning cycle family with conventional system-A/B words, listed in the FANUC Series 0i-D operator's manual (B-64304EN). It does not represent every FANUC G-code system or a Haas variant.
 
 ## Current KAIJU behavior
 

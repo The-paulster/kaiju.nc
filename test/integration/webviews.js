@@ -212,20 +212,36 @@ async function checkRetainedCAxis(browser, frame, request, artifactDirectory) {
   console.log(`PASS ${request.file}: C0 turning plane, retained-C readout, dotted connectors and reverse playback`);
 }
 
+// Clicks a machine-page tab and confirms it opened, retrying a dropped click.
+async function openTab(frame, name) {
+  for (let attempt = 0; attempt < 4; attempt++) {
+    await frame.locator('#' + name + 'Tab').click();
+    if (await frame.locator('#' + name + 'Tab').getAttribute('aria-selected') === 'true') return;
+    await new Promise(resolve => setTimeout(resolve, 250));
+  }
+  throw new Error('The ' + name + ' tab did not open');
+}
+
 async function checkProfileUI(browser, request, artifacts) {
   if (['unavailable', 'scope', 'sharedWorkShift'].includes(request.phase)) {
+    // VS Code can briefly keep an old webview frame next to the live one:
+    // use the newest attached frame whose page script has finished.
     const frame = await retry(async () => {
+      const candidates = [];
       for (const page of browser.contexts().flatMap(context => context.pages())) for (const frame of page.frames()) {
         try {
-          if (request.phase === 'unavailable' ? await frame.locator('#openProfiles').count() : await frame.locator('#newProfile').count()) return frame;
+          if (frame.isDetached()) continue;
+          if (request.phase === 'unavailable' ? await frame.locator('#openProfiles').count()
+            : await frame.locator('#newProfile').count() && await frame.locator('body[data-ready="true"]').count()) candidates.push(frame);
         } catch {}
       }
+      if (candidates.length) return candidates.at(-1);
       throw new Error('Profile panel not ready');
     }, 'Locate profile panel');
     const text = await frame.locator('body').innerText();
     assert.match(text, request.phase === 'unavailable' ? /Profile unavailable/ : /Saved in: Workspace/);
     if (request.phase === 'sharedWorkShift') {
-      await frame.locator('#offsetsTab').click();
+      await openTab(frame, 'offsets');
       assert.match(await frame.locator('#workReferenceShiftHelp').innerText(), /shared touch-off puts work Z0 at machine Z\+100/);
       for (const [axis, value] of [['X', '10'], ['Y', '-20'], ['Z', '320']]) {
         await frame.locator('#workShift' + axis).fill(value);
@@ -233,12 +249,12 @@ async function checkProfileUI(browser, request, artifacts) {
       await frame.locator('#save').click();
       await retry(async () => assert.match(await frame.locator('#notice').innerText(), /Profiles saved/), 'Save the shared work reference shift');
       // The keybinding table lives on the machine page.
-      await frame.locator('#controlsTab').click();
+      await openTab(frame, 'controls');
       assert.equal(await frame.locator('#controlsBody input[data-operation="motion.referenceReturn"]').inputValue(), 'G28');
-      await frame.locator('#cyclesTab').click();
+      await openTab(frame, 'cycles');
       assert.match(await frame.locator('#cyclesBody').innerText(), /Drilling - FANUC/);
       await frame.locator('body').screenshot({path:path.join(artifacts, 'profile-cycles.png')});
-      await frame.locator('#machineTab').click();
+      await openTab(frame, 'machine');
     }
     await frame.locator('body').screenshot({path:path.join(artifacts, `profile-${request.phase}.png`)});
     return;
@@ -272,6 +288,7 @@ async function checkSettingsPage(browser, artifacts) {
     }
     throw new Error('Settings page not ready');
   }, 'Locate KAIJU Settings');
+  await frame.locator('body[data-ready="true"]').waitFor({ timeout: 15000 });
   const text = await frame.locator('#main').innerText();
   for (const heading of ['Machine', 'Alerts', 'Trace', 'Vision']) assert.match(text, new RegExp(heading));
   assert.match(text, /Live example: Format Document with your settings/);
