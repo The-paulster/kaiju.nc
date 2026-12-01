@@ -25,6 +25,8 @@ All notable changes to the "KAIJU.NC" extension will be documented in this file.
 - Lathe cycles are bindable in the G-code profile's Lathe cycles list instead of showing *Unavailable*.
 - At startup, the already-open program is checked with its saved machine and G-code profile (including custom profiles) instead of the defaults.
 - Alert now recognises `WHILE` and `END` written straight after a sequence number, such as `N5WHILE[#1LT3]DO1` and `N6END1`.
+- Alert: new cautions for **a feed move before any feed rate is set** (the first `G01`/`G02`/`G03` or canned cycle with no `F` yet, or `F0`; subprograms ending in `M99` are skipped) and **an address used twice in one block** (`G01 X10. X20.`). Each has its own setting.
+- `,R` corner rounding and `,C` chamfer are no longer read as the arc radius `R` or a C-axis move: `G02 X20. Y10. R10. ,R1.` is drawn as the R10 arc it is. KAIJU doesn't round or chamfer the corner yet, so the sharp corner is drawn and the block says so.
 - Format Document with semicolons on no longer adds a lone `;` line at the end of a file that ends with a newline.
 - Every KAIJU panel, including the Macro History sidebar and the *Machine unavailable* page in Vision and Chronoblade, now runs under a strict Content Security Policy with a cryptographically random nonce. The unavailable page's button now opens the machine page as **Open Machines**.
 

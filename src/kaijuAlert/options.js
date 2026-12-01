@@ -27,6 +27,8 @@ function getAlertOptions(document) {
 		warnUnboundGCodes: config.get("unboundGCodes.enabled", false),
 		warnRapidFeed: config.get("rapidFeed.enabled", true),
 		warnNotSimulated: config.get("notSimulated.enabled", true),
+		warnDuplicateAddresses: config.get("duplicateAddresses.enabled", true),
+		warnMissingFeed: config.get("missingFeed.enabled", true),
 		warnOrphanMacros: getOrphanAlertsEnabled(document),
 		arcTolerance: clampNumber(config.get("illegalArcs.tolerance", 0.001), 0, 10, 0.001),
 		machineMode: profile.id,

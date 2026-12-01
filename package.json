@@ -497,7 +497,19 @@
             "type": "boolean",
             "default": true,
             "scope": "resource",
-            "description": "Show an information note on blocks KAIJU recognises but doesn't simulate yet, such as lathe G71/G76 cycles, G68 rotation, G51 scaling or M98 calls, so a Vision path or Chronoblade time is never mistaken for complete."
+            "description": "Show an information note on blocks KAIJU recognises but doesn't simulate yet, such as lathe G71/G76 cycles, G68 rotation, G51 scaling, M98 calls or ,R corner rounding, so a Vision path or Chronoblade time is never mistaken for complete."
+          },
+          "kaijuNC.alerts.duplicateAddresses.enabled": {
+            "type": "boolean",
+            "default": true,
+            "scope": "resource",
+            "description": "Show a caution when an axis, arc, feed or spindle address appears twice in one block, such as G01 X10. X20. KAIJU uses the last one; many controls stop with an alarm. Macro-call argument lists are not checked."
+          },
+          "kaijuNC.alerts.missingFeed.enabled": {
+            "type": "boolean",
+            "default": true,
+            "scope": "resource",
+            "description": "Show a caution on the first feed move (G01/G02/G03 or a canned cycle) made before any F word, or with F0. Subprograms that end in M99 without M30 are skipped, since their feed comes from the caller."
           },
           "kaijuNC.alerts.illegalArcs.enabled": {
             "type": "boolean",
