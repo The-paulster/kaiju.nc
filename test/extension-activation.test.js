@@ -5,196 +5,24 @@
 // Code itself; this keeps them in the fast suite and in coverage.
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const path = require("node:path");
-const { vscode, makeDocument, configurationValues } = require("./helpers");
+const { configurationValues } = require("./helpers");
 const packageJson = require("../package.json");
 
-const listeners = new Map();
-const registered = { commands: new Map(), hoverProviders: [], definitionProviders: [], formattingProviders: [] };
-const statusBarItems = [];
-const messages = [];
-let quickPickChoice = "accept";
+const { installFakeHost } = require("./fake-vscode-host");
 
-const disposable = () => ({ dispose() {} });
-const listenersFor = name => listeners.get(name) || listeners.set(name, []).get(name);
-const event = name => listener => {
-	listenersFor(name).push(listener);
-	return { dispose: () => listenersFor(name).splice(listenersFor(name).indexOf(listener), 1) };
-};
-const fire = (name, value) => Promise.all(listenersFor(name).map(listener => listener(value)));
-
-class Position {
-	constructor(line, character) { this.line = line; this.character = character; }
-}
-class Selection {
-	constructor(anchorLine, anchorCharacter, activeLine, activeCharacter) {
-		const anchor = anchorLine instanceof Position ? anchorLine : new Position(anchorLine, anchorCharacter);
-		const active = anchorCharacter instanceof Position ? anchorCharacter : activeLine === undefined ? anchor : new Position(activeLine, activeCharacter);
-		this.anchor = anchor; this.active = active; this.start = anchor; this.end = active;
-		this.isEmpty = anchor.line === active.line && anchor.character === active.character;
-	}
-}
-const makeUri = text => ({ toString: () => text, fsPath: text.replace(/^file:\/\//, ""), path: text.replace(/^file:\/\//, ""), scheme: text.split(":")[0] || "file", with: () => makeUri(text) });
-
-Object.assign(vscode, {
-	Position,
-	Selection,
-	Hover: class Hover { constructor(contents, range) { this.contents = Array.isArray(contents) ? contents : [contents]; this.range = range; } },
-	Location: class Location { constructor(uri, range) { this.uri = uri; this.range = range; } },
-	TextEdit: { replace: (range, newText) => ({ range, newText }) },
-	ViewColumn: { Active: -1, Beside: -2, One: 1 },
-	StatusBarAlignment: { Left: 1, Right: 2 },
-	DecorationRangeBehavior: { ClosedClosed: 1 },
-	OverviewRulerLane: { Left: 1, Center: 2 },
-	TextEditorRevealType: { InCenterIfOutsideViewport: 2 },
-	ConfigurationTarget: { Global: 1, Workspace: 2, WorkspaceFolder: 3 },
-	Uri: { parse: makeUri, file: file => makeUri(`file://${file}`), from: parts => makeUri(`${parts.scheme}:${parts.path || ""}`), joinPath: (base, ...parts) => makeUri(path.posix.join(base.toString(), ...parts)) },
-	env: { clipboard: { readText: async () => "", writeText: async () => {} } },
-	commands: {
-		registerCommand(id, handler) {
-			assert.ok(!registered.commands.has(id), `${id} is registered once`);
-			registered.commands.set(id, handler);
-			return { dispose: () => registered.commands.delete(id) };
-		},
-		executeCommand: async (id, ...args) => registered.commands.has(id) ? registered.commands.get(id)(...args) : undefined
-	},
-	languages: {
-		registerHoverProvider: (selector, provider) => { registered.hoverProviders.push(provider); return disposable(); },
-		registerDefinitionProvider: (selector, provider) => { registered.definitionProviders.push(provider); return disposable(); },
-		registerDocumentFormattingEditProvider: (selector, provider) => { registered.formattingProviders.push(provider); return disposable(); },
-		createDiagnosticCollection: () => {
-			const entries = new Map();
-			return { set: (uri, value) => entries.set(uri.toString(), value), get: uri => entries.get(uri.toString()), delete: uri => entries.delete(uri.toString()), clear: () => entries.clear(), dispose() {}, entries };
-		}
-	}
-});
-
-Object.assign(vscode.MarkdownString.prototype, {
-	appendText(text) { this.value += text; return this; },
-	appendCodeblock(code, language = "") { this.value += `\n\`\`\`${language}\n${code}\n\`\`\`\n`; return this; }
-});
-
-Object.assign(vscode.window, {
-	activeTextEditor: undefined,
-	visibleTextEditors: [],
-	createStatusBarItem(alignment, priority) {
-		const item = { alignment, priority, text: "", visible: false, show() { this.visible = true; }, hide() { this.visible = false; }, dispose() {} };
-		statusBarItems.push(item);
-		return item;
-	},
-	createTextEditorDecorationType: options => ({ key: `decoration-${Math.random()}`, options, dispose() {} }),
-	createOutputChannel: () => ({ appendLine() {}, append() {}, show() {}, clear() {}, dispose() {} }),
-	createWebviewPanel: () => { throw new Error("no webview panels in this test"); },
-	registerWebviewViewProvider: disposable,
-	createQuickPick() {
-		const handlers = {};
-		return {
-			items: [], selectedItems: [],
-			onDidChangeSelection: handler => { handlers.selection = handler; return disposable(); },
-			onDidAccept: handler => { handlers.accept = handler; return disposable(); },
-			onDidHide: handler => { handlers.hide = handler; return disposable(); },
-			show() { setImmediate(() => quickPickChoice === "accept" ? handlers.accept() : handlers.hide()); },
-			hide() { if (handlers.hide) handlers.hide(); },
-			dispose() {}
-		};
-	},
-	showInformationMessage: async message => { messages.push(message); },
-	showWarningMessage: async message => { messages.push(message); },
-	showErrorMessage: async message => { messages.push(message); },
-	showQuickPick: async () => undefined,
-	showInputBox: async () => undefined,
-	showOpenDialog: async () => undefined,
-	showSaveDialog: async () => undefined,
-	showTextDocument: async document => editorFor(document, 0),
-	setStatusBarMessage: disposable,
-	onDidChangeActiveTextEditor: event("activeEditor"),
-	onDidChangeVisibleTextEditors: event("visibleEditors"),
-	onDidChangeTextEditorSelection: event("selection")
-});
-
-Object.assign(vscode.workspace, {
-	textDocuments: [],
-	workspaceFolders: undefined,
-	fs: { readFile: async () => { throw new Error("no files"); }, writeFile: async () => {}, stat: async () => { throw new Error("no files"); }, readDirectory: async () => [], createDirectory: async () => {} },
-	findFiles: async () => [],
-	asRelativePath: uri => uri.toString(),
-	openTextDocument: async () => { throw new Error("no files"); },
-	registerTextDocumentContentProvider: disposable,
-	onDidChangeTextDocument: event("changeDocument"),
-	onDidChangeConfiguration: event("configuration"),
-	onDidCloseTextDocument: event("closeDocument"),
-	onDidOpenTextDocument: event("openDocument")
-});
-
-// A text document with the offset helpers the format command uses.
-function makeTextDocument(source, uri) {
-	const document = makeDocument(source, { uri });
-	const text = document.getText();
-	document.uri = makeUri(`file:///${uri}`);
-	document.positionAt = offset => {
-		const before = text.slice(0, offset).split("\n");
-		return new Position(before.length - 1, before[before.length - 1].length);
-	};
-	document.offsetAt = position => text.split("\n").slice(0, position.line).reduce((sum, line) => sum + line.length + 1, 0) + position.character;
-	return document;
-}
-
-const decorations = new Map();
-function editorFor(document, line, character = 0) {
-	const editor = {
-		document,
-		selection: new Selection(line, character),
-		selections: [new Selection(line, character)],
-		visibleRanges: [new vscode.Range(0, 0, document.lineCount - 1, 0)],
-		viewColumn: 1,
-		setDecorations(type, ranges) { decorations.set(type.key, { type, ranges }); },
-		revealRange() {},
-		edits: [],
-		async edit(build) { build({ replace: (range, newText) => editor.edits.push({ range, newText }) }); return true; }
-	};
-	return editor;
-}
-
-async function showEditor(document, line, character = 0) {
-	const editor = editorFor(document, line, character);
-	vscode.window.activeTextEditor = editor;
-	vscode.window.visibleTextEditors = [editor];
-	if (!vscode.workspace.textDocuments.includes(document)) vscode.workspace.textDocuments.push(document);
-	await fire("activeEditor", editor);
-	await fire("visibleEditors", [editor]);
-	await fire("selection", { textEditor: editor, selections: editor.selections });
-	return editor;
-}
-
-const memento = () => {
-	const values = new Map();
-	return { get: (key, fallback) => values.has(key) ? values.get(key) : fallback, update: async (key, value) => { values.set(key, value); }, keys: () => [...values.keys()], setKeysForSync() {} };
-};
-const context = {
-	subscriptions: [],
-	extensionUri: makeUri("file:///extension"),
-	extensionPath: path.join(__dirname, ".."),
-	asAbsolutePath: relative => path.join(__dirname, "..", relative),
-	globalState: memento(),
-	workspaceState: memento()
-};
-
+const host = installFakeHost();
+const { registered, statusBarItems, decorations, Position } = host;
 const machine = require("../src/MetaMachineMode");
-
-async function waitFor(condition, description, timeoutMs = 3000) {
-	const started = Date.now();
-	while (!condition()) {
-		if (Date.now() - started > timeoutMs) assert.fail(`Timed out: ${description}`);
-		await new Promise(resolve => setTimeout(resolve, 20));
-	}
-}
+const makeTextDocument = (source, name) => host.makeTextDocument(source, name);
+const showEditor = (document, line, character) => host.showEditor(document, line, character);
+const waitFor = (condition, description) => host.waitFor(condition, description);
 
 const hoverText = hover => hover ? hover.contents.map(content => typeof content === "string" ? content : content.value).join("\n") : "";
 const allHoverText = (document, position) => registered.hoverProviders.map(provider => hoverText(provider.provideHover(document, position))).filter(Boolean).join("\n");
 
 test.before(() => {
 	configurationValues.clear();
-	require("../src/extension").activate(context);
+	host.activate();
 });
 
 test("activation registers every contributed command, once", () => {
@@ -205,7 +33,7 @@ test("activation registers every contributed command, once", () => {
 	}
 	assert.ok(registered.hoverProviders.length >= 2, "Sense motion and macro hovers");
 	assert.equal(registered.formattingProviders.length, 1, "one Format Document provider");
-	assert.ok(context.subscriptions.length > 20);
+	assert.ok(host.context.subscriptions.length > 20);
 });
 
 test("Sense hovers a move with its distance and time, and a macro with its value", async () => {
@@ -278,8 +106,8 @@ test("Format Document runs through the provider and the command", async () => {
 	await registered.commands.get("kaijuNC.formatDocument")();
 	assert.equal(editor.edits.length, 1, "the command applies one whole-document edit");
 	assert.match(editor.edits[0].newText, /G01 X3\.000 F100\.000/);
-	quickPickChoice = "cancel";
+	host.ui.formatOptions = "cancel";
 	await registered.commands.get("kaijuNC.formatDocument")();
 	assert.equal(editor.edits.length, 1, "cancelling the options changes nothing");
-	quickPickChoice = "accept";
+	host.ui.formatOptions = "accept";
 });
