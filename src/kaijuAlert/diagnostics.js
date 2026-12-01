@@ -12,7 +12,7 @@ const {
 	getUndefinedAliasOccurrences
 } = require("../kaijuAlias");
 const { getAliasOptions } = require("../kaijuAlias/options");
-const { analyzeArcsInDocument, parseWords, getMotionCodeForGCode } = require("../MetaMotionEngine");
+const { analyzeArcsInDocument, parseWords, getMotionCodeForGCode, getMotionCode, getCycleRepeatWordRanges } = require("../MetaMotionEngine");
 const { buildConditionalStructures } = require("../MetaExecutionTrace");
 const { onDidChangeMachineMode } = require("../MetaMachineMode");
 const { getAlertOptions } = require("./options");
@@ -159,6 +159,8 @@ function updateDiagnostics(document, diagnostics, updateOptions = {}) {
 			warnings.push(...makeRapidFeedWarnings(line, lineNumber, options));
 		}
 
+		// Canned-cycle repeat counts (K) are whole numbers by design.
+		const decimalIgnoreRanges = [...ignoreRanges, ...getCycleRepeatWordRanges(line, options)];
 		const directAddressRegex = /\b([XYZUVWABCIJKRFxyzuvwabcijkrf])([-+]?\d+)(?![.\d])/g;
 
 		let match;
@@ -166,7 +168,7 @@ function updateDiagnostics(document, diagnostics, updateOptions = {}) {
 			const start = match.index;
 			const end = start + match[0].length;
 
-			if (isInsideRange(start, ignoreRanges)) {
+			if (isInsideRange(start, decimalIgnoreRanges)) {
 				continue;
 			}
 
@@ -185,7 +187,7 @@ function updateDiagnostics(document, diagnostics, updateOptions = {}) {
 		while ((match = bracketAddressRegex.exec(line)) !== null) {
 			const addressStart = match.index;
 
-			if (isInsideRange(addressStart, ignoreRanges)) {
+			if (isInsideRange(addressStart, decimalIgnoreRanges)) {
 				continue;
 			}
 
@@ -233,12 +235,26 @@ function makeOrphanMacroWarnings(document) {
 
 function makeRapidFeedWarnings(line, lineNumber, options) {
 	const words = parseWords(maskProtectedRanges(line));
-	const hasRapid = words.some(word => word.letter === "G"
+	const motionWords = words.filter(word => word.letter === "G"
 		&& /^[-+]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(word.raw)
-		&& getMotionCodeForGCode(word.value, options) === 0);
-	if (!hasRapid) return [];
+		&& Number.isFinite(getMotionCodeForGCode(word.value, options)));
+	const warnings = [];
+	// Two motion codes in one block: the control uses the last one.
+	if (new Set(motionWords.map(word => getMotionCodeForGCode(word.value, options))).size > 1) {
+		const last = motionWords[motionWords.length - 1];
+		const diagnostic = new vscode.Diagnostic(
+			new vscode.Range(lineNumber, motionWords[0].start, lineNumber, last.end),
+			`This block has more than one motion code (${motionWords.map(word => `G${word.raw}`).join(", ")}). The control uses the last one, G${last.raw}.`,
+			vscode.DiagnosticSeverity.Warning
+		);
+		diagnostic.source = DIAGNOSTIC_SOURCE;
+		diagnostic.code = "multipleMotionCodes";
+		warnings.push(diagnostic);
+	}
+	// The block's effective motion, as the motion engine reads it.
+	if (!motionWords.length || getMotionCode(words, options) !== 0) return warnings;
 
-	return words.filter(word => word.letter === "F").map(word => {
+	return warnings.concat(words.filter(word => word.letter === "F").map(word => {
 		const diagnostic = new vscode.Diagnostic(
 			new vscode.Range(lineNumber, word.start, lineNumber, word.end),
 			"Feed rate on a rapid block. Check whether a feed move was intended.",
@@ -247,7 +263,7 @@ function makeRapidFeedWarnings(line, lineNumber, options) {
 		diagnostic.source = DIAGNOSTIC_SOURCE;
 		diagnostic.code = "rapidFeed";
 		return diagnostic;
-	});
+	}));
 }
 
 function makeUnboundGCodeWarnings(line, lineNumber, options, mode, boundGCodes) {

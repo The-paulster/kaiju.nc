@@ -1,0 +1,108 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const { makeDocument } = require("./helpers");
+const machine = require("../src/MetaMachineMode");
+const motion = require("../src/MetaMotionEngine");
+const { updateDiagnostics } = require("../src/kaijuAlert/diagnostics");
+const { formatDocumentText, getFormattingOptions } = require("../src/kaijuReconstructor/formatter");
+
+const mill = { machineMode: "mill", gCodeDialectId: "fanucIso", samples: 96, defaultFeedMode: "perMinute", referenceFrame: "G53", rapidRate: 6000 };
+const offsets = { G54: { x: -200, y: -150, z: -300 } };
+const close = (actual, expected, tolerance = 1e-6) => assert.ok(Math.abs(actual - expected) <= tolerance, `${actual} != ${expected}`);
+const motionRows = (source, options = mill) => motion.analyzeVisionRange(makeDocument(source), undefined, options).rows.filter(row => row.type === "motion");
+
+test.beforeEach(() => {
+	const stored = new Map();
+	machine.initializeMachineMode({ workspaceState: { get: (key, fallback) => stored.get(key) ?? fallback, update: async (key, value) => stored.set(key, value) } });
+});
+
+test("an R arc a hair short of a semicircle (rounded CAM output) is drawn as a semicircle", () => {
+	for (const end of ["10.", "10.0001", "10.0009"]) {
+		const arc = motionRows(`G90 G17 G0 X0. Y0. Z0.\nG2 X${end} Y0. R5. F100.`).find(row => row.lineNumber === 2);
+		close(arc.distance, Math.PI * Number(end) / 2, 0.01);
+		const middle = arc.points[Math.floor(arc.points.length / 2)];
+		close(middle.y, Number(end) / 2, 0.01);
+		assert.deepEqual(arc.warnings, [], `X${end}`);
+	}
+});
+
+test("an arc that can't be built says so instead of silently becoming a line", () => {
+	const arc = motionRows("G90 G17 G0 X0. Y0. Z0.\nG2 X10.01 Y0. R5. F100.").find(row => row.lineNumber === 2);
+	assert.equal(arc.points.length, 2);
+	assert.match(arc.warnings.join(" "), /can't be drawn as programmed.*straight line/);
+});
+
+test("arcs are sampled even when no sample count is given", () => {
+	const arc = motionRows("G90 G17 G0 X0 Y10 Z0\nG2 X10 Y0 I0 J-10 F100", { machineMode: "mill", gCodeDialectId: "fanucIso" }).find(row => row.lineNumber === 2);
+	assert.ok(arc.points.length > 8);
+	close(arc.distance, Math.PI * 5, 0.01);
+});
+
+test("G28 goes through the intermediate point to machine zero on the named axes", () => {
+	const options = { ...mill, workOffsets: offsets };
+	const home = motionRows("G90 G54 G0 X0. Y0. Z5.\nG91 G28 Z0.\nG90 G0 X20.", options);
+	assert.equal(home.length, 2, "G91 G28 Z0. has no intermediate leg");
+	assert.equal(home[0].instruction, "G28 to machine zero");
+	close(home[0].points.at(-1).z, 0);
+	close(home[0].distance, 295);
+	close(home[1].points[0].z, 0, 1e-9);
+
+	const via = motionRows("G90 G54 G0 X0. Y0. Z5.\nG91 G28 Z10.", options);
+	assert.deepEqual(via.map(row => row.referenceReturn), ["intermediate", "home"]);
+	close(via[0].points.at(-1).z, -285);
+	close(via[1].points.at(-1).z, 0);
+
+	const absolute = motionRows("G90 G54 G0 X0. Y0. Z5.\nG28 X10. Y10. Z50.", options);
+	assert.deepEqual([absolute[0].points.at(-1).x, absolute[0].points.at(-1).y, absolute[0].points.at(-1).z], [-190, -140, -250]);
+	assert.deepEqual([absolute[1].points.at(-1).x, absolute[1].points.at(-1).y, absolute[1].points.at(-1).z], [0, 0, 0]);
+});
+
+test("G28 without axes doesn't move, and G28 as the first move sets a known home", () => {
+	const options = { ...mill, workOffsets: offsets };
+	assert.deepEqual(motionRows("G90 G54 G0 X0. Y0. Z5.\nG28\nG1 X5. F100.", options).map(row => row.lineNumber), [3]);
+	const first = motionRows("G91 G28 Z0.\nG90 G54 G0 X10. Y10.", options);
+	assert.deepEqual(first.map(row => row.lineNumber), [2], "the leg from an unknown start isn't drawn");
+	close(first[0].points[0].z, 0, 1e-9);
+});
+
+test("lathe G28 U0. W0. homes X and Z, and Chronoblade times both legs", () => {
+	const lathe = { ...mill, machineMode: "lathe", xAxisMode: "diameter", workOffsets: { G54: { x: 0, z: -400 } } };
+	const rows = motionRows("G18 G90 G54 G0 X40. Z2.\nG28 U0. W0.\nG0 X50. Z5.", lathe);
+	const home = rows.find(row => row.referenceReturn === "home");
+	close(home.points.at(-1).x, 0);
+	close(home.points.at(-1).z, 0);
+	const report = motion.analyzeChronobladeRange(makeDocument("G90 G54 G0 X0. Y0. Z5.\nG91 G28 Z10."), undefined, { ...mill, workOffsets: offsets });
+	const legs = report.rows.filter(row => /^G28/.test(row.instruction));
+	assert.equal(legs.length, 2);
+	close(legs.reduce((sum, row) => sum + row.timeSeconds, 0), 295 / 6000 * 60, 1e-6);
+});
+
+async function diagnostics(source, mode = "mill") {
+	const document = makeDocument(source, { uri: `corrections-${Math.random()}.nc` });
+	await machine.setMachineMode(document, mode);
+	await machine.setGCodeDialect(document, "fanucIso");
+	let warnings = [];
+	updateDiagnostics(document, { set(_uri, values) { warnings = values; }, delete() {} });
+	return warnings;
+}
+
+test("the rapid-feed caution follows the block's effective motion code", async () => {
+	assert.deepEqual((await diagnostics("G0 G1 X10. F100.")).map(warning => warning.code), ["multipleMotionCodes"]);
+	assert.deepEqual((await diagnostics("G1 G0 X20. F100.")).map(warning => warning.code), ["multipleMotionCodes", "rapidFeed"]);
+	assert.deepEqual((await diagnostics("G0 X10. F100.")).map(warning => warning.code), ["rapidFeed"]);
+	assert.match((await diagnostics("G0 G1 X10. F100."))[0].message, /uses the last one, G1/);
+});
+
+test("canned-cycle repeat counts (K) are whole numbers; other K words still need decimals", async () => {
+	assert.deepEqual(await diagnostics("G99 G81 X5. Y5. Z-10. R2. F100. K3"), []);
+	assert.match((await diagnostics("G1 I5. J0. K1")).map(warning => warning.message).join(), /"K1" is missing a decimal/);
+	assert.match((await diagnostics("G76 X17.8 Z-25. K1 D350 F2.", "latheDiameter")).map(warning => warning.message).join(), /"K1" is missing a decimal/);
+	const format = async (source, mode = "mill") => {
+		const document = makeDocument(source, { uri: `format-${Math.random()}.nc` });
+		await machine.setMachineMode(document, mode);
+		return formatDocumentText(source, getFormattingOptions(document, { decimalPlaces: 3, addMissingDecimal: true }));
+	};
+	assert.equal(await format("G99 G81 X5 Y5 Z-10 R2 F100 K3"), "G99 G81 X5.000 Y5.000 Z-10.000 R2.000 F100.000 K3");
+	assert.equal(await format("G1 I5 J0 K1"), "G01 I5.000 J0.000 K1.000");
+	assert.match(await format("G76 X17.8 Z-25. K1 D350 F2.", "latheDiameter"), /K1\.000/);
+});

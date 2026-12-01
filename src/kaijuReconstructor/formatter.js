@@ -2,6 +2,7 @@
 // in options.js and command-palette option UI in command.js.
 const vscode = require("vscode");
 const { getMachineModeForDocument } = require("../MetaMachineMode");
+const { getCycleRepeatWordRanges } = require("../MetaMotionEngine");
 const {
 	getCommentRanges,
 	getAngleBracketRanges,
@@ -44,8 +45,12 @@ function registerFormatter(context) {
 
 function getFormattingOptions(document, overrides = {}) {
 	const config = vscode.workspace.getConfiguration("kaijuNC.format", document.uri);
-	const machineSettings = getMachineModeForDocument(document).machineSettings;
+	const machineMode = getMachineModeForDocument(document);
+	const machineSettings = machineMode.machineSettings;
 	const options = {
+		// Word meanings that depend on the machine (canned-cycle repeat counts).
+		machineMode: machineMode.profile && machineMode.profile.id,
+		gCodeDialectId: machineMode.gCodeDialectId,
 		enabled: config.get("enabled", true),
 		decimalPlaces: clampNumber(config.get("decimalPlaces", 3), 0, 9),
 		addMissingDecimal: config.get("addMissingDecimal", true),
@@ -85,7 +90,8 @@ function formatDocumentText(text, options) {
 		formattedText,
 		options.decimalPlaces,
 		options.addMissingDecimal,
-		options.decimalAddressLetters
+		options.decimalAddressLetters,
+		options
 	);
 
 	formattedText = formatMacroMathNumbers(
@@ -415,20 +421,23 @@ function normalizeGotoTarget(target) {
 	return target;
 }
 
-function formatDecimalPlaces(text, decimalPlaces, addMissingDecimal, addressLetters) {
+function formatDecimalPlaces(text, decimalPlaces, addMissingDecimal, addressLetters, wordOptions = {}) {
 	const newline = text.includes("\r\n") ? "\r\n" : "\n";
 
 	return text
 		.split(/\r?\n/)
-		.map(line => formatLineDecimals(line, decimalPlaces, addMissingDecimal, addressLetters))
+		.map(line => formatLineDecimals(line, decimalPlaces, addMissingDecimal, addressLetters, wordOptions))
 		.join(newline);
 }
 
-function formatLineDecimals(line, decimalPlaces, addMissingDecimal, addressLetters) {
+function formatLineDecimals(line, decimalPlaces, addMissingDecimal, addressLetters, wordOptions = {}) {
+	// Canned-cycle repeat counts (K) stay whole numbers.
+	const repeatCountRanges = getCycleRepeatWordRanges(line, wordOptions);
 	let protectedRanges = [
 		...getCommentRanges(line),
 		...getAngleBracketRanges(line),
-		...getToolLengthOffsetWordRanges(line)
+		...getToolLengthOffsetWordRanges(line),
+		...repeatCountRanges
 	];
 
 	const addressClass = escapeForCharClass(addressLetters);
@@ -456,7 +465,8 @@ function formatLineDecimals(line, decimalPlaces, addMissingDecimal, addressLette
 	protectedRanges = [
 		...getCommentRanges(line),
 		...getAngleBracketRanges(line),
-		...getToolLengthOffsetWordRanges(line)
+		...getToolLengthOffsetWordRanges(line),
+		...getCycleRepeatWordRanges(line, wordOptions)
 	];
 
 	// Case 2:
