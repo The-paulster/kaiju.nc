@@ -13,6 +13,7 @@ const {
 	evaluateNumericExpression,
 	explainNumericExpression,
 	describeNumericExpressionError,
+	forEachMacroRead,
 	readMacroToken,
 	readNumericValueToken,
 	resolveMacroReference,
@@ -24,7 +25,8 @@ const {
 } = require("./MetaMacroEngine");
 
 const DEFAULT_DEBOUNCE_MS = 350;
-const DEFAULT_MAX_EXECUTION_STEPS = 20000;
+const DEFAULT_MAX_EXECUTION_STEPS = 1000000;
+const MAX_EXECUTION_STEPS_LIMIT = 10000000;
 const DEFAULT_COMPARISON_TOLERANCE = 1e-7;
 const traceCache = new Map();
 const pendingRuns = new Map();
@@ -143,7 +145,7 @@ function getExecutionTraceOptions(document) {
 	const config = vscode.workspace.getConfiguration("kaijuNC.trace", document.uri);
 	return {
 		debounceMs: clampInteger(config.get("debounceMs", DEFAULT_DEBOUNCE_MS), DEFAULT_DEBOUNCE_MS, 50, 5000),
-		maxExecutionSteps: clampInteger(config.get("maxExecutionSteps", DEFAULT_MAX_EXECUTION_STEPS), DEFAULT_MAX_EXECUTION_STEPS, 1, 1000000),
+		maxExecutionSteps: clampInteger(config.get("maxExecutionSteps", DEFAULT_MAX_EXECUTION_STEPS), DEFAULT_MAX_EXECUTION_STEPS, 1, MAX_EXECUTION_STEPS_LIMIT),
 		comparisonTolerance: clampNumber(config.get("comparisonTolerance", DEFAULT_COMPARISON_TOLERANCE), DEFAULT_COMPARISON_TOLERANCE, 0)
 	};
 }
@@ -151,7 +153,7 @@ function getExecutionTraceOptions(document) {
 function buildExecutionTrace(document, options = {}) {
 	const configuredMaxExecutionSteps = getExecutionTraceOptions(document).maxExecutionSteps;
 	const traceOptions = {
-		maxExecutionSteps: clampInteger(options.maxExecutionSteps, configuredMaxExecutionSteps, 1, 1000000),
+		maxExecutionSteps: clampInteger(options.maxExecutionSteps, configuredMaxExecutionSteps, 1, MAX_EXECUTION_STEPS_LIMIT),
 		comparisonTolerance: clampNumber(options.comparisonTolerance, DEFAULT_COMPARISON_TOLERANCE, 0),
 		includePlaybackData: options.includePlaybackData === true,
 		includeDecompositionData: options.includeDecompositionData === true,
@@ -163,16 +165,22 @@ function buildExecutionTrace(document, options = {}) {
 			|| options.includeDecompositionData === true
 	};
 	const macroAliases = buildMacroAliasMap(document);
+	// Mask comments once per trace; loops revisit the same lines many times.
+	const maskedLines = getMaskedLines(document);
 	const context = {
 		document,
+		maskedLines,
+		lineSyntax: new Array(document.lineCount),
 		macroAliases,
 		macroValues: buildInitialMacroDefaults(document, macroAliases),
 		initialOverrides: new Set(),
-		firstExecutableLine: findFirstExecutableGMLine(document),
-		labels: buildLabelMap(document),
-		conditionalStructures: buildConditionalStructures(document),
+		firstExecutableLine: findFirstExecutableGMLine(document, maskedLines),
+		labels: buildLabelMap(document, maskedLines),
+		conditionalStructures: buildConditionalStructures(document, maskedLines),
 		conditionalStack: [],
 		loopStack: [],
+		whileConditionInputs: new Map(),
+		whileBodyExits: new Map(),
 		lineStates: new Map(),
 		lineMacroHistories: new Map(),
 		executionEntries: [],
@@ -199,6 +207,7 @@ function buildExecutionTrace(document, options = {}) {
 	let lineNumber = 0;
 	let steps = 0;
 	let stopReason = "complete";
+	let arrivedByJump = false;
 
 	try {
 		while (lineNumber < document.lineCount) {
@@ -208,17 +217,21 @@ function buildExecutionTrace(document, options = {}) {
 				break;
 			}
 
-			const stateKey = makeExecutionStateKey(context.macroValues);
-			const previousStates = context.lineStates.get(lineNumber) || new Set();
-			if (previousStates.has(stateKey)) {
-				addProblem(context, lineNumber, "Stopped after reaching this line again with the same macro values.");
-				stopReason = "repeating";
-				break;
+			// A line can only be revisited through a jump (GOTO, END, a skipped
+			// branch), so endless-loop detection only needs to look there.
+			if (arrivedByJump) {
+				const stateKey = makeExecutionStateKey(context.macroValues);
+				const previousStates = context.lineStates.get(lineNumber) || new Set();
+				if (previousStates.has(stateKey)) {
+					addProblem(context, lineNumber, "Stopped after reaching this line again with the same macro values.");
+					stopReason = "repeating";
+					break;
+				}
+				previousStates.add(stateKey);
+				context.lineStates.set(lineNumber, previousStates);
 			}
-			previousStates.add(stateKey);
-			context.lineStates.set(lineNumber, previousStates);
 
-			const codeLine = maskProtectedRanges(document.lineAt(lineNumber).text);
+			const codeLine = context.maskedLines[lineNumber];
 			const macroValuesBeforeLine = traceOptions.includePlaybackData || traceOptions.includeDecompositionData
 				? new Map(context.macroValues)
 				: undefined;
@@ -250,11 +263,16 @@ function buildExecutionTrace(document, options = {}) {
 				);
 			}
 
+			if (control.repeating) {
+				stopReason = "repeating";
+				break;
+			}
 			if (control.flowError || macroAlarm || programEnd) {
 				stopReason = control.flowError ? "error" : macroAlarm ? "terminal" : "complete";
 				break;
 			}
 
+			arrivedByJump = control.nextLine !== undefined;
 			lineNumber = control.nextLine === undefined ? lineNumber + 1 : control.nextLine;
 		}
 	} catch (error) {
@@ -398,9 +416,34 @@ function formatTraceNumber(value) {
 	return Number(value.toFixed(6)).toString();
 }
 
+const EMPTY_LINE_SYNTAX = Object.freeze({});
+
+// A line's control-flow syntax never changes during a trace; parse it once.
+function getLineSyntax(context, lineNumber, codeLine) {
+	let syntax = context.lineSyntax && context.lineSyntax[lineNumber];
+	if (syntax) return syntax;
+	if (!/IF|WHILE|GOTO|ELSE|END/i.test(codeLine)) {
+		syntax = EMPTY_LINE_SYNTAX;
+	} else {
+		const ifGoto = findIfGoto(codeLine);
+		syntax = {
+			ifGoto,
+			gotoTarget: ifGoto ? ifGoto.target : readGotoTarget(maskBlockSkipPrefix(codeLine)),
+			ifThen: findIfThen(codeLine),
+			blockElse: findBlockElse(codeLine),
+			blockEnd: findBlockEnd(codeLine),
+			whileStart: findWhileStart(codeLine),
+			loopEnd: findLoopEnd(codeLine)
+		};
+	}
+	if (context.lineSyntax) context.lineSyntax[lineNumber] = syntax;
+	return syntax;
+}
+
 function executeControlLine(codeLine, lineNumber, context) {
-	const ifGoto = findIfGoto(codeLine);
-	const gotoTarget = ifGoto ? ifGoto.target : readGotoTarget(maskBlockSkipPrefix(codeLine));
+	const syntax = getLineSyntax(context, lineNumber, codeLine);
+	const ifGoto = syntax.ifGoto;
+	const gotoTarget = syntax.gotoTarget;
 	if (gotoTarget !== undefined) {
 		const condition = ifGoto && evaluateConditionDetails(ifGoto.condition, lineNumber, context);
 		const taken = !condition || condition.value;
@@ -417,7 +460,7 @@ function executeControlLine(codeLine, lineNumber, context) {
 		};
 	}
 
-	const ifThen = findIfThen(codeLine);
+	const ifThen = syntax.ifThen;
 	if (ifThen) {
 		const condition = evaluateConditionDetails(ifThen.condition, lineNumber, context);
 		if (ifThen.isBlock) {
@@ -450,7 +493,7 @@ function executeControlLine(codeLine, lineNumber, context) {
 		};
 	}
 
-	const blockElse = findBlockElse(codeLine);
+	const blockElse = syntax.blockElse;
 	if (blockElse) {
 		const structure = context.conditionalStructures.elses.get(lineNumber);
 		if (!structure) {
@@ -476,16 +519,27 @@ function executeControlLine(codeLine, lineNumber, context) {
 		};
 	}
 
-	const blockEnd = findBlockEnd(codeLine);
+	const blockEnd = syntax.blockEnd;
 	if (blockEnd) {
 		const openIndex = context.conditionalStack.findLastIndex(frame => frame.endLine === lineNumber);
 		if (openIndex !== -1) context.conditionalStack.splice(openIndex, 1);
 		return { handled: true, effectiveCodeLine: "", detail: { kind: "endif" } };
 	}
 
-	const whileStart = findWhileStart(codeLine);
+	const whileStart = syntax.whileStart;
 	if (whileStart) {
 		const condition = evaluateConditionDetails(whileStart.condition, lineNumber, context);
+		if (condition.value && isRunawayWhile(lineNumber, whileStart, condition, context)) {
+			const inputs = [...new Set(Object.keys(condition.macroValues).map(macro => resolveMacroAlias(macro, context.macroAliases)))].join(", ");
+			addProblem(context, lineNumber, `This WHILE loop can never end: its condition reads ${inputs}, which the loop doesn't change, and nothing inside the loop jumps out.`);
+			return {
+				handled: true,
+				repeating: true,
+				effectiveCodeLine: "",
+				detail: { kind: "while", condition, body: `DO${whileStart.doNumber}`, doNumber: whileStart.doNumber, taken: true }
+			};
+		}
+		if (!condition.value) context.whileConditionInputs.delete(lineNumber);
 		if (condition.value) {
 			context.loopStack.push({ doNumber: whileStart.doNumber, startLine: lineNumber });
 			return {
@@ -494,7 +548,7 @@ function executeControlLine(codeLine, lineNumber, context) {
 				detail: { kind: "while", condition, body: `DO${whileStart.doNumber}`, doNumber: whileStart.doNumber, taken: true }
 			};
 		}
-		const endLine = findMatchingEnd(context.document, lineNumber, whileStart.doNumber);
+		const endLine = findMatchingEnd(context.document, lineNumber, whileStart.doNumber, context.maskedLines);
 		if (endLine === undefined) {
 			addProblem(context, lineNumber, `Could not find matching END${whileStart.doNumber}.`);
 			return {
@@ -510,7 +564,7 @@ function executeControlLine(codeLine, lineNumber, context) {
 		};
 	}
 
-	const loopEnd = findLoopEnd(codeLine);
+	const loopEnd = syntax.loopEnd;
 	if (loopEnd) {
 		const loop = findOpenLoop(context.loopStack, loopEnd.doNumber);
 		if (!loop) {
@@ -550,9 +604,17 @@ function applyAssignments(codeLine, lineNumber, context) {
 	return assignments;
 }
 
-function findFirstExecutableGMLine(document) {
+function getMaskedLines(document) {
+	const lines = new Array(document.lineCount);
 	for (let lineNumber = 0; lineNumber < document.lineCount; lineNumber++) {
-		if (/(^|[^A-Za-z0-9_])[GgMm]\d+/.test(maskProtectedRanges(document.lineAt(lineNumber).text))) {
+		lines[lineNumber] = maskProtectedRanges(document.lineAt(lineNumber).text);
+	}
+	return lines;
+}
+
+function findFirstExecutableGMLine(document, maskedLines = getMaskedLines(document)) {
+	for (let lineNumber = 0; lineNumber < maskedLines.length; lineNumber++) {
+		if (/(^|[^A-Za-z0-9_])[GgMm]\d+/.test(maskedLines[lineNumber])) {
 			return lineNumber;
 		}
 	}
@@ -694,7 +756,7 @@ function evaluateExpression(expression, lineNumber, context) {
 }
 
 function assumeUnknownMacros(expression, lineNumber, context) {
-	evaluateNumericExpression(expression, context.macroValues, context.macroAliases, macro => {
+	forEachMacroRead(expression, context.macroValues, context.macroAliases, macro => {
 		// #0 is vacant by definition, never an unknown input.
 		if (macro === "#0") return;
 		const resolved = resolveMacroAlias(macro, context.macroAliases);
@@ -807,14 +869,15 @@ function findBlockEnd(codeLine) {
 	return match ? { start: match.index, end: match.index + match[0].length } : undefined;
 }
 
-function buildConditionalStructures(document) {
+function buildConditionalStructures(document, maskedLines = getMaskedLines(document)) {
 	const blocks = new Map();
 	const elses = new Map();
 	const problems = [];
 	const stack = [];
 
-	for (let lineNumber = 0; lineNumber < document.lineCount; lineNumber++) {
-		const codeLine = maskProtectedRanges(document.lineAt(lineNumber).text);
+	for (let lineNumber = 0; lineNumber < maskedLines.length; lineNumber++) {
+		const codeLine = maskedLines[lineNumber];
+		if (!/IF|ELSE|END/i.test(codeLine)) continue;
 		const ifThen = findIfThen(codeLine);
 		if (ifThen && ifThen.isBlock) {
 			stack.push({ lineNumber, elseLine: undefined });
@@ -878,11 +941,16 @@ function maskBlockSkipPrefix(codeLine) {
 		prefix => " ".repeat(prefix.length));
 }
 
+// Letters-only boundaries so N10IF[...] is found, but not a macro alias such
+// as #MODIFY or #STOPWHILE.
+const CONDITIONAL_KEYWORD_PATTERNS = Object.freeze({
+	IF: /(?:^|[^A-Za-z_#])IF(?![A-Za-z_])/i,
+	WHILE: /(?:^|[^A-Za-z_#])WHILE(?![A-Za-z_])/i
+});
+
 function readConditionalStatement(codeLine, keyword) {
 	codeLine = maskBlockSkipPrefix(codeLine);
-	// Letters-only boundary so N10IF[...] is found, but not a macro alias such
-	// as #MODIFY or #STOPWHILE.
-	const keywordMatch = codeLine.match(new RegExp(`(?:^|[^A-Za-z_#])${keyword}(?![A-Za-z_])`, "i"));
+	const keywordMatch = codeLine.match(CONDITIONAL_KEYWORD_PATTERNS[keyword]);
 	if (!keywordMatch) {
 		return undefined;
 	}
@@ -891,10 +959,10 @@ function readConditionalStatement(codeLine, keyword) {
 	return condition ? { condition: condition.text, rest: codeLine.slice(condition.end) } : undefined;
 }
 
-function findMatchingEnd(document, startLine, doNumber) {
+function findMatchingEnd(document, startLine, doNumber, maskedLines) {
 	let depth = 0;
 	for (let lineNumber = startLine + 1; lineNumber < document.lineCount; lineNumber++) {
-		const line = maskProtectedRanges(document.lineAt(lineNumber).text);
+		const line = maskedLines ? maskedLines[lineNumber] : maskProtectedRanges(document.lineAt(lineNumber).text);
 		const nested = findWhileStart(line);
 		const end = findLoopEnd(line);
 		if (nested && nested.doNumber === doNumber) {
@@ -909,14 +977,40 @@ function findMatchingEnd(document, startLine, doNumber) {
 	return undefined;
 }
 
+// A WHILE whose condition inputs are unchanged since its previous pass, and
+// whose body has no way out (GOTO, alarm, program end), repeats forever. Catch
+// that on the second pass instead of running to the step limit, which is the
+// usual state of a loop that is still being written.
+function isRunawayWhile(lineNumber, whileStart, condition, context) {
+	const inputs = Object.entries(condition.macroValues).sort(([left], [right]) => left.localeCompare(right));
+	const key = JSON.stringify(inputs);
+	const previous = context.whileConditionInputs.get(lineNumber);
+	context.whileConditionInputs.set(lineNumber, key);
+	if (!inputs.length || previous !== key) return false;
+	return !whileBodyCanExit(lineNumber, whileStart.doNumber, context);
+}
+
+function whileBodyCanExit(lineNumber, doNumber, context) {
+	if (context.whileBodyExits.has(lineNumber)) return context.whileBodyExits.get(lineNumber);
+	const endLine = findMatchingEnd(context.document, lineNumber, doNumber, context.maskedLines);
+	let canExit = endLine === undefined;
+	for (let line = lineNumber + 1; !canExit && line < endLine; line++) {
+		const codeLine = context.maskedLines[line];
+		canExit = /GOTO/i.test(codeLine) || isMacroAlarmLine(codeLine) || isProgramEndLine(codeLine)
+			|| /(?:^|[^A-Za-z_#])M\s*0*99(?![.\d])/i.test(codeLine);
+	}
+	context.whileBodyExits.set(lineNumber, canExit);
+	return canExit;
+}
+
 function findOpenLoop(loopStack, doNumber) {
 	return [...loopStack].reverse().find(loop => loop.doNumber === doNumber);
 }
 
-function buildLabelMap(document) {
+function buildLabelMap(document, maskedLines = getMaskedLines(document)) {
 	const labels = new Map();
-	for (let lineNumber = 0; lineNumber < document.lineCount; lineNumber++) {
-		const match = maskProtectedRanges(document.lineAt(lineNumber).text).match(/^\s*N(\d+)/i);
+	for (let lineNumber = 0; lineNumber < maskedLines.length; lineNumber++) {
+		const match = maskedLines[lineNumber].match(/^\s*N(\d+)/i);
 		if (match && !labels.has(String(Number(match[1])))) {
 			labels.set(String(Number(match[1])), lineNumber);
 		}

@@ -62,7 +62,24 @@ function makeDocument(source, options = {}) {
 		fileName: options.fileName || uriText,
 		uri: { toString: () => uriText },
 		lineCount: lines.length,
-		lineAt(index) { return { text: lines[index] }; }
+		// Like VS Code, reject lines outside the document so off-by-one reads
+		// fail in tests instead of silently returning nothing.
+		lineAt(index) {
+			const line = typeof index === "number" ? index : index && index.line;
+			if (!Number.isInteger(line) || line < 0 || line >= lines.length) {
+				throw new RangeError(`Illegal value for \`line\`: ${index}`);
+			}
+			return { lineNumber: line, text: lines[line], isEmptyOrWhitespace: !/\S/.test(lines[line]) };
+		},
+		getText(range) {
+			if (!range) return lines.join("\n");
+			const startLine = range.start.line, endLine = range.end.line;
+			const selected = lines.slice(startLine, endLine + 1);
+			if (!selected.length) return "";
+			selected[selected.length - 1] = selected[selected.length - 1].slice(0, startLine === endLine ? range.end.character : range.end.character);
+			selected[0] = selected[0].slice(range.start.character);
+			return selected.join("\n");
+		}
 	};
 }
 

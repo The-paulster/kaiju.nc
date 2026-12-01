@@ -234,13 +234,17 @@ function readBracketToken(text, start) {
 	return undefined;
 }
 
+// Sticky: matches at an exact index without copying the rest of the line.
+const MACRO_NAME_TOKEN = /#(?:\d+|[A-Za-z_][A-Za-z0-9_]*)/y;
+
 function readMacroToken(text, start = 0) {
 	if (text[start] !== "#") return undefined;
 	if (text[start + 1] === "[") {
 		const bracket = readBracketToken(text, start + 1);
 		return bracket ? { text: text.slice(start, bracket.end), start, end: bracket.end } : undefined;
 	}
-	const match = text.slice(start).match(/^#(?:\d+|[A-Za-z_][A-Za-z0-9_]*)/);
+	MACRO_NAME_TOKEN.lastIndex = start;
+	const match = MACRO_NAME_TOKEN.exec(text);
 	return match ? { text: match[0], start, end: start + match[0].length } : undefined;
 }
 
@@ -286,13 +290,30 @@ function resolveMacroReference(macro, macroValues, macroAliases = new Map(), onM
 
 function getExpressionMacroReferences(expression, macroValues, macroAliases = new Map()) {
 	const macros = new Set();
-	evaluateNumericExpression(expression, macroValues, macroAliases, macro => macros.add(macro));
+	forEachMacroRead(expression, macroValues, macroAliases, macro => macros.add(macro));
 	return [...macros];
 }
 
+// Reports each macro an expression or block reads, in order, without
+// evaluating it. Indirect addresses (#[#1+1]) are resolved with current values.
+function forEachMacroRead(expression, macroValues, macroAliases = new Map(), onMacroRead) {
+	const text = String(expression || "");
+	for (let index = text.indexOf("#"); index !== -1; index = text.indexOf("#", index)) {
+		const token = readMacroToken(text, index);
+		if (!token) { index++; continue; }
+		const macro = resolveMacroReference(token.text, macroValues, macroAliases, onMacroRead, 0);
+		if (macro && onMacroRead) onMacroRead(token.text.startsWith("#[") ? macro : normalizeMacro(token.text));
+		index = token.end;
+	}
+}
+
 function replaceMacroReads(expression, macroValues, macroAliases, onMacroRead, depth) {
+	if (!expression.includes("#")) return expression;
 	let result = "";
 	for (let index = 0; index < expression.length;) {
+		const next = expression.indexOf("#", index);
+		if (next === -1) { result += expression.slice(index); break; }
+		if (next > index) { result += expression.slice(index, next); index = next; }
 		const token = readMacroToken(expression, index);
 		if (!token) { result += expression[index++]; continue; }
 		const macro = resolveMacroReference(token.text, macroValues, macroAliases, onMacroRead, depth);
@@ -344,21 +365,26 @@ function formatErrorArgument(value) {
 	return Number.isFinite(value) ? String(Number(value.toFixed(6))) : "this value";
 }
 
+// Sticky patterns: tokenizing never copies the remaining text.
+// Substituted macro values may use exponent form (1e-7).
+const NUMBER_TOKEN = /(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?/y;
+// Letters only, so compact forms such as 1MOD2 split into 1 MOD 2.
+const NAME_TOKEN = /[A-Za-z_]+/y;
+
 function tokenizeExpression(text) {
 	const tokens = [];
 	for (let index = 0; index < text.length;) {
 		const char = text[index];
-		if (/\s/.test(char)) { index++; continue; }
-		const rest = text.slice(index);
-		// Substituted macro values may use exponent form (1e-7).
-		const number = rest.match(/^(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?/);
+		if (char === " " || char === "\t" || char === "\r" || char === "\n") { index++; continue; }
+		NUMBER_TOKEN.lastIndex = index;
+		const number = NUMBER_TOKEN.exec(text);
 		if (number) {
 			tokens.push({ type: "number", value: Number(number[0]) });
 			index += number[0].length;
 			continue;
 		}
-		// Letters only, so compact forms such as 1MOD2 split into 1 MOD 2.
-		const name = rest.match(/^[A-Za-z_]+/);
+		NAME_TOKEN.lastIndex = index;
+		const name = NAME_TOKEN.exec(text);
 		if (name) {
 			tokens.push({ type: "name", value: name[0].toUpperCase() });
 			index += name[0].length;
@@ -580,6 +606,7 @@ module.exports = {
 	evaluateNumericExpression,
 	explainNumericExpression,
 	describeNumericExpressionError,
+	forEachMacroRead,
 	readBracketToken,
 	findMacroAssignments,
 	makeMacroRegex,
