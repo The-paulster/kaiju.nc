@@ -721,7 +721,8 @@ function analyzeDocumentMotionChecks(document, options = {}, checks = { arcs: tr
 
 // A block that cuts at the modal feed: G1/G2/G3 motion, or a canned cycle hole.
 function isFeedMoveBlock(words, motionCode, state, options) {
-	if (isDwellLine(words, options) || expandReferenceReturn(words, state, options)) return false;
+	// Only asks; expandReferenceReturn would move the tool as a side effect.
+	if (isDwellLine(words, options) || hasGCodeOperation(words, G_CODE_OPERATIONS.REFERENCE_RETURN, options)) return false;
 	if (hasActiveCannedCycleOperation(words, state, getCannedCycleCode(words, options), options)) return true;
 	const activeMotionCode = Number.isFinite(motionCode) ? motionCode : state.motionCode;
 	return activeMotionCode !== 0 && REPORT_MOTION_CODES.has(activeMotionCode) && hasMotionAxisWords(words, options, state);

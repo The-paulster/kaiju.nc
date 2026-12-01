@@ -24,7 +24,8 @@ const arcPrograms = [
 	...ARCS.map(arc => ({ name: `G17 arc ${arc || "(no centre)"}`, text: `G17 G90 G94\nG0 X0 Y0 Z0\nG2 X10. Y0 ${arc} F100.\nM30`, mode: "mill" })),
 	...ARCS.map(arc => ({ name: `G18 arc ${arc || "(no centre)"}`, text: `G18 G90 G94\nG0 X0 Y0 Z0\nG3 X10. Z0 ${arc.replace("J", "K")} F100.\nM30`, mode: "mill" })),
 	{ name: "incremental arcs", text: "G17 G91 G94\nG0 X0 Y0\nG2 X10. Y0 R5. F100.\nG2 X10. Y0 R4.\nG3 X-10. Y0 I-5. J0\nM30", mode: "mill" },
-	{ name: "lathe arcs", text: "G18 G99\nG0 X0 Z0\nG3 X20. Z-10. R10. F0.2\nG2 X40. Z-20. R2.\nM30", mode: "latheDiameter" }
+	{ name: "lathe arcs", text: "G18 G99\nG0 X0 Z0\nG3 X20. Z-10. R10. F0.2\nG2 X40. Z-20. R2.\nM30", mode: "latheDiameter" },
+	{ name: "arc after G28", text: "G17 G90 G94\nG0 X5. Y5. Z0\nG91 G28 X0. Y0.\nG90 G2 X10. Y0 R4. F100.\nM30", mode: "mill" }
 ];
 
 async function documentFor({ name, text, mode }) {
