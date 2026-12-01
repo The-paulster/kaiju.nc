@@ -84,6 +84,11 @@ Cutter and nose radius compensation (`G41`/`G42`, LinuxCNC `G41.1`/`G42.1`,
 cancelled by `G40`; the non-dialect group in `MetaModalDefs.json`) is kept in
 `state.cutterCompensation`. KAIJU never offsets the path; each move made while
 it's on carries a note that the programmed path is drawn, not the tool centre.
+Arc-centre mode (`arc.centerAbsolute`/`arc.centerIncremental`, `G90.1`/`G91.1`
+in the LinuxCNC preset, unbound in the built-in tables) is kept in
+`state.arcCenterMode`. Under absolute centres on a mill, `toArcOffsetWords`
+turns the block's I/J/K into offsets from the start point before the shared
+arc builder and validator run, so both see the same centre.
 Each arc move is also checked with `validateArcGeometry`, the validator behind
 Alert's illegal-arc check, at the same default tolerance (0.001): an arc the
 control would reject carries an "Illegal arc: …" warning even when it can still
