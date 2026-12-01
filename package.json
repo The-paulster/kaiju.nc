@@ -1127,7 +1127,7 @@
             "type": "array",
             "default": [],
             "scope": "resource",
-            "description": "Reusable machine profiles. Use KAIJU Machine Profile to create or copy profiles and edit their behavior and G-code profile.",
+            "description": "Your machines, with their settings, offsets and timings. Add and edit them on the KAIJU machine page (KAIJU: Select Machine → Edit machines…) and share them as machine files.",
             "items": {
               "type": "object",
               "required": [
@@ -1403,13 +1403,13 @@
                 }
               }
             },
-            "description": "Custom controller G-code profiles. Use KAIJU Manage G-code Profiles to edit their separate mill and lathe keybinding tables."
+            "description": "The G-code bindings your machines use after you change a code on the machine page's Controls or Cycles tab. Saved and shared with the machine."
           ,
             "scope": "resource"},
           "kaijuNC.gCodeDialect.defaultProfile": {
             "type": "string",
             "default": "fanucIso",
-            "description": "G-code profile used by programs without their own profile. Use fanucIso for FANUC / ISO, dmgMori for DMG MORI, or the ID of a custom profile."
+            "description": "The G-code bindings KAIJU uses while the current machine is Generic Machine: fanucIso for FANUC / ISO, dmgMori for DMG MORI, or the ID of a custom table. Your own machines carry their own bindings."
           ,
             "scope": "resource"}
         }

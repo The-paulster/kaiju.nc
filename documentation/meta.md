@@ -21,7 +21,7 @@ rather than replicate its capabilities.
 | `MetaMachineMode.js` | Named machine-profile validation, defaults, per-program machine and mill/lathe persistence, Settings fallback, and change notifications | Machine Mode, Alert, Sense, Vision, Chronoblade, Reconstructor |
 | `MetaGCodeDialect.js` | Versioned canonical G-code operations, validated controller bindings, companion-word requirements, built-in profiles, and the live custom-profile registry | Machine Mode, Motion Engine |
 | `MetaHumanFormat.js` | Formatting already-calculated values for UI | Motion Engine and reports |
-| `MetaWebviewSecurity.js` | Random Content-Security-Policy nonces (`makeWebviewNonce`) and JSON that is safe inside a `<script>` element (`escapeScriptJson`) | Every KAIJU webview: Chronoblade, Vision, Orphan Killer, Warpaint, the G-code profile editor, Macro History |
+| `MetaWebviewSecurity.js` | Random Content-Security-Policy nonces (`makeWebviewNonce`) and JSON that is safe inside a `<script>` element (`escapeScriptJson`) | Every KAIJU webview: Chronoblade, Vision, Orphan Killer, Warpaint, the G-code profile editor, Macro History, KAIJU Settings |
 | `MetaModalDefs.json` | Status-group ordering and non-dialect modal definitions | Motion Engine |
 
 ## Canned cycle ownership

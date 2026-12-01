@@ -32,11 +32,12 @@ const vscode = {
 	workspace: {
 		getConfiguration(section) {
 			return {
+				// Like VS Code, getConfiguration() without a section reads full keys.
 				get(key, fallback) {
-					const fullKey = `${section}.${key}`;
+					const fullKey = section ? `${section}.${key}` : key;
 					return configurationValues.has(fullKey) ? configurationValues.get(fullKey) : fallback;
 				},
-				async update(key, value) { configurationValues.set(`${section}.${key}`, value); }
+				async update(key, value) { configurationValues.set(section ? `${section}.${key}` : key, value); }
 			};
 		}
 	},

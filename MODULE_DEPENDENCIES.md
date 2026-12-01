@@ -26,6 +26,9 @@ flowchart TD
 	extension --> settingsPage[kaijuSettings/index.js]
 	settingsPage --> reconFormatter
 	settingsPage --> humanFormat[MetaHumanFormat.js]
+	settingsPage --> machine
+	settingsPage --> dialect
+	settingsPage --> webviewSecurity
 	fileSettings --> machine
 	fileSettings --> chronoblade
 	fileSettings --> vision

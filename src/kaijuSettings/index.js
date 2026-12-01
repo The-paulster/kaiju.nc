@@ -4,7 +4,9 @@
 // live examples from the real code, and pictures. Feature behaviour stays in
 // the owning modules.
 const vscode = require("vscode");
-const { randomBytes } = require("crypto");
+const { makeWebviewNonce, escapeScriptJson } = require("../MetaWebviewSecurity");
+const { getMachineProfiles, setCurrentMachine } = require("../MetaMachineMode");
+const { getGCodeDialectProfiles } = require("../MetaGCodeDialect");
 const { GROUPS, GUIDE, groupFor } = require("./guide");
 const { settingsPictures } = require("./pictures");
 const { formatDocumentText, getFormattingOptions } = require("../kaijuReconstructor/formatter");
@@ -49,9 +51,19 @@ function titleFromKey(key) {
 	return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
+// Settings whose choices are the machines and bindings that exist right now,
+// shown by name instead of as an ID to type.
+function getDynamicChoices(document) {
+	return {
+		"kaijuNC.machineProfiles.defaultProfile": getMachineProfiles(document).map(machine => ({ value: machine.id, label: machine.label })),
+		"kaijuNC.gCodeDialect.defaultProfile": getGCodeDialectProfiles().map(profile => ({ value: profile.id, label: profile.label }))
+	};
+}
+
 function getPageData() {
 	const document = getScopeDocument();
 	const config = vscode.workspace.getConfiguration(undefined, document && document.uri);
+	const dynamicChoices = getDynamicChoices(document);
 	const settings = getSettingSchemas().map(({ key, section, schema }) => {
 		const guide = GUIDE[key] || {};
 		const type = Array.isArray(schema.type) ? schema.type[0] : schema.type;
@@ -74,6 +86,7 @@ function getPageData() {
 			maximum: schema.maximum,
 			default: schema.default,
 			value: config.get(key, schema.default),
+			choices: withCurrentChoice(dynamicChoices[key], config.get(key, schema.default)),
 			scope,
 			core: Boolean(guide.core),
 			example: guide.example,
@@ -82,6 +95,12 @@ function getPageData() {
 		};
 	});
 	return { groups: GROUPS, settings, examples: getLiveExamples(document) };
+}
+
+// A saved value that no longer exists stays visible, marked, rather than vanishing.
+function withCurrentChoice(choices, value) {
+	if (!choices) return undefined;
+	return choices.some(choice => choice.value === value) ? choices : [...choices, { value, label: `${value} (not found)` }];
 }
 
 // Group-level examples produced by the real formatter and number formatter.
@@ -105,7 +124,7 @@ function getLiveExamples(document) {
 }
 
 // Never trust the page: only known, editable settings with valid values.
-function validateUpdate(key, value) {
+function validateUpdate(key, value, document = getScopeDocument()) {
 	const found = getSettingSchemas().find(entry => entry.key === key);
 	if (!found) throw new Error("That isn't a KAIJU setting.");
 	const schema = found.schema;
@@ -125,6 +144,8 @@ function validateUpdate(key, value) {
 	if (type === "string") {
 		if (typeof value !== "string" || value.length > 500) throw new Error("Enter some text (up to 500 characters).");
 		if (schema.enum && !schema.enum.includes(value)) throw new Error("Choose one of the listed options.");
+		const choices = getDynamicChoices(document)[key];
+		if (choices && !choices.some(choice => choice.value === value)) throw new Error("Choose one of the listed options.");
 		return value;
 	}
 	throw new Error("Edit this setting in settings.json.");
@@ -143,8 +164,10 @@ async function handleMessage(message) {
 	const config = vscode.workspace.getConfiguration(undefined, document && document.uri);
 	try {
 		if (message.type === "update") {
-			const value = validateUpdate(message.key, message.value);
-			await config.update(message.key, value, getUpdateTarget(config, message.key));
+			const value = validateUpdate(message.key, message.value, document);
+			// Same path as the bottom-bar picker, so every program follows the choice.
+			if (message.key === "kaijuNC.machineProfiles.defaultProfile") await setCurrentMachine(document, value);
+			else await config.update(message.key, value, getUpdateTarget(config, message.key));
 		} else if (message.type === "reset") {
 			validateUpdate(message.key, getSettingSchemas().find(entry => entry.key === message.key)?.schema.default ?? null);
 			await config.update(message.key, undefined, getUpdateTarget(config, message.key));
@@ -172,8 +195,8 @@ async function showSettingsPage(focusKey) {
 }
 
 function renderSettingsHtml(data, focusKey) {
-	const nonce = randomBytes(16).toString("base64");
-	const initial = JSON.stringify({ data, focusKey }).replace(/</g, "\\u003c");
+	const nonce = makeWebviewNonce();
+	const initial = escapeScriptJson({ data, focusKey });
 	return `<!DOCTYPE html>
 <html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'nonce-${nonce}'; img-src data:; script-src 'nonce-${nonce}';">
@@ -209,6 +232,9 @@ article h3 { margin:0; font-size:.98rem; display:flex; align-items:center; gap:8
 .key { font-family:var(--vscode-editor-font-family, monospace); font-size:.78rem; color:var(--vscode-descriptionForeground); }
 .summary { margin:4px 0 0; }
 .details { margin:4px 0 0; color:var(--vscode-descriptionForeground); font-size:.9em; }
+.details summary { cursor:pointer; width:max-content; }
+.details summary:focus-visible { outline:1px solid var(--vscode-focusBorder); outline-offset:2px; }
+.details p { margin:4px 0 0; }
 pre.setting-example { margin:8px 0 0; padding:6px 9px; border-radius:4px; background:var(--vscode-textCodeBlock-background, rgba(127,127,127,.12)); white-space:pre-wrap; font-family:var(--vscode-editor-font-family, monospace); font-size:.88em; }
 .control { grid-column:2; grid-row:1 / span 2; display:flex; flex-direction:column; align-items:flex-end; gap:6px; min-width:170px; }
 .control select, .control input[type=text], .control input[type=number] { width:190px; }
@@ -265,6 +291,10 @@ function settingsClient(pictures) {
 		if (setting.type === "boolean") {
 			return "<label class=\"switch\"><input type=\"checkbox\" id=\"" + id + "\" data-key=\"" + escapeHtml(setting.key) + "\"" + (setting.value ? " checked" : "") + label + "><span></span></label>";
 		}
+		if (setting.choices) {
+			return "<select id=\"" + id + "\" data-key=\"" + escapeHtml(setting.key) + "\"" + label + ">" + setting.choices.map(choice =>
+				"<option value=\"" + escapeHtml(choice.value) + "\"" + (choice.value === setting.value ? " selected" : "") + ">" + escapeHtml(choice.label) + "</option>").join("") + "</select>";
+		}
 		if (setting.enum) {
 			return "<select id=\"" + id + "\" data-key=\"" + escapeHtml(setting.key) + "\"" + label + ">" + setting.enum.map((option, index) =>
 				"<option value=\"" + escapeHtml(option) + "\"" + (option === setting.value ? " selected" : "") + ">" + escapeHtml(option) + (setting.enumLabels && setting.enumLabels[index] ? " — " + escapeHtml(setting.enumLabels[index]).slice(0, 60) : "") + "</option>").join("") + "</select>";
@@ -285,7 +315,7 @@ function settingsClient(pictures) {
 		return "<article class=\"setting" + (changed ? " changed" : "") + "\" id=\"setting-" + escapeHtml(setting.key) + "\">"
 			+ "<div><h3>" + escapeHtml(setting.title) + (setting.core ? "<span class=\"badge core\">Core</span>" : "") + "<span class=\"key\">" + escapeHtml(setting.key.replace(/^kaijuNC\./, "")) + "</span></h3>"
 			+ "<p class=\"summary\">" + escapeHtml(setting.summary) + "</p>"
-			+ (setting.details ? "<p class=\"details\">" + escapeHtml(setting.details) + "</p>" : "")
+			+ (setting.details ? "<details class=\"details\"><summary>VS Code description</summary><p>" + escapeHtml(setting.details) + "</p></details>" : "")
 			+ (setting.example ? "<pre class=\"setting-example\">" + escapeHtml(setting.example) + "</pre>" : "") + "</div>"
 			+ "<div class=\"control\">" + control(setting) + (errors[setting.key] ? "<span class=\"error\" role=\"alert\">" + escapeHtml(errors[setting.key]) + "</span>" : "") + "</div>"
 			+ picture(setting)

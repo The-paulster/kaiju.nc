@@ -13,8 +13,16 @@ explanations, examples, pictures, filtering, and validated writes.
 - **Settings list.** Read from `package.json` `contributes.configuration`, so a
   new setting appears automatically. `guide.js` adds an optional title, summary,
   example, picture and *core* flag; settings without a guide entry show their
-  package description. A test fails if a guide entry names a setting that no
-  longer exists.
+  package description. When a guide summary exists, the package description is
+  folded into a collapsed *VS Code description*. A test fails if a guide entry
+  names a setting that no longer exists.
+- **Machines by name.** The current machine
+  (`kaijuNC.machineProfiles.defaultProfile`) and Generic Machine's bindings
+  (`kaijuNC.gCodeDialect.defaultProfile`) are chosen from lists of the machines
+  and G-code tables that exist (`MetaMachineMode.getMachineProfiles`,
+  `MetaGCodeDialect.getGCodeDialectProfiles`), shown by name. A saved ID that no
+  longer exists stays listed as *(not found)*. Choosing a machine goes through
+  `setCurrentMachine`, the same path as the bottom-bar picker.
 - **Examples are real.** Group examples are produced by the Reconstructor's
   `formatDocumentText` (Format Document) and `MetaHumanFormat.formatHumanNumber`
   (numbers) with the current settings, so they can never disagree with KAIJU.
@@ -31,7 +39,9 @@ explanations, examples, pictures, filtering, and validated writes.
 
 ## Connections
 
-- Reads `package.json`, VS Code configuration, the Reconstructor formatter and
-  `MetaHumanFormat`.
+- Reads `package.json`, VS Code configuration, the Reconstructor formatter,
+  `MetaHumanFormat`, and the machine and G-code table lists from
+  `MetaMachineMode` and `MetaGCodeDialect`; sets the current machine through
+  `MetaMachineMode.setCurrentMachine`.
 - Runs only allowlisted commands from webview messages.
-- Uses a nonce-based Content Security Policy; all text is escaped.
+- Uses a nonce-based Content Security Policy (`MetaWebviewSecurity`); all text is escaped.
