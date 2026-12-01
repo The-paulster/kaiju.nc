@@ -1469,6 +1469,11 @@
     ],
     "commands": [
       {
+        "command": "kaijuNC.settings",
+        "title": "Settings",
+        "category": "KAIJU"
+      },
+      {
         "command": "kaijuNC.machine.select",
         "title": "Select Machine…",
         "category": "KAIJU"
@@ -1825,6 +1830,11 @@
           "command": "kaijuNC.machine.paste",
           "when": "editorLangId == gcode",
           "group": "2_share@5"
+        },
+        {
+          "command": "kaijuNC.settings",
+          "when": "editorLangId == gcode",
+          "group": "3_settings@1"
         }
       ]
     },

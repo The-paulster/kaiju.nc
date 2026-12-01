@@ -1,0 +1,119 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const vm = require("node:vm");
+const { configurationValues } = require("./helpers");
+const { getPageData, validateUpdate, renderSettingsHtml } = require("../src/kaijuSettings");
+const { GROUPS, GUIDE } = require("../src/kaijuSettings/guide");
+const { settingsPictures } = require("../src/kaijuSettings/pictures");
+const packageJson = require("../package.json");
+
+const allKeys = packageJson.contributes.configuration.flatMap(section => Object.keys(section.properties || {}));
+
+test("the page lists every KAIJU setting exactly once, each explained and grouped", () => {
+	configurationValues.clear();
+	const { settings, groups } = getPageData();
+	assert.deepEqual(settings.map(setting => setting.key).sort(), [...allKeys].sort());
+	const groupIds = new Set(groups.map(group => group.id));
+	for (const setting of settings) {
+		assert.ok(groupIds.has(setting.group), `${setting.key} is in a known group`);
+		assert.ok(setting.title && setting.summary, `${setting.key} has a title and an explanation`);
+	}
+	for (const key of Object.keys(GUIDE)) assert.ok(allKeys.includes(key), `guide entry ${key} matches a real setting`);
+	assert.ok(settings.filter(setting => setting.core).length >= 12, "core settings are marked");
+	assert.deepEqual(GROUPS.map(group => group.id).filter(id => !settings.some(setting => setting.group === id)), [], "no empty groups");
+});
+
+test("examples come from the real formatter and number formatter, and follow the settings", () => {
+	configurationValues.clear();
+	const first = getPageData().examples;
+	assert.match(first.format.after, /G00 X10\.000 Z2\.000/);
+	assert.match(first.format.after, /G81 X5\.000 Y5\.000 Z-10\.000 R2\.000 F100\.000 K3$/m, "repeat counts stay whole");
+	assert.match(first.format.after, /G43 H1 Z50\.000/, "tool-length H stays whole");
+	configurationValues.set("kaijuNC.format.decimalPlaces", 1);
+	configurationValues.set("kaijuNC.display.maximumDecimalPlaces", 5);
+	configurationValues.set("kaijuNC.display.minimumDecimalPlaces", 1);
+	const second = getPageData().examples;
+	assert.match(second.format.after, /G00 X10\.0 Z2\.0/);
+	assert.equal(second.display.after, "12.5   0.1   3.14159   100.0");
+	configurationValues.clear();
+});
+
+test("updates are checked before anything is written", () => {
+	assert.equal(validateUpdate("kaijuNC.alerts.rapidFeed.enabled", false), false);
+	assert.equal(validateUpdate("kaijuNC.trace.maxExecutionSteps", 2000000), 2000000);
+	assert.equal(validateUpdate("kaijuNC.vision.renderer", "canvas"), "canvas");
+	const refusals = [
+		["kaijuNC.notASetting", true, /isn't a KAIJU setting/],
+		["kaijuNC.alerts.rapidFeed.enabled", "yes", /on or off/],
+		["kaijuNC.trace.maxExecutionSteps", 1.5, /whole number/],
+		["kaijuNC.trace.maxExecutionSteps", 0, /smallest allowed value is 1/],
+		["kaijuNC.trace.maxExecutionSteps", 99999999, /largest allowed value/],
+		["kaijuNC.vision.renderer", "opengl", /listed options/],
+		["kaijuNC.machineProfiles.customProfiles", [], /settings\.json/],
+		["kaijuNC.format.decimalPlaces", "", /Enter a number/]
+	];
+	for (const [key, value, reason] of refusals) assert.throws(() => validateUpdate(key, value), reason, `${key}=${JSON.stringify(value)}`);
+});
+
+test("pictures draw for their settings and follow the values", () => {
+	const pictures = settingsPictures();
+	const values = { "kaijuNC.vision.lineThickness": 3, "kaijuNC.vision.xzOrientation": "zRightXUp", "kaijuNC.warpaint.backgroundIntensity": 0.2 };
+	assert.match(pictures.pathStyle(values), /stroke-width="6"/);
+	assert.match(pictures.orientation(values, "kaijuNC.vision.xzOrientation"), /aria-label="Z points right, X points up"/);
+	assert.match(pictures.warpaint(values), /fill-opacity="0.2"/);
+	assert.match(pictures.statusBar({ "kaijuNC.sense.statusBarVerbose": false }), />G00</);
+	assert.match(pictures.statusBar({}), /G00 \(Rapid\)/);
+	assert.match(pictures.arcTolerance({ "kaijuNC.alerts.illegalArcs.tolerance": 0.002 }), /up to 0\.002/);
+	for (const name of Object.keys(pictures)) assert.ok(Object.values(GUIDE).some(entry => entry.picture === name), `${name} is used`);
+});
+
+// Runs the page script against a small DOM double.
+function runPage(focusKey) {
+	configurationValues.clear();
+	const html = renderSettingsHtml(getPageData(), focusKey);
+	assert.match(html, /Content-Security-Policy[^>]*script-src 'nonce-/);
+	const dataStart = html.indexOf('id="pageData">') + 'id="pageData">'.length;
+	const pageData = html.slice(dataStart, html.indexOf("</script>", dataStart));
+	const scriptStart = html.lastIndexOf("<script nonce=");
+	const script = html.slice(html.indexOf(">", scriptStart) + 1, html.lastIndexOf("</script>"));
+	const elements = new Map();
+	const element = id => ({ id, innerHTML: "", textContent: "", listeners: {}, classList: { add() {}, remove() {}, toggle() {} },
+		addEventListener(type, listener) { this.listeners[type] = listener; }, getAttribute() { return null; }, scrollIntoView() {} });
+	const documentDouble = {
+		getElementById(id) {
+			if (id === "pageData") return { textContent: pageData };
+			if (!elements.has(id)) elements.set(id, element(id));
+			return elements.get(id);
+		},
+		querySelectorAll: () => [],
+		addEventListener(type, listener) { documentDouble.listeners[type] = listener; },
+		listeners: {}
+	};
+	const messages = [];
+	const windowDouble = { scrollY: 0, scrollTo() {}, addEventListener(type, listener) { windowDouble.listeners[type] = listener; }, listeners: {} };
+	vm.runInNewContext(script, { document: documentDouble, window: windowDouble, setTimeout, acquireVsCodeApi: () => ({ postMessage: message => messages.push(message) }) });
+	return { main: elements.get("main"), nav: elements.get("nav"), search: elements.get("search"), documentDouble, windowDouble, messages };
+}
+
+test("the page renders groups, explanations, pictures and live examples, and sends checked updates", () => {
+	const page = runPage();
+	const html = page.main.innerHTML;
+	for (const group of ["Machine", "Alerts", "Reconstructor (Format Document)", "Trace", "Vision"]) assert.match(html, new RegExp(`<h2>${group.replace(/[()]/g, "\\$&")}</h2>`));
+	assert.match(html, /Impossible arcs<span class="badge core">Core<\/span>/);
+	assert.match(html, /Live example: Format Document with your settings/);
+	assert.match(html, /<div class="picture" data-picture="pathStyle"/);
+	assert.match(html, /<label class="switch"><input type="checkbox" id="control-kaijuNC-alerts-rapidFeed-enabled"[^>]* checked/);
+	assert.match(html, /data-json="kaijuNC\.machineProfiles\.customProfiles">Edit in settings\.json/);
+	assert.match(page.nav.innerHTML, /href="#group-vision"/);
+	page.search.listeners.input({ target: { value: "rapid" } });
+	assert.match(page.main.innerHTML, /Feed on a rapid/);
+	assert.doesNotMatch(page.main.innerHTML, /Warpaint/);
+	page.search.listeners.input({ target: { value: "nothing-matches-this" } });
+	assert.match(page.main.innerHTML, /No settings match/);
+	const checkbox = { checked: false, type: "checkbox", getAttribute: name => name === "data-key" ? "kaijuNC.alerts.rapidFeed.enabled" : null };
+	page.main.listeners.change({ target: checkbox });
+	assert.deepEqual(JSON.parse(JSON.stringify(page.messages.at(-1))), { type: "update", key: "kaijuNC.alerts.rapidFeed.enabled", value: false });
+	page.search.listeners.input({ target: { value: "" } });
+	page.windowDouble.listeners.message({ data: { type: "error", key: "kaijuNC.alerts.rapidFeed.enabled", message: "Choose on or off." } });
+	assert.match(page.main.innerHTML, /<span class="error" role="alert">Choose on or off\.<\/span>/);
+});

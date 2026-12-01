@@ -181,6 +181,11 @@ async function run() {
   await vscode.commands.executeCommand('kaijuNC.machineProfiles.manage');
   await browserCheck({type:'profileUI',phase:'scope'});
   await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+  await vscode.window.showTextDocument(document, vscode.ViewColumn.One);
+  await vscode.commands.executeCommand('kaijuNC.settings');
+  await browserCheck({ type: 'settingsPage' });
+  await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+  console.log('PASS KAIJU Settings: groups, live examples, pictures and the Core filter');
   console.log(`PASS all ${contracts.cases.length} example programs, profile UI and retained-C regression in VS Code ${vscode.version}`);
 }
 
