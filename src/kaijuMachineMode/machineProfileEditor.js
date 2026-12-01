@@ -191,7 +191,11 @@ ${['X','Y','Z'].map(axis => `<div class="field"><label for="workShift${axis}">${
 ${['G54','G55','G56','G57','G58','G59'].map(code => `<tr><th>${code}</th>${['x','y','z','c'].map(axis => `<td><input id="offset-${code}-${axis}" aria-label="${code} ${axis.toUpperCase()} offset" type="number" step="any" required></td>`).join('')}</tr>`).join('')}
 </tbody></table>
 </div>
-${renderBindingTablePanes()}
+${renderBindingTablePanes({ beforeCycles: `<h2>Cycle parameters</h2>
+<div class="field"><label for="peckClearance">G83 peck clearance</label><input id="peckClearance" type="number" min="0" step="any" required></div>
+<p class="help">How far above the last bottom a G83 peck rapids back to before feeding again (a FANUC parameter, in program units). Typical values are 0.5 to 1 mm.</p>
+<div class="field"><label for="chipBreakRetract">G73 chip-break retract</label><input id="chipBreakRetract" type="number" min="0" step="any" required></div>
+<p class="help">How far a G73 peck backs off to break the chip (a FANUC parameter, in program units).</p>` })}
 </form></section></main>
 <script nonce="${nonce}">
 const api = acquireVsCodeApi();
@@ -200,14 +204,14 @@ const byId = id => document.getElementById(id);
 const copy = value => JSON.parse(JSON.stringify(value));
 let profiles = copy(initial.profiles), selectedId = initial.currentId, defaultId = initial.defaultId, currentId = initial.currentId;
 let dirty = false, busy = false;
-const keys = ['label','shortName','control','source','description','machineMode','gCodeDialectId','rapidRate','toolChangeSeconds','extraStationSeconds','cAxisCoordinates','cAxisResetOnDisable','requiresSemicolons','requiresPercentDelimiters','cssSurfaceSpeedUnit','maxSpindleRpm','cAxisTravel','rotaryFeedRule','rotaryFeedScale','startupFeedMode','startupPlane','startupDistanceMode','startupSpindleMode','turretStationCount','turretIndexing','rapidX','rapidY','rapidZ','rapidC'];
+const keys = ['label','shortName','control','source','description','peckClearance','chipBreakRetract','machineMode','gCodeDialectId','rapidRate','toolChangeSeconds','extraStationSeconds','cAxisCoordinates','cAxisResetOnDisable','requiresSemicolons','requiresPercentDelimiters','cssSurfaceSpeedUnit','maxSpindleRpm','cAxisTravel','rotaryFeedRule','rotaryFeedScale','startupFeedMode','startupPlane','startupDistanceMode','startupSpindleMode','turretStationCount','turretIndexing','rapidX','rapidY','rapidZ','rapidC'];
 const axisKeys = { rapidX: 'x', rapidY: 'y', rapidZ: 'z', rapidC: 'c' };
 const shiftKeys = { workShiftX: 'x', workShiftY: 'y', workShiftZ: 'z' };
 keys.push(...Object.keys(shiftKeys));
 const offsetKeys = {};
 for (const code of ['G54','G55','G56','G57','G58','G59']) for (const axis of ['x','y','z','c']) { const id = 'offset-' + code + '-' + axis; offsetKeys[id] = { code, axis }; keys.push(id); }
 const checkboxes = new Set(['cAxisResetOnDisable','requiresSemicolons','requiresPercentDelimiters']);
-const numeric = new Set(['rapidRate','toolChangeSeconds','extraStationSeconds','maxSpindleRpm','rotaryFeedScale','turretStationCount']);
+const numeric = new Set(['rapidRate','toolChangeSeconds','extraStationSeconds','maxSpindleRpm','rotaryFeedScale','turretStationCount','peckClearance','chipBreakRetract']);
 const timingDrafts = new Map();
 const selected = () => profiles.find(profile => profile.id === selectedId) || profiles[0];
 function option(select, value, label) { const node = document.createElement('option'); node.value = value; node.textContent = label; select.append(node); }

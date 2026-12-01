@@ -387,3 +387,19 @@ test("Use this machine makes it the current machine for every program, whichever
 	assert.equal(machine.getMachineModeForDocument(source).machineProfile.id, "test-machine");
 	assert.equal(machine.getMachineModeForDocument(other).machineProfile.id, "test-machine");
 });
+
+test("the Cycles tab edits the machine's peck clearance and chip-break retract", () => {
+	setup();
+	const page = runPage({ profiles: [machine.GENERIC_MACHINE_PROFILE, profile("vf2", { machineMode: "mill", gCodeDialectId: "fanucIso", peckClearance: 0.8 })],
+		dialects: [{ id: "fanucIso", label: "FANUC / ISO" }], currentId: "vf2", defaultId: "vf2" });
+	const node = id => page.elements.get(id);
+	assert.match(page.html, /<h2>Cycle parameters<\/h2>/);
+	assert.equal(node('peckClearance').value, 0.8);
+	assert.equal(node('chipBreakRetract').value, 0.5, "the FANUC-style default");
+	node('chipBreakRetract').value = "0.25"; node('chipBreakRetract').handlers.input();
+	node('use').onclick();
+	const sent = page.messages[0].profiles.find(entry => entry.id === "vf2");
+	assert.equal(sent.chipBreakRetract, 0.25);
+	assert.equal(sent.peckClearance, 0.8);
+	assert.deepEqual(machine.normalizeMachineProfiles([sent])[0].chipBreakRetract, 0.25);
+});
