@@ -1,0 +1,267 @@
+// Role: the game-style keybinding table on the machine page. One row per KAIJU
+// function; you type the code the machine uses. Taking a code another
+// function had moves it (with Undo), a reference column shows the FANUC / ISO
+// default, and rows can be reset. Editing a machine that uses a built-in
+// profile gives it its own copy of the bindings. The client function is
+// injected into the page as real code, never run in Node.
+const {
+	G_CODE_OPERATIONS,
+	G_CODE_OPERATION_DEFINITIONS,
+	WORK_OFFSET_WRITE_RULES,
+	getBuiltInGCodeDialectProfiles,
+	getGCodeDialectProfiles
+} = require("../MetaGCodeDialect");
+const { getCannedCycles } = require("../MetaCannedCycles");
+
+const REFERENCE_PROFILE_ID = "fanucIso";
+
+function serializeBindingTable(table) {
+	return Object.fromEntries(Object.keys(G_CODE_OPERATION_DEFINITIONS).map(operation => {
+		const binding = table && table[operation];
+		return [operation, binding ? {
+			letter: binding.letter || "G",
+			code: binding.code,
+			requiredWords: [...(binding.requiredWords || [])],
+			argumentWord: binding.argumentWord,
+			workOffsetWrite: binding.workOffsetWrite
+		} : null];
+	}));
+}
+
+function serializeProfile(profile, builtIn) {
+	return {
+		id: profile.id,
+		label: profile.label,
+		description: profile.description || "",
+		builtIn,
+		bindings: { mill: serializeBindingTable(profile.bindings.mill), lathe: serializeBindingTable(profile.bindings.lathe) }
+	};
+}
+
+// Everything the client needs, as plain JSON.
+function getBindingTableData() {
+	const builtInIds = new Set(getBuiltInGCodeDialectProfiles().map(profile => profile.id));
+	const profiles = getGCodeDialectProfiles().filter(profile => !profile.unavailable);
+	return {
+		referenceProfileId: REFERENCE_PROFILE_ID,
+		coordinateSetting: G_CODE_OPERATIONS.COORDINATE_SETTING,
+		workOffsetRules: WORK_OFFSET_WRITE_RULES,
+		operations: Object.fromEntries(Object.entries(G_CODE_OPERATION_DEFINITIONS).map(([operation, definition]) => [operation, {
+			label: definition.label || operation,
+			wordLetter: definition.wordLetter || "G",
+			cycleId: definition.cycleId,
+			mode: definition.mode,
+			support: definition.support
+		}])),
+		cycles: getCannedCycles().map(({ id, label, mode, commonCode, support }) => ({ id, label, mode, commonCode, support })),
+		builtIns: profiles.filter(profile => builtInIds.has(profile.id)).map(profile => serializeProfile(profile, true)),
+		customs: profiles.filter(profile => !builtInIds.has(profile.id)).map(profile => serializeProfile(profile, false))
+	};
+}
+
+const BINDING_TABLE_STYLES = `
+.binding-tools { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin:6px 0 10px; }
+.binding-tools input[type=search] { max-width:260px; }
+.binding-source { color:var(--vscode-descriptionForeground); margin:4px 0 8px; }
+.binding-table { width:100%; border-collapse:collapse; }
+.binding-table th, .binding-table td { text-align:left; padding:5px 6px; border-bottom:1px solid var(--vscode-panel-border); vertical-align:middle; }
+.binding-table th { font-weight:600; color:var(--vscode-descriptionForeground); }
+.binding-table td:nth-child(2) { width:9.5rem; } .binding-table td:nth-child(3) { width:7.5rem; color:var(--vscode-descriptionForeground); } .binding-table td:nth-child(4) { width:4.5rem; }
+.binding-table tr.changed td:first-child { box-shadow: inset 3px 0 0 var(--vscode-charts-orange, #d18616); }
+.binding-table input.binding-input { font-family:var(--vscode-editor-font-family, monospace); }
+.binding-table input.binding-input::placeholder { font-style:italic; }
+.support-badge { display:inline-block; margin-left:6px; padding:0 6px; border-radius:8px; font-size:.82em; border:1px solid var(--vscode-panel-border); color:var(--vscode-descriptionForeground); }
+.support-badge.recognised { border-color:#ffa24c; color:#ffa24c; }
+.changed-dot { color:var(--vscode-charts-orange, #d18616); margin-left:4px; }
+.binding-notice { margin:6px 0; min-height:1.4em; } .binding-notice.error { color:var(--vscode-errorForeground); }
+.binding-notice button { margin-left:6px; }
+.binding-mode-tabs button.primary { outline:1px solid var(--vscode-focusBorder); }
+`;
+
+function renderBindingTablePanes() {
+	const pane = (id, title, help) => `<div id="${id}Pane" role="tabpanel" aria-labelledby="${id}Tab" hidden>
+<h2>${title}</h2>
+<p class="help">${help}</p>
+<p class="binding-source" data-binding-source></p>
+<div class="binding-tools"><input type="search" data-binding-search placeholder="Search by name or code, e.g. G92 or thread" aria-label="Search ${title.toLowerCase()}">
+<span class="binding-mode-tabs" data-binding-modes hidden><button type="button" data-binding-mode="mill">Mill</button><button type="button" data-binding-mode="lathe">Lathe</button></span>
+<button type="button" data-binding-reset-all>Reset ${title.toLowerCase()} to defaults</button></div>
+<div class="binding-notice" data-binding-notice role="status" aria-live="polite"></div>
+<table class="binding-table"><thead><tr><th>Function</th><th>Code on this machine</th><th>FANUC / ISO default</th><th></th></tr></thead><tbody id="${id}Body"></tbody></table>
+</div>`;
+	return pane("controls", "Controls",
+		"Like a game's controls menu: each row is something KAIJU understands, and you type the code your machine uses for it. Leave a cell empty if your machine doesn't have it; KAIJU then treats that code as not on this machine. Taking a code from another row moves it, and you can undo.")
+		+ pane("cycles", "Cycles",
+			"Canned cycles and their codes. <strong>Recognised</strong> cycles are never drawn as moves, but aren't simulated yet; their Codex page explains what KAIJU does. Bind the code your control uses for each behaviour.");
+}
+
+// Client: runs in the webview. hooks = { data, getMachine(), getCodes(machine, forEdit),
+// isLocked(), markDirty(), openCodex(topic) }.
+function bindingTableClient(hooks) {
+	const data = hooks.data;
+	const state = { controls: { search: "", mode: undefined }, cycles: { search: "", mode: undefined } };
+	let undo;
+	const panes = ["controls", "cycles"];
+	const paneEl = name => document.getElementById(name + "Pane");
+	const part = (name, selector) => paneEl(name).querySelector(selector);
+	const escapeHtml = text => String(text == null ? "" : text).replace(/[&<>"']/g, char => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" })[char]);
+	const copy = value => JSON.parse(JSON.stringify(value));
+	const formatCode = code => Number.isInteger(Number(code)) ? String(Number(code)) : String(code);
+	function formatBinding(binding) {
+		if (!binding) return "";
+		const write = binding.workOffsetWrite;
+		const suffix = write ? " L" + write.l + " P" : binding.requiredWords && binding.requiredWords.length ? " " + binding.requiredWords.join(" ") : "";
+		return (binding.letter || "G") + formatCode(binding.code) + suffix;
+	}
+	const triggerKey = binding => binding ? (binding.letter || "G") + String(Number(binding.code)) : "";
+	function parseBinding(value, operation, previous) {
+		const text = String(value || "").trim();
+		if (!text) return null;
+		const letter = data.operations[operation].wordLetter || "G";
+		if (operation === data.coordinateSetting) {
+			const write = /^G\s*(\d+(?:\.\d+)?)\s+L(\d+)\s+P$/i.exec(text);
+			if (write) {
+				const defaults = previous && previous.workOffsetWrite || { rule: "modal" };
+				return { letter: "G", code: Number(write[1]), requiredWords: [], workOffsetWrite: Object.assign({}, defaults, { l: Number(write[2]) }) };
+			}
+			if (!/^G\s*\d+(?:\.\d+)?$/i.test(text)) throw new Error("Enter a G word, or a work-offset write such as G10 L2 P.");
+		}
+		const match = /^([GM])\s*(\d+(?:\.\d+)?)\s*(?:([A-Z])\s*)?$/i.exec(text);
+		if (!match || match[1].toUpperCase() !== letter) throw new Error("Type a " + letter + " code such as " + letter + (letter === "M" ? "98" : "68") + ", or leave the cell empty.");
+		const companion = match[3] ? match[3].toUpperCase() : undefined;
+		return { letter, code: Number(match[2]), requiredWords: companion ? [companion] : [], argumentWord: companion };
+	}
+	const reference = (mode, operation) => {
+		const profile = data.builtIns.find(candidate => candidate.id === data.referenceProfileId) || data.builtIns[0];
+		return profile ? profile.bindings[mode][operation] || null : null;
+	};
+	const modesFor = machine => machine.machineMode === "mill" ? ["mill"] : machine.machineMode === "auto" ? ["mill", "lathe"] : ["lathe"];
+	const isCycleRow = operation => operation.startsWith("cycle.");
+	function operationsFor(pane, mode) {
+		return Object.keys(data.operations).filter(operation => {
+			const definition = data.operations[operation];
+			if (definition.mode && definition.mode !== mode) return false;
+			return pane === "cycles" ? isCycleRow(operation) : !isCycleRow(operation);
+		});
+	}
+	function rowHtml(operation, codes, mode, editable, search) {
+		const definition = data.operations[operation];
+		const binding = codes.bindings[mode][operation];
+		const ref = reference(mode, operation);
+		const changed = triggerKey(binding) !== triggerKey(ref) || (binding && ref && (binding.requiredWords || []).join() !== (ref.requiredWords || []).join());
+		const label = definition.label || operation;
+		const haystack = (label + " " + formatBinding(binding) + " " + formatBinding(ref) + " " + operation).toLowerCase();
+		if (search && !haystack.includes(search)) return "";
+		const support = definition.support
+			? "<span class=\"support-badge" + (definition.support === "Recognised" ? " recognised" : "") + "\">" + escapeHtml(definition.support) + "</span>" : "";
+		const codex = definition.cycleId ? " <a href=\"#\" class=\"codex-link\" data-codex=\"" + escapeHtml(definition.cycleId) + "\">Codex</a>" : "";
+		return "<tr class=\"" + (changed ? "changed" : "") + "\"><td><strong>" + escapeHtml(label) + "</strong>" + support + codex + "</td>"
+			+ "<td><input class=\"binding-input\" data-operation=\"" + escapeHtml(operation) + "\" data-mode=\"" + mode + "\" value=\"" + escapeHtml(formatBinding(binding)) + "\""
+			+ " placeholder=\"not on this machine\"" + (editable ? "" : " disabled") + " aria-label=\"" + escapeHtml(label) + " code\"></td>"
+			+ "<td>" + escapeHtml(formatBinding(ref) || "—") + (changed ? "<span class=\"changed-dot\" title=\"Changed from the FANUC / ISO default\">●</span>" : "") + "</td>"
+			+ "<td>" + (changed && editable ? "<button type=\"button\" data-reset=\"" + escapeHtml(operation) + "\" data-mode=\"" + mode + "\">Reset</button>" : "") + "</td></tr>";
+	}
+	function noticeFor(pane, text, isError, withUndo) {
+		const node = part(pane, "[data-binding-notice]");
+		node.classList.toggle("error", Boolean(isError));
+		node.textContent = text || "";
+		if (withUndo) {
+			const button = document.createElement("button");
+			button.type = "button"; button.textContent = "Undo"; button.setAttribute("data-undo", "1");
+			node.append(button);
+		}
+	}
+	function render() {
+		const machine = hooks.getMachine();
+		const codes = hooks.getCodes(machine, false);
+		const editable = !hooks.isLocked() && machine.id !== "generic";
+		for (const pane of panes) {
+			const modes = modesFor(machine);
+			if (!modes.includes(state[pane].mode)) state[pane].mode = modes[0];
+			const modeTabs = part(pane, "[data-binding-modes]");
+			modeTabs.hidden = modes.length < 2;
+			for (const button of modeTabs.querySelectorAll("[data-binding-mode]")) button.classList.toggle("primary", button.getAttribute("data-binding-mode") === state[pane].mode);
+			part(pane, "[data-binding-source]").textContent = machine.id === "generic"
+				? "Generic Machine uses the built-in bindings. Add or choose your own machine to change them."
+				: codes.builtIn ? "Using the built-in " + codes.label + " bindings. Changing a code gives " + machine.label + " its own copy."
+					: machine.label + " has its own bindings (" + codes.label + ").";
+			part(pane, "[data-binding-reset-all]").disabled = !editable;
+			const search = state[pane].search;
+			const rows = operationsFor(pane, state[pane].mode).map(operation => rowHtml(operation, codes, state[pane].mode, editable, search)).join("");
+			document.getElementById(pane + "Body").innerHTML = rows || "<tr><td colspan=\"4\" class=\"help\">Nothing matches “" + escapeHtml(search) + "”.</td></tr>";
+		}
+	}
+	function applyBinding(pane, mode, operation, binding) {
+		const machine = hooks.getMachine();
+		const codes = hooks.getCodes(machine, true);
+		const before = copy(codes.bindings[mode]);
+		const moved = [];
+		codes.bindings[mode][operation] = binding;
+		if (binding) {
+			for (const [other, otherBinding] of Object.entries(codes.bindings[mode])) {
+				if (other !== operation && triggerKey(otherBinding) === triggerKey(binding)) {
+					codes.bindings[mode][other] = null;
+					moved.push(data.operations[other].label || other);
+				}
+			}
+		}
+		undo = { pane, mode, codes, bindings: before };
+		hooks.markDirty();
+		render();
+		noticeFor(pane, moved.length ? formatBinding(binding) + " moved from " + moved.join(", ") + " to " + (data.operations[operation].label || operation) + "." : "", false, moved.length > 0);
+	}
+	for (const pane of panes) {
+		const root = paneEl(pane);
+		root.addEventListener("change", event => {
+			const input = event.target.closest ? event.target.closest(".binding-input") : undefined;
+			if (!input) return;
+			const operation = input.getAttribute("data-operation");
+			const mode = input.getAttribute("data-mode");
+			try {
+				const codes = hooks.getCodes(hooks.getMachine(), false);
+				applyBinding(pane, mode, operation, parseBinding(input.value, operation, codes.bindings[mode][operation]));
+			} catch (error) {
+				noticeFor(pane, error.message, true);
+				render();
+			}
+		});
+		root.addEventListener("click", event => {
+			const target = event.target;
+			if (!target || !target.getAttribute) return;
+			if (target.getAttribute("data-undo") && undo) {
+				undo.codes.bindings[undo.mode] = undo.bindings;
+				undo = undefined;
+				hooks.markDirty();
+				render();
+				noticeFor(pane, "Undone.");
+			} else if (target.getAttribute("data-reset")) {
+				const operation = target.getAttribute("data-reset");
+				const mode = target.getAttribute("data-mode");
+				applyBinding(pane, mode, operation, copy(reference(mode, operation)));
+			} else if (target.hasAttribute && target.hasAttribute("data-binding-reset-all")) {
+				const machine = hooks.getMachine();
+				const codes = hooks.getCodes(machine, true);
+				const mode = state[pane].mode;
+				const before = copy(codes.bindings[mode]);
+				for (const operation of operationsFor(pane, mode)) codes.bindings[mode][operation] = copy(reference(mode, operation));
+				undo = { pane, mode, codes, bindings: before };
+				hooks.markDirty();
+				render();
+				noticeFor(pane, "Reset to the FANUC / ISO defaults.", false, true);
+			} else if (target.getAttribute("data-binding-mode")) {
+				state[pane].mode = target.getAttribute("data-binding-mode");
+				render();
+			} else if (target.getAttribute("data-codex")) {
+				event.preventDefault();
+				hooks.openCodex(target.getAttribute("data-codex"));
+			}
+		});
+		part(pane, "[data-binding-search]").addEventListener("input", event => {
+			state[pane].search = String(event.target.value || "").trim().toLowerCase();
+			render();
+		});
+	}
+	return { render, parseBinding, formatBinding };
+}
+
+module.exports = { getBindingTableData, serializeProfile, BINDING_TABLE_STYLES, renderBindingTablePanes, bindingTableClient, REFERENCE_PROFILE_ID };

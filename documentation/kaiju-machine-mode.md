@@ -79,6 +79,17 @@ off and an empty custom-timing list. The page does not show the source path.
 and offers **Copy settings from** any existing profile; **Duplicate** preselects
 the current profile as the source. Copies are independent. **Save profiles**
 writes custom profiles to `kaijuNC.machineProfiles.customProfiles`.
+**Controls and Cycles tabs** (`bindingTable.js`) put the keybinding table on the
+machine page. The client function is injected with `Function.prototype.toString`
+(one source for the logic) and edits the selected machine's own G-code profile:
+the first edit to a machine using a built-in profile copies it to
+`<machine id>-codes` and points the machine at it. Rows show the FANUC / ISO
+reference, a changed marker and Reset; taking another function's code clears it
+there with an Undo notice; a search box and mill/lathe tabs (Automatic machines
+only) filter rows; cycle rows show their support level and an allowlisted Codex
+link. Saving writes `kaijuNC.gCodeDialect.customProfiles` before the machines.
+The separate G-code Profiles editor remains for one release.
+
 **Use this machine** saves pending edits and makes the selected machine the
 current machine for every program (`setCurrentMachine`), visibly confirming it.
 

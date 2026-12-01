@@ -204,8 +204,10 @@ function runPage(data) {
 	new Function(script);
 	const elements = new Map();
 	function element() {
-		return { value: '', checked: false, disabled: false, children: [], handlers: {}, parentElement: {},
+		return { value: '', checked: false, disabled: false, children: [], handlers: {}, parentElement: {}, parts: {},
 			classList: { toggle() {} }, append(...children) { this.children.push(...children); }, setAttribute(name, value) { this[name] = value; },
+			getAttribute(name) { return this[name] === undefined ? null : this[name]; }, hasAttribute(name) { return this[name] !== undefined; },
+			querySelector(selector) { return this.parts[selector] || (this.parts[selector] = element()); }, querySelectorAll() { return []; },
 			replaceChildren() { this.children = []; }, addEventListener(type, listener) { this.handlers[type] = listener; },
 			focus() {}, reportValidity() { return true; } };
 	}
