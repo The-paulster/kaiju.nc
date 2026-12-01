@@ -122,3 +122,13 @@ test("moves made while cutter or nose radius compensation is on say the programm
 	const geometry = motionRows("G17 G90 G0 X0 Y0 Z0\nG41 D1 G1 X10. F100.").at(-1);
 	assert.deepEqual([geometry.points.at(-1).x, geometry.points.at(-1).y], [10, 0], "the drawn path itself is unchanged");
 });
+
+test("a caller that leaves out the feed mode gets the machine type's usual default", () => {
+	const source = "G17 G90\nG0 X0 Y0 Z0\nG1 X10. F100.\nM30";
+	const row = options => motion.analyzeVisionRange(makeDocument(source), undefined, { gCodeDialectId: "fanucIso", rapidRate: 1000, ...options }).rows.find(candidate => candidate.lineNumber === 3);
+	assert.equal(row({ machineMode: "mill" }).timeSeconds, 6, "a mill feeds per minute");
+	assert.ok(Number.isNaN(row({ machineMode: "latheDiameter" }).timeSeconds), "a lathe feeds per revolution, with no spindle speed here");
+	assert.ok(Number.isNaN(row({ machineMode: "mill", defaultFeedMode: "perRev" }).timeSeconds), "an explicit setting still wins");
+	const status = motion.getModalStateAtLine(makeDocument(source), 2, { machineMode: "mill", gCodeDialectId: "fanucIso" });
+	assert.equal(status.feedMode, "perMinute", "the bottom bar agrees");
+});

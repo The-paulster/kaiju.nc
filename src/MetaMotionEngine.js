@@ -216,7 +216,7 @@ function makeInitialState(options = {}) {
 		cannedCycle: undefined,
 		cannedCycleRetractMode: "initial",
 		feed: undefined,
-		feedMode: options.defaultFeedMode === "perMinute" ? "perMinute" : "perRev",
+		feedMode: getStartupFeedMode(options),
 		spindleMode: options.startupSpindleMode === "css" ? "css" : "fixed",
 		rpm: undefined,
 		cssSurfaceSpeed: undefined,
@@ -230,11 +230,18 @@ function makeInitialState(options = {}) {
 	};
 }
 
+// The machine profile always supplies defaultFeedMode; a caller that leaves it
+// out gets the usual default for the machine type instead of a lathe's.
+function getStartupFeedMode(options = {}) {
+	if (options.defaultFeedMode === "perMinute" || options.defaultFeedMode === "perRev") return options.defaultFeedMode;
+	return options.machineMode === "mill" ? "perMinute" : "perRev";
+}
+
 function makeInitialStatusModalState(options = {}) {
 	const statusState = new Map();
 	setDefaultDialectStatusEntry(
 		statusState,
-		options.defaultFeedMode === "perMinute" ? G_CODE_OPERATIONS.FEED_PER_MINUTE : G_CODE_OPERATIONS.FEED_PER_REVOLUTION,
+		getStartupFeedMode(options) === "perMinute" ? G_CODE_OPERATIONS.FEED_PER_MINUTE : G_CODE_OPERATIONS.FEED_PER_REVOLUTION,
 		options
 	);
 	setDefaultDialectStatusEntry(statusState, options.startupSpindleMode === "css" ? G_CODE_OPERATIONS.SPINDLE_CSS : G_CODE_OPERATIONS.SPINDLE_FIXED_RPM, options);
