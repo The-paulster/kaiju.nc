@@ -226,7 +226,7 @@ function list() {
   const button = document.createElement('button'); button.type = 'button'; button.className = 'choice' + (profile.id === selectedId ? ' selected' : '');
   button.textContent = profile.label; button.title = profile.label; button.disabled = busy;
   const small = document.createElement('small');
-  small.textContent = [profile.id === 'generic' ? 'Built in' : '', profile.id === defaultId ? 'Default' : '', profile.id === currentId ? 'This program' : ''].filter(Boolean).join(' · ');
+  small.textContent = [profile.id === 'generic' ? 'Built in' : '', profile.id === defaultId ? 'Current machine' : '', profile.id === currentId && currentId !== defaultId ? 'This program' : '', profile.shortName ? '“' + profile.shortName + '”' : ''].filter(Boolean).join(' · ');
   button.append(small); button.onclick = () => { selectedId = profile.id; render(); }; byId('profileList').append(button);
  }
 }
