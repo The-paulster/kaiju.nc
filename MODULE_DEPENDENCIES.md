@@ -119,6 +119,9 @@ flowchart TD
 	machineFeature --> profileEditor[kaijuMachineMode/profileEditor.js]
 	machineFeature --> machineProfileEditor[kaijuMachineMode/machineProfileEditor.js]
 	machineFeature --> machinePicker[kaijuMachineMode/machinePicker.js]
+	machineProfileEditor --> bindingTable[kaijuMachineMode/bindingTable.js]
+	bindingTable --> dialect
+	bindingTable --> canned
 	machinePicker --> machine
 	machinePicker --> presets[MetaMachinePresets/index.js]
 	machine --> presets

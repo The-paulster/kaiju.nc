@@ -232,6 +232,13 @@ async function checkProfileUI(browser, request, artifacts) {
       }
       await frame.locator('#save').click();
       await retry(async () => assert.match(await frame.locator('#notice').innerText(), /Profiles saved/), 'Save the shared work reference shift');
+      // The keybinding table lives on the machine page.
+      await frame.locator('#controlsTab').click();
+      assert.equal(await frame.locator('#controlsBody input[data-operation="motion.referenceReturn"]').inputValue(), 'G28');
+      await frame.locator('#cyclesTab').click();
+      assert.match(await frame.locator('#cyclesBody').innerText(), /Drilling - FANUC/);
+      await frame.locator('body').screenshot({path:path.join(artifacts, 'profile-cycles.png')});
+      await frame.locator('#machineTab').click();
     }
     await frame.locator('body').screenshot({path:path.join(artifacts, `profile-${request.phase}.png`)});
     return;

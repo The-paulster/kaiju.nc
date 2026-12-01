@@ -2,10 +2,12 @@
 // defaults, and per-program selection belong to MetaMachineMode.
 const vscode = require("vscode");
 const { randomBytes } = require("crypto");
-const { getGCodeDialectProfiles } = require("../MetaGCodeDialect");
+const { getGCodeDialectProfiles, normalizeCustomGCodeDialectProfiles } = require("../MetaGCodeDialect");
+const { getCannedCycle } = require("../MetaCannedCycles");
+const { getBindingTableData, BINDING_TABLE_STYLES, renderBindingTablePanes, bindingTableClient } = require("./bindingTable");
 const {
 	getMachineProfiles, getDefaultMachineProfileId, getMachineModeForDocument,
-	saveMachineProfiles, setCurrentMachine
+	saveMachineProfiles, setCurrentMachine, getProfileConfigurationTarget
 } = require("../MetaMachineMode");
 const { reloadConfiguredGCodeDialectProfiles } = require("./profileEditor");
 
@@ -36,14 +38,20 @@ function registerMachineProfileEditor(context) {
 		const mode = getMachineModeForDocument(document);
 		const inspected = vscode.workspace.getConfiguration("kaijuNC.machineProfiles", document.uri).inspect?.("customProfiles");
 		const scope = inspected?.workspaceFolderValue !== undefined ? "Workspace Folder" : inspected?.workspaceValue !== undefined ? "Workspace" : "User";
-		const panel = vscode.window.createWebviewPanel("kaijuMachineProfiles", "KAIJU Machine Profiles", vscode.ViewColumn.Beside, { enableScripts: true, retainContextWhenHidden: true });
+		const panel = vscode.window.createWebviewPanel("kaijuMachineProfiles", "KAIJU Machines", vscode.ViewColumn.Beside, { enableScripts: true, retainContextWhenHidden: true });
 		panels.set(key, panel);
 		context.subscriptions.push(panel);
 		panel.onDidDispose(() => panels.delete(key));
 		panel.webview.html = renderMachineProfilesHtml({ profiles, dialects: getGCodeDialectProfiles().map(({ id, label }) => ({ id, label })),
-			defaultId: getDefaultMachineProfileId(document), currentId: mode.machineProfile.id, tab: options.tab, scope });
+			defaultId: getDefaultMachineProfileId(document), currentId: mode.machineProfile.id, tab: options.tab, scope,
+			bindings: getBindingTableData() });
 		let busy = false;
 		panel.webview.onDidReceiveMessage(async message => {
+			if (message && message.type === "openCodex") {
+				// Allowlisted topics only, never arbitrary paths.
+				if (message.topic === "cannedCycles" || getCannedCycle(message.topic)) await vscode.commands.executeCommand("kaijuNC.codex", message.topic);
+				return;
+			}
 			if (!message || !["save", "use", "default"].includes(message.type) || busy) return;
 			busy = true;
 			try {
@@ -51,6 +59,9 @@ function registerMachineProfileEditor(context) {
 				const error = reloadConfiguredGCodeDialectProfiles(document);
 				if (error) throw new Error(error);
 				if (!["generic", ...(Array.isArray(message.profiles) ? message.profiles.map(profile => profile && profile.id) : [])].includes(message.selectedId)) throw new Error("Select an existing machine profile.");
+				// The Controls and Cycles tabs edit each machine's own bindings:
+				// save those first so the machines' references are valid.
+				if (Array.isArray(message.gCodeProfiles)) await saveMachineBindings(document, message.gCodeProfiles);
 				await saveMachineProfiles(document, message.profiles);
 				let notice = "Profiles saved.";
 				// One current machine for every program ("I'm on this machine").
@@ -66,14 +77,24 @@ function registerMachineProfileEditor(context) {
 	}));
 }
 
+async function saveMachineBindings(document, gCodeProfiles) {
+	const profiles = gCodeProfiles.map(({ builtIn, ...profile }) => profile);
+	normalizeCustomGCodeDialectProfiles(profiles);
+	const config = vscode.workspace.getConfiguration("kaijuNC.gCodeDialect", document.uri);
+	await config.update("customProfiles", profiles, getProfileConfigurationTarget(config, "customProfiles"));
+	const error = reloadConfiguredGCodeDialectProfiles(document);
+	if (error) throw new Error(error);
+}
+
 function renderMachineProfilesHtml(data) {
 	const nonce = randomBytes(18).toString("base64");
 	const { program, ...profileData } = data;
+	if (!profileData.bindings) profileData.bindings = getBindingTableData();
 	const initial = JSON.stringify(profileData).replace(/</g, "\\u003c");
 	return `<!DOCTYPE html>
 <html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-${nonce}';">
-<title>KAIJU Machine Profiles</title><style>
+<title>KAIJU Machines</title><style>
 :root { color-scheme: light dark; }
 body { margin:0; font-family:var(--vscode-font-family); color:var(--vscode-foreground); background:var(--vscode-editor-background); }
 main { display:grid; grid-template-columns:220px minmax(0,1fr); min-height:100vh; }
@@ -96,20 +117,26 @@ input[type=checkbox] { width:auto; } textarea { resize:vertical; }
 #notice { margin:8px 0; } #notice.error { color:var(--vscode-errorForeground); }
 #createForm { padding:8px; border:1px solid var(--vscode-panel-border); margin:8px 0; }
 #createForm label { display:block; margin:6px 0; } [hidden] { display:none!important; }
+${BINDING_TABLE_STYLES}
 @media(max-width:650px) { main { grid-template-columns:1fr; } aside { border-right:0; border-bottom:1px solid var(--vscode-panel-border); } .field { grid-template-columns:1fr; gap:4px; } }
 </style></head><body>
 <script nonce="${nonce}" type="application/json" id="profileData">${initial}</script>
-<main><aside><h1>Machine profiles</h1><p>Saved in: ${["User", "Workspace", "Workspace Folder"].includes(data.scope) ? data.scope : "User"}</p><div class="actions"><button id="newProfile">New</button><button id="copyProfile">Duplicate</button></div>
+<main><aside><h1>Machines</h1><p>Saved in: ${["User", "Workspace", "Workspace Folder"].includes(data.scope) ? data.scope : "User"}</p><div class="actions"><button id="newProfile">New</button><button id="copyProfile">Duplicate</button></div>
 <div id="createForm" hidden><label for="newName">Name</label><input id="newName" maxlength="80"><label for="copyFrom">Copy settings from</label><select id="copyFrom"></select><div class="actions"><button id="createProfile" class="primary">Create</button><button id="cancelCreate">Cancel</button></div></div>
 <div id="profileList"></div></aside>
 <section><h1 id="heading"></h1>
 <div class="actions"><button id="save" class="primary" disabled>Save profiles</button><button id="use" class="primary" title="Every program is checked, drawn and timed as the current machine">Use this machine</button></div>
 <div id="notice" role="status" aria-live="polite"></div>
 <form id="fields">
-<div class="field"><label for="label">Profile name</label><input id="label" maxlength="80" required></div>
+<div class="field"><label for="label">Machine name</label><input id="label" maxlength="80" required></div>
 <div class="field"><label for="description">Description</label><textarea id="description" maxlength="240" rows="2"></textarea></div>
-<div class="tabs" role="tablist" aria-label="Profile settings"><button id="machineTab" type="button" role="tab" aria-controls="machinePane" aria-selected="true" class="primary">Machine</button><button id="timingTab" type="button" role="tab" aria-controls="timingPane" aria-selected="false">Timing</button><button id="offsetsTab" type="button" role="tab" aria-controls="offsetsPane" aria-selected="false">Offsets</button></div>
+<div class="tabs" role="tablist" aria-label="Profile settings"><button id="machineTab" type="button" role="tab" aria-controls="machinePane" aria-selected="true" class="primary">Machine</button><button id="timingTab" type="button" role="tab" aria-controls="timingPane" aria-selected="false">Timing</button><button id="offsetsTab" type="button" role="tab" aria-controls="offsetsPane" aria-selected="false">Offsets</button><button id="controlsTab" type="button" role="tab" aria-controls="controlsPane" aria-selected="false">Controls</button><button id="cyclesTab" type="button" role="tab" aria-controls="cyclesPane" aria-selected="false">Cycles</button></div>
 <div id="machinePane" role="tabpanel" aria-labelledby="machineTab">
+<h2>Identity</h2>
+<div class="field"><label for="shortName">Short name</label><input id="shortName" maxlength="24" placeholder="Lathe 3"></div>
+<p class="help">Shown in the bottom bar, so you always know which machine you're on. Leave it empty to show the full name.</p>
+<div class="field"><label for="control">Control</label><input id="control" maxlength="80" placeholder="FANUC 0i-TF Plus"></div>
+<div class="field"><label for="source">Source</label><input id="source" maxlength="300" placeholder="Where these settings came from, e.g. the machine's programming manual"></div>
 <h2>General</h2>
 <div class="field"><label for="machineMode">Machine type</label><select id="machineMode"><option value="auto">Automatic</option><option value="mill">Mill</option><option value="latheDiameter">Lathe (Diameter)</option><option value="latheRadius">Lathe (Radius)</option></select></div>
 <div class="field"><label for="gCodeDialectId">G-code profile</label><select id="gCodeDialectId"></select></div>
@@ -164,6 +191,7 @@ ${['X','Y','Z'].map(axis => `<div class="field"><label for="workShift${axis}">${
 ${['G54','G55','G56','G57','G58','G59'].map(code => `<tr><th>${code}</th>${['x','y','z','c'].map(axis => `<td><input id="offset-${code}-${axis}" aria-label="${code} ${axis.toUpperCase()} offset" type="number" step="any" required></td>`).join('')}</tr>`).join('')}
 </tbody></table>
 </div>
+${renderBindingTablePanes()}
 </form></section></main>
 <script nonce="${nonce}">
 const api = acquireVsCodeApi();
@@ -172,7 +200,7 @@ const byId = id => document.getElementById(id);
 const copy = value => JSON.parse(JSON.stringify(value));
 let profiles = copy(initial.profiles), selectedId = initial.currentId, defaultId = initial.defaultId, currentId = initial.currentId;
 let dirty = false, busy = false;
-const keys = ['label','description','machineMode','gCodeDialectId','rapidRate','toolChangeSeconds','extraStationSeconds','cAxisCoordinates','cAxisResetOnDisable','requiresSemicolons','requiresPercentDelimiters','cssSurfaceSpeedUnit','maxSpindleRpm','cAxisTravel','rotaryFeedRule','rotaryFeedScale','startupFeedMode','startupPlane','startupDistanceMode','startupSpindleMode','turretStationCount','turretIndexing','rapidX','rapidY','rapidZ','rapidC'];
+const keys = ['label','shortName','control','source','description','machineMode','gCodeDialectId','rapidRate','toolChangeSeconds','extraStationSeconds','cAxisCoordinates','cAxisResetOnDisable','requiresSemicolons','requiresPercentDelimiters','cssSurfaceSpeedUnit','maxSpindleRpm','cAxisTravel','rotaryFeedRule','rotaryFeedScale','startupFeedMode','startupPlane','startupDistanceMode','startupSpindleMode','turretStationCount','turretIndexing','rapidX','rapidY','rapidZ','rapidC'];
 const axisKeys = { rapidX: 'x', rapidY: 'y', rapidZ: 'z', rapidC: 'c' };
 const shiftKeys = { workShiftX: 'x', workShiftY: 'y', workShiftZ: 'z' };
 keys.push(...Object.keys(shiftKeys));
@@ -209,10 +237,11 @@ function render() {
   if (offsetKeys[key]) { const {code, axis} = offsetKeys[key]; byId(key).value = profile.workOffsets?.[code]?.[axis] ?? 0; }
   else if (shiftKeys[key]) byId(key).value = profile.workReferenceShift?.[shiftKeys[key]] ?? 0;
   else if (checkboxes.has(key)) byId(key).checked = profile[key] === true;
-  else byId(key).value = axisKeys[key] ? (profile.rapidRates && profile.rapidRates[axisKeys[key]]) ?? '' : profile[key];
+  else byId(key).value = axisKeys[key] ? (profile.rapidRates && profile.rapidRates[axisKeys[key]]) ?? '' : profile[key] ?? '';
  }
  feedHelp();
  renderTimes(); list(); controls();
+ if (typeof bindingTable !== 'undefined') bindingTable.render();
 }
 function feedHelp() {
  const help = {
@@ -225,7 +254,7 @@ function feedHelp() {
  byId('rotaryFeedScale').parentElement.hidden = selected().rotaryFeedRule !== 'scaledDegrees';
 }
 function setTab(tab) {
- for (const name of ['machine','timing','offsets']) {
+ for (const name of ['machine','timing','offsets','controls','cycles']) {
   byId(name + 'Pane').hidden = name !== tab;
   byId(name + 'Tab').setAttribute('aria-selected', String(name === tab));
   byId(name + 'Tab').classList.toggle('primary', name === tab);
@@ -234,6 +263,37 @@ function setTab(tab) {
 byId('machineTab').onclick = () => setTab('machine');
 byId('timingTab').onclick = () => setTab('timing');
 byId('offsetsTab').onclick = () => setTab('offsets');
+byId('controlsTab').onclick = () => setTab('controls');
+byId('cyclesTab').onclick = () => setTab('cycles');
+// Each machine's G-code bindings, edited in the Controls and Cycles tabs.
+let codeProfiles = copy(initial.bindings.customs), codesDirty = false;
+function getCodes(machine, forEdit) {
+ const builtIns = initial.bindings.builtIns;
+ let codes = codeProfiles.find(profile => profile.id === machine.gCodeDialectId) || builtIns.find(profile => profile.id === machine.gCodeDialectId) || builtIns[0];
+ if (forEdit && codes.builtIn) {
+  const takenIds = new Set([...codeProfiles.map(profile => profile.id), ...builtIns.map(profile => profile.id)]);
+  let id = (machine.id + '-codes').slice(0, 80);
+  for (let n = 2; takenIds.has(id); n++) id = (machine.id + '-codes-' + n).slice(0, 80);
+  const takenLabels = new Set(codeProfiles.map(profile => profile.label.toLowerCase()));
+  let label = machine.label + ' codes';
+  for (let n = 2; takenLabels.has(label.toLowerCase()); n++) label = machine.label + ' codes (' + n + ')';
+  codes = { id, label, description: 'Bindings for ' + machine.label + ', started from ' + codes.label + '.', builtIn: false, bindings: copy(codes.bindings) };
+  codeProfiles.push(codes);
+  machine.gCodeDialectId = id;
+  option(byId('gCodeDialectId'), id, label);
+  byId('gCodeDialectId').value = id;
+  codesDirty = true;
+ }
+ return codes;
+}
+const bindingTable = (${bindingTableClient.toString()})({
+ data: initial.bindings,
+ getMachine: () => selected(),
+ getCodes,
+ isLocked: () => busy,
+ markDirty: () => { codesDirty = true; markDirty(); },
+ openCodex: topic => api.postMessage({ type: 'openCodex', topic })
+});
 function draftTimes(profile) {
  if (!timingDrafts.has(profile.id)) timingDrafts.set(profile.id, Object.entries(profile.customTimes || {}).map(([code, seconds]) => ({ code, seconds })));
  return timingDrafts.get(profile.id);
@@ -276,6 +336,7 @@ for (const key of keys) byId(key).addEventListener('input', () => {
  else if (axisKeys[key]) { selected().rapidRates = { ...selected().rapidRates, [axisKeys[key]]: byId(key).value === '' ? null : Number(byId(key).value) }; }
  else selected()[key] = checkboxes.has(key) ? byId(key).checked : numeric.has(key) ? (byId(key).value === '' ? null : Number(byId(key).value)) : byId(key).value;
  if (key === 'rotaryFeedRule') feedHelp();
+ if (key === 'gCodeDialectId' || key === 'machineMode' || key === 'label') bindingTable.render();
  dirty = true; byId('heading').textContent = selected().label; list(); controls();
 });
 function send(type) {
@@ -298,7 +359,7 @@ function send(type) {
  }
  if (!byId('fields').reportValidity()) return;
  busy = true; notice('Saving…'); controls(); list();
- api.postMessage({ type, profiles: output, selectedId });
+ api.postMessage({ type, profiles: output, selectedId, gCodeProfiles: codesDirty ? codeProfiles : undefined });
 }
 byId('save').onclick = () => send('save'); byId('use').onclick = () => send('use');
 byId('fields').onsubmit = event => event.preventDefault();
@@ -306,7 +367,7 @@ window.addEventListener('message', event => {
  const message = event.data;
  if (message && message.type === 'showTab' && message.tab === 'timing') { setTab('timing'); return; }
  if (!message || !['saved','error'].includes(message.type)) return;
- busy = false; if (message.type === 'saved') { dirty = false; defaultId = message.defaultId; currentId = message.currentId; }
+ busy = false; if (message.type === 'saved') { dirty = false; codesDirty = false; defaultId = message.defaultId; currentId = message.currentId; }
  notice(message.notice, message.type === 'error'); controls(); list();
 });
 for (const dialect of initial.dialects) option(byId('gCodeDialectId'), dialect.id, dialect.label);
@@ -314,7 +375,7 @@ for (const id of new Set(profiles.map(profile => profile.gCodeDialectId))) {
  if (!initial.dialects.some(dialect => dialect.id === id)) option(byId('gCodeDialectId'), id, 'Unavailable: ' + id);
 }
 render();
-setTab(initial.tab === 'timing' ? 'timing' : 'machine');
+setTab(['timing','offsets','controls','cycles'].includes(initial.tab) ? initial.tab : 'machine');
 </script></body></html>`;
 }
 
