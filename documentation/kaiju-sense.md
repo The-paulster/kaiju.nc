@@ -80,6 +80,12 @@ Keep its subfeatures separate: N-label navigation is `nLabels.js`; ambiguous
 fork notifications are `fork.js`; macro hovers are `macro.js`; macro history is
 `macroHistory.js`; motion hovers are `hover.js`; cursor status is `statusBar.js`.
 
+Cursor status and motion hovers read `MetaMotionEngine.getModalStateAtLine` and
+`estimateMotionAtLine`, which keep a walk snapshot every 500 lines per document
+version, so moving the cursor costs only the lines in between. The status bar
+reports each edit's first changed line through `noteDocumentEdit`, which keeps
+the snapshots above it, and waits 120 ms after typing before refreshing.
+
 Unavailable selected profiles expose a shared profile error. Machine-derived
 analysis is suppressed until repaired; Alert reports the reason, the configuration
 status opens Profiles, and reports present a repair state instead of fallback results.

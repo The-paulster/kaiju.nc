@@ -47,34 +47,17 @@ const { makeCycleSitePosition, applyCannedCyclePositionUpdate, getCannedCycleTop
 
 function estimateMotionAtLine(document, targetLineNumber, hoveredMotion, options) {
 	if (getMotionProfileError(options)) return undefined;
-	options = { ...options };
-	const state = makeInitialState(options);
-	const macroValues = new Map();
-	const macroAliases = buildMacroAliasMap(document);
-
-	for (let lineNumber = 0; lineNumber <= targetLineNumber; lineNumber++) {
-		const line = document.lineAt(lineNumber).text;
-		const codeLine = maskProtectedRanges(line);
-
-		trackMacroAssignments(codeLine, macroValues, macroAliases);
-
-		const words = parseWords(codeLine, macroValues, macroAliases);
-		const motionCode = getMotionCode(words, options);
-
-		applyModalState(words, motionCode, state, options);
-
-		if (lineNumber === targetLineNumber) {
-			if (motionCode !== hoveredMotion.code || !HOVER_MOTION_CODES.has(motionCode) || isCoordinateSettingLine(words, options)) {
-				return undefined;
-			}
-
-			return estimateMotion(words, motionCode, state, options);
-		}
-
-		applyPositionUpdate(words, state, options);
+	if (targetLineNumber < 0 || targetLineNumber >= document.lineCount) return undefined;
+	const walk = getLineWalkBefore(document, targetLineNumber, options, "motion");
+	const codeLine = maskProtectedRanges(document.lineAt(targetLineNumber).text);
+	trackMacroAssignments(codeLine, walk.macroValues, walk.macroAliases);
+	const words = parseWords(codeLine, walk.macroValues, walk.macroAliases);
+	const motionCode = getMotionCode(words, walk.options);
+	applyModalState(words, motionCode, walk.state, walk.options);
+	if (motionCode !== hoveredMotion.code || !HOVER_MOTION_CODES.has(motionCode) || isCoordinateSettingLine(words, walk.options)) {
+		return undefined;
 	}
-
-	return undefined;
+	return estimateMotion(words, motionCode, walk.state, walk.options);
 }
 
 // Status-bar read model only. This intentionally reuses the same G-code modal
@@ -83,25 +66,8 @@ function estimateMotionAtLine(document, targetLineNumber, hoveredMotion, options
 // unrelated status-only groups remain in MetaModalDefs.json.
 function getModalStateAtLine(document, targetLineNumber, options = {}) {
 	if (getMotionProfileError(options)) return { modalGroups: [], profileError: getMotionProfileError(options) };
-	options = { ...options };
-	const state = makeInitialState(options);
-	const statusState = makeInitialStatusModalState(options);
-	const macroValues = new Map();
-	const macroAliases = buildMacroAliasMap(document);
 	const lastLineNumber = Math.min(Math.max(targetLineNumber, 0), document.lineCount - 1);
-
-	for (let lineNumber = 0; lineNumber <= lastLineNumber; lineNumber++) {
-		const line = document.lineAt(lineNumber).text;
-		const codeLine = maskProtectedRanges(line);
-
-		trackMacroAssignments(codeLine, macroValues, macroAliases);
-
-		const words = parseWords(codeLine, macroValues, macroAliases);
-		const motionCode = getMotionCode(words, options);
-
-		applyModalState(words, motionCode, state, options);
-		applyStatusModalState(words, statusState, options);
-	}
+	const { state, statusState } = getLineWalkBefore(document, lastLineNumber + 1, options, "status");
 
 	return {
 		motionCode: state.motionCode,
@@ -111,6 +77,115 @@ function getModalStateAtLine(document, targetLineNumber, options = {}) {
 		cAxisMode: state.cAxisMode,
 		modalGroups: getStatusModalEntries(statusState)
 	};
+}
+
+// Cursor-following reads (status bar, hover) walk the program from the top.
+// Each document keeps a snapshot every few hundred lines plus the live walk,
+// so moving the cursor costs only the lines in between. noteDocumentEdit keeps
+// the snapshots that come before an edit, so typing doesn't restart the walk.
+const LINE_WALK_CHECKPOINT_INTERVAL = 500;
+const lineWalkCaches = new WeakMap();
+
+function getLineWalkBefore(document, targetLineNumber, options, kind) {
+	const optionsKey = JSON.stringify(options);
+	let caches = lineWalkCaches.get(document);
+	if (!caches) {
+		caches = {};
+		lineWalkCaches.set(document, caches);
+	}
+	let cache = caches[kind];
+	if (!cache || cache.version !== document.version || cache.optionsKey !== optionsKey || cache.lineCount !== document.lineCount) {
+		cache = caches[kind] = {
+			version: document.version,
+			optionsKey,
+			lineCount: document.lineCount,
+			macroAliases: buildMacroAliasMap(document),
+			checkpoints: new Map(),
+			live: undefined
+		};
+	}
+	// Start from whichever is closest below the target: the live walk or a snapshot.
+	let best = 0;
+	for (const line of cache.checkpoints.keys()) {
+		if (line <= targetLineNumber && line > best) best = line;
+	}
+	let walk = cache.live && cache.live.line <= targetLineNumber && cache.live.line >= best ? cache.live : undefined;
+	if (!walk) {
+		walk = best ? { line: best, ...cloneLineWalk(cache.checkpoints.get(best)) } : makeLineWalk(options, kind);
+	}
+	while (walk.line < targetLineNumber && walk.line < document.lineCount) {
+		stepLineWalk(document, walk, cache.macroAliases, kind);
+		walk.line++;
+		if (walk.line % LINE_WALK_CHECKPOINT_INTERVAL === 0 && !cache.checkpoints.has(walk.line)) {
+			cache.checkpoints.set(walk.line, cloneLineWalk(walk));
+		}
+	}
+	cache.live = walk;
+	return { ...cloneLineWalk(walk), macroAliases: cache.macroAliases };
+}
+
+function makeLineWalk(options, kind) {
+	const walkOptions = { ...options };
+	return {
+		line: 0,
+		options: walkOptions,
+		state: makeInitialState(walkOptions),
+		statusState: kind === "status" ? makeInitialStatusModalState(walkOptions) : undefined,
+		macroValues: new Map()
+	};
+}
+
+function stepLineWalk(document, walk, macroAliases, kind) {
+	const codeLine = maskProtectedRanges(document.lineAt(walk.line).text);
+	trackMacroAssignments(codeLine, walk.macroValues, macroAliases);
+	const words = parseWords(codeLine, walk.macroValues, macroAliases);
+	const motionCode = getMotionCode(words, walk.options);
+	applyModalState(words, motionCode, walk.state, walk.options);
+	if (kind === "status") applyStatusModalState(words, walk.statusState, walk.options);
+	else applyPositionUpdate(words, walk.state, walk.options);
+}
+
+function cloneLineWalk(walk) {
+	return {
+		options: cloneWalkValue(walk.options),
+		state: cloneWalkValue(walk.state),
+		statusState: cloneWalkValue(walk.statusState),
+		macroValues: new Map(walk.macroValues)
+	};
+}
+
+function cloneWalkValue(value) {
+	if (value === null || typeof value !== "object" || Object.isFrozen(value)) return value;
+	if (value instanceof Map) return new Map([...value].map(([key, entry]) => [key, cloneWalkValue(entry)]));
+	if (value instanceof Set) return new Set(value);
+	if (Array.isArray(value)) return value.map(cloneWalkValue);
+	const copy = {};
+	for (const key of Object.keys(value)) copy[key] = cloneWalkValue(value[key]);
+	return copy;
+}
+
+// Called by editor features when text changes. Lines before firstChangedLine
+// are unchanged, so walk snapshots up to that line stay valid. Alias
+// definitions can change anywhere; if they did, start again.
+function noteDocumentEdit(document, firstChangedLine) {
+	const caches = lineWalkCaches.get(document);
+	if (!caches) return;
+	const aliases = buildMacroAliasMap(document);
+	const aliasKey = JSON.stringify([...aliases]);
+	for (const kind of Object.keys(caches)) {
+		const cache = caches[kind];
+		if (JSON.stringify([...cache.macroAliases]) !== aliasKey || !Number.isInteger(firstChangedLine) || firstChangedLine < 0) {
+			delete caches[kind];
+			continue;
+		}
+		for (const line of [...cache.checkpoints.keys()]) {
+			if (line > firstChangedLine) cache.checkpoints.delete(line);
+		}
+		if (cache.live && cache.live.line > firstChangedLine) cache.live = undefined;
+		cache.version = document.version;
+		cache.lineCount = document.lineCount;
+		cache.macroAliases = aliases;
+	}
 }
 
 function makeInitialState(options = {}) {
@@ -2784,6 +2859,7 @@ function formatTime(seconds) {
 module.exports = {
 	parseWords,
 	estimateMotionAtLine,
+	noteDocumentEdit,
 	getMotionCodeForGCode,
 	analyzeArcAtLine,
 	analyzeArcsInDocument,

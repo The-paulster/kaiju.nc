@@ -93,7 +93,7 @@ Use `MetaMotionEngine` for all motion/modal interpretation:
 | Consumer need | API |
 | --- | --- |
 | Cursor hover | `estimateMotionAtLine` and `getMotionCodeForGCode` |
-| Cursor modal status | `getModalStateAtLine` |
+| Cursor modal status | `getModalStateAtLine` (cached walk; report edits with `noteDocumentEdit`) |
 | Arc diagnostics | `analyzeArcAtLine` or one-pass `analyzeArcsInDocument` |
 | Authored address words | `parseWords(codeLine, macroValues?, macroAliases?)` returns `{ letter, raw, value, start, end }` with exclusive end; pass offset-preserving masked text. It skips macro names, standalone bracket expressions, and multi-letter identifiers. Static consumers should limit checks to literal values; macro values require execution context. |
 | Cycle-time report | `analyzeChronobladeRange` |
