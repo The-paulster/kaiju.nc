@@ -335,20 +335,22 @@ function formatGCodeBinding(candidate, options = {}) {
 	return `${candidate.letter || "G"}${code}`;
 }
 
+const NO_OPERATIONS = Object.freeze([]);
+
 function resolveGCodeOperations(words, options = {}) {
+	if (!words || !words.length || !words.some(word => word.letter === "G" || word.letter === "M")) return NO_OPERATIONS;
 	const profile = getGCodeDialectProfile(options.gCodeDialectId);
 	const mode = options.machineMode === "mill" ? "mill" : "lathe";
 	const cacheKey = profile.bindings[mode];
 	const cached = words && resolutionCache.get(words);
 	if (cached && cached.has(cacheKey)) return cached.get(cacheKey);
 	const matches = [];
+	const bindingIndex = getBindingIndex(profile.bindings[mode]);
 
 	for (const word of words || []) {
-		if (!["G", "M"].includes(word.letter) || !Number.isFinite(word.value)) continue;
+		if ((word.letter !== "G" && word.letter !== "M") || !Number.isFinite(word.value)) continue;
 
-		for (const [operation, candidate] of Object.entries(profile.bindings[mode])) {
-			if (!candidate) continue;
-			if ((candidate.letter || "G") !== word.letter) continue;
+		for (const [operation, candidate] of bindingIndex.get(makeBindingKey(word.letter, word.value)) || []) {
 			if (!sameCode(candidate.code, word.value)) continue;
 			if (!candidate.requiredWords.every(letter => hasFiniteWord(words, letter))) continue;
 
@@ -370,6 +372,28 @@ function resolveGCodeOperations(words, options = {}) {
 		if (!cached) resolutionCache.set(words, byProfile);
 	}
 	return resolved;
+}
+
+// Binding tables are replaced, never mutated, when a profile changes, so an
+// index keyed by table identity stays valid for that table's lifetime.
+const bindingIndexes = new WeakMap();
+
+function getBindingIndex(table) {
+	let index = bindingIndexes.get(table);
+	if (index) return index;
+	index = new Map();
+	for (const [operation, candidate] of Object.entries(table || {})) {
+		if (!candidate || !Number.isFinite(Number(candidate.code))) continue;
+		const key = makeBindingKey(candidate.letter || "G", candidate.code);
+		if (!index.has(key)) index.set(key, []);
+		index.get(key).push([operation, candidate]);
+	}
+	if (table && typeof table === "object") bindingIndexes.set(table, index);
+	return index;
+}
+
+function makeBindingKey(letter, code) {
+	return `${letter}${Math.round(Number(code) * 1e6) / 1e6}`;
 }
 
 function hasGCodeOperation(words, operation, options) {

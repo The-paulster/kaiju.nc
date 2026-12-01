@@ -40,6 +40,8 @@ function isInsideRange(index, ranges) {
 
 function maskProtectedRanges(line) {
 	const text = String(line || "");
+	// Most program lines have no comment or angle-bracket text to mask.
+	if (text.indexOf("(") === -1 && text.indexOf("<") === -1) return text;
 	const characters = text.split("");
 
 	for (const range of [...getCommentRanges(text), ...getAngleBracketRanges(text)]) {

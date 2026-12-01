@@ -8,6 +8,12 @@ KAIJU Alert produces editor diagnostics for suspicious G-code and exposes the
 feature's configuration reads. It owns diagnostic construction, severity,
 messages, refresh lifecycle, and false-positive avoidance.
 
+**Refresh timing.** Alert never analyses on every keystroke. After an edit it
+runs a quick pass 250 ms after typing pauses (skipped above 20,000 lines) and
+the full pass, including undefined-alias checks, 900 ms after the last edit.
+Opening or switching to a document, settings and machine changes refresh
+immediately. Edits with no text change (such as saving) don't trigger a pass.
+
 ## Connections
 
 - Consumes `MetaMacroInspection.inspectOrphanMacros` for static undefined uses,
