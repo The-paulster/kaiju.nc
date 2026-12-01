@@ -19,6 +19,9 @@ const { registerKaijuCodex } = require("./kaijuCodex");
 const { registerFileSettings } = require("./kaijuFileSettings");
 
 function activate(context) {
+	// Machine Mode first: it loads saved machine selections that Alert, Sense
+	// and the formatter read as soon as they register.
+	registerKaijuMachineMode(context);
 	registerFormatter(context);
 	registerFormatCommand(context);
 	registerKaijuSense(context);
@@ -28,7 +31,6 @@ function activate(context) {
 	registerChronobladeWebview(context);
 	registerKaijuVisionWebview(context);
 	registerKaijuDecomposition(context);
-	registerKaijuMachineMode(context);
 	registerExecutionTrace(context);
 	registerKaijuTrace(context);
 	registerKaijuRangefinder(context);
