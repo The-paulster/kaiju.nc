@@ -5,7 +5,7 @@ const { randomBytes } = require("crypto");
 const { getGCodeDialectProfiles } = require("../MetaGCodeDialect");
 const {
 	getMachineProfiles, getDefaultMachineProfileId, getMachineModeForDocument,
-	saveMachineProfiles, setMachineProfile, setDefaultMachineProfile
+	saveMachineProfiles, setCurrentMachine
 } = require("../MetaMachineMode");
 const { reloadConfiguredGCodeDialectProfiles } = require("./profileEditor");
 
@@ -53,13 +53,10 @@ function registerMachineProfileEditor(context) {
 				if (!["generic", ...(Array.isArray(message.profiles) ? message.profiles.map(profile => profile && profile.id) : [])].includes(message.selectedId)) throw new Error("Select an existing machine profile.");
 				await saveMachineProfiles(document, message.profiles);
 				let notice = "Profiles saved.";
-				if (message.type === "use") {
-					const selected = await setMachineProfile(document, message.selectedId);
-					notice = `Machine for this program set to ${selected.label}.`;
-				}
-				if (message.type === "default") {
-					await setDefaultMachineProfile(document, message.selectedId);
-					notice = "Default machine profile saved.";
+				// One current machine for every program ("I'm on this machine").
+				if (message.type === "use" || message.type === "default") {
+					const selected = await setCurrentMachine(document, message.selectedId);
+					notice = `${selected ? selected.label : "This machine"} is now the current machine for every program.`;
 				}
 				await panel.webview.postMessage({ type: "saved", notice, defaultId: getDefaultMachineProfileId(document), currentId: getMachineModeForDocument(document).machineProfile.id });
 			} catch (error) {
@@ -106,7 +103,7 @@ input[type=checkbox] { width:auto; } textarea { resize:vertical; }
 <div id="createForm" hidden><label for="newName">Name</label><input id="newName" maxlength="80"><label for="copyFrom">Copy settings from</label><select id="copyFrom"></select><div class="actions"><button id="createProfile" class="primary">Create</button><button id="cancelCreate">Cancel</button></div></div>
 <div id="profileList"></div></aside>
 <section><h1 id="heading"></h1>
-<div class="actions"><button id="save" class="primary" disabled>Save profiles</button><button id="use" class="primary">Use for this program</button><button id="default">Set as default</button></div>
+<div class="actions"><button id="save" class="primary" disabled>Save profiles</button><button id="use" class="primary" title="Every program is checked, drawn and timed as the current machine">Use this machine</button></div>
 <div id="notice" role="status" aria-live="polite"></div>
 <form id="fields">
 <div class="field"><label for="label">Profile name</label><input id="label" maxlength="80" required></div>
@@ -189,8 +186,7 @@ function option(select, value, label) { const node = document.createElement('opt
 function notice(text, error) { byId('notice').textContent = text || ''; byId('notice').classList.toggle('error', !!error); }
 function controls() {
  byId('save').disabled = !dirty || busy;
- byId('use').disabled = busy;
- byId('default').disabled = busy || (selectedId === defaultId && !dirty);
+ byId('use').disabled = busy || (selectedId === defaultId && !dirty);
  for (const id of ['newProfile','copyProfile','createProfile','cancelCreate']) byId(id).disabled = busy;
  for (const key of keys) byId(key).disabled = busy || selected().id === 'generic';
  byId('addTiming').disabled = busy || selected().id === 'generic';
@@ -304,7 +300,7 @@ function send(type) {
  busy = true; notice('Saving…'); controls(); list();
  api.postMessage({ type, profiles: output, selectedId });
 }
-byId('save').onclick = () => send('save'); byId('use').onclick = () => send('use'); byId('default').onclick = () => send('default');
+byId('save').onclick = () => send('save'); byId('use').onclick = () => send('use');
 byId('fields').onsubmit = event => event.preventDefault();
 window.addEventListener('message', event => {
  const message = event.data;

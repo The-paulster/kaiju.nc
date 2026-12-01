@@ -1,0 +1,31 @@
+{
+  "format": "kaiju-machine/1",
+  "preset": {
+    "id": "linuxcnc-mill",
+    "version": 1,
+    "confidence": "Read",
+    "sources": [
+      "LinuxCNC G-code reference (official): https://linuxcnc.org/docs/html/gcode/g-code.html"
+    ]
+  },
+  "machine": {
+    "label": "LinuxCNC mill (also Tormach PathPilot)",
+    "shortName": "LinuxCNC mill",
+    "control": "LinuxCNC",
+    "machineMode": "mill",
+    "gCodeDialectId": "fanucIso",
+    "description": "LinuxCNC drilling cycles G73/G74/G81-G86/G89 with G98/G99. G76 is a lathe threading cycle there, and G87/G88 aren't implemented, so they're unbound.",
+    "source": "LinuxCNC G-code reference (official)"
+  },
+  "gCodeProfile": {
+    "label": "LinuxCNC mill codes",
+    "description": "Bindings for the LinuxCNC mill (also Tormach PathPilot) preset.",
+    "bindings": {
+      "mill": {
+        "cycle.mill.fanuc.fineBoring": null,
+        "cycle.mill.fanuc.backBoring": null,
+        "cycle.mill.fanuc.manualBoring": null
+      }
+    }
+  }
+}

@@ -42,7 +42,15 @@ const vscode = {
 	},
 	window: {
 		showInputBox: async () => undefined
-	}
+	},
+	ThemeColor: class ThemeColor {
+		constructor(id) { this.id = id; }
+	},
+	MarkdownString: class MarkdownString {
+		constructor(value = "", supportThemeIcons = false) { this.value = value; this.supportThemeIcons = supportThemeIcons; }
+		appendMarkdown(text) { this.value += text; return this; }
+	},
+	QuickPickItemKind: { Separator: -1, Default: 0 }
 };
 
 const originalLoad = Module._load;

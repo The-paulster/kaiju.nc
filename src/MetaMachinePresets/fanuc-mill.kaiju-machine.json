@@ -1,0 +1,21 @@
+{
+  "format": "kaiju-machine/1",
+  "preset": {
+    "id": "fanuc-mill",
+    "version": 1,
+    "confidence": "Identified",
+    "sources": [
+      "FANUC Series 0i-F machining-centre operator's manual, B-64604EN-2 (canned cycles chapter)",
+      "FANUC Series 30i/31i/32i-B operator's manual, B-64484EN"
+    ]
+  },
+  "machine": {
+    "label": "FANUC mill (0i-MF / 30i-MB)",
+    "shortName": "FANUC mill",
+    "control": "FANUC 0i-MF / 30i-MB",
+    "machineMode": "mill",
+    "gCodeDialectId": "fanucIso",
+    "description": "FANUC machining centre: G73/G74/G76/G80-G89 drilling cycles with G98/G99 returns; G28, G52 and G92 simulated; G68/G51/G16 and M98/G65 recognised.",
+    "source": "FANUC Series 0i-F machining-centre operator's manual, B-64604EN-2 (canned cycles chapter)"
+  }
+}

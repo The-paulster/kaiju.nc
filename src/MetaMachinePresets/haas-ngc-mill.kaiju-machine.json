@@ -1,0 +1,32 @@
+{
+  "format": "kaiju-machine/1",
+  "preset": {
+    "id": "haas-ngc-mill",
+    "version": 1,
+    "confidence": "Seen",
+    "sources": [
+      "Haas mill G-codes (official): https://haascnc.com/service/online-operator-s-manuals/mill-operator-s-manual/mill---g-codes.html"
+    ]
+  },
+  "machine": {
+    "label": "Haas mill (NGC)",
+    "shortName": "Haas mill",
+    "control": "Haas Next Generation Control",
+    "machineMode": "mill",
+    "gCodeDialectId": "fanucIso",
+    "description": "Haas VF/UMC mills: G77 is back boring (FANUC G87) and G88 isn't used. Haas's variable-peck I/J/K words on G73/G83 aren't simulated yet.",
+    "source": "Haas mill G-codes (official)"
+  },
+  "gCodeProfile": {
+    "label": "Haas mill codes",
+    "description": "Bindings for the Haas mill (NGC) preset.",
+    "bindings": {
+      "mill": {
+        "cycle.mill.fanuc.backBoring": {
+          "code": 77
+        },
+        "cycle.mill.fanuc.manualBoring": null
+      }
+    }
+  }
+}

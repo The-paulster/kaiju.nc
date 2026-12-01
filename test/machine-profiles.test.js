@@ -318,7 +318,7 @@ test("Timing tab supports add/remove entries and independent copies without expo
 	assert.match(node('notice').textContent, /Duplicate/);
 });
 
-test("generated page creates independent copies, selects their controller, and submits save/use/default actions", () => {
+test("generated page creates independent copies, selects their controller, and submits save and use actions", () => {
 	setup();
 	const source = profile("source", { label: 'Machine </script><script>bad()</script>', rapidRate: 2222 });
 	const page = runPage({ profiles: [machine.GENERIC_MACHINE_PROFILE, source], dialects: [{ id: "fanucIso", label: "FANUC / ISO" }, { id: "dmgMori", label: "DMG MORI" }],
@@ -361,14 +361,15 @@ test("generated page creates independent copies, selects their controller, and s
 	assert.equal(page.messages[0].profiles.find(profile => profile.id === "source").workOffsets.G55, undefined);
 	assert.equal(page.messages[0].profiles.find(profile => profile.id === "source").rapidRates.x, null);
 	page.listeners.message({ data: { type: "saved", currentId: page.messages[0].selectedId, defaultId: "generic", notice: "Saved" } });
-	node('default').onclick();
-	assert.equal(page.messages[1].type, "default");
+	// One current machine: there is no separate per-program or default button.
+	assert.doesNotMatch(page.html, /id="default"|Use for this program|Set as default/);
+	assert.match(page.html, /<button id="use"[^>]*>Use this machine<\/button>/);
 	page.listeners.message({ data: { type: "error", notice: "Failed to save" } });
 	assert.equal(node('notice').textContent, "Failed to save");
 	assert.equal(node('use').disabled, false);
 });
 
-test("webview actions remain bound to their source document when another editor becomes active", async () => {
+test("Use this machine makes it the current machine for every program, whichever editor is active", async () => {
 	const context = setup();
 	const source = makeDocument("G1 X10", { uri: "source-editor.nc" });
 	const other = makeDocument("G1 X10", { uri: "other-editor.nc" });
@@ -382,5 +383,5 @@ test("webview actions remain bound to their source document when another editor 
 	vscode.window.activeTextEditor = { document: other };
 	await receive({ type: "use", selectedId: "test-machine", profiles: [profile("test-machine")] });
 	assert.equal(machine.getMachineModeForDocument(source).machineProfile.id, "test-machine");
-	assert.equal(machine.getMachineModeForDocument(other).machineProfile.id, "generic");
+	assert.equal(machine.getMachineModeForDocument(other).machineProfile.id, "test-machine");
 });

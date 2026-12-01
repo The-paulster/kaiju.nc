@@ -1,0 +1,21 @@
+{
+  "format": "kaiju-machine/1",
+  "preset": {
+    "id": "dn-lynx-lathe",
+    "version": 1,
+    "confidence": "Inferred",
+    "sources": [
+      "Modern Machine Shop, Doosan Lynx 2600SY uses FANUC 0i-TF Plus: https://www.mmsonline.com/products/doosan-lynx-2600sy-turning-machine-uses-new-fanuc-controller",
+      "FANUC America, 0i-TF Plus: https://www.fanucamerica.com/products/cnc/0i-tf-plus"
+    ]
+  },
+  "machine": {
+    "label": "DN Solutions Lynx 2100 / 2600 (FANUC 0i-TF Plus)",
+    "shortName": "Lynx",
+    "control": "FANUC 0i-TF Plus",
+    "machineMode": "latheDiameter",
+    "gCodeDialectId": "fanucIso",
+    "description": "DN Solutions (Doosan) Lynx lathes with FANUC 0i-TF Plus: FANUC lathe bindings, G-code system A. Check the G-code system parameter and turret size on your machine.",
+    "source": "Modern Machine Shop, Doosan Lynx 2600SY uses FANUC 0i-TF Plus"
+  }
+}
