@@ -27,6 +27,11 @@ Some suites deserve a note:
 - `fuzz-properties.test.js` runs 250 seeded random programs through every
   consumer (no throws, no hangs) and checks that Format Document is idempotent
   and keeps the toolpath of every example and several edge-case programs.
+- `codex-examples.test.js` runs the `gcode` example on every canned-cycle
+  Codex page and checks it behaves as the page's support label says: every
+  hole of a *Simulated* cycle is drawn and timed, a *Depth marker* shows its
+  reason with unknown time, and a *Recognised* cycle gets the not-simulated
+  marker and is never drawn as a move.
 - `webview-security.test.js` scans `src/` so every webview script carries a
   nonce under a Content-Security-Policy; `codex-links.test.js` checks every
   Codex topic and relative Codex link resolves.

@@ -82,14 +82,15 @@ current machine.
 
 ## G-code bindings
 
-Open **KAIJU G-code Profile** to inspect built-in **FANUC / ISO**, **DMG MORI**,
-and saved custom profiles. Built-ins are read-only. **Duplicate** copies an
-existing table; **New** starts with unbound operations.
-
-Each row names a KAIJU function. Enter the controller word that activates it,
-for example `G98` for lathe feed per minute, or `G50 S` for a spindle limit that
-reads an S value. Blank cells leave a function unbound. Assigning a word to a
-new function clears its previous binding in the same table. Mill and Lathe
+The machine page's **Controls** and **Cycles** tabs hold the machine's G-code
+bindings, laid out like a game's key bindings. Each row names a KAIJU function;
+type the controller word that switches it on, for example `G98` for lathe feed
+per minute, or `G50 S` for a spindle limit that reads an S value. The FANUC /
+ISO default sits beside each row, a changed row is marked and can be reset, and
+an empty row means the machine doesn't have that function. Typing a code that
+another row already uses moves it there, and a notice offers to undo. The first
+time you change a code on a machine that uses the built-in **FANUC / ISO** or
+**DMG MORI** table, the machine gets its own copy; the built-ins never change. Mill and Lathe
 bindings are independent: FANUC / ISO uses `G94/G95` for mill feed and `G98/G99`
 for lathe feed; mill `G98/G99` instead select canned-cycle return behavior.
 
@@ -99,16 +100,16 @@ These are KAIJU's profile defaults; verify the bindings against your machine.
 
 The **Coordinate setting** row in FANUC / ISO and DMG MORI recognizes
 `G10 L2 P1` through `G10 L2 P6` as writes to G54 through G59. In a custom
-profile, use `G10 L2 P` in that row to set the command, then edit its P map
-and write rule. FANUC / ISO and DMG MORI Mill use G90 to replace and G91 to
+profile, use `G10 L2 P` in that row to set the command. Its P map and write
+rule are edited in the older **KAIJU G-code Profile** editor (right-click in a
+program); the machine page doesn't show them yet. FANUC / ISO and DMG MORI Mill use G90 to replace and G91 to
 add. DMG MORI Lathe uses X/Z to replace and U/W to add.
 
-**Save profiles** stores custom tables in `kaijuNC.gCodeDialect.customProfiles`
-and confirms **Profiles saved.** It is disabled when there are no changes.
-**Use for this program** assigns the selected profile to the program that opened
-the editor. Saving a custom table and assigning it are separate actions.
+Custom tables are saved with the machine, in
+`kaijuNC.gCodeDialect.customProfiles`, and travel with it in a machine file.
 
-Canned cycles have independent **Milling cycles** and **Lathe cycles** tabs.
+In **Cycles**, a machine set to work out mill or lathe per program has separate
+Mill and Lathe lists; a mill or a lathe shows its own.
 The common command is a reference; the actual binding controls interpretation.
 FANUC / ISO pre-binds the milling and lathe entries. Lathe entries are
 **Recognised**: their blocks are never drawn as moves, but the cycles aren't

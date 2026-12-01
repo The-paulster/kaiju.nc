@@ -16,7 +16,7 @@ The entry targets the FANUC turning cycle family with conventional system-A/B wo
 ## Current KAIJU behavior
 
 **Recognised.** FANUC / ISO lathe tables bind this entry to its common command,
-and you can rebind or clear it in the **Lathe cycles** list. KAIJU knows the
+and you can rebind or clear it on the machine page's **Cycles** tab. KAIJU knows the
 block is a cycle, so its words are never read as a move: `U` and `W` aren't
 drawn as incremental steps and the cycle's end point isn't drawn as a feed cut.
 The tool stays where the block starts, which is also where the control leaves
@@ -30,6 +30,22 @@ drawn as written.
 
 The controller format, parameter units and restrictions must be verified
 against the applicable turning manual before a behaviour script is added.
+
+## Example
+
+Peck drilling on the centreline: 1 mm retract between pecks (`R1.`), down to `Z-30.` in 5 mm pecks (`Q5000`, in the control's least input increment, so no decimal point).
+
+```gcode
+G18 G21 G99
+G97 S1000 M3
+G0 X0 Z2.
+G74 R1.
+G74 Z-30. Q5000 F0.1
+G0 Z50.
+M30
+```
+
+Vision marks each cycle block with the orange *Recognised, not simulated* marker and draws the contour blocks as written; Chronoblade counts the cycles' time as unknown.
 
 ## Variant ownership
 
