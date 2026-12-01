@@ -106,3 +106,13 @@ test(",R corner rounding and ,C chamfer are their own words, not the arc radius 
 	assert.equal(notes.length, 1);
 	assert.match(notes[0].message, /,R2\. rounds this corner on the control, but KAIJU doesn't apply it yet/);
 });
+
+test("an arc right after G28 is judged from machine zero, as on the control and in Vision", () => {
+	// From X5 Y5 an R4 arc to X10 Y0 fits; from machine zero (the G28 home) it can't.
+	const source = "G17 G90 G94\nG0 X5. Y5. Z0\nG91 G28 X0. Y0.\nG90 G2 X10. Y0 R4. F100.\nM30";
+	for (const checks of [{ arcs: true }, { arcs: true, feed: true }]) {
+		assert.equal(motion.analyzeDocumentMotionChecks(makeDocument(source), MILL, checks).arcs.get(3).validation.valid, false, JSON.stringify(checks));
+	}
+	const row = motion.analyzeVisionRange(makeDocument(source), undefined, MILL).rows.find(candidate => candidate.type === "motion" && candidate.lineNumber === 4);
+	assert.match(row.warnings.join(" "), /can't be drawn as programmed|Illegal arc/, "Vision agrees");
+});
