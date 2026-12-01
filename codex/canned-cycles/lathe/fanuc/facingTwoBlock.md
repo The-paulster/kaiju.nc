@@ -1,6 +1,6 @@
 # Facing roughing, two-block - FANUC
 
-[Cycle list](../README.md) | [KAIJU Codex](../../README.md)
+[Cycle list](../../README.md) | [KAIJU Codex](../../../README.md)
 
 **Common associated command:** `G72`  
 **Machine mode:** Lathe  

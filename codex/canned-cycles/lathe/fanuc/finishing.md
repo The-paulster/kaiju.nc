@@ -1,15 +1,15 @@
-# OD/ID roughing, two-block - FANUC
+# Finishing - FANUC
 
-[Cycle list](../README.md) | [KAIJU Codex](../../README.md)
+[Cycle list](../../README.md) | [KAIJU Codex](../../../README.md)
 
-**Common associated command:** `G71`  
+**Common associated command:** `G70`  
 **Machine mode:** Lathe  
-**Entry ID:** `cycle.lathe.fanuc.roughingTwoBlock`  
+**Entry ID:** `cycle.lathe.fanuc.finishing`  
 **KAIJU support:** Recognised
 
 ## Controller purpose
 
-Roughs along Z against a P/Q contour, leaving finishing stock.
+Finishes the P/Q contour and returns to the cycle start.
 
 The entry targets the FANUC turning cycle family with conventional system-A/B words, listed in the FANUC Series 0i-D operator's manual (B-64304EN). It does not represent every FANUC G-code system or a Haas variant.
 

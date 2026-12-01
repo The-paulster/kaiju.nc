@@ -1,15 +1,15 @@
-# Threading, two-block - FANUC
+# OD/ID peck grooving, two-block - FANUC
 
-[Cycle list](../README.md) | [KAIJU Codex](../../README.md)
+[Cycle list](../../README.md) | [KAIJU Codex](../../../README.md)
 
-**Common associated command:** `G76`  
+**Common associated command:** `G75`  
 **Machine mode:** Lathe  
-**Entry ID:** `cycle.lathe.fanuc.threadingTwoBlock`  
+**Entry ID:** `cycle.lathe.fanuc.groovingTwoBlock`  
 **KAIJU support:** Recognised
 
 ## Controller purpose
 
-Cuts a thread in repeated synchronized passes with finishing passes.
+Pecks along X; Z stepping can produce multiple radial grooves.
 
 The entry targets the FANUC turning cycle family with conventional system-A/B words, listed in the FANUC Series 0i-D operator's manual (B-64304EN). It does not represent every FANUC G-code system or a Haas variant.
 

@@ -18,28 +18,28 @@ Chronoblade counts these operations as unknown time.
 
 | Common command | Entry | KAIJU support |
 | --- | --- | --- |
-| G81 | [Drilling - FANUC](mill/drilling.md) | Simulated (G17, G90) |
-| G82 | [Counterboring / dwell drilling - FANUC](mill/spotDrilling.md) | Simulated (G17, G90) |
-| G83 | [Peck drilling - FANUC](mill/peckDrilling.md) | Simulated (G17, G90) |
-| G73 | [High-speed peck drilling - FANUC](mill/highSpeedPeck.md) | Simulated (G17, G90) |
-| G74 | [Left-hand tapping - FANUC](mill/leftTapping.md) | Simulated (G17, G90) |
-| G84 | [Tapping - FANUC](mill/tapping.md) | Simulated (G17, G90) |
-| G76 | [Fine boring - FANUC](mill/fineBoring.md) | Simulated (G17, G90) |
-| G85 | [Boring, feed out - FANUC](mill/feedBoring.md) | Simulated (G17, G90) |
-| G86 | [Boring, spindle stop - FANUC](mill/stopBoring.md) | Simulated (G17, G90) |
-| G87 | [Back boring - FANUC](mill/backBoring.md) | Depth marker only |
-| G88 | [Boring, manual return - FANUC](mill/manualBoring.md) | Depth marker only |
-| G89 | [Boring, dwell and feed out - FANUC](mill/dwellBoring.md) | Simulated (G17, G90) |
+| G81 | [Drilling - FANUC](mill/fanuc/drilling.md) | Simulated (G17, G90) |
+| G82 | [Counterboring / dwell drilling - FANUC](mill/fanuc/spotDrilling.md) | Simulated (G17, G90) |
+| G83 | [Peck drilling - FANUC](mill/fanuc/peckDrilling.md) | Simulated (G17, G90) |
+| G73 | [High-speed peck drilling - FANUC](mill/fanuc/highSpeedPeck.md) | Simulated (G17, G90) |
+| G74 | [Left-hand tapping - FANUC](mill/fanuc/leftTapping.md) | Simulated (G17, G90) |
+| G84 | [Tapping - FANUC](mill/fanuc/tapping.md) | Simulated (G17, G90) |
+| G76 | [Fine boring - FANUC](mill/fanuc/fineBoring.md) | Simulated (G17, G90) |
+| G85 | [Boring, feed out - FANUC](mill/fanuc/feedBoring.md) | Simulated (G17, G90) |
+| G86 | [Boring, spindle stop - FANUC](mill/fanuc/stopBoring.md) | Simulated (G17, G90) |
+| G87 | [Back boring - FANUC](mill/fanuc/backBoring.md) | Depth marker only |
+| G88 | [Boring, manual return - FANUC](mill/fanuc/manualBoring.md) | Depth marker only |
+| G89 | [Boring, dwell and feed out - FANUC](mill/fanuc/dwellBoring.md) | Simulated (G17, G90) |
 
 ## Lathe cycles
 
 | Common command | Entry | KAIJU support |
 | --- | --- | --- |
-| G70 | [Finishing - FANUC](lathe/finishing.md) | Recognised |
-| G71 | [OD/ID roughing, two-block - FANUC](lathe/roughingTwoBlock.md) | Recognised |
-| G72 | [Facing roughing, two-block - FANUC](lathe/facingTwoBlock.md) | Recognised |
-| G73 | [Pattern roughing, two-block - FANUC](lathe/patternTwoBlock.md) | Recognised |
-| G74 | [Face peck drilling / grooving, two-block - FANUC](lathe/faceGroovingTwoBlock.md) | Recognised |
-| G75 | [OD/ID peck grooving, two-block - FANUC](lathe/groovingTwoBlock.md) | Recognised |
-| G76 | [Threading, two-block - FANUC](lathe/threadingTwoBlock.md) | Recognised |
+| G70 | [Finishing - FANUC](lathe/fanuc/finishing.md) | Recognised |
+| G71 | [OD/ID roughing, two-block - FANUC](lathe/fanuc/roughingTwoBlock.md) | Recognised |
+| G72 | [Facing roughing, two-block - FANUC](lathe/fanuc/facingTwoBlock.md) | Recognised |
+| G73 | [Pattern roughing, two-block - FANUC](lathe/fanuc/patternTwoBlock.md) | Recognised |
+| G74 | [Face peck drilling / grooving, two-block - FANUC](lathe/fanuc/faceGroovingTwoBlock.md) | Recognised |
+| G75 | [OD/ID peck grooving, two-block - FANUC](lathe/fanuc/groovingTwoBlock.md) | Recognised |
+| G76 | [Threading, two-block - FANUC](lathe/fanuc/threadingTwoBlock.md) | Recognised |
 

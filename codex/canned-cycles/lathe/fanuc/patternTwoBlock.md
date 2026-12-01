@@ -1,15 +1,15 @@
-# OD/ID peck grooving, two-block - FANUC
+# Pattern roughing, two-block - FANUC
 
-[Cycle list](../README.md) | [KAIJU Codex](../../README.md)
+[Cycle list](../../README.md) | [KAIJU Codex](../../../README.md)
 
-**Common associated command:** `G75`  
+**Common associated command:** `G73`  
 **Machine mode:** Lathe  
-**Entry ID:** `cycle.lathe.fanuc.groovingTwoBlock`  
+**Entry ID:** `cycle.lathe.fanuc.patternTwoBlock`  
 **KAIJU support:** Recognised
 
 ## Controller purpose
 
-Pecks along X; Z stepping can produce multiple radial grooves.
+Repeats an offset contour with progressively reduced stock offsets.
 
 The entry targets the FANUC turning cycle family with conventional system-A/B words, listed in the FANUC Series 0i-D operator's manual (B-64304EN). It does not represent every FANUC G-code system or a Haas variant.
 

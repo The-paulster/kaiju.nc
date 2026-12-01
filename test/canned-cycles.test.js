@@ -7,6 +7,7 @@ const cycles = require('../src/MetaCannedCycles');
 const dialect = require('../src/MetaGCodeDialect');
 const motion = require('../src/MetaMotionEngine');
 const { buildExecutionTrace } = require('../src/MetaExecutionTrace');
+const { getCycleCodexPage } = require('../src/kaijuCodex');
 const Module = require('node:module');
 const vm = require('node:vm');
 const drilling = 'cycle.mill.fanuc.drilling';
@@ -17,7 +18,7 @@ test('cycle catalog has distinct mill/lathe entries and packaged Codex pages', (
 	assert.equal(cycles.getCannedCycles('mill').length, 12);
 	assert.equal(cycles.getCannedCycles('lathe').length, 7);
 	for (const entry of cycles.CANNED_CYCLES) {
-		const filename = path.join(__dirname, '..', 'codex', 'canned-cycles', entry.mode, entry.id.split('.').at(-1) + '.md');
+		const filename = path.join(__dirname, '..', 'codex', getCycleCodexPage(entry.id));
 		assert.ok(fs.existsSync(filename), filename);
 		assert.ok(fs.readFileSync(filename, 'utf8').includes(`G${entry.commonCode}`));
 	}

@@ -1,6 +1,6 @@
 # Drilling - FANUC
 
-[Cycle list](../README.md) | [KAIJU Codex](../../README.md)
+[Cycle list](../../README.md) | [KAIJU Codex](../../../README.md)
 
 **Common associated command:** `G81`  
 **Machine mode:** Mill  

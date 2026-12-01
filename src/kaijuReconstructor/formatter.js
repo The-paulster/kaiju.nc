@@ -598,12 +598,15 @@ function addPercentDelimiters(text) {
 }
 
 function addSemicolonsBeforeComments(text) {
+	if (!text) return text;
 	const newline = text.includes("\r\n") ? "\r\n" : "\n";
+	const lines = text.split(/\r?\n/);
+	// The empty piece after a final newline is the end of the file, not a
+	// blank block, so it keeps its newline instead of becoming a lone ";".
+	const endsWithNewline = lines.length > 1 && lines[lines.length - 1] === "";
+	const blocks = endsWithNewline ? lines.slice(0, -1) : lines;
 
-	return text
-		.split(/\r?\n/)
-		.map(addSemicolonToLine)
-		.join(newline);
+	return blocks.map(addSemicolonToLine).join(newline) + (endsWithNewline ? newline : "");
 }
 
 function addSemicolonToLine(line) {

@@ -4,10 +4,16 @@
 
 Codex opens allowlisted user-reference topics in VS Code Markdown preview. It
 owns documentation navigation, not cycle interpretation or binding persistence.
-The Machine Profiles and G-code Profiles page explains machine settings,
-controller binding tables, defaults and program overrides, shared work offsets,
+The *Your machine* page (`machine-mode.md`) explains the current machine,
+presets and sharing, the Controls and Cycles keybinding tables, work offsets,
 and machine-owned Chronoblade timings.
 Its canned-cycle topics come from the shared MetaCannedCycles catalog. The
 cycle index is linked from the Codex home page; each entry is also reachable
-from the Machine Mode G-code binding editor. Topic IDs resolve to packaged
+from the machine page's Cycles tab. Topic IDs resolve to packaged
 paths, without accepting arbitrary webview paths or commands.
+
+A cycle ID has the form `cycle.<mode>.<family>.<name>`, and its page is
+`codex/canned-cycles/<mode>/<family>/<name>.md` (`getCycleCodexPage`), so two
+controls' variants with the same name never share a page. `CODEX_TOPICS` is
+exported for tests, which check that every topic and every relative link in
+the Codex resolves to a packaged file.
