@@ -29,7 +29,8 @@ KAIJU.NC isn’t intended as a replacement for CAM. Instead by exposing loops, m
 - Alert — diagnostics and error detection
 - Reconstructor — automatic formatting
 - Rangefinder — selection tool
-- Machine Mode and G-code Profiles - tailor KAIJU.NC to your machine
+- Machines — choose the machine you're on from the bottom bar, start from presets for popular controls, set its codes like game keybindings, and share it with your shop
+- KAIJU Settings — every setting explained, with live examples and pictures
 
 For in-depth explanations of all the tools, including example code, open KAIJU Codex from the editor context menu or the Command Palette.
 
