@@ -46,7 +46,9 @@ machine; a preset never contains work offsets.
 3. In **Timing**, enter rapid rates, tool-change timings and custom M-code times.
 4. In **Offsets**, enter the default work offsets (G54–G59, measured from G53)
    and the **toolsetter offset**: where your common touch-off point sits.
-5. In the G-code profile's bindings, check the codes your control uses.
+5. In **Controls** and **Cycles**, check the codes your control uses: type a
+   code into a row, or leave it empty if the machine doesn't have it. In
+   **Cycles**, also set the G83 peck clearance and G73 chip-break retract.
 6. Choose **Use this machine**.
 
 | Action | Result |

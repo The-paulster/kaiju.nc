@@ -83,9 +83,9 @@ const BINDING_TABLE_STYLES = `
 .binding-mode-tabs button.primary { outline:1px solid var(--vscode-focusBorder); }
 `;
 
-function renderBindingTablePanes() {
-	const pane = (id, title, help) => `<div id="${id}Pane" role="tabpanel" aria-labelledby="${id}Tab" hidden>
-<h2>${title}</h2>
+function renderBindingTablePanes({ beforeCycles = "" } = {}) {
+	const pane = (id, title, help, before = "") => `<div id="${id}Pane" role="tabpanel" aria-labelledby="${id}Tab" hidden>
+${before}<h2>${title}</h2>
 <p class="help">${help}</p>
 <p class="binding-source" data-binding-source></p>
 <div class="binding-tools"><input type="search" data-binding-search placeholder="Search by name or code, e.g. G92 or thread" aria-label="Search ${title.toLowerCase()}">
@@ -97,7 +97,7 @@ function renderBindingTablePanes() {
 	return pane("controls", "Controls",
 		"Like a game's controls menu: each row is something KAIJU understands, and you type the code your machine uses for it. Leave a cell empty if your machine doesn't have it; KAIJU then treats that code as not on this machine. Taking a code from another row moves it, and you can undo.")
 		+ pane("cycles", "Cycles",
-			"Canned cycles and their codes. <strong>Recognised</strong> cycles are never drawn as moves, but aren't simulated yet; their Codex page explains what KAIJU does. Bind the code your control uses for each behaviour.");
+			"Canned cycles and their codes. <strong>Simulated</strong> cycles are drawn and timed move by move; <strong>Recognised</strong> cycles are never drawn as moves, but aren't simulated yet. Each cycle's Codex page explains what KAIJU does. Bind the code your control uses for each behaviour.", beforeCycles);
 }
 
 // Client: runs in the webview. hooks = { data, getMachine(), getCodes(machine, forEdit),
