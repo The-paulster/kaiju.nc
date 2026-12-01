@@ -22,11 +22,17 @@ const { initializeAlertState, onDidChangeOrphanAlerts } = require("./state");
 
 const DIAGNOSTIC_SOURCE = "Kaiju Alert";
 const UNDEFINED_ALIAS_DIAGNOSTIC_DELAY_MS = 900;
+const EDIT_DIAGNOSTIC_DELAY_MS = 250;
+const LARGE_DOCUMENT_LINES = 20000;
 
 function registerDiagnostics(context) {
 	initializeAlertState(context);
 	const diagnostics = vscode.languages.createDiagnosticCollection("gcode");
 	const undefinedAliasTimers = new Map();
+	const editTimers = new Map();
+	context.subscriptions.push({ dispose: () => {
+		for (const timer of [...editTimers.values(), ...undefinedAliasTimers.values()]) clearTimeout(timer);
+	} });
 	context.subscriptions.push(diagnostics);
 
 	if (vscode.window.activeTextEditor) {
@@ -41,7 +47,10 @@ function registerDiagnostics(context) {
 			}
 		}),
 		vscode.workspace.onDidChangeTextDocument(event => {
-			updateDiagnostics(event.document, diagnostics, { includeUndefinedAliases: false });
+			if (event.document.languageId !== "gcode" || !event.contentChanges.length) return;
+			// Never analyse on every keystroke: a quick pass once typing pauses,
+			// then the full pass (including undefined aliases) a little later.
+			scheduleEditDiagnostics(event.document, diagnostics, editTimers);
 			scheduleUndefinedAliasDiagnostics(event.document, diagnostics, undefinedAliasTimers);
 		}),
 		vscode.workspace.onDidChangeConfiguration(event => {
@@ -66,6 +75,7 @@ function registerDiagnostics(context) {
 		}),
 		vscode.workspace.onDidCloseTextDocument(document => {
 			clearUndefinedAliasTimer(document, undefinedAliasTimers);
+			clearUndefinedAliasTimer(document, editTimers);
 			diagnostics.delete(document.uri);
 		})
 	);
@@ -271,6 +281,17 @@ function makeIllegalArcWarnings(lineNumber, arc) {
 	);
 	diagnostic.source = DIAGNOSTIC_SOURCE;
 	return [diagnostic];
+}
+
+function scheduleEditDiagnostics(document, diagnostics, timers) {
+	clearUndefinedAliasTimer(document, timers);
+	// Very large programs skip the quick pass; the full pass follows shortly.
+	if (document.lineCount > LARGE_DOCUMENT_LINES) return;
+	const timer = setTimeout(() => {
+		timers.delete(document.uri.toString());
+		updateDiagnostics(document, diagnostics, { includeUndefinedAliases: false });
+	}, EDIT_DIAGNOSTIC_DELAY_MS);
+	timers.set(document.uri.toString(), timer);
 }
 
 function scheduleUndefinedAliasDiagnostics(document, diagnostics, timers) {
