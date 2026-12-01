@@ -6,6 +6,7 @@
   "scripts": {
     "test": "node --test test/*.test.js",
     "test:examples": "node --test test/examples.test.js",
+    "test:coverage": "node test/coverage.js",
     "test:integration": "node test/integration/run.js"
   },
   "icon": "media/kaiju-nc_128x128icon.png",

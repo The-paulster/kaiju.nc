@@ -2,6 +2,7 @@
 .github/**
 test/**
 .vscode-test/**
+coverage/**
 .gitignore
 vsc-extension-quickstart.md
 *.vsix

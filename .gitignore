@@ -5,6 +5,7 @@
 .vscode/
 .vscode-test/
 node_modules/
+coverage/
 
 # Personal project notes
 KAIJU.NC_PERSONAL_REFERENCE.md

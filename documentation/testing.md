@@ -4,6 +4,27 @@
 only the example-program checks. These use the shared Meta interpretation and
 feature APIs with a mocked VS Code API; they do not contain another G-code parser.
 
+`npm run test:coverage` runs the same suite with Node's coverage, writes
+`coverage/lcov.info`, prints the files with the lowest line coverage, and fails
+if any `src/` file is never loaded by a test (an explicit, commented
+`KNOWN_UNLOADED` list in `test/coverage.js` holds the exceptions). Line
+coverage counts a template string as covered once its function runs, so use
+the figure as a floor, not a quality score. CI runs this on Linux.
+
+Some suites deserve a note:
+
+- `extension-activation.test.js` activates the real extension against a
+  recording fake of the VS Code API. It checks that every contributed command
+  and menu command is registered, and drives Sense's motion and macro hovers,
+  bottom bar, N-label navigation and tool marks, the Trace item, and Format
+  Document (provider and command). Extend the fake there, not in `helpers.js`.
+- `fuzz-properties.test.js` runs 250 seeded random programs through every
+  consumer (no throws, no hangs) and checks that Format Document is idempotent
+  and keeps the toolpath of every example and several edge-case programs.
+- `webview-security.test.js` scans `src/` so every webview script carries a
+  nonce under a Content-Security-Policy; `codex-links.test.js` checks every
+  Codex topic and relative Codex link resolves.
+
 `test/example-contracts.js` holds reviewed expectations used by both Node and
 real Extension Host tests. An inventory check fails if an example is added or
 removed without updating those expectations. Expected diagnostics specify the
@@ -35,9 +56,9 @@ and uses separate user-data and extension directories. Checked-in examples and
 the developer's settings are not changed. On Linux, use
 `xvfb-run -a npm run test:integration` when no display is available.
 
-The host verifies real extension activation, `.nc` language recognition, command
-registration, published Problems diagnostics, and the same reviewed analysis
-contracts. It opens and closes Vision, Chronoblade, and Orphan Killer for every
+The host verifies real extension activation, `.nc` language recognition, that
+every command in `package.json` is registered, published Problems diagnostics,
+and the same reviewed analysis contracts. It opens and closes Vision, Chronoblade, and Orphan Killer for every
 example and checks that inspection leaves the source unchanged.
 
 The editor check opens a disposable `G83` block and verifies that the entire
@@ -82,7 +103,8 @@ download. The default stable download must satisfy `engines.vscode` in the
 extension manifest. Host artifacts remain under ignored `.vscode-test/`.
 
 GitHub Actions runs the fast suite and real integration suite on Windows and
-Linux and retains example screenshots as workflow artifacts for seven days.
+Linux (the Linux fast suite runs with coverage) and retains example screenshots
+and the coverage report as workflow artifacts for seven days.
 Integration testing needs VS Code download access unless an executable
 is supplied; Playwright reuses VS Code's Chromium and downloads no browser.
 
