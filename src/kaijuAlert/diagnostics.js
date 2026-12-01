@@ -12,7 +12,7 @@ const {
 	getUndefinedAliasOccurrences
 } = require("../kaijuAlias");
 const { getAliasOptions } = require("../kaijuAlias/options");
-const { analyzeArcsInDocument, parseWords, getMotionCodeForGCode, getMotionCode, getCycleRepeatWordRanges } = require("../MetaMotionEngine");
+const { analyzeArcsInDocument, parseWords, getMotionCodeForGCode, getMotionCode, getCycleRepeatWordRanges, describeNotSimulatedBlock } = require("../MetaMotionEngine");
 const { buildConditionalStructures } = require("../MetaExecutionTrace");
 const { onDidChangeMachineMode } = require("../MetaMachineMode");
 const { getAlertOptions } = require("./options");
@@ -158,6 +158,9 @@ function updateDiagnostics(document, diagnostics, updateOptions = {}) {
 		if (options.warnRapidFeed) {
 			warnings.push(...makeRapidFeedWarnings(line, lineNumber, options));
 		}
+		if (options.warnNotSimulated && !options.profileError) {
+			warnings.push(...makeNotSimulatedNotes(line, lineNumber, options));
+		}
 
 		// Canned-cycle repeat counts (K) are whole numbers by design.
 		const decimalIgnoreRanges = [...ignoreRanges, ...getCycleRepeatWordRanges(line, options)];
@@ -231,6 +234,20 @@ function makeOrphanMacroWarnings(document) {
 		diagnostic.code = "orphanMacro";
 		return diagnostic;
 	});
+}
+
+// Information, not a problem: the block is valid, KAIJU just doesn't simulate it.
+function makeNotSimulatedNotes(line, lineNumber, options) {
+	const found = describeNotSimulatedBlock(maskProtectedRanges(line), options);
+	if (!found || !found.word) return [];
+	const diagnostic = new vscode.Diagnostic(
+		new vscode.Range(lineNumber, found.word.start, lineNumber, found.word.end),
+		found.message,
+		vscode.DiagnosticSeverity.Information
+	);
+	diagnostic.source = DIAGNOSTIC_SOURCE;
+	diagnostic.code = "notSimulated";
+	return [diagnostic];
 }
 
 function makeRapidFeedWarnings(line, lineNumber, options) {

@@ -24,10 +24,14 @@ test('cycle catalog has distinct mill/lathe entries and packaged Codex pages', (
 	assert.notEqual(cycles.getCannedCycles('mill').find(e => e.commonCode === 76).id, cycles.getCannedCycles('lathe').find(e => e.commonCode === 76).id);
 });
 
-test('FANUC defaults bind every runtime mill entry; reference lathe entries are unavailable', () => {
+test('FANUC defaults bind every mill entry and every recognised lathe entry by its common code', () => {
 	const profile = dialect.getGCodeDialectProfile('fanucIso');
 	for (const entry of cycles.getCannedCycles('mill')) assert.equal(profile.bindings.mill[entry.id].code, entry.commonCode);
-	for (const entry of cycles.getCannedCycles('lathe')) assert.equal(profile.bindings.lathe[entry.id], undefined);
+	for (const entry of cycles.getCannedCycles('lathe')) {
+		assert.equal(entry.support, 'Recognised');
+		assert.equal(profile.bindings.lathe[entry.id].code, entry.commonCode);
+		assert.equal(dialect.G_CODE_OPERATION_DEFINITIONS[entry.id].nonMotion, true, `${entry.id} never moves the tool`);
+	}
 	assert.throws(() => dialect.normalizeCustomGCodeDialectProfiles([{ id: 'wrong-mode', label: 'Wrong mode', bindings: { mill: {}, lathe: { [drilling]: { code: 81 } } } }]), /requires mill mode/);
 });
 
@@ -163,7 +167,9 @@ test('binding editor renders both lists and opens cycle Codex without saving a p
 	assert.match(node('cyclesBody').innerHTML, /data-operation="cycle.mill.fanuc.drilling"/);
 	cycleTabs[1].handlers.click();
 	assert.match(node('cyclesBody').innerHTML, /Common G76/);
-	assert.match(node('cyclesBody').innerHTML, /Unavailable/);
+	// Recognised lathe entries are bindable now; nothing shows as unavailable.
+	assert.match(node('cyclesBody').innerHTML, /data-operation="cycle.lathe.fanuc.threadingTwoBlock" value="G76"/);
+	assert.doesNotMatch(node('cyclesBody').innerHTML, /Unavailable/);
 	assert.doesNotMatch(node('cyclesBody').innerHTML, /data-operation="cycle.mill/);
 	node('cycleCodex').handlers.click({ preventDefault() {} });
 	node('cyclesBody').handlers.click({ preventDefault() {}, target: { closest: () => ({ dataset: { cycleCodex: 'cycle.lathe.fanuc.threadingTwoBlock' } }) } });

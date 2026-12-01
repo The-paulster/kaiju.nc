@@ -119,9 +119,24 @@ the editor. Saving a custom table and assigning it are separate actions.
 
 Canned cycles have independent **Milling cycles** and **Lathe cycles** tabs.
 The common command is a reference; the actual binding controls interpretation.
-FANUC / ISO pre-binds runtime milling entries. Reference-only lathe entries show
-**Unavailable**. See [Canned cycles](canned-cycles/README.md) for support and
+FANUC / ISO pre-binds the milling and lathe entries. Lathe entries are
+**Recognised**: their blocks are never drawn as moves, but the cycles aren't
+simulated yet. See [Canned cycles](canned-cycles/README.md) for support and
 individual cycle behavior.
+
+Besides motion, planes and work offsets, the tables bind a few more functions:
+
+| Function | FANUC / ISO default | What KAIJU does |
+| --- | --- | --- |
+| Reference return | `G28` | Rapid via the intermediate point to machine zero (G53 zero) |
+| Local coordinate shift | `G52` | Shifts every work frame; `G52 X0.` cancels |
+| Position set | `G92` (mill only) | Makes the current position read as the programmed value |
+| Coordinate rotation, scaling, mirror, polar coordinates | `G68`/`G69`, `G51`/`G50`, `G51.1`/`G50.1`, `G16`/`G15` (mill only) | Recognised: no phantom move; later moves are drawn without the transform and say so |
+| Subprogram call, macro call | `M98`, `G65` | Recognised: not followed yet; marked in Vision and timed as unknown |
+
+Lathe tables leave position set and the transforms unbound, because on FANUC
+lathes `G50` is the spindle limit and position set, and `G92` is the threading
+cycle (G-code system A). An unbound code is treated as not on this machine.
 
 ## C-axis behavior
 

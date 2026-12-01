@@ -491,7 +491,13 @@
             "type": "boolean",
             "default": true,
             "scope": "resource",
-            "description": "Show a caution when an F value appears on a block with an explicit rapid command, such as G00 X20.00 F1.00."
+            "description": "Show a caution when an F value appears on a block whose motion is a rapid, such as G00 X20.00 F1.00. Also notes blocks with more than one motion code."
+          },
+          "kaijuNC.alerts.notSimulated.enabled": {
+            "type": "boolean",
+            "default": true,
+            "scope": "resource",
+            "description": "Show an information note on blocks KAIJU recognises but doesn't simulate yet, such as lathe G71/G76 cycles, G68 rotation, G51 scaling or M98 calls, so a Vision path or Chronoblade time is never mistaken for complete."
           },
           "kaijuNC.alerts.illegalArcs.enabled": {
             "type": "boolean",

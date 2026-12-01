@@ -29,7 +29,12 @@ word parsing, macro evaluation, protected-text masking, or control-flow executio
 The first full expansion is basic mill drilling (G81 convention), G17/G90 along Z,
 without repetitions or parallel/rotary axes. Other mill scripts retain the previous
 schematic depth-marker behavior, with explicit unknown-time rows in Chronoblade.
-Lathe G70-G76 references are documented and unavailable to bind until implemented.
+Lathe G70-G76 entries are **recognised**: `recognised: true` makes them bindable
+(FANUC / ISO lathe tables bind their common codes) without a behaviour script.
+Their operation definitions carry `nonMotion: true` and `notSimulated: "cycle"`,
+so MetaMotionEngine never reads their words as motion, Vision marks the block,
+Chronoblade emits an unknown-time row and Alert an information note. Only entries
+with `createState` run as cycles (`getRuntimeCycle`).
 
 ## Bindings and documentation
 
