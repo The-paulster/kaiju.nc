@@ -152,3 +152,13 @@ test("G90.1 absolute arc centres are followed where the machine's codes bind the
 		dialect.setCustomGCodeDialectProfiles([]);
 	}
 });
+
+test("lathe centre offsets are radius values, even when X is a diameter", () => {
+	const lathe = { ...mill, machineMode: "latheDiameter", xAxisMode: "diameter", defaultFeedMode: "perRev" };
+	const arc = text => motionRows(`G18 G99\nG0 X20. Z0\n${text} F0.2\nM30`, lathe)[0];
+	const byOffset = arc("G2 X40. Z-10. I10. K0");
+	const byRadius = arc("G2 X40. Z-10. R10.");
+	close(byOffset.distance, byRadius.distance, 1e-6);
+	assert.ok(!byOffset.warnings.some(text => /Illegal arc/.test(text)), "I10. from X20. (radius 10) to X40. (radius 20) is a legal R10 quarter arc");
+	assert.match(arc("G2 X40. Z-10. I20. K0").warnings.join(" "), /Illegal arc/, "a diameter-valued I is flagged");
+});

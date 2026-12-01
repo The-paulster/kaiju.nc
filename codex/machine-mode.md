@@ -131,6 +131,12 @@ Lathe tables leave position set and the transforms unbound, because on FANUC
 lathes `G50` is the spindle limit and position set, and `G92` is the threading
 cycle (G-code system A). An unbound code is treated as not on this machine.
 
+## Lathe arcs
+
+On a lathe, `X` can be a diameter, but an arc's centre offset `I` is always a
+radius value, as on FANUC lathes: from `X20.`, `G2 X40. Z-10. I10. K0` is a
+10 mm radius arc. `R` is a radius too.
+
 ## C-axis behavior
 
 Coordinate wrapping and travel direction are separate settings. Wrapped

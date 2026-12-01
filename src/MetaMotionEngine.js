@@ -1602,8 +1602,11 @@ function toPhysicalAxisDistance(axis, value, options) {
 	return axis === "x" && options.xAxisMode === "diameter" ? value / 2 : value;
 }
 
+// Centre offsets are radius values on FANUC-family lathes, even when X is a
+// diameter: G0 X20. then G2 X40. Z-10. I10. K0 is a 10 mm radius arc. The arc
+// maths already works in radius units, so I/J/K are used as written.
 function toArcOffsetDistance(axis, value, options, polarInterpolation) {
-	return polarInterpolation ? value : toPhysicalAxisDistance(axis, value, options);
+	return value;
 }
 
 function getArcTolerance(values, options = {}) {
