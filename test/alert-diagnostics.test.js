@@ -164,3 +164,16 @@ test("spaceless GOTO targets accept matching N labels", () => {
 
 	assert.equal(warnings.length, 0);
 });
+
+test("loop markers glued to sequence numbers are matched, and aliases are not markers", () => {
+	const messages = source => getDiagnostics(makeDocument(source)).map(warning => warning.message);
+	assert.deepEqual(messages("#1=0.\nN5WHILE[#1LT3.]DO1\n#1=#1+1.\nN6END1\nM30"), []);
+	const missingEnd = getDiagnostics(makeDocument("#1=0.\nN5WHILE[#1LT3.]DO1\n#1=#1+1.\nM30"));
+	assert.equal(missingEnd.length, 1);
+	assert.match(missingEnd[0].message, /WHILE DO1 has no matching END1/);
+	assert.equal(missingEnd[0].range.start.character, 2, "highlight starts at WHILE, not at N5");
+	const strayEnd = getDiagnostics(makeDocument("#1=0.\nN6END1\nM30"));
+	assert.equal(strayEnd.length, 1);
+	assert.match(strayEnd[0].message, /END1 has no matching WHILE DO1/);
+	assert.deepEqual(messages("(#100 STOPWHILE)\n(#101 LEGEND1)\n#STOPWHILE=1.\n#LEGEND1=2.\nM30"), []);
+});

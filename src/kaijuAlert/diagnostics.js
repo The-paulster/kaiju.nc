@@ -552,8 +552,10 @@ function makeUnmatchedConditionalWarnings(document) {
 	});
 }
 
+// Letters-only boundaries: N5WHILE[...]DO1 and N6END1 are flow markers, but
+// macro aliases such as #STOPWHILE or #LEGEND1 are not.
 function findWhileStart(codeLine) {
-	const match = codeLine.match(/\bWHILE\b.*?\bDO\s*(\d+)\b/i);
+	const match = codeLine.match(/(?<![A-Za-z_#])WHILE(?![A-Za-z_]).*?(?<![A-Za-z_#])DO\s*(\d+)(?!\d)/i);
 
 	return match
 		? {
@@ -565,7 +567,7 @@ function findWhileStart(codeLine) {
 }
 
 function findLoopEnd(codeLine) {
-	const match = codeLine.match(/\bEND\s*(\d+)\b/i);
+	const match = codeLine.match(/(?<![A-Za-z_#])END\s*(\d+)(?!\d)/i);
 
 	return match
 		? {
