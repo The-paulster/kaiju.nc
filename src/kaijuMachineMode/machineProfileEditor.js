@@ -63,7 +63,7 @@ function registerMachineProfileEditor(context) {
 				// save those first so the machines' references are valid.
 				if (Array.isArray(message.gCodeProfiles)) await saveMachineBindings(document, message.gCodeProfiles);
 				await saveMachineProfiles(document, message.profiles);
-				let notice = "Profiles saved.";
+				let notice = "Machines saved.";
 				// One current machine for every program ("I'm on this machine").
 				if (message.type === "use" || message.type === "default") {
 					const selected = await setCurrentMachine(document, message.selectedId);
@@ -125,7 +125,7 @@ ${BINDING_TABLE_STYLES}
 <div id="createForm" hidden><label for="newName">Name</label><input id="newName" maxlength="80"><label for="copyFrom">Copy settings from</label><select id="copyFrom"></select><div class="actions"><button id="createProfile" class="primary">Create</button><button id="cancelCreate">Cancel</button></div></div>
 <div id="profileList"></div></aside>
 <section><h1 id="heading"></h1>
-<div class="actions"><button id="save" class="primary" disabled>Save profiles</button><button id="use" class="primary" title="Every program is checked, drawn and timed as the current machine">Use this machine</button></div>
+<div class="actions"><button id="save" class="primary" disabled>Save machines</button><button id="use" class="primary" title="Every program is checked, drawn and timed as the current machine">Use this machine</button></div>
 <div id="notice" role="status" aria-live="polite"></div>
 <form id="fields">
 <div class="field"><label for="label">Machine name</label><input id="label" maxlength="80" required></div>

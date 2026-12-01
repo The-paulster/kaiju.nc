@@ -77,8 +77,9 @@ off and an empty custom-timing list. The page does not show the source path.
 
 **Generic Machine** is the immutable starting profile. **New** asks for a name
 and offers **Copy settings from** any existing profile; **Duplicate** preselects
-the current profile as the source. Copies are independent. **Save profiles**
-writes custom profiles to `kaijuNC.machineProfiles.customProfiles`.
+the current profile as the source. Copies are independent. **Save machines**
+writes custom profiles to `kaijuNC.machineProfiles.customProfiles` and confirms
+**Machines saved.**
 **Controls and Cycles tabs** (`bindingTable.js`) put the keybinding table on the
 machine page. The client function is injected with `Function.prototype.toString`
 (one source for the logic) and edits the selected machine's own G-code profile:
