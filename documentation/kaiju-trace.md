@@ -9,8 +9,13 @@ settles. It presents trace health in the right-side status bar. Its tooltip
 lists every assumed-zero macro and every safety or flow problem.
 `kaijuNC.trace.maxExecutionSteps` is the one configured execution-step cap for
 passive Trace and explicit traces used by Decomposition, Vision, Chronoblade,
-and Macro Hunter. The default is 20,000 steps. A repeated execution state can
-still stop a trace earlier.
+and Macro Hunter. The default is 1,000,000 steps (maximum 10,000,000). A
+repeated execution state can still stop a trace earlier, and so can a `WHILE`
+loop that provably never ends: its condition's macro inputs are unchanged since
+the previous pass and its body has no `GOTO`, alarm or program end. Each line's
+masked text and control syntax is parsed once per trace, and endless-loop state
+keys are recorded only where execution arrives by a jump, so large CAM programs
+trace in a fraction of a second per 100,000 lines.
 
 ## Connections
 
