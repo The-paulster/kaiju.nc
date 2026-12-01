@@ -4,6 +4,10 @@ All notable changes to the "KAIJU.NC" extension will be documented in this file.
 
 ## [Unreleased]
 
+- Macro math now matches FANUC: `FIX`, `FUP` and `ROUND` give the right answer for negative values, `ATAN[a]/[b]` and `ATAN[a,b]` return the quadrant-correct angle (0–360), and `LN`, `EXP` and `POW` are evaluated.
+- `IF` and `WHILE` conditions using `OR` or `XOR`, or written without spaces such as `IF[#1EQ1]GOTO10` and `N10WHILE[#1LT3]DO1`, are now evaluated instead of silently treated as false.
+- A condition or assignment KAIJU can't evaluate is listed under Trace problems with the reason, and the macro is left empty instead of being set to zero. Division by zero stops the trace, as the control's alarm would.
+
 ## [0.6.6]
 
 - Trace, Decomposition, Vision, and Chronoblade follow macro-variable and bracketed `GOTO` targets, including conditional jumps.

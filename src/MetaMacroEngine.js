@@ -8,33 +8,36 @@ const {
 } = require("./MetaTextRanges");
 
 const MACRO_REGEX = /#(?:\d+|[A-Za-z_][A-Za-z0-9_]*)/g;
-const FANUC_FUNCTIONS = new Map([
-	["SIN", "sinDeg"],
-	["COS", "cosDeg"],
-	["TAN", "tanDeg"],
-	["ASIN", "asinDeg"],
-	["ACOS", "acosDeg"],
-	["ATAN", "atanDeg"],
-	["SQRT", "sqrt"],
-	["ABS", "abs"],
-	["ROUND", "round"],
-	["FIX", "fix"],
-	["FUP", "fup"]
-]);
 
-const FUNCTION_CONTEXT = {
-	sinDeg: value => Math.sin(toRadians(value)),
-	cosDeg: value => Math.cos(toRadians(value)),
-	tanDeg: value => Math.tan(toRadians(value)),
-	asinDeg: value => toDegrees(Math.asin(value)),
-	acosDeg: value => toDegrees(Math.acos(value)),
-	atanDeg: value => toDegrees(Math.atan(value)),
-	sqrt: value => Math.sqrt(value),
-	abs: value => Math.abs(value),
-	round: value => Math.round(value),
-	fix: value => Math.floor(value),
-	fup: value => Math.ceil(value)
-};
+// FANUC Custom Macro B functions. Angles are degrees. FIX/FUP/ROUND follow the
+// FANUC rule for negative values: FIX[-1.2] = -1, FUP[-1.2] = -2,
+// ROUND[-1.5] = -2 (absolute value rounded, sign kept).
+const MACRO_FUNCTIONS = new Map([
+	["SIN", { arity: [1], apply: ([value]) => Math.sin(toRadians(value)) }],
+	["COS", { arity: [1], apply: ([value]) => Math.cos(toRadians(value)) }],
+	["TAN", { arity: [1], apply: ([value]) => Math.tan(toRadians(value)) }],
+	["ASIN", { arity: [1], apply: ([value]) => Math.abs(value) <= 1 + 1e-12 ? toDegrees(Math.asin(clampUnit(value))) : domainError("ASIN", value) }],
+	["ACOS", { arity: [1], apply: ([value]) => Math.abs(value) <= 1 + 1e-12 ? toDegrees(Math.acos(clampUnit(value))) : domainError("ACOS", value) }],
+	// One argument: -90..90. Two arguments (ATAN[a]/[b] or ATAN[a,b]): the
+	// quadrant-aware angle of the point (b, a), 0..360 like FANUC's default.
+	["ATAN", { arity: [1, 2], apply: values => values.length === 2 ? atan2Degrees(values[0], values[1]) : toDegrees(Math.atan(values[0])) }],
+	["SQRT", { arity: [1], apply: ([value]) => value >= 0 ? Math.sqrt(value) : domainError("SQRT", value) }],
+	["ABS", { arity: [1], apply: ([value]) => Math.abs(value) }],
+	["ROUND", { arity: [1], apply: ([value]) => Math.sign(value) * Math.round(Math.abs(value)) }],
+	["FIX", { arity: [1], apply: ([value]) => Math.trunc(value) }],
+	["FUP", { arity: [1], apply: ([value]) => Math.sign(value) * Math.ceil(Math.abs(value)) }],
+	["LN", { arity: [1], apply: ([value]) => value > 0 ? Math.log(value) : domainError("LN", value) }],
+	["EXP", { arity: [1], apply: ([value]) => Math.exp(value) }],
+	["POW", { arity: [2], apply: ([base, exponent]) => {
+		const result = Math.pow(base, exponent);
+		return Number.isFinite(result) ? result : domainError("POW", base);
+	} }]
+]);
+// Real FANUC functions KAIJU does not evaluate yet: reported, never guessed.
+const UNSUPPORTED_MACRO_FUNCTIONS = new Set(["BIN", "BCD", "ADP"]);
+const MULTIPLICATIVE_OPERATORS = new Set(["*", "/", "AND", "MOD"]);
+const ADDITIVE_OPERATORS = new Set(["+", "-", "OR", "XOR"]);
+const CLOSING_BRACKETS = Object.freeze({ "[": "]", "(": ")" });
 
 function buildAliasEntries(document) {
 	const aliases = new Map();
@@ -302,68 +305,198 @@ function replaceMacroReads(expression, macroValues, macroAliases, onMacroRead, d
 }
 
 function evaluateNumericExpression(expression, macroValues, macroAliases = new Map(), onMacroRead, depth = 0) {
-	if (depth > 64) return NaN;
-	const normalizedExpression = String(expression || "").trim();
-	const expressionBody = normalizedExpression.startsWith("[") && normalizedExpression.endsWith("]")
-		? normalizedExpression.slice(1, -1)
-		: normalizedExpression;
-	const jsExpression = normalizeNumericLiterals(replaceMacroReads(expressionBody, macroValues, macroAliases, onMacroRead, depth)
-		.replace(/\b(SIN|COS|TAN|ASIN|ACOS|ATAN|SQRT|ABS|ROUND|FIX|FUP)\s*\[/gi, (_, name) => {
-			return `${FANUC_FUNCTIONS.get(name.toUpperCase())}(`;
-		})
-		.replace(/\[/g, "(")
-		.replace(/\]/g, ")")
-		.replace(/\bMOD\b/gi, "%"));
+	return explainNumericExpression(expression, macroValues, macroAliases, onMacroRead, depth).value;
+}
 
-	if (jsExpression.includes("NaN")) {
-		return NaN;
-	}
+// Evaluates a FANUC Custom Macro B arithmetic expression and, when it cannot,
+// says why: { value } or { value: NaN, error: { code, name?, argument? } }.
+// Precedence follows FANUC: functions and brackets, then * / AND MOD, then
+// + - OR XOR. AND/OR/XOR are bitwise on whole numbers here; conditions use
+// them logically (see MetaExecutionTrace). Macro reads are reported through
+// onMacroRead before evaluation, even when the expression later fails.
+function explainNumericExpression(expression, macroValues, macroAliases = new Map(), onMacroRead, depth = 0) {
+	if (depth > 64) return { value: NaN, error: { code: "syntax" } };
+	const text = replaceMacroReads(String(expression || "").trim(), macroValues, macroAliases, onMacroRead, depth);
+	const tokens = tokenizeExpression(text);
+	if (!tokens || !tokens.length) return { value: NaN, error: { code: "syntax" } };
+	const parser = { tokens, index: 0, error: undefined, readVacant: false };
+	const value = parseAdditive(parser);
+	if (!parser.error && parser.index !== tokens.length) parser.error = { code: "syntax" };
+	if (parser.error) return { value: NaN, error: parser.error };
+	if (!Number.isFinite(value)) return { value: NaN, error: { code: parser.readVacant ? "vacant" : "syntax" } };
+	return { value: value === 0 ? 0 : value };
+}
 
-	if (!/^[\d+\-*/%().,\sA-Za-z_]+$/.test(jsExpression)) {
-		return NaN;
-	}
-
-	if (hasUnsupportedIdentifier(jsExpression)) {
-		return NaN;
-	}
-
-	if (/^\s*[-+]?\d+(?:\.\d*)?\s*$/.test(jsExpression) || /^\s*[-+]?\.\d+\s*$/.test(jsExpression)) {
-		return Number(jsExpression);
-	}
-
-	try {
-		const names = Object.keys(FUNCTION_CONTEXT);
-		const functions = Object.values(FUNCTION_CONTEXT);
-		const value = Function(...names, `"use strict"; return (${jsExpression});`)(...functions);
-
-		return Number.isFinite(value) ? value : NaN;
-	} catch {
-		return NaN;
+function describeNumericExpressionError(error) {
+	if (!error) return "";
+	switch (error.code) {
+		case "divideByZero": return "it divides by zero (the control would alarm)";
+		case "domain": return `${error.name} is undefined for ${formatErrorArgument(error.argument)}`;
+		case "unsupportedFunction": return `KAIJU doesn't evaluate ${error.name} yet`;
+		case "unknownName": return `"${error.name}" isn't a macro function or operator`;
+		case "nonInteger": return "AND, OR and XOR need whole numbers";
+		case "vacant": return "it reads a macro that has no value";
+		default: return "the expression couldn't be read";
 	}
 }
 
-function hasUnsupportedIdentifier(expression) {
-	for (const match of expression.matchAll(/\b[A-Za-z_][A-Za-z0-9_]*\b/g)) {
-		if (!Object.prototype.hasOwnProperty.call(FUNCTION_CONTEXT, match[0])) {
-			return true;
-		}
-	}
-
-	return false;
+function formatErrorArgument(value) {
+	return Number.isFinite(value) ? String(Number(value.toFixed(6))) : "this value";
 }
 
-function normalizeNumericLiterals(expression) {
-	const numberRegex = /(^|[^#A-Za-z0-9_.])((?:\d+(?:\.\d*)?|\.\d+))(?![.\dA-Za-z_])/g;
-
-	return expression.replace(numberRegex, (fullMatch, prefix, numberText) => {
-		const value = Number(numberText);
-
-		if (!Number.isFinite(value)) {
-			return fullMatch;
+function tokenizeExpression(text) {
+	const tokens = [];
+	for (let index = 0; index < text.length;) {
+		const char = text[index];
+		if (/\s/.test(char)) { index++; continue; }
+		const rest = text.slice(index);
+		// Substituted macro values may use exponent form (1e-7).
+		const number = rest.match(/^(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?/);
+		if (number) {
+			tokens.push({ type: "number", value: Number(number[0]) });
+			index += number[0].length;
+			continue;
 		}
+		// Letters only, so compact forms such as 1MOD2 split into 1 MOD 2.
+		const name = rest.match(/^[A-Za-z_]+/);
+		if (name) {
+			tokens.push({ type: "name", value: name[0].toUpperCase() });
+			index += name[0].length;
+			continue;
+		}
+		if ("+-*/,[]()".includes(char)) {
+			tokens.push({ type: "op", value: char });
+			index++;
+			continue;
+		}
+		return undefined;
+	}
+	return tokens;
+}
 
-		return prefix + String(value);
-	});
+function peekOperator(parser, operators) {
+	const token = parser.tokens[parser.index];
+	return token && token.type !== "number" && operators.has(token.value) ? token.value : undefined;
+}
+
+function parseAdditive(parser) {
+	let left = parseMultiplicative(parser);
+	for (let operator = peekOperator(parser, ADDITIVE_OPERATORS); operator && !parser.error; operator = peekOperator(parser, ADDITIVE_OPERATORS)) {
+		parser.index++;
+		left = applyBinaryOperator(parser, operator, left, parseMultiplicative(parser));
+	}
+	return left;
+}
+
+function parseMultiplicative(parser) {
+	let left = parseUnary(parser);
+	for (let operator = peekOperator(parser, MULTIPLICATIVE_OPERATORS); operator && !parser.error; operator = peekOperator(parser, MULTIPLICATIVE_OPERATORS)) {
+		parser.index++;
+		left = applyBinaryOperator(parser, operator, left, parseUnary(parser));
+	}
+	return left;
+}
+
+function parseUnary(parser) {
+	const token = parser.tokens[parser.index];
+	if (token && token.type === "op" && (token.value === "-" || token.value === "+")) {
+		parser.index++;
+		const value = parseUnary(parser);
+		return token.value === "-" ? -value : value;
+	}
+	return parsePrimary(parser);
+}
+
+function parsePrimary(parser) {
+	const token = parser.tokens[parser.index];
+	if (!token) return failParse(parser, { code: "syntax" });
+	if (token.type === "number") {
+		parser.index++;
+		return token.value;
+	}
+	if (token.type === "op" && CLOSING_BRACKETS[token.value]) {
+		return parseGroup(parser)[0];
+	}
+	if (token.type === "name") {
+		parser.index++;
+		if (token.value === "NAN") {
+			parser.readVacant = true;
+			return NaN;
+		}
+		const definition = MACRO_FUNCTIONS.get(token.value);
+		if (!definition && !UNSUPPORTED_MACRO_FUNCTIONS.has(token.value)) {
+			return failParse(parser, { code: "unknownName", name: token.value });
+		}
+		const args = parseGroup(parser, true);
+		if (parser.error) return NaN;
+		// FANUC's two-argument arctangent is written ATAN[a]/[b].
+		if (token.value === "ATAN" && args.length === 1 && peekOperator(parser, new Set(["/"]))
+			&& parser.tokens[parser.index + 1]?.value === "[") {
+			parser.index++;
+			args.push(parseGroup(parser)[0]);
+			if (parser.error) return NaN;
+		}
+		if (!definition) return failParse(parser, { code: "unsupportedFunction", name: token.value });
+		if (!definition.arity.includes(args.length)) return failParse(parser, { code: "syntax" });
+		if (args.some(value => !Number.isFinite(value))) return NaN;
+		const result = definition.apply(args);
+		if (result && typeof result === "object" && result.domainError) {
+			return failParse(parser, { code: "domain", name: result.name, argument: result.argument });
+		}
+		return result;
+	}
+	return failParse(parser, { code: "syntax" });
+}
+
+// Reads [expr] or (expr); a function call may pass comma-separated values.
+function parseGroup(parser, allowList = false) {
+	const open = parser.tokens[parser.index];
+	if (!open || open.type !== "op" || !CLOSING_BRACKETS[open.value]) return [failParse(parser, { code: "syntax" })];
+	parser.index++;
+	const values = [parseAdditive(parser)];
+	while (allowList && !parser.error && parser.tokens[parser.index]?.value === ",") {
+		parser.index++;
+		values.push(parseAdditive(parser));
+	}
+	const close = parser.tokens[parser.index];
+	if (parser.error) return values;
+	if (!close || close.value !== CLOSING_BRACKETS[open.value]) return [failParse(parser, { code: "syntax" })];
+	parser.index++;
+	return values;
+}
+
+function applyBinaryOperator(parser, operator, left, right) {
+	if (parser.error || !Number.isFinite(left) || !Number.isFinite(right)) return NaN;
+	switch (operator) {
+		case "+": return left + right;
+		case "-": return left - right;
+		case "*": return left * right;
+		case "/": return right === 0 ? failParse(parser, { code: "divideByZero" }) : left / right;
+		case "MOD": return right === 0 ? failParse(parser, { code: "divideByZero" }) : left % right;
+		default: {
+			const a = Math.round(left), b = Math.round(right);
+			if (Math.abs(a - left) > 1e-9 || Math.abs(b - right) > 1e-9) return failParse(parser, { code: "nonInteger" });
+			return operator === "AND" ? a & b : operator === "OR" ? a | b : a ^ b;
+		}
+	}
+}
+
+function failParse(parser, error) {
+	if (!parser.error) parser.error = error;
+	return NaN;
+}
+
+function domainError(name, argument) {
+	return { domainError: true, name, argument };
+}
+
+function clampUnit(value) {
+	return Math.max(-1, Math.min(1, value));
+}
+
+function atan2Degrees(y, x) {
+	const degrees = toDegrees(Math.atan2(y, x));
+	return degrees < 0 ? degrees + 360 : degrees;
 }
 
 function toRadians(degrees) {
@@ -376,6 +509,8 @@ function toDegrees(radians) {
 
 function getMacroValue(macro, macroValues, macroAliases) {
 	const normalizedMacro = normalizeMacro(macro);
+	// #0 is always vacant; FANUC arithmetic reads a vacant value as zero.
+	if (normalizedMacro === "#0") return 0;
 	const directValue = macroValues.get(normalizedMacro);
 
 	if (Number.isFinite(directValue)) {
@@ -443,6 +578,9 @@ module.exports = {
 	buildMacroAliasMap,
 	buildInitialMacroDefaults,
 	evaluateNumericExpression,
+	explainNumericExpression,
+	describeNumericExpressionError,
+	readBracketToken,
 	findMacroAssignments,
 	makeMacroRegex,
 	normalizeMacro,

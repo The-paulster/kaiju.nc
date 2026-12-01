@@ -139,7 +139,9 @@ async function decomposeDocument(document, runtimeOptions = {}) {
 
 		const isControl = Boolean(entry.control) && !effectiveLine.trim();
 		if (entry.termination && entry.termination.macroAlarm) {
-			outputLines.push(makeFlowComment(lineNumber, "#3000 alarm, stopped execution"));
+			outputLines.push(makeFlowComment(lineNumber, entry.termination.alarmReason
+				? "Division by zero alarm, stopped execution"
+				: "#3000 alarm, stopped execution"));
 			break;
 		}
 
@@ -594,8 +596,10 @@ function formatMacroAssignmentValue(rawValue, value) {
 	if (/^[-+]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(trimmedValue) && Number.isFinite(Number(trimmedValue))) {
 		return trimmedValue;
 	}
+	if (/^#0$/.test(trimmedValue)) return "#0 (empty)";
 
-	return formatNumber(value);
+	// A value the trace couldn't evaluate leaves the macro vacant.
+	return Number.isFinite(value) ? formatNumber(value) : "<no value>";
 }
 
 function makeOutputLines(sourceName, context, outputLines) {

@@ -65,6 +65,17 @@ retain their source/destination frames. Non-motion blocks preserve the last
 position's frame, while coordinate writes update the position reading for the
 affected frame.
 
+`MetaMacroEngine.explainNumericExpression` is the single macro-arithmetic
+evaluator: a small FANUC Custom Macro B parser (no JavaScript evaluation) with
+FANUC precedence, degree trigonometry, two-argument `ATAN`, FANUC negative-value
+rules for `FIX`/`FUP`/`ROUND`, and `LN`/`EXP`/`POW`. It returns `{ value }` or
+`{ value: NaN, error }`; `describeNumericExpressionError` turns the error into
+user text. `evaluateNumericExpression` keeps its NaN-on-failure contract for
+existing consumers. Trace owns conditions (comparisons joined logically by
+AND/OR/XOR, compact spellings such as `#1EQ1`) and reports every unevaluable
+condition or assignment as a problem instead of substituting zero; division by
+zero stops the trace like an alarm.
+
 `MetaMacroEngine` resolves indirect numeric variables such as `#[#100]`,
 computed addresses such as `#[#100+1]`, and nested indirect reads. The same
 resolution applies to assignment targets, motion/modal words, tool expressions,

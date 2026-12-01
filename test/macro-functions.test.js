@@ -1,0 +1,78 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+require("./helpers");
+const {
+	evaluateNumericExpression,
+	explainNumericExpression,
+	describeNumericExpressionError
+} = require("../src/MetaMacroEngine");
+
+// Reference values follow FANUC Custom Macro B behaviour as documented in the
+// FANUC operator's manuals (B-64604EN / B-64484EN, custom macro chapter).
+// They are written from the documented rules, never from current output.
+const macros = new Map([["#1", 1.2], ["#2", -1.2], ["#3", -3], ["#4", 0], ["#5", 1], ["#6", -1]]);
+
+function close(actual, expected, label) {
+	assert.ok(Number.isFinite(actual) && Math.abs(actual - expected) < 1e-9, `${label}: ${actual} != ${expected}`);
+}
+
+test("FIX, FUP and ROUND follow FANUC's rules for negative values", () => {
+	const cases = [
+		["FIX[#1]", 1], ["FIX[#2]", -1], ["FIX[1.999]", 1], ["FIX[-0.5]", 0],
+		["FUP[#1]", 2], ["FUP[#2]", -2], ["FUP[2]", 2], ["FUP[-2]", -2],
+		["ROUND[1.5]", 2], ["ROUND[-1.5]", -2], ["ROUND[-2.5]", -3], ["ROUND[2.4]", 2], ["ROUND[-2.4]", -2]
+	];
+	for (const [expression, expected] of cases) close(evaluateNumericExpression(expression, macros), expected, expression);
+	assert.ok(Object.is(evaluateNumericExpression("FIX[-0.5]", macros), 0), "no negative zero");
+});
+
+test("ATAN with two arguments returns the quadrant-correct angle from 0 to 360", () => {
+	const cases = [
+		["ATAN[1]/[1]", 45], ["ATAN[1]/[-1]", 135], ["ATAN[-1]/[-1]", 225], ["ATAN[-1]/[1]", 315],
+		["ATAN[1,-1]", 135], ["ATAN[-1,-1]", 225], ["ATAN[#5]/[#6]", 135], ["ATAN[0]/[-1]", 180],
+		["ATAN[1]", 45], ["ATAN[-1]", -45]
+	];
+	for (const [expression, expected] of cases) close(evaluateNumericExpression(expression, macros), expected, expression);
+	// Only a bracketed divisor is the two-argument form; a plain divisor divides.
+	close(evaluateNumericExpression("ATAN[#5]/#6", macros), -45, "ATAN[#5]/#6");
+	close(evaluateNumericExpression("ATAN[1]/[1]+1", macros), 46, "two-argument ATAN inside a sum");
+});
+
+test("trigonometry is in degrees and the other functions match their definitions", () => {
+	const cases = [
+		["SIN[30]", 0.5], ["COS[60]", 0.5], ["TAN[45]", 1], ["ASIN[0.5]", 30], ["ACOS[0.5]", 60],
+		["SQRT[16]", 4], ["ABS[#3]", 3], ["LN[1]", 0], ["EXP[0]", 1], ["POW[2,10]", 1024], ["POW[9,0.5]", 3]
+	];
+	for (const [expression, expected] of cases) close(evaluateNumericExpression(expression, macros), expected, expression);
+});
+
+test("precedence: functions, then * / AND MOD, then + - OR XOR", () => {
+	const cases = [
+		["2+3*4", 14], ["[2+3]*4", 20], ["10-4-3", 3], ["24/4/3", 2], ["7 MOD 3", 1], ["1MOD2", 1],
+		["6 AND 3", 2], ["5 OR 2", 7], ["5 XOR 1", 4], ["1 OR 2 AND 3", 3], ["-#3", 3], ["2*-#3", 6],
+		["-[-3]", 3], [".5+.5", 1], ["1.+1.", 2], ["[[1+2]*3]", 9], ["[1]+[2]", 3], ["#0+5", 5]
+	];
+	for (const [expression, expected] of cases) close(evaluateNumericExpression(expression, macros), expected, expression);
+});
+
+test("expressions the control can't evaluate say why instead of guessing", () => {
+	const cases = [
+		["10/#4", "divideByZero"], ["5 MOD 0", "divideByZero"], ["SQRT[-4]", "domain"], ["LN[0]", "domain"],
+		["ASIN[2]", "domain"], ["BIN[5]", "unsupportedFunction"], ["FOO[1]", "unknownName"],
+		["1.5 AND 1", "nonInteger"], ["#99+1", "vacant"], ["2**3", "syntax"], ["1,2", "syntax"],
+		["[1+2", "syntax"], ["1+2]", "syntax"], ["SIN 30", "syntax"], ["POW[2]", "syntax"]
+	];
+	for (const [expression, code] of cases) {
+		const result = explainNumericExpression(expression, macros);
+		assert.ok(Number.isNaN(result.value), `${expression} should not produce a value`);
+		assert.equal(result.error?.code, code, expression);
+		assert.ok(describeNumericExpressionError(result.error).length > 10, `${expression} has a readable reason`);
+	}
+	assert.match(describeNumericExpressionError({ code: "divideByZero" }), /alarm/);
+});
+
+test("macro reads are reported even when the expression fails", () => {
+	const reads = [];
+	evaluateNumericExpression("#4 + 10/#4 + #7", macros, new Map(), macro => reads.push(macro));
+	assert.deepEqual(reads, ["#4", "#4", "#7"]);
+});
