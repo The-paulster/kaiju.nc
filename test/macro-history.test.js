@@ -45,5 +45,10 @@ test("Macro History webview exposes pinning and all-occurrence values", () => {
 	assert.match(html, /<th title="Most recently read or assigned first">Macro<\/th><th class="value-column">Value<\/th><th>Name<\/th>/);
 	assert.doesNotMatch(html, /⚠/);
 	assert.match(html, /across all occurrences/);
-	new Function([...html.matchAll(/<script>([\s\S]*?)<\/script>/g)][0][1]);
+	assert.match(html, /Content-Security-Policy[^>]*default-src 'none'[^>]*script-src 'nonce-([A-Za-z0-9_-]+)'/);
+	const nonce = html.match(/script-src 'nonce-([A-Za-z0-9_-]+)'/)[1];
+	const scripts = [...html.matchAll(/<script([^>]*)>([\s\S]*?)<\/script>/g)];
+	assert.ok(scripts.length > 0 && scripts.every(([, attributes]) => attributes.includes(`nonce="${nonce}"`)), "every script carries the page nonce");
+	assert.notEqual(renderMacroHistoryHtml().match(/nonce-([A-Za-z0-9_-]+)/)[1], nonce, "each render gets a fresh nonce");
+	new Function(scripts[0][2]);
 });

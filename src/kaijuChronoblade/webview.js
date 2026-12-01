@@ -1,6 +1,7 @@
 // Role: render and run KAIJU Chronoblade cycle-time reports. Keep shared
 // motion interpretation in MetaMotionEngine.js and machine defaults in
 // MetaMachineMode.js.
+const { makeWebviewNonce, escapeScriptJson } = require("../MetaWebviewSecurity");
 const vscode = require("vscode");
 const {
 	analyzeChronobladeRange,
@@ -97,9 +98,15 @@ async function showChronobladePanel(editor, mode, options) {
 	await renderChronobladePanel(editor, mode, options);
 }
 
+// Shown instead of the report while the machine or its codes can't be loaded.
+function renderProfileUnavailableHtml(profileError) {
+	const nonce = makeWebviewNonce();
+	return `<!DOCTYPE html><html><head><meta charset="UTF-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-${nonce}';"></head><body><h2>Machine unavailable</h2><p>${escapeHtml(profileError)}</p><p>Time analysis is unavailable until the machine is repaired or another machine is chosen.</p><button id="openProfiles">Open Machines</button><script nonce="${nonce}">const api=acquireVsCodeApi();document.getElementById('openProfiles').addEventListener('click',()=>api.postMessage({type:'openProfiles'}));</script></body></html>`;
+}
+
 async function renderChronobladePanel(editor, mode, options) {
 	if (options.profileError) {
-		chronobladePanel.webview.html = `<html><body><h2>Profile unavailable</h2><p>${escapeHtml(options.profileError)}</p><p>Time analysis is unavailable until the profile is repaired.</p><button id="openProfiles">Open Profiles</button><script>const api=acquireVsCodeApi();document.getElementById('openProfiles').onclick=()=>api.postMessage({type:'openProfiles'});</script></body></html>`;
+		chronobladePanel.webview.html = renderProfileUnavailableHtml(options.profileError);
 		return;
 	}
 	const range = getRangeForMode(editor, mode);
@@ -1135,17 +1142,6 @@ function escapeHtml(text) {
 
 function escapeAttribute(text) {
 	return escapeHtml(text);
-}
-
-function makeWebviewNonce() {
-	let nonce = "";
-	const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
-	for (let index = 0; index < 32; index++) nonce += alphabet.charAt(Math.floor(Math.random() * alphabet.length));
-	return nonce;
-}
-
-function escapeScriptJson(value) {
-	return JSON.stringify(value).replace(/</g, "\\u003c");
 }
 
 module.exports = {

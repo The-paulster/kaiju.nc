@@ -239,7 +239,7 @@ async function checkProfileUI(browser, request, artifacts) {
       throw new Error('Profile panel not ready');
     }, 'Locate profile panel');
     const text = await frame.locator('body').innerText();
-    assert.match(text, request.phase === 'unavailable' ? /Profile unavailable/ : /Saved in: Workspace/);
+    assert.match(text, request.phase === 'unavailable' ? /Machine unavailable/ : /Saved in: Workspace/);
     if (request.phase === 'sharedWorkShift') {
       await openTab(frame, 'offsets');
       assert.match(await frame.locator('#workReferenceShiftHelp').innerText(), /shared touch-off puts work Z0 at machine Z\+100/);

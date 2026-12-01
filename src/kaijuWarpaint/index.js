@@ -1,5 +1,6 @@
 // Role: own KAIJU Warpaint section painting, webview editing, and editor
 // decorations. Keep generic N-label selection helpers in kaijuRangefinder.
+const { makeWebviewNonce } = require("../MetaWebviewSecurity");
 const path = require("path");
 const vscode = require("vscode");
 const { TOOL_COLORS, getToolRanges } = require("../MetaToolModel");
@@ -1211,13 +1212,6 @@ function renderWarpaintHtml(sections, documentName) {
 	</script>
 </body>
 </html>`;
-}
-
-function makeWebviewNonce() {
-	let nonce = "";
-	const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
-	for (let index = 0; index < 32; index++) nonce += alphabet.charAt(Math.floor(Math.random() * alphabet.length));
-	return nonce;
 }
 
 module.exports = {
