@@ -53,7 +53,7 @@ machine; a preset never contains work offsets.
 
 | Action | Result |
 | --- | --- |
-| **Save profiles** | Stores your machines. Programs read the updated settings straight away. |
+| **Save machines** | Stores your machines. Programs read the updated settings straight away. |
 | **Use this machine** | Saves pending edits and makes this the current machine for every program. |
 
 Programs can still use their own work offsets: Vision's **Offsets** panel saves

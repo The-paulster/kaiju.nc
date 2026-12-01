@@ -247,7 +247,7 @@ async function checkProfileUI(browser, request, artifacts) {
         await frame.locator('#workShift' + axis).fill(value);
       }
       await frame.locator('#save').click();
-      await retry(async () => assert.match(await frame.locator('#notice').innerText(), /Profiles saved/), 'Save the shared work reference shift');
+      await retry(async () => assert.match(await frame.locator('#notice').innerText(), /Machines saved/), 'Save the shared work reference shift');
       // The keybinding table lives on the machine page.
       await openTab(frame, 'controls');
       assert.equal(await frame.locator('#controlsBody input[data-operation="motion.referenceReturn"]').inputValue(), 'G28');
