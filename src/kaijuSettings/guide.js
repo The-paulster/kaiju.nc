@@ -62,9 +62,19 @@ const GUIDE = {
 		summary: "Cautions when an F word sits on a block that is actually a rapid, which usually means a G0 was meant to be a G1. Also notes blocks with two motion codes (the control uses the last).",
 		example: "G00 X20. F100.   →  Feed rate on a rapid block.\nG0 G1 X10. F100. →  The control uses the last one, G1."
 	},
+	"kaijuNC.alerts.duplicateAddresses.enabled": {
+		title: "Address used twice",
+		summary: "Cautions when an axis, arc, feed or spindle letter appears twice in one block. KAIJU uses the last one, but many controls stop with an alarm, so it's usually a typo or a bad edit.",
+		example: "G01 X10. X20. F100.   →  X appears twice in this block (X10. and X20.)."
+	},
+	"kaijuNC.alerts.missingFeed.enabled": {
+		title: "Feed move with no feed", core: true,
+		summary: "Cautions on the first G01/G02/G03 or canned cycle that runs before any F word (or with F0). The control has no feed for it, and Chronoblade can't time it. Subprograms ending in M99 are skipped, since the caller sets their feed.",
+		example: "G00 X0 Y0 Z2.\nG01 Z-1.   →  Feed move before any feed rate is set."
+	},
 	"kaijuNC.alerts.notSimulated.enabled": {
 		title: "Recognised but not simulated", core: true,
-		summary: "A gentle note on blocks KAIJU knows but doesn't draw or time yet, such as lathe G71/G76 cycles, G68 rotation or M98 calls, so a Vision path or Chronoblade time is never mistaken for complete.",
+		summary: "A gentle note on blocks KAIJU knows but doesn't draw or time yet, such as lathe G71/G76 cycles, G68 rotation, M98 calls or ,R corner rounding, so a Vision path or Chronoblade time is never mistaken for complete.",
 		example: "G71 P10 Q20 U0.5 W0.1 F0.25   →  ⓘ recognised, but not simulated yet."
 	},
 	"kaijuNC.alerts.unboundGCodes.enabled": {

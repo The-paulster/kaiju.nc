@@ -38,6 +38,40 @@ explicit rapid commands on the same block, not inherited rapid mode. Turn it
 off with `kaijuNC.alerts.rapidFeed.enabled` in Settings if setting feed on rapid
 blocks is intentional.
 
+## Feed move before any feed rate
+
+```gcode
+G00 X0. Y0. Z2.
+G01 Z-1.
+```
+
+`G01` gets a yellow caution: "Feed move before any feed rate is set." No
+earlier block gives an `F` word, so the control has no feed for the move (a
+FANUC control alarms), and Chronoblade can't time it. Only the first such move
+is marked. Canned cycles count as feed moves, and `F0` gets its own message.
+
+An `F` that KAIJU can't work out, such as `F#1` set by a calling program,
+counts as a feed. A subprogram that ends in `M99` without `M30` is skipped,
+since the caller sets its feed. Turn the check off with
+`kaijuNC.alerts.missingFeed.enabled`.
+
+## Address used twice in one block
+
+`G01 X10. X20. F100.` shows a yellow caution under `X20.`: "X appears twice in
+this block (X10. and X20.)". KAIJU uses the last one; many controls stop with an
+alarm instead. Axis, arc, feed and spindle letters are checked
+(X Y Z U V W A B C I J K R F S). G and M codes can repeat (`G0 G90 G54`,
+`M3 M8`), macro-call argument lists are skipped, and text after `;` is a new
+block. Turn it off with `kaijuNC.alerts.duplicateAddresses.enabled`.
+
+## Corner rounding and chamfer (`,R` and `,C`)
+
+`G01 X10. ,R2. F100.` rounds the corner at the end of the move on the control
+(`,C` chamfers it). KAIJU reads `,R` and `,C` as their own words, so they never
+change an arc's `R` or move the C axis, but it doesn't apply them yet: Vision
+draws and Chronoblade times the sharp corner. The block gets an information
+note saying so.
+
 ## Macro expressions and aliases
 
 ### Orphan alerts

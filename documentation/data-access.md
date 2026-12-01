@@ -94,8 +94,8 @@ Use `MetaMotionEngine` for all motion/modal interpretation:
 | --- | --- |
 | Cursor hover | `estimateMotionAtLine` and `getMotionCodeForGCode` |
 | Cursor modal status | `getModalStateAtLine` (cached walk; report edits with `noteDocumentEdit`) |
-| Arc diagnostics | `analyzeArcAtLine` or one-pass `analyzeArcsInDocument` |
-| Authored address words | `parseWords(codeLine, macroValues?, macroAliases?)` returns `{ letter, raw, value, start, end }` with exclusive end; pass offset-preserving masked text. It skips macro names, standalone bracket expressions, and multi-letter identifiers. Static consumers should limit checks to literal values; macro values require execution context. |
+| Arc and feed diagnostics | `analyzeArcAtLine`, or the one-pass `analyzeDocumentMotionChecks(document, options, { arcs, feed })`, which returns `{ arcs, missingFeeds }`: arc analyses by line, and the first feed move made before any F word (or with F0) as `{ lineNumber, zeroFeed, word }`. A program ending in M99 without M30/M02 returns no feed findings. `analyzeArcsInDocument` returns only `arcs`. |
+| Authored address words | `parseWords(codeLine, macroValues?, macroAliases?)` returns `{ letter, raw, value, start, end }` with exclusive end; pass offset-preserving masked text. It skips macro names, standalone bracket expressions, and multi-letter identifiers. A comma address (FANUC/Haas `,R` corner rounding, `,C` chamfer) keeps the comma in `letter` (`",R"`, `",C"`) and its range starts at the comma, so it is never read as the arc radius `R` or the C axis. Static consumers should limit checks to literal values; macro values require execution context. |
 | Cycle-time report | `analyzeChronobladeRange` |
 | Toolpath inspection | `analyzeVisionRange` |
 

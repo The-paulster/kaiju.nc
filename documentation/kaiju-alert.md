@@ -62,6 +62,22 @@ out of the check. Macro/expression F values are included. It does not track
 inherited rapid mode from earlier blocks. Disable it with
 `kaijuNC.alerts.rapidFeed.enabled` when that programming style is intentional.
 
+The default-on `missingFeed.enabled` caution marks the first feed move
+(G1/G2/G3 with motion, or a canned-cycle hole) made before any F word, and a
+feed move under `F0`. It comes from `MetaMotionEngine.analyzeDocumentMotionChecks`,
+the same source-order pass as arc validation, so Alert reads no modal state
+itself. An F the engine can't resolve (`F#1` set by a caller) counts as set,
+and a program that ends in M99 without M30/M02 (a subprogram) is skipped.
+Only the first such move is marked until an F word appears.
+
+The default-on `duplicateAddresses.enabled` caution marks the repeat when an
+axis, arc, feed or spindle address (X Y Z U V W A B C I J K R F S) appears
+twice in one block. Each `;` ends a block for this check. G and M words can
+repeat and are never flagged; macro calls (`G65`/`G66`, or a block the profile
+binds as a call) are skipped because argument specification II repeats I, J
+and K. Comma addresses (`,R`, `,C`) are separate words. A letter pre-scan
+skips word parsing on the many lines with no repeated letter.
+
 The default-off `unboundGCodes.enabled` warning, when enabled, marks literal G words absent
 from the selected G-code profile's active Mill/Lathe binding table, obtained
 through `MetaMachineMode`. Alert consumes `MetaMotionEngine.parseWords` after

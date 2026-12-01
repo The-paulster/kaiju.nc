@@ -42,7 +42,11 @@ legacy profiles. Reconstructor consumes it as a formatting default; delimiter
 insertion itself stays in Reconstructor.
 
 `MetaMotionEngine.parseWords` exposes the existing shared address-word scanner
-for static consumers such as Alert's profile-binding check. Callers mask
+for static consumers such as Alert's profile-binding check. Comma addresses
+(`,R` corner rounding, `,C` chamfer) are returned as their own letters, never
+as the arc radius or the C axis; moves carrying them are drawn with the sharp
+corner and say so. `analyzeDocumentMotionChecks` is the single source-order
+pass behind Alert's arc and missing-feed checks. Callers mask
 protected text first and retain its source offsets; macro evaluation requires
 the relevant execution context. See the data-access contract for returned fields.
 

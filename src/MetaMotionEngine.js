@@ -301,11 +301,15 @@ function parseWords(codeLine, macroValues = new Map(), macroAliases = new Map())
 			continue;
 		}
 
+		// ",R" (corner rounding) and ",C" (chamfer) are their own addresses,
+		// not the arc radius R or the C axis: they keep the comma in `letter`.
+		const commaIndex = previousNonSpaceIndex(codeLine, index - 1);
+		const commaAddress = commaIndex >= 0 && codeLine[commaIndex] === ",";
 		words.push({
-			letter: letter.toUpperCase(),
+			letter: (commaAddress ? "," : "") + letter.toUpperCase(),
 			raw: valueToken.text,
 			value: evaluateNumericExpression(valueToken.text, macroValues, macroAliases),
-			start: index,
+			start: commaAddress ? commaIndex : index,
 			end: valueToken.end
 		});
 
@@ -313,6 +317,11 @@ function parseWords(codeLine, macroValues = new Map(), macroAliases = new Map())
 	}
 
 	return words;
+}
+
+function previousNonSpaceIndex(text, index) {
+	while (index >= 0 && /\s/.test(text[index])) index--;
+	return index;
 }
 
 function skipWhitespace(text, index) {
@@ -637,12 +646,25 @@ function analyzeArcAtLine(document, targetLineNumber, options = {}) {
 // Modal and macro state advance once through the source rather than replaying
 // the program from line zero for every diagnostic candidate.
 function analyzeArcsInDocument(document, options = {}) {
-	if (getMotionProfileError(options)) return new Map();
+	return analyzeDocumentMotionChecks(document, options, { arcs: true }).arcs;
+}
+
+// One source-order pass for Alert's static motion checks, so each check reads
+// the same modal state: arc validation (`arcs`, by line) and feed moves made
+// before any feed rate is set (`missingFeeds`). Each runs only when requested.
+// A program that ends in M99 without M30/M02 is a subprogram or an endless
+// loop, which inherits its feed from the caller, so it gets no feed notes.
+function analyzeDocumentMotionChecks(document, options = {}, checks = { arcs: true, feed: true }) {
+	const result = { arcs: new Map(), missingFeeds: [] };
+	if (getMotionProfileError(options)) return result;
 	options = { ...options };
 	const state = makeInitialState(options);
 	const macroValues = new Map();
 	const macroAliases = buildMacroAliasMap(document);
-	const arcs = new Map();
+	let feedWordSeen = false;
+	let reportedWithoutFeed = false;
+	let returnsToCaller = false;
+	let endsProgram = false;
 
 	for (let lineNumber = 0; lineNumber < document.lineCount; lineNumber++) {
 		const codeLine = maskProtectedRanges(document.lineAt(lineNumber).text);
@@ -652,15 +674,52 @@ function analyzeArcsInDocument(document, options = {}) {
 		const motionCode = getMotionCode(words, options);
 		applyModalState(words, motionCode, state, options);
 
-		const arc = analyzeArcWords(words, motionCode, state, options);
-		if (arc) {
-			arcs.set(lineNumber, arc);
+		if (checks.arcs) {
+			const arc = analyzeArcWords(words, motionCode, state, options);
+			if (arc) {
+				result.arcs.set(lineNumber, arc);
+			}
+		}
+
+		if (checks.feed) {
+			if (hasMCode(words, 99)) returnsToCaller = true;
+			if (hasMCode(words, 30) || hasMCode(words, 2)) endsProgram = true;
+			const feedWord = lastWord(words, "F");
+			// An F the engine can't resolve (such as F#1 from a caller) still sets a feed.
+			if (feedWord) {
+				feedWordSeen = true;
+				reportedWithoutFeed = false;
+			}
+			const zeroFeed = feedWordSeen && Number.isFinite(state.feed) && state.feed <= 0;
+			if ((!feedWordSeen || zeroFeed) && !reportedWithoutFeed && isFeedMoveBlock(words, motionCode, state, options)) {
+				reportedWithoutFeed = true;
+				result.missingFeeds.push({ lineNumber, zeroFeed, word: findFeedMoveWord(words, motionCode, state, options) });
+			}
 		}
 
 		applyPositionUpdate(words, state, options);
 	}
 
-	return arcs;
+	if (returnsToCaller && !endsProgram) result.missingFeeds = [];
+	return result;
+}
+
+// A block that cuts at the modal feed: G1/G2/G3 motion, or a canned cycle hole.
+function isFeedMoveBlock(words, motionCode, state, options) {
+	if (isDwellLine(words, options) || expandReferenceReturn(words, state, options)) return false;
+	if (hasActiveCannedCycleOperation(words, state, getCannedCycleCode(words, options), options)) return true;
+	const activeMotionCode = Number.isFinite(motionCode) ? motionCode : state.motionCode;
+	return activeMotionCode !== 0 && REPORT_MOTION_CODES.has(activeMotionCode) && hasMotionAxisWords(words, options, state);
+}
+
+// The word to underline: the block's motion or cycle code, else its first axis word.
+function findFeedMoveWord(words, motionCode, state, options) {
+	const cycleCode = getCannedCycleCode(words, options);
+	const code = Number.isFinite(cycleCode) ? cycleCode : motionCode;
+	const codeWord = Number.isFinite(code) && [...words].reverse().find(word => word.letter === "G" && Number.isFinite(word.value)
+		&& Math.abs(word.value - code) < 0.000001);
+	const word = codeWord || words.find(word => /^[XYZUVWABCIJKRH]$/.test(word.letter)) || words[0];
+	return word ? { start: word.start, end: word.end, text: `${word.letter}${word.raw}` } : undefined;
 }
 
 function analyzeArcWords(words, motionCode, state, options) {
@@ -870,6 +929,8 @@ function estimateMotion(words, motionCode, state, options) {
 	if (path.rotaryMotion && !Number.isFinite(timing.timeSeconds)) warnings.push(motionCode === 1 && options.rotaryFeedRule === "linearOnly" ? "Linear-only rotary feed needs linear travel to estimate time." : "Rotary C timing requires a known rate and supported interpolation rule.");
 	const transformWarning = describeActiveTransforms(state);
 	if (transformWarning) warnings.push(transformWarning);
+	const cornerWarning = describeCornerWords(words);
+	if (cornerWarning) warnings.push(cornerWarning);
 	if (path.usedArcFallback && (motionCode === 2 || motionCode === 3)) {
 		warnings.push("This arc can't be drawn as programmed (its radius or centre doesn't fit the end point), so it's shown as a straight line. The control would alarm.");
 	}
@@ -2459,10 +2520,24 @@ function describeActiveTransforms(state) {
 
 // For editor diagnostics: why this block isn't simulated, or undefined.
 function describeNotSimulatedBlock(codeLine, options) {
-	if (!/[GgMm]/.test(codeLine)) return undefined;
+	if (!/[GgMm,]/.test(codeLine)) return undefined;
 	const words = parseWords(codeLine);
 	const found = getNotSimulatedOperation(words, options);
-	return found ? { message: describeNotSimulated(found), word: found.match.word } : undefined;
+	if (found) return { message: describeNotSimulated(found), word: found.match.word, kind: found.definition.notSimulated || "transform" };
+	const corner = words.find(isCornerWord);
+	return corner ? { message: describeCornerWords(words), word: corner, kind: "corner" } : undefined;
+}
+
+// FANUC/Haas-style ",R" corner rounding and ",C" chamfer between two moves.
+function isCornerWord(word) {
+	return word.letter === ",R" || word.letter === ",C";
+}
+
+function describeCornerWords(words) {
+	const corners = words.filter(isCornerWord);
+	if (!corners.length) return undefined;
+	const named = corners.map(word => `${word.letter}${word.raw}`).join(" and ");
+	return `${named} ${corners.length > 1 ? "round and chamfer this corner" : corners[0].letter === ",R" ? "rounds this corner" : "chamfers this corner"} on the control, but KAIJU doesn't apply ${corners.length > 1 ? "them" : "it"} yet: the sharp corner is drawn and timed.`;
 }
 
 function describeNotSimulated(found) {
@@ -3137,6 +3212,7 @@ module.exports = {
 	getMotionCode,
 	analyzeArcAtLine,
 	analyzeArcsInDocument,
+	analyzeDocumentMotionChecks,
 	// Read-only modal snapshot for the KAIJU Sense status bar.
 	getModalStateAtLine,
 	formatModalStateStatus,

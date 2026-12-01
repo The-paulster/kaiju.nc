@@ -12,7 +12,7 @@ const {
 	getUndefinedAliasOccurrences
 } = require("../kaijuAlias");
 const { getAliasOptions } = require("../kaijuAlias/options");
-const { analyzeArcsInDocument, parseWords, getMotionCodeForGCode, getMotionCode, getCycleRepeatWordRanges, describeNotSimulatedBlock } = require("../MetaMotionEngine");
+const { analyzeDocumentMotionChecks, parseWords, getMotionCodeForGCode, getMotionCode, getCycleRepeatWordRanges, describeNotSimulatedBlock } = require("../MetaMotionEngine");
 const { buildConditionalStructures } = require("../MetaExecutionTrace");
 const { onDidChangeMachineMode } = require("../MetaMachineMode");
 const { getAlertOptions } = require("./options");
@@ -92,16 +92,22 @@ function updateDiagnostics(document, diagnostics, updateOptions = {}) {
 	const options = getAlertOptions(document);
 	if (options.profileError) {
 		const diagnostic = new vscode.Diagnostic(new vscode.Range(0, 0, 0, Math.max(1, document.lineAt(0).text.length)),
-			`Profile unavailable: ${options.profileError} Open KAIJU Machine Profile or G-code Profile to repair it. Motion analysis is unavailable.`, vscode.DiagnosticSeverity.Warning);
+			`Machine unavailable: ${options.profileError} Choose a machine from the KAIJU Machine item in the bottom bar, or repair it on the machine page. Motion analysis is unavailable until then.`, vscode.DiagnosticSeverity.Warning);
 		diagnostic.source = DIAGNOSTIC_SOURCE;
 		diagnostic.code = "profileUnavailable";
 		warnings.push(diagnostic);
 		options.warnUnboundGCodes = false;
 		options.warnRapidFeed = false;
+		options.warnMissingFeed = false;
 	}
 	const seenSequenceNumbers = new Map();
 	const sequenceNumberOrder = { previous: null };
-	const arcAnalyses = options.warnIllegalArcs ? analyzeArcsInDocument(document, options) : new Map();
+	// One shared pass serves both document-level motion checks.
+	const motionChecks = options.warnIllegalArcs || options.warnMissingFeed
+		? analyzeDocumentMotionChecks(document, options, { arcs: options.warnIllegalArcs, feed: options.warnMissingFeed })
+		: { arcs: new Map(), missingFeeds: [] };
+	const arcAnalyses = motionChecks.arcs;
+	warnings.push(...motionChecks.missingFeeds.map(makeMissingFeedWarning));
 	const bindingMode = options.machineMode === "mill" ? "mill" : "lathe";
 	const boundGCodes = options.warnUnboundGCodes
 		? Object.values(options.gCodeDialect.bindings[bindingMode]).filter(binding => binding && (binding.letter || "G") === "G").map(binding => binding.code)
@@ -157,6 +163,9 @@ function updateDiagnostics(document, diagnostics, updateOptions = {}) {
 		}
 		if (options.warnRapidFeed) {
 			warnings.push(...makeRapidFeedWarnings(line, lineNumber, options));
+		}
+		if (options.warnDuplicateAddresses) {
+			warnings.push(...makeDuplicateAddressWarnings(line, lineNumber, options));
 		}
 		if (options.warnNotSimulated && !options.profileError) {
 			warnings.push(...makeNotSimulatedNotes(line, lineNumber, options));
@@ -281,6 +290,81 @@ function makeRapidFeedWarnings(line, lineNumber, options) {
 		diagnostic.code = "rapidFeed";
 		return diagnostic;
 	}));
+}
+
+// The first feed move made before any F word: the control has no feed for it.
+function makeMissingFeedWarning(item) {
+	const range = item.word || { start: 0, end: 1 };
+	const diagnostic = new vscode.Diagnostic(
+		new vscode.Range(item.lineNumber, range.start, item.lineNumber, range.end),
+		item.zeroFeed
+			? "Feed move with a zero feed rate. The control alarms or doesn't move; set a positive F."
+			: "Feed move before any feed rate is set. No earlier block gives an F word, so the control has no feed for it (FANUC alarms). Add F here or earlier.",
+		vscode.DiagnosticSeverity.Warning
+	);
+	diagnostic.source = DIAGNOSTIC_SOURCE;
+	diagnostic.code = "missingFeed";
+	return diagnostic;
+}
+
+// Addresses that must appear once per block. G, M and others can repeat.
+const SINGLE_ADDRESS_LETTERS = new Set(["X", "Y", "Z", "U", "V", "W", "A", "B", "C", "I", "J", "K", "R", "F", "S"]);
+const SINGLE_ADDRESS_MASK = [...SINGLE_ADDRESS_LETTERS].reduce((mask, letter) => mask | (1 << (letter.charCodeAt(0) - 65)), 0);
+const MACRO_CALL_CODES = [65, 66, 66.1];
+
+// Cheap first look: does any single-use letter occur twice on the line at all?
+// Most lines have no repeat, so they skip word parsing entirely.
+function hasRepeatedAddressLetter(text) {
+	let seen = 0;
+	for (let index = 0; index < text.length; index++) {
+		const code = text.charCodeAt(index) & 0xDF;
+		if (code < 65 || code > 90) continue;
+		const bit = 1 << (code - 65);
+		if (!(SINGLE_ADDRESS_MASK & bit)) continue;
+		if (seen & bit) return true;
+		seen |= bit;
+	}
+	return false;
+}
+
+// The same axis, arc, feed or spindle address twice in one block, such as
+// G1 X10. X20.: KAIJU uses the last one and many controls alarm. Each ";"
+// ends a block. Macro calls are skipped: their argument specification II
+// repeats I, J and K on purpose. Comma addresses (,R ,C) are separate words.
+function makeDuplicateAddressWarnings(line, lineNumber, options) {
+	if (!hasRepeatedAddressLetter(line)) return [];
+	const masked = maskProtectedRanges(line);
+	if (!hasRepeatedAddressLetter(masked)) return [];
+	const warnings = [];
+	let offset = 0;
+	for (const block of masked.split(";")) {
+		const blockOffset = offset;
+		offset += block.length + 1;
+		const words = parseWords(block);
+		const firstByLetter = new Map();
+		const repeats = [];
+		for (const word of words) {
+			if (!SINGLE_ADDRESS_LETTERS.has(word.letter)) continue;
+			const first = firstByLetter.get(word.letter);
+			if (first) repeats.push({ first, word });
+			else firstByLetter.set(word.letter, word);
+		}
+		if (!repeats.length) continue;
+		if (words.some(word => word.letter === "G" && MACRO_CALL_CODES.some(code => Math.abs(word.value - code) < 0.000001))) continue;
+		const call = describeNotSimulatedBlock(block, options);
+		if (call && call.kind === "call") continue;
+		for (const { first, word } of repeats) {
+			const diagnostic = new vscode.Diagnostic(
+				new vscode.Range(lineNumber, blockOffset + word.start, lineNumber, blockOffset + word.end),
+				`${word.letter} appears twice in this block (${first.letter}${first.raw} and ${word.letter}${word.raw}). KAIJU uses the last one; many controls stop with an alarm.`,
+				vscode.DiagnosticSeverity.Warning
+			);
+			diagnostic.source = DIAGNOSTIC_SOURCE;
+			diagnostic.code = "duplicateAddress";
+			warnings.push(diagnostic);
+		}
+	}
+	return warnings;
 }
 
 function makeUnboundGCodeWarnings(line, lineNumber, options, mode, boundGCodes) {
