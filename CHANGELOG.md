@@ -13,6 +13,9 @@ All notable changes to the "KAIJU.NC" extension will be documented in this file.
 - `G28` now goes through its intermediate point to machine zero (G53 zero) in Vision, Chronoblade and Sense, instead of stopping at the intermediate point. It's a new **Reference return** binding (default `G28`) in every G-code profile.
 - An R arc a hair short of a semicircle, as CAM output often rounds it, is drawn as the semicircle the control cuts instead of a straight line. An arc that really can't be built is still shown as a line, now with a warning.
 - Alert: "Feed rate on a rapid block" now follows the block's effective motion code (`G0 G1 … F` is a feed move), and a new caution flags blocks with more than one motion code. Canned-cycle repeat counts such as `K3` in `G81` are no longer flagged, and Format Document leaves them as whole numbers.
+- Blocks KAIJU recognises but doesn't simulate yet are no longer drawn as moves. That covers lathe `G70`–`G76` cycles (no more `U`/`W` steps or a diagonal `G76` cut; the tool stays at the cycle's start point), `G68` rotation, `G51` scaling, `G51.1` mirror, `G16` polar coordinates, and `M98`/`G65` calls. Vision marks them with an orange *Recognised, not simulated* marker, moves made while a transform is on say so, Chronoblade counts cycle and call time as unknown, and Alert adds an information note (`kaijuNC.alerts.notSimulated.enabled`).
+- `G52` (local coordinate shift) and `G92` (position set) now shift every work frame instead of being drawn as rapid moves.
+- Lathe cycles are bindable in the G-code profile's Lathe cycles list instead of showing *Unavailable*.
 - At startup, the already-open program is checked with its saved machine and G-code profile (including custom profiles) instead of the defaults.
 - Alert now recognises `WHILE` and `END` written straight after a sequence number, such as `N5WHILE[#1LT3]DO1` and `N6END1`.
 

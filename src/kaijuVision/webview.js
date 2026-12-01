@@ -2461,7 +2461,7 @@ function renderVisionHtml(document, mode, options, result) {
 			const canvasId = viewKey === "primary" ? "vision-canvas" : "vision-canvas-secondary";
 			const overlaySvg = '<svg id="' + svgId + '" class="vision-overlay" xmlns="http://www.w3.org/2000/svg" viewBox="' + [bounds.minX, bounds.minY, bounds.width, bounds.height].map(round).join(" ") + '" preserveAspectRatio="none" role="img" aria-label="KAIJU Vision ' + plane.label + ' path">' +
 				'<style>' +
-					'.zero-line{stroke:#6f6f6f;stroke-width:' + 0.8 * lineScale + ';stroke-dasharray:6 5;vector-effect:non-scaling-stroke;}.position-reset{stroke:#9a9a9a;stroke-width:1;stroke-dasharray:2 4;stroke-opacity:.75;vector-effect:non-scaling-stroke;}.compass{fill:var(--vscode-foreground,#d4d4d4);font-family:Consolas,monospace;font-weight:600;}.endpoint-label,.start-label{fill:var(--vscode-foreground,#d4d4d4);font-family:Consolas,monospace;}.endpoint-label{stroke:#000;stroke-linejoin:round;paint-order:stroke fill;}.tool-change-label{font-family:Consolas,monospace;font-weight:600;stroke:#000;stroke-linejoin:round;paint-order:stroke fill;}.point-label{text-anchor:middle;}.cycle-point{fill:#4fc3ff;stroke:var(--vscode-editor-background,#1e1e1e);stroke-width:' + 0.85 * lineScale + ';vector-effect:non-scaling-stroke;}.tool-change-dot{fill:#88ff00;stroke:var(--vscode-editor-background,#1e1e1e);stroke-width:' + 0.85 * lineScale + ';vector-effect:non-scaling-stroke;}.endpoint{fill:var(--vscode-foreground,#d4d4d4);stroke:var(--vscode-editor-background,#1e1e1e);stroke-width:' + 0.75 * lineScale + ';vector-effect:non-scaling-stroke;}.endpoint-program-end{fill:#7f1d1d;}.endpoint-optional-stop{fill:#dcdc6b;}.endpoint-speed-change{fill:#ff2b2b;}.endpoint-compensation{fill:#1f7a3a;}.endpoint-compensation-cancel{fill:#8e44ad;}.start-point{fill:#6A9955;stroke:var(--vscode-editor-background,#1e1e1e);stroke-width:' + 0.85 * lineScale + ';vector-effect:non-scaling-stroke;}.arrow-rapid{fill:#ff8800;}.arrow-cut{fill:#ffd500;}' +
+					'.zero-line{stroke:#6f6f6f;stroke-width:' + 0.8 * lineScale + ';stroke-dasharray:6 5;vector-effect:non-scaling-stroke;}.position-reset{stroke:#9a9a9a;stroke-width:1;stroke-dasharray:2 4;stroke-opacity:.75;vector-effect:non-scaling-stroke;}.compass{fill:var(--vscode-foreground,#d4d4d4);font-family:Consolas,monospace;font-weight:600;}.endpoint-label,.start-label{fill:var(--vscode-foreground,#d4d4d4);font-family:Consolas,monospace;}.endpoint-label{stroke:#000;stroke-linejoin:round;paint-order:stroke fill;}.tool-change-label{font-family:Consolas,monospace;font-weight:600;stroke:#000;stroke-linejoin:round;paint-order:stroke fill;}.point-label{text-anchor:middle;}.cycle-point{fill:#4fc3ff;stroke:var(--vscode-editor-background,#1e1e1e);stroke-width:' + 0.85 * lineScale + ';vector-effect:non-scaling-stroke;}.tool-change-dot{fill:#88ff00;stroke:var(--vscode-editor-background,#1e1e1e);stroke-width:' + 0.85 * lineScale + ';vector-effect:non-scaling-stroke;}.endpoint{fill:var(--vscode-foreground,#d4d4d4);stroke:var(--vscode-editor-background,#1e1e1e);stroke-width:' + 0.75 * lineScale + ';vector-effect:non-scaling-stroke;}.endpoint-program-end{fill:#7f1d1d;}.endpoint-optional-stop{fill:#dcdc6b;}.endpoint-speed-change{fill:#ff2b2b;}.endpoint-compensation{fill:#1f7a3a;}.endpoint-compensation-cancel{fill:#8e44ad;}.endpoint-not-simulated{fill:#ffa24c;}.start-point{fill:#6A9955;stroke:var(--vscode-editor-background,#1e1e1e);stroke-width:' + 0.85 * lineScale + ';vector-effect:non-scaling-stroke;}.arrow-rapid{fill:#ff8800;}.arrow-cut{fill:#ffd500;}' +
 				'</style>' + zeroAxes + resetConnectors + compass + playbackDot + labelsAndMarkers + '</svg>';
 
 			let canvas = document.getElementById(canvasId);
@@ -3130,6 +3130,10 @@ function renderVisionHtml(document, mode, options, result) {
 				return { key: "compensationCancel", color: "#8e44ad" };
 			}
 
+			if (target.kind === "notSimulated" || hasClassName(target.pointClass, "endpoint-not-simulated")) {
+				return { key: "notSimulated", color: "#ffa24c" };
+			}
+
 			return undefined;
 		}
 
@@ -3138,7 +3142,7 @@ function renderVisionHtml(document, mode, options, result) {
 		}
 
 		function chooseRepresentativeTarget(group) {
-			const priority = { programEnd: 8, optionalStop: 7, speedChange: 6, tool: 5, start: 4, compensation: 3, compensationCancel: 3, cycle: 2, endpoint: 1 };
+			const priority = { programEnd: 8, optionalStop: 7, speedChange: 6, tool: 5, notSimulated: 5, start: 4, compensation: 3, compensationCancel: 3, cycle: 2, endpoint: 1 };
 
 			return group.slice().sort((a, b) => (priority[b.kind] || 0) - (priority[a.kind] || 0))[0] || group[0];
 		}
@@ -4500,7 +4504,7 @@ function renderVisionHtml(document, mode, options, result) {
 		}
 
 		function getCompleteMarkerLegendKeys() {
-			return ["programEnd", "optionalStop", "playbackRapid", "playbackCut", "tool", "playbackMacro", "playbackM", "speedChange", "compensation", "compensationCancel", "playbackFlow"];
+			return ["programEnd", "optionalStop", "playbackRapid", "playbackCut", "tool", "playbackMacro", "playbackM", "speedChange", "compensation", "compensationCancel", "notSimulated", "playbackFlow"];
 		}
 
 		function getMarkerLegendEntry(key) {
@@ -4515,6 +4519,7 @@ function renderVisionHtml(document, mode, options, result) {
 				playbackM: { color: "#9CDCFE", label: "Current M command" },
 				compensation: { color: "#1f7a3a", label: "Compensation on" },
 				compensationCancel: { color: "#8e44ad", label: "Compensation off" },
+				notSimulated: { color: "#ffa24c", label: "Recognised, not simulated" },
 				playbackFlow: { color: "#2F6DA5", label: "Current flow / modal" }
 			};
 

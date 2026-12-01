@@ -220,7 +220,11 @@ function makeInitialState(options = {}) {
 		spindleMode: options.startupSpindleMode === "css" ? "css" : "fixed",
 		rpm: undefined,
 		cssSurfaceSpeed: undefined,
-		rpmLimit: undefined
+		rpmLimit: undefined,
+		// Recognised-but-unapplied modal transforms (rotation, scaling, ...).
+		activeTransforms: {},
+		// G52 local coordinate shift currently applied to every work frame.
+		localShift: {}
 	};
 }
 
@@ -395,7 +399,14 @@ function applyModalState(words, motionCode, state, options = {}) {
 	for (const match of resolveGCodeOperations(words, options)) {
 		const definition = G_CODE_OPERATION_DEFINITIONS[match.operation];
 		if (definition.coordinateSystem) state.coordinateSystem = definition.coordinateSystem;
-		if (getCannedCycle(match.operation)) cycleMatch = match;
+		if (getRuntimeCycle(match.operation)) cycleMatch = match;
+		// Modal transforms KAIJU recognises but doesn't apply yet.
+		if (definition.transform) {
+			const active = { ...(state.activeTransforms || {}) };
+			if (definition.transformOn) active[definition.transform] = formatMatchedWord(match);
+			else delete active[definition.transform];
+			state.activeTransforms = active;
+		}
 		switch (match.operation) {
 			case G_CODE_OPERATIONS.COORDINATE_SETTING: coordinateSetting = match; break;
 			case G_CODE_OPERATIONS.DISTANCE_ABSOLUTE: state.distanceMode = "absolute"; break;
@@ -444,6 +455,9 @@ function applyModalState(words, motionCode, state, options = {}) {
 	}
 
 	if (coordinateSetting) return applyWorkOffsetWrite(words, coordinateSetting, previousFrame, state, options);
+	const frameShift = resolveGCodeOperations(words, options).find(match =>
+		match.operation === G_CODE_OPERATIONS.LOCAL_COORDINATE_SHIFT || match.operation === G_CODE_OPERATIONS.POSITION_SET);
+	if (frameShift) return applyFrameShift(words, frameShift, previousFrame, state, options);
 
 	if (cancelCycle) {
 		state.cannedCycle = undefined;
@@ -510,6 +524,62 @@ function applyWorkOffsetWrite(words, match, previousFrame, state, options) {
 		}
 	}
 	return { instruction: `${instruction} writes ${frame}`, warnings: [] };
+}
+
+// G52 (local coordinate system) and G92 (position set) both shift every work
+// frame (G54-G59) by the same amount, keeping the tool's physical position, like
+// a G10 rewrite of the active frame. G52 sets the local origin (absolute in G90,
+// added in G91; G52 X0 cancels on X). G92 makes the current position read as
+// the programmed value, so it needs that axis's position to be known.
+const WORK_FRAMES = Object.freeze(["G54", "G55", "G56", "G57", "G58", "G59"]);
+
+function applyFrameShift(words, match, previousFrame, state, options) {
+	const localShift = match.operation === G_CODE_OPERATIONS.LOCAL_COORDINATE_SHIFT;
+	const instruction = formatMatchedWord(match);
+	const axes = options.machineMode === "mill" ? { X: "x", Y: "y", Z: "z" } : { X: "x", Z: "z" };
+	const deltas = {};
+	for (const word of words) {
+		const axis = axes[word.letter];
+		if (!axis) continue;
+		if (!Number.isFinite(word.value)) {
+			return { instruction, warnings: [`${instruction} was not applied: ${word.letter}${word.raw} couldn't be resolved.`] };
+		}
+		if (localShift) {
+			const current = state.localShift?.[axis] ?? 0;
+			const next = state.distanceMode === "incremental" ? current + word.value : word.value;
+			deltas[axis] = next - current;
+		} else {
+			const position = state.position[axis];
+			if (!Number.isFinite(position) || state.positionCoordinateSystem === "G53") {
+				return { instruction, warnings: [`${instruction} was not applied: the current ${word.letter} position isn't known yet.`] };
+			}
+			deltas[axis] = position - word.value;
+		}
+	}
+	if (!Object.keys(deltas).length) {
+		// FANUC G52 with no axes leaves the local system as it is.
+		return { instruction, warnings: [] };
+	}
+	options.referenceWorkOffset ??= options.workOffsets?.[options.referenceFrame || "G53"] || {};
+	const workOffsets = { ...options.workOffsets };
+	for (const frame of WORK_FRAMES) {
+		const offset = { ...(workOffsets[frame] || {}) };
+		for (const [axis, delta] of Object.entries(deltas)) offset[axis] = (offset[axis] ?? 0) + delta;
+		workOffsets[frame] = offset;
+	}
+	options.workOffsets = workOffsets;
+	if (localShift) {
+		state.localShift = { ...(state.localShift || {}) };
+		for (const [axis, delta] of Object.entries(deltas)) state.localShift[axis] = (state.localShift[axis] ?? 0) + delta;
+	}
+	state.positionCoordinateSystem = previousFrame;
+	if (previousFrame !== "G53") {
+		for (const [axis, delta] of Object.entries(deltas)) {
+			if (Number.isFinite(state.position[axis])) state.position[axis] -= delta;
+		}
+	}
+	const described = Object.entries(deltas).map(([axis, delta]) => `${axis.toUpperCase()}${delta >= 0 ? "+" : ""}${formatNumber(delta)}`).join(" ");
+	return { instruction: `${instruction} shifts work frames ${described}`, warnings: [] };
 }
 
 function enablePolarInterpolation(state) {
@@ -798,6 +868,8 @@ function estimateMotion(words, motionCode, state, options) {
 		: ["X", "Y", "Z", "C", "U", "V", "W", "H", "F"]);
 
 	if (path.rotaryMotion && !Number.isFinite(timing.timeSeconds)) warnings.push(motionCode === 1 && options.rotaryFeedRule === "linearOnly" ? "Linear-only rotary feed needs linear travel to estimate time." : "Rotary C timing requires a known rate and supported interpolation rule.");
+	const transformWarning = describeActiveTransforms(state);
+	if (transformWarning) warnings.push(transformWarning);
 	if (path.usedArcFallback && (motionCode === 2 || motionCode === 3)) {
 		warnings.push("This arc can't be drawn as programmed (its radius or centre doesn't fit the end point), so it's shown as a straight line. The control would alarm.");
 	}
@@ -1916,6 +1988,16 @@ function analyzeChronobladeRange(document, range, options) {
 
 		const activeMotionCode = Number.isFinite(motionCode) ? motionCode : state.motionCode;
 
+		const notSimulated = getNotSimulatedOperation(words, options);
+		if (notSimulated && notSimulated.definition.notSimulated && notSimulated.definition.notSimulated !== "frame" && isLineInRange(lineNumber, targetRange)) {
+			rows.push(attachChronobladeLineData({
+				type: "other", lineNumber: lineNumber + 1, instruction: formatMatchedWord(notSimulated.match),
+				start: "", end: "", distance: NaN, timeSeconds: NaN, feed: NaN, feedMode: "", spindle: "", rpmUsed: "",
+				toolColor: getToolColor(getToolRangeAtLine(toolRanges, lineNumber)), notSimulated: true,
+				warnings: [describeNotSimulated(notSimulated)]
+			}, lineNumber, executionEntry));
+		}
+
 		const referenceSteps = expandReferenceReturn(words, state, options);
 		if (referenceSteps) {
 			const tool = getToolRangeAtLine(toolRanges, lineNumber);
@@ -2116,10 +2198,19 @@ function analyzeVisionRange(document, range, options) {
 			));
 		}
 
-		if ((workOffsetEvent || isProgramStopLine(words) || isCompensationLine(words) || isSpeedChangeLine(words)) && !hasMotionAxisWords(words, options, state) && isLineInRange(lineNumber, targetRange)) {
+		const notSimulated = getNotSimulatedOperation(words, options);
+		if ((workOffsetEvent || notSimulated || isProgramStopLine(words) || isCompensationLine(words) || isSpeedChangeLine(words)) && !hasMotionAxisWords(words, options, state) && isLineInRange(lineNumber, targetRange)) {
 			const event = makeVisionEventMarkerRow(lineNumber, words, state.position, startCoordinateSystem, options);
 			if (workOffsetEvent) {
 				Object.assign(event, workOffsetEvent, { markerKind: "workOffset", tool: getToolRangeAtLine(toolRanges, lineNumber)?.tool || "" });
+			} else if (notSimulated) {
+				Object.assign(event, {
+					instruction: `${formatMatchedWord(notSimulated.match)} not simulated`,
+					markerKind: "notSimulated",
+					markerClass: "endpoint endpoint-not-simulated",
+					notSimulated: true,
+					warnings: [describeNotSimulated(notSimulated)]
+				});
 			}
 			rows.push(attachVisionLineData(
 				event,
@@ -2309,12 +2400,71 @@ function getCycleRepeatWordRanges(line, options = {}) {
 	const code = maskProtectedRanges(line);
 	if (!/K/i.test(code)) return [];
 	const words = parseWords(code);
-	if (!resolveGCodeOperations(words, options).some(match => getCannedCycle(match.operation))) return [];
+	if (!resolveGCodeOperations(words, options).some(match => getRuntimeCycle(match.operation))) return [];
 	return words.filter(word => word.letter === "K").map(word => ({ start: word.start, end: word.end - 1 }));
 }
 
+// Only catalog entries with a behaviour script run as cycles; recognised-only
+// entries (lathe G70-G76 for now) are bindable but never expanded.
+function getRuntimeCycle(operation) {
+	const entry = getCannedCycle(operation);
+	return entry && entry.createState ? entry : undefined;
+}
+
+// Blocks whose words are never a move: frame shifts (G52/G92), transforms,
+// subprogram/macro calls and recognised-only cycles.
+function isNonMotionBlock(words, options) {
+	return resolveGCodeOperations(words, options).some(match => G_CODE_OPERATION_DEFINITIONS[match.operation]?.nonMotion);
+}
+
+// A bound operation KAIJU recognises but doesn't simulate yet. Returns
+// { match, definition } for the first one, if any.
+function getNotSimulatedOperation(words, options) {
+	for (const match of resolveGCodeOperations(words, options)) {
+		const definition = G_CODE_OPERATION_DEFINITIONS[match.operation];
+		if (definition && (definition.notSimulated || definition.transform)) return { match, definition };
+	}
+	return undefined;
+}
+
+function formatMatchedWord(match) {
+	const code = match.word && (match.word.raw ?? match.word.value);
+	return `${(match.word && match.word.letter) || "G"}${code ?? match.code}`;
+}
+
+const TRANSFORM_LABELS = Object.freeze({
+	rotation: "Coordinate rotation",
+	scaling: "Scaling",
+	mirror: "Mirror image",
+	polarCoordinates: "Polar coordinates"
+});
+
+function describeActiveTransforms(state) {
+	const active = Object.entries(state.activeTransforms || {});
+	if (!active.length) return undefined;
+	const names = active.map(([kind, word]) => `${TRANSFORM_LABELS[kind] || kind} (${word})`).join(", ");
+	return `${names} ${active.length === 1 ? "is" : "are"} on, but KAIJU doesn't apply ${active.length === 1 ? "it" : "them"} yet: this move is drawn as programmed, without the transform.`;
+}
+
+// For editor diagnostics: why this block isn't simulated, or undefined.
+function describeNotSimulatedBlock(codeLine, options) {
+	if (!/[GgMm]/.test(codeLine)) return undefined;
+	const words = parseWords(codeLine);
+	const found = getNotSimulatedOperation(words, options);
+	return found ? { message: describeNotSimulated(found), word: found.match.word } : undefined;
+}
+
+function describeNotSimulated(found) {
+	const { match, definition } = found;
+	const word = formatMatchedWord(match);
+	if (definition.notSimulated === "cycle") return `${word} ${definition.label}: recognised, but KAIJU doesn't simulate this cycle yet. Its passes aren't drawn and its time is unknown.`;
+	if (definition.notSimulated === "call") return `${word} ${definition.label}: KAIJU doesn't follow calls yet, so moves made by the called program aren't drawn or timed.`;
+	if (definition.transform) return `${word} ${definition.label}: recognised, but not applied yet. Moves while it's on are drawn as programmed.`;
+	return `${word} ${definition.label}: recognised, but KAIJU doesn't apply it yet. Later moves are drawn in the unshifted frame.`;
+}
+
 function getCannedCycleCode(words, options) {
-	return resolveGCodeOperations(words, options).filter(match => getCannedCycle(match.operation)).at(-1)?.code;
+	return resolveGCodeOperations(words, options).filter(match => getRuntimeCycle(match.operation)).at(-1)?.code;
 }
 
 function hasActiveCannedCycleOperation(words, state, cycleCode, options) {
@@ -2331,6 +2481,7 @@ function hasCycleSiteAxisWords(words, options) {
 
 function hasMotionAxisWords(words, options, state) {
 	if (isCoordinateSettingLine(words, options) || isPolarInterpolationControlLine(words, options)) return false;
+	if (isNonMotionBlock(words, options)) return false;
 	const letters = state && state.polarInterpolation
 		? ["X", "C", "Z", "U", "H", "W"]
 		: ["X", "Y", "Z", "U", "V", "W", ...(options.machineMode !== "mill" ? ["C", "H"] : [])];
@@ -2967,6 +3118,7 @@ function formatTime(seconds) {
 
 module.exports = {
 	parseWords,
+	describeNotSimulatedBlock,
 	getCycleRepeatWordRanges,
 	estimateMotionAtLine,
 	noteDocumentEdit,

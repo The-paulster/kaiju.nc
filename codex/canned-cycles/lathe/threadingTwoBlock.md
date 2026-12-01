@@ -5,7 +5,7 @@
 **Common associated command:** `G76`  
 **Machine mode:** Lathe  
 **Entry ID:** `cycle.lathe.fanuc.threadingTwoBlock`  
-**KAIJU support:** Documented only
+**KAIJU support:** Recognised
 
 ## Controller purpose
 
@@ -15,16 +15,21 @@ The entry targets the FANUC turning cycle family with conventional system-A/B wo
 
 ## Current KAIJU behavior
 
-This is a documented reference entry in the **Lathe cycles** list. Its Codex
-page is available, but its binding cell shows **Unavailable**. No pass expansion,
-cycle-specific parameter interpretation, finishing-stock calculation, synchronized
-thread motion, or cycle-time estimate is provided yet.
+**Recognised.** FANUC / ISO lathe tables bind this entry to its common command,
+and you can rebind or clear it in the **Lathe cycles** list. KAIJU knows the
+block is a cycle, so its words are never read as a move: `U` and `W` aren't
+drawn as incremental steps and the cycle's end point isn't drawn as a feed cut.
+The tool stays where the block starts, which is also where the control leaves
+it after the cycle.
 
-The common command is recorded here so its future runtime implementation can
-receive the default FANUC / ISO binding. The controller format, parameter units,
-and restrictions must be verified against the applicable turning manual before
-that implementation becomes bindable. Ordinary source motion in a program containing
-this cycle does not establish a complete cycle path or time.
+The cycle itself isn't simulated yet. Vision marks the block with an orange
+**Recognised, not simulated** marker, Chronoblade counts its time as unknown,
+and Alert adds an information note. No pass expansion, finishing-stock
+calculation or thread infeed is drawn. Contour blocks between `P` and `Q` are
+drawn as written.
+
+The controller format, parameter units and restrictions must be verified
+against the applicable turning manual before a behaviour script is added.
 
 ## Variant ownership
 

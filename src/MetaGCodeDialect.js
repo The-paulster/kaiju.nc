@@ -26,6 +26,18 @@ const G_CODE_OPERATIONS = Object.freeze({
 	DWELL: "motion.dwell",
 	MACHINE_COORDINATE: "coordinate.machine",
 	REFERENCE_RETURN: "motion.referenceReturn",
+	LOCAL_COORDINATE_SHIFT: "coordinate.localShift",
+	POSITION_SET: "coordinate.positionSet",
+	ROTATION_ON: "transform.rotationOn",
+	ROTATION_OFF: "transform.rotationOff",
+	SCALING_ON: "transform.scalingOn",
+	SCALING_OFF: "transform.scalingOff",
+	MIRROR_ON: "transform.mirrorOn",
+	MIRROR_OFF: "transform.mirrorOff",
+	POLAR_COORDINATES_ON: "transform.polarCoordinatesOn",
+	POLAR_COORDINATES_OFF: "transform.polarCoordinatesOff",
+	SUBPROGRAM_CALL: "program.subprogramCall",
+	MACRO_CALL: "program.macroCall",
 	COORDINATE_SETTING: "coordinate.setting",
 	WORK_COORDINATE_1: "coordinate.work1",
 	WORK_COORDINATE_2: "coordinate.work2",
@@ -60,6 +72,21 @@ const G_CODE_OPERATION_DEFINITIONS = Object.freeze({
 	[G_CODE_OPERATIONS.DWELL]: operationDefinition(),
 	[G_CODE_OPERATIONS.MACHINE_COORDINATE]: operationDefinition(),
 	[G_CODE_OPERATIONS.REFERENCE_RETURN]: operationDefinition({ label: "Reference return (via intermediate point)" }),
+	// Non-motion blocks. G52/G92 shift the work frames; the transforms and calls
+	// are recognised but not simulated yet, and moves made while a transform is
+	// on are reported as drawn without it.
+	[G_CODE_OPERATIONS.LOCAL_COORDINATE_SHIFT]: operationDefinition({ label: "Local coordinate shift", nonMotion: true }),
+	[G_CODE_OPERATIONS.POSITION_SET]: operationDefinition({ label: "Position set (coordinate system setting)", nonMotion: true }),
+	[G_CODE_OPERATIONS.ROTATION_ON]: operationDefinition({ label: "Coordinate rotation on", nonMotion: true, transform: "rotation", transformOn: true, support: "Recognised" }),
+	[G_CODE_OPERATIONS.ROTATION_OFF]: operationDefinition({ label: "Coordinate rotation off", nonMotion: true, transform: "rotation", transformOn: false, support: "Recognised" }),
+	[G_CODE_OPERATIONS.SCALING_ON]: operationDefinition({ label: "Scaling on", nonMotion: true, transform: "scaling", transformOn: true, support: "Recognised" }),
+	[G_CODE_OPERATIONS.SCALING_OFF]: operationDefinition({ label: "Scaling off", nonMotion: true, transform: "scaling", transformOn: false, support: "Recognised" }),
+	[G_CODE_OPERATIONS.MIRROR_ON]: operationDefinition({ label: "Mirror image on", nonMotion: true, transform: "mirror", transformOn: true, support: "Recognised" }),
+	[G_CODE_OPERATIONS.MIRROR_OFF]: operationDefinition({ label: "Mirror image off", nonMotion: true, transform: "mirror", transformOn: false, support: "Recognised" }),
+	[G_CODE_OPERATIONS.POLAR_COORDINATES_ON]: operationDefinition({ label: "Polar coordinates on", nonMotion: true, transform: "polarCoordinates", transformOn: true, support: "Recognised" }),
+	[G_CODE_OPERATIONS.POLAR_COORDINATES_OFF]: operationDefinition({ label: "Polar coordinates off", nonMotion: true, transform: "polarCoordinates", transformOn: false, support: "Recognised" }),
+	[G_CODE_OPERATIONS.SUBPROGRAM_CALL]: operationDefinition({ wordLetter: "M", label: "Subprogram call", nonMotion: true, notSimulated: "call", support: "Recognised" }),
+	[G_CODE_OPERATIONS.MACRO_CALL]: operationDefinition({ label: "Macro call", nonMotion: true, notSimulated: "call", support: "Recognised" }),
 	[G_CODE_OPERATIONS.COORDINATE_SETTING]: operationDefinition({ label: "Coordinate setting" }),
 	[G_CODE_OPERATIONS.WORK_COORDINATE_1]: operationDefinition({ statusGroup: "coordinateSystem", label: "Work coordinate system 1", coordinateSystem: "G54" }),
 	[G_CODE_OPERATIONS.WORK_COORDINATE_2]: operationDefinition({ statusGroup: "coordinateSystem", label: "Work coordinate system 2", coordinateSystem: "G55" }),
@@ -94,6 +121,9 @@ const COMMON_BINDINGS = Object.freeze({
 	[G_CODE_OPERATIONS.PLANE_YZ]: binding(19),
 	[G_CODE_OPERATIONS.MACHINE_COORDINATE]: binding(53),
 	[G_CODE_OPERATIONS.REFERENCE_RETURN]: binding(28),
+	[G_CODE_OPERATIONS.LOCAL_COORDINATE_SHIFT]: binding(52),
+	[G_CODE_OPERATIONS.SUBPROGRAM_CALL]: binding(98, { letter: "M" }),
+	[G_CODE_OPERATIONS.MACRO_CALL]: binding(65),
 	[G_CODE_OPERATIONS.WORK_COORDINATE_1]: binding(54),
 	[G_CODE_OPERATIONS.WORK_COORDINATE_2]: binding(55),
 	[G_CODE_OPERATIONS.WORK_COORDINATE_3]: binding(56),
@@ -103,6 +133,19 @@ const COMMON_BINDINGS = Object.freeze({
 	[G_CODE_OPERATIONS.CYCLE_CANCEL]: binding(80),
 	[G_CODE_OPERATIONS.SPINDLE_CSS]: binding(96),
 	[G_CODE_OPERATIONS.SPINDLE_FIXED_RPM]: binding(97)
+});
+// Mill-only defaults: on FANUC lathes G50 is the spindle limit / position set
+// and G92 is the threading cycle (G-code system A), so these stay unbound there.
+const MILL_COMMON_BINDINGS = Object.freeze({
+	[G_CODE_OPERATIONS.POSITION_SET]: binding(92),
+	[G_CODE_OPERATIONS.ROTATION_ON]: binding(68),
+	[G_CODE_OPERATIONS.ROTATION_OFF]: binding(69),
+	[G_CODE_OPERATIONS.SCALING_ON]: binding(51),
+	[G_CODE_OPERATIONS.SCALING_OFF]: binding(50),
+	[G_CODE_OPERATIONS.MIRROR_ON]: binding(51.1),
+	[G_CODE_OPERATIONS.MIRROR_OFF]: binding(50.1),
+	[G_CODE_OPERATIONS.POLAR_COORDINATES_ON]: binding(16),
+	[G_CODE_OPERATIONS.POLAR_COORDINATES_OFF]: binding(15)
 });
 const LATHE_COMMON_BINDINGS = Object.freeze({
 	[G_CODE_OPERATIONS.SPINDLE_RPM_LIMIT]: binding(50, { requiredWords: ["S"], argumentWord: "S" })
@@ -249,8 +292,8 @@ function makeProfile(profile) {
 		description: profile.description,
 		schemaVersion: 3,
 		bindings: Object.freeze({
-			mill: makeBindingTable(COMMON_BINDINGS, profile.cycleDefaults ? makeCycleBindings("mill") : {}, profile.bindings.mill),
-			lathe: makeBindingTable(COMMON_BINDINGS, LATHE_COMMON_BINDINGS, profile.bindings.lathe)
+			mill: makeBindingTable(COMMON_BINDINGS, MILL_COMMON_BINDINGS, profile.cycleDefaults ? makeCycleBindings("mill") : {}, profile.bindings.mill),
+			lathe: makeBindingTable(COMMON_BINDINGS, LATHE_COMMON_BINDINGS, profile.cycleDefaults ? makeCycleBindings("lathe") : {}, profile.bindings.lathe)
 		})
 	});
 }

@@ -65,6 +65,17 @@ retain their source/destination frames. Non-motion blocks preserve the last
 position's frame, while coordinate writes update the position reading for the
 affected frame.
 
+`MetaGCodeDialect` also defines non-motion operations. Reference return (G28)
+expands, in `MetaMotionEngine.expandReferenceReturn`, into a rapid to the
+intermediate point and a rapid to G53 zero on the named axes. Local coordinate
+shift (G52) and position set (G92) shift every work frame (G54-G59) the way a
+G10 rewrite does, keeping the physical position. Operations marked
+`notSimulated` or `transform` (rotation, scaling, mirror, polar coordinates,
+subprogram and macro calls, recognised lathe cycles) are never read as motion;
+`getNotSimulatedOperation` lets Vision mark them, Chronoblade emit unknown-time
+rows for calls and cycles, and Alert add information notes. Active transforms
+are kept in `state.activeTransforms` and reported on every move while on.
+
 `MetaMacroEngine.explainNumericExpression` is the single macro-arithmetic
 evaluator: a small FANUC Custom Macro B parser (no JavaScript evaluation) with
 FANUC precedence, degree trigonometry, two-argument `ATAN`, FANUC negative-value

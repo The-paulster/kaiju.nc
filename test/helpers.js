@@ -15,7 +15,7 @@ const vscode = {
 		dispose() { this.emitter.removeAllListeners(); }
 	},
 	ConfigurationTarget: { Global: 1 },
-	DiagnosticSeverity: { Error: 0, Warning: 1 },
+	DiagnosticSeverity: { Error: 0, Warning: 1, Information: 2, Hint: 3 },
 	Range: class Range {
 		constructor(startLine, startCharacter, endLine, endCharacter) {
 			this.start = { line: startLine, character: startCharacter };

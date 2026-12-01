@@ -1,0 +1,123 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const { makeDocument, configurationValues } = require("./helpers");
+const machine = require("../src/MetaMachineMode");
+const dialect = require("../src/MetaGCodeDialect");
+const motion = require("../src/MetaMotionEngine");
+const { updateDiagnostics } = require("../src/kaijuAlert/diagnostics");
+
+const mill = { machineMode: "mill", gCodeDialectId: "fanucIso", samples: 24, defaultFeedMode: "perMinute", referenceFrame: "G53", rapidRate: 6000, workOffsets: { G54: { x: -200, y: -100, z: -300 } } };
+const lathe = { ...mill, machineMode: "lathe", xAxisMode: "diameter", workOffsets: { G54: { x: 0, z: -400 } } };
+const vision = (source, options = mill) => motion.analyzeVisionRange(makeDocument(source), undefined, options).rows;
+const close = (actual, expected) => assert.ok(Math.abs(actual - expected) < 1e-9, `${actual} != ${expected}`);
+
+test.beforeEach(() => {
+	const stored = new Map();
+	machine.initializeMachineMode({ workspaceState: { get: (key, fallback) => stored.get(key) ?? fallback, update: async (key, value) => stored.set(key, value) } });
+});
+
+test("lathe multiple repetitive cycles never draw phantom moves and their time is honestly unknown", () => {
+	const program = `G18 G21 G99 G97 S1000 M3
+G0 X52. Z2.
+G71 U2. R1.
+G71 P10 Q20 U0.5 W0.1 F0.25
+N10 G0 X20.
+G1 Z-30. F0.15
+N20 X50.
+G70 P10 Q20
+G0 X22. Z5.
+G76 P020060 Q100 R0.05
+G76 X17.8 Z-25. P1100 Q350 F2.
+G0 X100.`;
+	const rows = vision(program, lathe);
+	for (const line of [3, 4, 8, 10, 11]) {
+		assert.ok(!rows.some(row => row.lineNumber === line && row.type === "motion"), `line ${line} has no move`);
+		const marker = rows.find(row => row.lineNumber === line && row.markerKind === "notSimulated");
+		assert.ok(marker, `line ${line} is marked as not simulated`);
+		assert.match(marker.warnings[0], /doesn't simulate this cycle yet/);
+	}
+	// The tool stays at the threading start point, as after the real cycle.
+	const after = rows.find(row => row.lineNumber === 12 && row.type === "motion");
+	assert.deepEqual([after.start.x, after.start.z], [22, 5]);
+	const report = motion.analyzeChronobladeRange(makeDocument(program), undefined, lathe);
+	assert.equal(report.summary.unknownTimeRows, 5, "exactly the five cycle blocks");
+	assert.equal(report.rows.filter(row => row.notSimulated).length, 5);
+});
+
+test("G68, G51, G51.1 and G16 are recognised: no phantom move, and moves while on are flagged", () => {
+	for (const [on, off, label] of [["G68 X50. Y50. R90.", "G69", "Coordinate rotation"], ["G51 X0. Y0. P2000", "G50", "Scaling"], ["G51.1 X0.", "G50.1", "Mirror image"], ["G16", "G15", "Polar coordinates"]]) {
+		const rows = vision(`G90 G54 G0 X0. Y0. Z5.\n${on}\nG1 X10. Y0. F100.\n${off}\nG1 X20. Y0.`);
+		assert.ok(!rows.some(row => row.lineNumber === 2 && row.type === "motion"), `${on} doesn't move`);
+		assert.equal(rows.find(row => row.lineNumber === 2).markerKind, "notSimulated");
+		const during = rows.find(row => row.lineNumber === 3 && row.type === "motion");
+		assert.match(during.warnings.join(" "), new RegExp(`${label} \\(G[\\d.]+\\) is on`), on);
+		const afterOff = rows.find(row => row.lineNumber === 5 && row.type === "motion");
+		assert.doesNotMatch(afterOff.warnings.join(" "), /is on/, `${off} turns it off`);
+	}
+});
+
+test("G52 shifts every work frame and G52 X0. cancels it", () => {
+	const rows = vision("G90 G54 G0 X0. Y0. Z5.\nG52 X100.\nG0 X0.\nG55 G0 X0.\nG54 G52 X0.\nG0 X0.", { ...mill, workOffsets: { G54: { x: -200 }, G55: { x: -500 } } });
+	assert.match(rows.find(row => row.lineNumber === 2).instruction, /G52 shifts work frames X\+100/);
+	close(rows.find(row => row.lineNumber === 3).points.at(-1).x, -100);
+	close(rows.find(row => row.lineNumber === 4).points.at(-1).x, -400, "the shift applies to G55 too");
+	close(rows.find(row => row.lineNumber === 6).points.at(-1).x, -200);
+});
+
+test("G92 makes the current position read as the programmed value", () => {
+	const rows = vision("G90 G54 G0 X0. Y0. Z5.\nG92 X100.\nG0 X110.");
+	const move = rows.find(row => row.lineNumber === 3);
+	close(move.distance, 10);
+	close(move.points.at(-1).x, -190);
+	const early = vision("G92 X100.\nG90 G54 G0 X0. Y0. Z5.");
+	assert.match(early[0].warnings[0], /current X position isn't known yet/);
+});
+
+test("M98 and G65 calls are recognised: not followed, no phantom move, unknown time", () => {
+	const program = "G90 G54 G0 X0. Y0. Z5.\nM98 P1000\nG65 P9000 A10.\nG0 X5.";
+	const rows = vision(program);
+	assert.deepEqual(rows.filter(row => row.markerKind === "notSimulated").map(row => row.lineNumber), [2, 3]);
+	assert.match(rows.find(row => row.lineNumber === 3).warnings[0], /doesn't follow calls yet/);
+	const report = motion.analyzeChronobladeRange(makeDocument(program), undefined, mill);
+	assert.equal(report.summary.unknownTimeRows, 2);
+});
+
+test("profiles bind the transforms only on mills; shared operations on both", () => {
+	const profile = dialect.getGCodeDialectProfile("fanucIso");
+	const ops = dialect.G_CODE_OPERATIONS;
+	for (const [operation, code] of [[ops.ROTATION_ON, 68], [ops.ROTATION_OFF, 69], [ops.SCALING_ON, 51], [ops.SCALING_OFF, 50], [ops.MIRROR_ON, 51.1], [ops.MIRROR_OFF, 50.1], [ops.POLAR_COORDINATES_ON, 16], [ops.POLAR_COORDINATES_OFF, 15], [ops.POSITION_SET, 92]]) {
+		assert.equal(profile.bindings.mill[operation].code, code, operation);
+		assert.equal(profile.bindings.lathe[operation], null, `${operation} stays unbound on lathes`);
+	}
+	for (const [operation, code, letter] of [[ops.LOCAL_COORDINATE_SHIFT, 52, "G"], [ops.REFERENCE_RETURN, 28, "G"], [ops.SUBPROGRAM_CALL, 98, "M"], [ops.MACRO_CALL, 65, "G"]]) {
+		for (const mode of ["mill", "lathe"]) {
+			assert.equal(profile.bindings[mode][operation].code, code, `${mode} ${operation}`);
+			assert.equal(profile.bindings[mode][operation].letter, letter);
+		}
+	}
+	// Lathe G50 S remains the spindle limit.
+	assert.equal(profile.bindings.lathe[ops.SPINDLE_RPM_LIMIT].code, 50);
+});
+
+async function notes(source, mode = "mill") {
+	const document = makeDocument(source, { uri: `recognised-${Math.random()}.nc` });
+	await machine.setMachineMode(document, mode);
+	await machine.setGCodeDialect(document, "fanucIso");
+	let warnings = [];
+	updateDiagnostics(document, { set(_uri, values) { warnings = values; }, delete() {} });
+	return warnings.filter(warning => warning.code === "notSimulated");
+}
+
+test("Alert notes recognised-but-not-simulated blocks as information, and can be turned off", async () => {
+	const found = await notes("G90 G0 X0. Y0. Z5.\nG68 X0. Y0. R45.\nG52 X10.\nM98 P1000");
+	assert.deepEqual(found.map(note => note.range.start.line), [1, 3], "G52 is simulated, so it gets no note");
+	assert.equal(found[0].severity, 2);
+	const latheNotes = await notes("G71 U2. R1.\nG71 P10 Q20 U0.5 W0.1 F0.25", "latheDiameter");
+	assert.equal(latheNotes.length, 2);
+	configurationValues.set("kaijuNC.alerts.notSimulated.enabled", false);
+	try {
+		assert.deepEqual(await notes("G68 X0. Y0. R45."), []);
+	} finally {
+		configurationValues.delete("kaijuNC.alerts.notSimulated.enabled");
+	}
+});

@@ -223,7 +223,7 @@ The saved binding holds `workOffsetWrite` with `l`, `rule`
 
 ## Canned cycle bindings
 
-Canned cycles have their own section with independent Milling cycles and Lathe cycles tabs, separate from general Mill bindings and Lathe bindings. A Canned cycles Codex link sits directly beneath the cycle tabs; individual entries also have Codex links. The cycle list shows common G commands and implementation status, alongside cycle-cancel and return-plane bindings. FANUC / ISO pre-binds runtime milling entries; copying it preserves these defaults. Existing custom tables inherit new mill slots unless explicitly unbound or claimed by an existing word assignment. Reference-only lathe entries show Unavailable. Actual profile bindings determine interpretation; the common command is informational. See [shared cycle ownership](canned-cycles.md).
+Canned cycles have their own section with independent Milling cycles and Lathe cycles tabs, separate from general Mill bindings and Lathe bindings. A Canned cycles Codex link sits directly beneath the cycle tabs; individual entries also have Codex links. The cycle list shows common G commands and implementation status, alongside cycle-cancel and return-plane bindings. FANUC / ISO pre-binds runtime milling entries; copying it preserves these defaults. Existing custom tables inherit new mill slots unless explicitly unbound or claimed by an existing word assignment. Recognised lathe entries are bindable (FANUC / ISO binds their common codes) but never simulated as moves. Actual profile bindings determine interpretation; the common command is informational. See [shared cycle ownership](canned-cycles.md).
 
 ## Automatic inference
 

@@ -26,6 +26,7 @@ function getAlertOptions(document) {
 		warnIllegalArcs: config.get("illegalArcs.enabled", true),
 		warnUnboundGCodes: config.get("unboundGCodes.enabled", false),
 		warnRapidFeed: config.get("rapidFeed.enabled", true),
+		warnNotSimulated: config.get("notSimulated.enabled", true),
 		warnOrphanMacros: getOrphanAlertsEnabled(document),
 		arcTolerance: clampNumber(config.get("illegalArcs.tolerance", 0.001), 0, 10, 0.001),
 		machineMode: profile.id,
