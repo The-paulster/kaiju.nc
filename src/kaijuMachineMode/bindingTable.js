@@ -66,11 +66,16 @@ const BINDING_TABLE_STYLES = `
 .binding-table { width:100%; border-collapse:collapse; }
 .binding-table th, .binding-table td { text-align:left; padding:5px 6px; border-bottom:1px solid var(--vscode-panel-border); vertical-align:middle; }
 .binding-table th { font-weight:600; color:var(--vscode-descriptionForeground); }
-.binding-table td:nth-child(2) { width:9.5rem; } .binding-table td:nth-child(3) { width:7.5rem; color:var(--vscode-descriptionForeground); } .binding-table td:nth-child(4) { width:4.5rem; }
+.binding-table { table-layout:fixed; }
+.binding-table th:nth-child(2), .binding-table td:nth-child(2) { width:7.5rem; }
+.binding-table th:nth-child(3), .binding-table td:nth-child(3) { width:5.5rem; color:var(--vscode-descriptionForeground); }
+.binding-table th:nth-child(4), .binding-table td:nth-child(4) { width:4.2rem; }
+.fn-name { font-weight:600; overflow-wrap:anywhere; }
+.fn-meta { display:flex; gap:6px; align-items:center; flex-wrap:wrap; margin-top:2px; font-size:.85em; }
 .binding-table tr.changed td:first-child { box-shadow: inset 3px 0 0 var(--vscode-charts-orange, #d18616); }
 .binding-table input.binding-input { font-family:var(--vscode-editor-font-family, monospace); }
 .binding-table input.binding-input::placeholder { font-style:italic; }
-.support-badge { display:inline-block; margin-left:6px; padding:0 6px; border-radius:8px; font-size:.82em; border:1px solid var(--vscode-panel-border); color:var(--vscode-descriptionForeground); }
+.support-badge { display:inline-block; padding:0 6px; border-radius:8px; font-size:.95em; white-space:nowrap; border:1px solid var(--vscode-panel-border); color:var(--vscode-descriptionForeground); }
 .support-badge.recognised { border-color:#ffa24c; color:#ffa24c; }
 .changed-dot { color:var(--vscode-charts-orange, #d18616); margin-left:4px; }
 .binding-notice { margin:6px 0; min-height:1.4em; } .binding-notice.error { color:var(--vscode-errorForeground); }
@@ -87,7 +92,7 @@ function renderBindingTablePanes() {
 <span class="binding-mode-tabs" data-binding-modes hidden><button type="button" data-binding-mode="mill">Mill</button><button type="button" data-binding-mode="lathe">Lathe</button></span>
 <button type="button" data-binding-reset-all>Reset ${title.toLowerCase()} to defaults</button></div>
 <div class="binding-notice" data-binding-notice role="status" aria-live="polite"></div>
-<table class="binding-table"><thead><tr><th>Function</th><th>Code on this machine</th><th>FANUC / ISO default</th><th></th></tr></thead><tbody id="${id}Body"></tbody></table>
+<table class="binding-table"><thead><tr><th>Function</th><th title="The code this machine uses; empty means not on this machine">Code</th><th title="The FANUC / ISO default, for comparison">Default</th><th></th></tr></thead><tbody id="${id}Body"></tbody></table>
 </div>`;
 	return pane("controls", "Controls",
 		"Like a game's controls menu: each row is something KAIJU understands, and you type the code your machine uses for it. Leave a cell empty if your machine doesn't have it; KAIJU then treats that code as not on this machine. Taking a code from another row moves it, and you can undo.")
@@ -154,8 +159,9 @@ function bindingTableClient(hooks) {
 		if (search && !haystack.includes(search)) return "";
 		const support = definition.support
 			? "<span class=\"support-badge" + (definition.support === "Recognised" ? " recognised" : "") + "\">" + escapeHtml(definition.support) + "</span>" : "";
-		const codex = definition.cycleId ? " <a href=\"#\" class=\"codex-link\" data-codex=\"" + escapeHtml(definition.cycleId) + "\">Codex</a>" : "";
-		return "<tr class=\"" + (changed ? "changed" : "") + "\"><td><strong>" + escapeHtml(label) + "</strong>" + support + codex + "</td>"
+		const codex = definition.cycleId ? "<a href=\"#\" class=\"codex-link\" data-codex=\"" + escapeHtml(definition.cycleId) + "\">Codex</a>" : "";
+		const meta = support || codex ? "<div class=\"fn-meta\">" + support + codex + "</div>" : "";
+		return "<tr class=\"" + (changed ? "changed" : "") + "\"><td><div class=\"fn-name\">" + escapeHtml(label) + "</div>" + meta + "</td>"
 			+ "<td><input class=\"binding-input\" data-operation=\"" + escapeHtml(operation) + "\" data-mode=\"" + mode + "\" value=\"" + escapeHtml(formatBinding(binding)) + "\""
 			+ " placeholder=\"not on this machine\"" + (editable ? "" : " disabled") + " aria-label=\"" + escapeHtml(label) + " code\"></td>"
 			+ "<td>" + escapeHtml(formatBinding(ref) || "—") + (changed ? "<span class=\"changed-dot\" title=\"Changed from the FANUC / ISO default\">●</span>" : "") + "</td>"
