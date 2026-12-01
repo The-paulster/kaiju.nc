@@ -10,6 +10,9 @@ All notable changes to the "KAIJU.NC" extension will be documented in this file.
 - The trace step limit now defaults to 1,000,000 (was 20,000), so large CAM programs are traced in full by Trace, Vision, Chronoblade, Decomposition and Macro Hunter. Tracing is several times faster, and a `WHILE` loop that can never end (such as a forgotten counter increment) is stopped on its second pass with the reason.
 - Alert no longer re-checks the whole program on every keystroke: it waits for a short pause in typing, so large programs stay responsive. Checking itself is also about 40% faster.
 - The Sense status bar and motion hovers no longer re-read the program from the top on every cursor move or keystroke; in a 100,000-line program each move now takes a few milliseconds instead of over a second.
+- `G28` now goes through its intermediate point to machine zero (G53 zero) in Vision, Chronoblade and Sense, instead of stopping at the intermediate point. It's a new **Reference return** binding (default `G28`) in every G-code profile.
+- An R arc a hair short of a semicircle, as CAM output often rounds it, is drawn as the semicircle the control cuts instead of a straight line. An arc that really can't be built is still shown as a line, now with a warning.
+- Alert: "Feed rate on a rapid block" now follows the block's effective motion code (`G0 G1 … F` is a feed move), and a new caution flags blocks with more than one motion code. Canned-cycle repeat counts such as `K3` in `G81` are no longer flagged, and Format Document leaves them as whole numbers.
 - At startup, the already-open program is checked with its saved machine and G-code profile (including custom profiles) instead of the defaults.
 - Alert now recognises `WHILE` and `END` written straight after a sequence number, such as `N5WHILE[#1LT3]DO1` and `N6END1`.
 

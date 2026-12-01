@@ -798,6 +798,9 @@ function estimateMotion(words, motionCode, state, options) {
 		: ["X", "Y", "Z", "C", "U", "V", "W", "H", "F"]);
 
 	if (path.rotaryMotion && !Number.isFinite(timing.timeSeconds)) warnings.push(motionCode === 1 && options.rotaryFeedRule === "linearOnly" ? "Linear-only rotary feed needs linear travel to estimate time." : "Rotary C timing requires a known rate and supported interpolation rule.");
+	if (path.usedArcFallback && (motionCode === 2 || motionCode === 3)) {
+		warnings.push("This arc can't be drawn as programmed (its radius or centre doesn't fit the end point), so it's shown as a straight line. The control would alarm.");
+	}
 	if ((Number.isFinite(rotaryFeedDistance) ? rotaryFeedDistance : distance) <= 0 && !(motionCode === 0 && path.rotaryMotion)) {
 		warnings.push("Move distance is zero.");
 	}
@@ -871,6 +874,7 @@ function applyPositionUpdate(words, state, options) {
 	if (isCoordinateSettingLine(words, options) || isPolarInterpolationControlLine(words, options)) {
 		return;
 	}
+	if (expandReferenceReturn(words, state, options)) return;
 	if (hasActiveCannedCycleOperation(words, state, getCannedCycleCode(words, options), options)) {
 		if (!expandActiveCycle(words, state, options)) applyCannedCyclePositionUpdate(words, state);
 		state.positionCoordinateSystem = state.coordinateSystem;
@@ -1090,8 +1094,12 @@ function buildPlanarArcPath(motionCode, start, end, primaryAxis, secondaryAxis, 
 	);
 }
 
+// Same default as Alert's kaijuNC.alerts.illegalArcs.tolerance, so an arc Alert
+// accepts is never drawn as a straight line.
+const DEFAULT_ARC_RADIUS_TOLERANCE = 0.001;
+
 function buildRadiusArcPath(motionCode, start, end, primaryAxis, secondaryAxis, radiusWordValue, options, polarInterpolation = false) {
-	const radius = Math.abs(radiusWordValue);
+	let radius = Math.abs(radiusWordValue);
 
 	if (!Number.isFinite(radius) || radius <= 0) {
 		return undefined;
@@ -1103,8 +1111,16 @@ function buildRadiusArcPath(motionCode, start, end, primaryAxis, secondaryAxis, 
 	const deltaSecondary = endPoint[secondaryAxis] - startPoint[secondaryAxis];
 	const chordLength = Math.hypot(deltaPrimary, deltaSecondary);
 
-	if (!Number.isFinite(chordLength) || chordLength <= 0 || chordLength / 2 > radius) {
+	if (!Number.isFinite(chordLength) || chordLength <= 0) {
 		return undefined;
+	}
+	// A rounded R a hair shorter than half the chord (common in CAM output) is
+	// a semicircle, as on the control, within the same tolerance the arc check
+	// accepts. Anything beyond that tolerance is an illegal arc.
+	if (chordLength / 2 > radius) {
+		const tolerance = getArcTolerance([radius, chordLength], { arcTolerance: options.arcTolerance ?? DEFAULT_ARC_RADIUS_TOLERANCE });
+		if (chordLength / 2 > radius + tolerance) return undefined;
+		radius = chordLength / 2;
 	}
 
 	const midpointPrimary = (startPoint[primaryAxis] + endPoint[primaryAxis]) / 2;
@@ -1147,7 +1163,10 @@ function buildPlanarArcPathFromCenter(motionCode, sweepMotionCode, start, end, p
 	const startAngle = Math.atan2(startPoint[secondaryAxis] - centerSecondary, startPoint[primaryAxis] - centerPrimary);
 	const endAngle = Math.atan2(endPoint[secondaryAxis] - centerSecondary, endPoint[primaryAxis] - centerPrimary);
 	const sweep = getArcSweep(sweepMotionCode, startAngle, endAngle);
-	const steps = Math.max(8, Math.ceil(options.samples * Math.min(1, sweep / (Math.PI * 2))));
+	// Same default as Vision and Chronoblade; a missing option must never
+	// collapse an arc to nothing.
+	const samples = Number.isFinite(options.samples) && options.samples > 0 ? options.samples : 96;
+	const steps = Math.max(8, Math.ceil(samples * Math.min(1, sweep / (Math.PI * 2))));
 	const radius = Math.hypot(
 		startPoint[primaryAxis] - centerPrimary,
 		startPoint[secondaryAxis] - centerSecondary
@@ -1897,7 +1916,20 @@ function analyzeChronobladeRange(document, range, options) {
 
 		const activeMotionCode = Number.isFinite(motionCode) ? motionCode : state.motionCode;
 
-		if (hasActiveCannedCycleOperation(words, state, getCannedCycleCode(words, options), options)) {
+		const referenceSteps = expandReferenceReturn(words, state, options);
+		if (referenceSteps) {
+			const tool = getToolRangeAtLine(toolRanges, lineNumber);
+			// Like any first move, a reference return from an unknown start isn't
+			// timed; it still leaves the axes at a known home position.
+			const fromKnownPosition = hasSeenProgramMotion;
+			for (const step of referenceSteps.filter(isDrawableReferenceStep)) {
+				if (!fromKnownPosition || !isLineInRange(lineNumber, targetRange)) continue;
+				const row = labelReferenceReturnRow(makeMotionReportRow(lineNumber, 0, step.estimate, options, tool), step, words, options);
+				rows.push(attachChronobladeLineData(row, lineNumber, executionEntry));
+			}
+			hasSeenProgramMotion = true;
+			positionWasUpdated = true;
+		} else if (hasActiveCannedCycleOperation(words, state, getCannedCycleCode(words, options), options)) {
 			const estimates = expandActiveCycle(words, state, options);
 			const tool = getToolRangeAtLine(toolRanges, lineNumber);
 			if (isLineInRange(lineNumber, targetRange)) {
@@ -2100,7 +2132,20 @@ function analyzeVisionRange(document, range, options) {
 		const activeCycleCode = getCannedCycleCode(words, options);
 		const hasCycleOperation = hasActiveCannedCycleOperation(words, state, activeCycleCode, options);
 
-		if (hasCycleOperation) {
+		const referenceSteps = expandReferenceReturn(words, state, options);
+		if (referenceSteps) {
+			const tool = getToolRangeAtLine(toolRanges, lineNumber);
+			// Like any first move, a reference return from an unknown start isn't
+			// drawn; it still leaves the axes at a known home position.
+			const fromKnownPosition = hasSeenProgramMotion || hasKnownPosition(options.initialPosition || {});
+			for (const step of referenceSteps.filter(isDrawableReferenceStep)) {
+				if (!fromKnownPosition || !isLineInRange(lineNumber, targetRange)) continue;
+				const row = labelReferenceReturnRow(makeVisionMotionRow(lineNumber, step.words, 0, step.estimate, options, tool), step, words, options);
+				rows.push(attachVisionLineData(row, line, executionEntry));
+			}
+			hasSeenProgramMotion = true;
+			positionWasUpdated = true;
+		} else if (hasCycleOperation) {
 			const estimates = expandActiveCycle(words, state, options);
 			const tool = getToolRangeAtLine(toolRanges, lineNumber);
 			if (estimates) {
@@ -2208,6 +2253,64 @@ function expandActiveCycle(words, state, options) {
 		state.positionCoordinateSystem = motionState.positionCoordinateSystem;
 		return { words: stepWords, motionCode: step.motionCode, estimate };
 	});
+}
+
+// Reference return (FANUC G28): rapid to the intermediate point given by the
+// block's axis words in the current distance mode, then rapid to machine zero
+// (G53 zero) on the same axes. Returns undefined when the block isn't a
+// reference return; otherwise the steps, with the state left at home.
+const REFERENCE_RETURN_AXES = Object.freeze({ X: "x", Y: "y", Z: "z" });
+const LATHE_INCREMENTAL_AXES = Object.freeze({ U: "x", W: "z" });
+
+function expandReferenceReturn(words, state, options) {
+	if (!hasGCodeOperation(words, G_CODE_OPERATIONS.REFERENCE_RETURN, options)) return undefined;
+	const axisFor = options.machineMode === "mill" ? REFERENCE_RETURN_AXES : { ...REFERENCE_RETURN_AXES, ...LATHE_INCREMENTAL_AXES };
+	const axisWords = words.filter(word => axisFor[word.letter] && Number.isFinite(word.value));
+	const axes = [...new Set(axisWords.map(word => axisFor[word.letter]))];
+	if (!axes.length) return [];
+	const steps = [];
+	const runStep = (stepWords, phase, distanceMode) => {
+		const motionState = { ...state, cannedCycle: undefined, ...(distanceMode ? { distanceMode } : {}) };
+		const estimate = estimateMotion(stepWords, 0, motionState, options);
+		state.position = motionState.position;
+		state.positionCoordinateSystem = motionState.positionCoordinateSystem;
+		steps.push({ words: stepWords, motionCode: 0, estimate, phase });
+	};
+	runStep(axisWords, "intermediate");
+	const machineCoordinate = getPreferredGCodeBinding(G_CODE_OPERATIONS.MACHINE_COORDINATE, options);
+	if (machineCoordinate) {
+		const homeWords = [
+			{ letter: machineCoordinate.letter || "G", value: machineCoordinate.code, raw: String(machineCoordinate.code) },
+			...axes.map(axis => ({ letter: axis.toUpperCase(), value: 0, raw: "0" }))
+		];
+		runStep(homeWords, "home", "absolute");
+	}
+	return steps;
+}
+
+function labelReferenceReturnRow(row, step, words, options) {
+	const code = words.find(word => resolveGCodeOperations([word], options).some(match => match.operation === G_CODE_OPERATIONS.REFERENCE_RETURN));
+	const word = code ? `G${code.raw ?? code.value}` : "G28";
+	row.referenceReturn = step.phase;
+	row.instruction = step.phase === "home" ? `${word} to machine zero` : `${word} to intermediate point`;
+	return row;
+}
+
+function isDrawableReferenceStep(step) {
+	return Number.isFinite(step.estimate.distance) && step.estimate.distance > 0;
+}
+
+// In a block with a bound canned-cycle code, K is a repeat count (a whole
+// number), not an axis or arc value. Returns those K words' ranges
+// (inclusive ends, like comment ranges) so formatting and decimal checks
+// leave them alone. Machine-aware through the selected bindings: lathe G76
+// threading isn't a bound cycle, so its K (thread height) is unaffected.
+function getCycleRepeatWordRanges(line, options = {}) {
+	const code = maskProtectedRanges(line);
+	if (!/K/i.test(code)) return [];
+	const words = parseWords(code);
+	if (!resolveGCodeOperations(words, options).some(match => getCannedCycle(match.operation))) return [];
+	return words.filter(word => word.letter === "K").map(word => ({ start: word.start, end: word.end - 1 }));
 }
 
 function getCannedCycleCode(words, options) {
@@ -2858,9 +2961,11 @@ function formatTime(seconds) {
 
 module.exports = {
 	parseWords,
+	getCycleRepeatWordRanges,
 	estimateMotionAtLine,
 	noteDocumentEdit,
 	getMotionCodeForGCode,
+	getMotionCode,
 	analyzeArcAtLine,
 	analyzeArcsInDocument,
 	// Read-only modal snapshot for the KAIJU Sense status bar.
