@@ -9,6 +9,7 @@ All notable changes to the "KAIJU.NC" extension will be documented in this file.
 - A condition or assignment KAIJU can't evaluate is listed under Trace problems with the reason, and the macro is left empty instead of being set to zero. Division by zero stops the trace, as the control's alarm would.
 - The trace step limit now defaults to 1,000,000 (was 20,000), so large CAM programs are traced in full by Trace, Vision, Chronoblade, Decomposition and Macro Hunter. Tracing is several times faster, and a `WHILE` loop that can never end (such as a forgotten counter increment) is stopped on its second pass with the reason.
 - Alert no longer re-checks the whole program on every keystroke: it waits for a short pause in typing, so large programs stay responsive. Checking itself is also about 40% faster.
+- The Sense status bar and motion hovers no longer re-read the program from the top on every cursor move or keystroke; in a 100,000-line program each move now takes a few milliseconds instead of over a second.
 - At startup, the already-open program is checked with its saved machine and G-code profile (including custom profiles) instead of the defaults.
 - Alert now recognises `WHILE` and `END` written straight after a sequence number, such as `N5WHILE[#1LT3]DO1` and `N6END1`.
 

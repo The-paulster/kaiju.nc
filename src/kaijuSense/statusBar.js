@@ -3,8 +3,11 @@
 const vscode = require("vscode");
 const {
 	getModalStateAtLine,
-	formatModalStateStatus
+	formatModalStateStatus,
+	noteDocumentEdit
 } = require("../MetaMotionEngine");
+
+const TEXT_CHANGE_UPDATE_DELAY_MS = 120;
 const { onDidChangeMachineMode } = require("../MetaMachineMode");
 const { getSenseOptions } = require("./options");
 
@@ -17,16 +20,22 @@ function registerKaijuSenseStatusBar(context) {
 	context.subscriptions.push(statusBar.plainItem);
 
 	const update = () => updateKaijuSenseStatusBar(statusBar, context);
+	let pendingTextUpdate;
+	context.subscriptions.push({ dispose: () => clearTimeout(pendingTextUpdate) });
 
 	update();
 	context.subscriptions.push(
 		vscode.window.onDidChangeActiveTextEditor(update),
 		vscode.window.onDidChangeTextEditorSelection(update),
 		vscode.workspace.onDidChangeTextDocument(event => {
+			if (event.document.languageId !== "gcode" || !event.contentChanges.length) return;
+			// Keep the motion engine's walk snapshots above the edit.
+			noteDocumentEdit(event.document, Math.min(...event.contentChanges.map(change => change.range.start.line)));
 			const editor = vscode.window.activeTextEditor;
 
 			if (editor && event.document === editor.document) {
-				update();
+				clearTimeout(pendingTextUpdate);
+				pendingTextUpdate = setTimeout(update, TEXT_CHANGE_UPDATE_DELAY_MS);
 			}
 		}),
 		vscode.workspace.onDidChangeConfiguration(event => {
