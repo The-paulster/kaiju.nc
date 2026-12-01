@@ -8,6 +8,7 @@ const {
 	G_CODE_OPERATIONS,
 	G_CODE_OPERATION_DEFINITIONS,
 	WORK_OFFSET_WRITE_RULES,
+	STANDARD_WORK_OFFSET_TARGETS,
 	getBuiltInGCodeDialectProfiles,
 	getGCodeDialectProfiles
 } = require("../MetaGCodeDialect");
@@ -46,6 +47,7 @@ function getBindingTableData() {
 		referenceProfileId: REFERENCE_PROFILE_ID,
 		coordinateSetting: G_CODE_OPERATIONS.COORDINATE_SETTING,
 		workOffsetRules: WORK_OFFSET_WRITE_RULES,
+		workOffsetTargets: STANDARD_WORK_OFFSET_TARGETS,
 		operations: Object.fromEntries(Object.entries(G_CODE_OPERATION_DEFINITIONS).map(([operation, definition]) => [operation, {
 			label: definition.label || operation,
 			wordLetter: definition.wordLetter || "G",
@@ -81,6 +83,10 @@ const BINDING_TABLE_STYLES = `
 .binding-notice { margin:6px 0; min-height:1.4em; } .binding-notice.error { color:var(--vscode-errorForeground); }
 .binding-notice button { margin-left:6px; }
 .binding-mode-tabs button.primary { outline:1px solid var(--vscode-focusBorder); }
+.binding-table tr.binding-detail td { border-top:0; padding-top:0; }
+.offset-fields { display:flex; gap:14px; flex-wrap:wrap; align-items:center; padding:2px 0 4px 14px; color:var(--vscode-descriptionForeground); }
+.offset-fields label { display:flex; gap:6px; align-items:center; }
+.offset-fields input { width:17rem; font-family:var(--vscode-editor-font-family, monospace); }
 `;
 
 function renderBindingTablePanes({ beforeCycles = "" } = {}) {
@@ -126,7 +132,7 @@ function bindingTableClient(hooks) {
 		if (operation === data.coordinateSetting) {
 			const write = /^G\s*(\d+(?:\.\d+)?)\s+L(\d+)\s+P$/i.exec(text);
 			if (write) {
-				const defaults = previous && previous.workOffsetWrite || { rule: "modal" };
+				const defaults = previous && previous.workOffsetWrite || { rule: "modal", targets: data.workOffsetTargets };
 				return { letter: "G", code: Number(write[1]), requiredWords: [], workOffsetWrite: Object.assign({}, defaults, { l: Number(write[2]) }) };
 			}
 			if (!/^G\s*\d+(?:\.\d+)?$/i.test(text)) throw new Error("Enter a G word, or a work-offset write such as G10 L2 P.");
@@ -165,7 +171,42 @@ function bindingTableClient(hooks) {
 			+ "<td><input class=\"binding-input\" data-operation=\"" + escapeHtml(operation) + "\" data-mode=\"" + mode + "\" value=\"" + escapeHtml(formatBinding(binding)) + "\""
 			+ " placeholder=\"not on this machine\"" + (editable ? "" : " disabled") + " aria-label=\"" + escapeHtml(label) + " code\"></td>"
 			+ "<td>" + escapeHtml(formatBinding(ref) || "—") + (changed ? "<span class=\"changed-dot\" title=\"Changed from the FANUC / ISO default\">●</span>" : "") + "</td>"
-			+ "<td>" + (changed && editable ? "<button type=\"button\" data-reset=\"" + escapeHtml(operation) + "\" data-mode=\"" + mode + "\">Reset</button>" : "") + "</td></tr>";
+			+ "<td>" + (changed && editable ? "<button type=\"button\" data-reset=\"" + escapeHtml(operation) + "\" data-mode=\"" + mode + "\">Reset</button>" : "") + "</td></tr>"
+			+ (operation === data.coordinateSetting && binding && binding.workOffsetWrite ? offsetDetailHtml(binding.workOffsetWrite, mode, editable) : "");
+	}
+	// The G10 work-offset write: which P value writes which work frame, and
+	// whether a write replaces the offset or adds to it.
+	function offsetDetailHtml(write, mode, editable) {
+		const disabled = editable ? "" : " disabled";
+		const rules = Object.keys(data.workOffsetRules).map(key => "<option value=\"" + escapeHtml(key) + "\"" + (write.rule === key ? " selected" : "") + ">"
+			+ escapeHtml(data.workOffsetRules[key]) + "</option>").join("");
+		const targets = Object.keys(write.targets || data.workOffsetTargets).map(p => "P" + p + "=" + (write.targets || data.workOffsetTargets)[p]).join(", ");
+		return "<tr class=\"binding-detail\"><td colspan=\"4\"><div class=\"offset-fields\">"
+			+ "<label>Write rule <select data-offset-field=\"rule\" data-mode=\"" + mode + "\"" + disabled + ">" + rules + "</select></label>"
+			+ "<label>P to work frame <input data-offset-field=\"targets\" data-mode=\"" + mode + "\" value=\"" + escapeHtml(targets) + "\""
+			+ disabled + " aria-label=\"P values and the work frames they write, such as P1=G54, P2=G55\"></label></div></td></tr>";
+	}
+	function parseOffsetTargets(value) {
+		const targets = {};
+		for (const pair of String(value || "").split(",")) {
+			const match = /^P([1-9]\d*)\s*=\s*(G5[4-9])$/i.exec(pair.trim());
+			if (!match || Object.prototype.hasOwnProperty.call(targets, match[1])) {
+				throw new Error("Use distinct P values mapped to G54 through G59, for example P1=G54, P2=G55.");
+			}
+			targets[match[1]] = match[2].toUpperCase();
+		}
+		return targets;
+	}
+	function applyOffsetField(pane, mode, field, value) {
+		if (field === "rule" && !Object.prototype.hasOwnProperty.call(data.workOffsetRules, value)) throw new Error("Choose one of the listed write rules.");
+		const parsed = field === "targets" ? parseOffsetTargets(value) : value;
+		const codes = hooks.getCodes(hooks.getMachine(), true);
+		const binding = codes.bindings[mode][data.coordinateSetting];
+		if (!binding || !binding.workOffsetWrite) return;
+		binding.workOffsetWrite = Object.assign({}, binding.workOffsetWrite, { [field]: parsed });
+		hooks.markDirty();
+		render();
+		noticeFor(pane, field === "rule" ? "G10 write rule changed." : "G10 P map changed.");
 	}
 	function noticeFor(pane, text, isError, withUndo) {
 		const node = part(pane, "[data-binding-notice]");
@@ -219,6 +260,16 @@ function bindingTableClient(hooks) {
 	for (const pane of panes) {
 		const root = paneEl(pane);
 		root.addEventListener("change", event => {
+			const field = event.target && event.target.getAttribute ? event.target.getAttribute("data-offset-field") : null;
+			if (field) {
+				try {
+					applyOffsetField(pane, event.target.getAttribute("data-mode"), field, event.target.value);
+				} catch (error) {
+					noticeFor(pane, error.message, true);
+					render();
+				}
+				return;
+			}
 			const input = event.target.closest ? event.target.closest(".binding-input") : undefined;
 			if (!input) return;
 			const operation = input.getAttribute("data-operation");
@@ -267,7 +318,7 @@ function bindingTableClient(hooks) {
 			render();
 		});
 	}
-	return { render, parseBinding, formatBinding };
+	return { render, parseBinding, formatBinding, parseOffsetTargets };
 }
 
 module.exports = { getBindingTableData, serializeProfile, BINDING_TABLE_STYLES, renderBindingTablePanes, bindingTableClient, REFERENCE_PROFILE_ID };

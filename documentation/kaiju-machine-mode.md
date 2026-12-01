@@ -89,6 +89,11 @@ and offers **Copy settings from** any existing profile; **Duplicate** preselects
 the current profile as the source. Copies are independent. **Save machines**
 writes custom profiles to `kaijuNC.machineProfiles.customProfiles` and confirms
 **Machines saved.**
+The coordinate-setting row's `workOffsetWrite` (write rule and P-to-frame
+map) is edited in a detail row under it on the Controls tab
+(`offsetDetailHtml`, `applyOffsetField`). The legacy G-code Profile editor
+(`profileEditor.js`) is no longer in the editor context menu; it remains
+registered and in the Command Palette as **KAIJU G-code Profile**.
 **Controls and Cycles tabs** (`bindingTable.js`) put the keybinding table on the
 machine page. The client function is injected with `Function.prototype.toString`
 (one source for the logic) and edits the selected machine's own G-code profile:

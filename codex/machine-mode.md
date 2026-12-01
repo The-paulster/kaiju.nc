@@ -104,10 +104,11 @@ for engagement/disengagement. Polar interpolation has separate on/off bindings.
 These are KAIJU's profile defaults; verify the bindings against your machine.
 
 The **Coordinate setting** row in FANUC / ISO and DMG MORI recognizes
-`G10 L2 P1` through `G10 L2 P6` as writes to G54 through G59. In a custom
-profile, use `G10 L2 P` in that row to set the command. Its P map and write
-rule are edited in the older **KAIJU G-code Profile** editor (right-click in a
-program); the machine page doesn't show them yet. FANUC / ISO and DMG MORI Mill use G90 to replace and G91 to
+`G10 L2 P1` through `G10 L2 P6` as writes to G54 through G59. Under that row on the
+**Controls** tab, **Write rule** chooses whether a write replaces the offset or
+adds to it, and **P to work frame** says which P value writes which frame
+(`P1=G54, P2=G55, …`). Changing either gives the machine its own copy of the
+bindings, like any other code. FANUC / ISO and DMG MORI Mill use G90 to replace and G91 to
 add. DMG MORI Lathe uses X/Z to replace and U/W to add.
 
 Custom tables are saved with the machine, in

@@ -115,3 +115,24 @@ test("Generic Machine's bindings are read-only", () => {
 	assert.match(dom.get("controlsBody").innerHTML, /value="G28" placeholder="not on this machine" disabled/);
 	assert.match(dom.get("controlsPane").querySelector("[data-binding-source]").textContent, /Add or choose your own machine/);
 });
+
+test("the G10 P map and write rule are edited under the coordinate-setting row", () => {
+	const { dom, codeProfiles, events, machine } = setupTable(millMachine());
+	const rows = dom.get("controlsBody").innerHTML;
+	assert.match(rows, /value="G10 L2 P"[\s\S]*?<tr class="binding-detail">/, "the detail row follows the G10 row");
+	assert.match(rows, /data-offset-field="targets" data-mode="mill" value="P1=G54, P2=G55, P3=G56, P4=G57, P5=G58, P6=G59"/);
+	assert.match(rows, /<option value="modal" selected>Follow distance mode<\/option>/);
+	const offsetChange = (field, value) => dom.get("controlsPane").listeners.change({
+		target: { value, getAttribute: name => ({ "data-offset-field": field, "data-mode": "mill" })[name] ?? null }
+	});
+	offsetChange("targets", "P1=G54, P2=G59");
+	assert.equal(machine.gCodeDialectId, "vf2-codes", "editing the map gives the machine its own copy");
+	assert.deepEqual(codeProfiles[0].bindings.mill["coordinate.setting"].workOffsetWrite.targets, { 1: "G54", 2: "G59" });
+	assert.match(dom.get("controlsPane").querySelector("[data-binding-notice]").textContent, /P map changed/);
+	offsetChange("rule", "absolute");
+	assert.equal(codeProfiles[0].bindings.mill["coordinate.setting"].workOffsetWrite.rule, "absolute");
+	offsetChange("targets", "P1=G54, P1=G55");
+	assert.match(dom.get("controlsPane").querySelector("[data-binding-notice]").textContent, /distinct P values/);
+	assert.deepEqual(codeProfiles[0].bindings.mill["coordinate.setting"].workOffsetWrite.targets, { 1: "G54", 2: "G59" }, "a bad map changes nothing");
+	assert.ok(events.dirty >= 2);
+});
