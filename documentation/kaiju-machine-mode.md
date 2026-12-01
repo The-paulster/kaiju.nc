@@ -10,10 +10,41 @@ the shared per-document state, workspace persistence, Settings fallback,
 conservative automatic machine inference, and change event consumed by other
 features.
 
-The machine indicator visibly shows `KAIJU: <machine profile> · <G-code profile>`
-for the active program. It uses the effective G-code selection, including a
-program override. The tooltip retains machine type and automatic-inference
-details; clicking the indicator opens Machine Profiles.
+**One current machine.** Every program is analysed as the current machine
+(`kaijuNC.machineProfiles.defaultProfile`, shown as "Current machine").
+`MetaMachineMode.setCurrentMachine` sets it and clears per-program machine
+choices (backed up once under `kaijuMachineMode.profilesByDocument.backup`).
+`migrateToCurrentMachine` runs once on activation: if no machine was chosen but
+programs had per-file machines, the most-used one becomes current. The
+per-program selection API (`setMachineProfile`, `setMachineMode`,
+`setGCodeDialect`) remains for compatibility and tests but no UI calls it; the
+legacy Machine Mode and G-code profile commands are hidden from the Command
+Palette and menus. Per-program work offsets are unchanged.
+
+The bottom-bar machine item (`describeMachineStatus`) shows
+`$(tools) <short name or name> · <Mill | Lathe Ø | Lathe R>`, or
+`Generic · Auto (<type>)`. When a non-generic machine's type disagrees with a
+confident `inferMachineModeForDocument` result it shows a warning background
+and `· mill program?` / `· lathe program?`; an unusable profile shows an error
+background. The tooltip is an identity card (control, G-code profile, preset,
+source, default G54, toolsetter offset, program offset override) with command
+links. Clicking opens **KAIJU: Select Machine** (`machinePicker.js`).
+
+**Presets and sharing.** `src/MetaMachinePresets/*.kaiju-machine.json` are
+data-only presets in the shared `kaiju-machine/1` format
+(`{ format, machine, gCodeProfile?, preset? }`; presets add
+`preset.{id, version, confidence, sources}` and never contain work offsets).
+`MetaMachineMode` owns `makeMachineFromPreset`, `makeMachineFile`,
+`parseMachineFile` (plain-language rejection of invalid, newer-format or
+oversized files; warnings for unknown fields and uninstalled G-code profiles)
+and `saveMachineFromFile` (adds a machine and its own G-code profile with unique
+IDs, or replaces one in place by `replaceId`). Machines carry optional identity
+fields: `shortName`, `control`, `source`, `checked`, `basedOn`, `revision`.
+`machinePicker.js` adds Select, Add from preset, Import, Export, Copy and Paste,
+and lists shop machines from `kaijuNC.machineProfiles.shopFolder`
+(default `.kaiju/machines`). Imports always preview and never switch machine.
+Exports ask whether to include work offsets and the toolsetter offset, and never
+add personal details.
 
 It also owns the **KAIJU G-code Profile** webview. The editor is a
 controller-profile keybinding table, not a second motion interpreter.
@@ -48,11 +79,8 @@ off and an empty custom-timing list. The page does not show the source path.
 and offers **Copy settings from** any existing profile; **Duplicate** preselects
 the current profile as the source. Copies are independent. **Save profiles**
 writes custom profiles to `kaijuNC.machineProfiles.customProfiles`.
-**Use for this program** saves the machine identity by source-document URI
-alongside existing per-program state and applies its G-code profile.
-**Set as default** saves `kaijuNC.machineProfiles.defaultProfile` for unassigned
-programs. Both actions save pending profile edits first and visibly confirm
-success. Changing the default does not replace saved program selections.
+**Use this machine** saves pending edits and makes the selected machine the
+current machine for every program (`setCurrentMachine`), visibly confirming it.
 
 Until a machine profile is explicitly applied or a default explicitly chosen,
 Generic Machine preserves legacy Settings and saved machine-mode selections.

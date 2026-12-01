@@ -1354,7 +1354,13 @@
             "type": "string",
             "default": "generic",
             "scope": "resource",
-            "description": "Machine profile for programs without a saved selection. generic is Generic Machine; custom IDs are selectable through KAIJU Machine Profile. Existing saved program selections take precedence."
+            "description": "The current machine: every program is checked, drawn and timed as this machine. generic is Generic Machine (works out mill or lathe per program). Choose it from the machine in the bottom bar or KAIJU: Select Machine. A folder setting gives that folder its own current machine."
+          },
+          "kaijuNC.machineProfiles.shopFolder": {
+            "type": "string",
+            "default": ".kaiju/machines",
+            "scope": "resource",
+            "description": "Workspace folder for shared machine files (*.kaiju-machine.json). Machines found there are listed under Shop machines in KAIJU: Select Machine."
           }
         }
       },
@@ -1462,6 +1468,36 @@
       }
     ],
     "commands": [
+      {
+        "command": "kaijuNC.machine.select",
+        "title": "Select Machine…",
+        "category": "KAIJU"
+      },
+      {
+        "command": "kaijuNC.machine.addFromPreset",
+        "title": "Add a Machine from a Preset…",
+        "category": "KAIJU"
+      },
+      {
+        "command": "kaijuNC.machine.import",
+        "title": "Import a Machine…",
+        "category": "KAIJU"
+      },
+      {
+        "command": "kaijuNC.machine.export",
+        "title": "Export the Current Machine…",
+        "category": "KAIJU"
+      },
+      {
+        "command": "kaijuNC.machine.copy",
+        "title": "Copy the Current Machine as Text",
+        "category": "KAIJU"
+      },
+      {
+        "command": "kaijuNC.machine.paste",
+        "title": "Paste a Machine…",
+        "category": "KAIJU"
+      },
       {
         "command": "kaijuNC.formatDocument",
         "title": "KAIJU Reconstructor"
@@ -1621,6 +1657,28 @@
       }
     ],
     "menus": {
+      "commandPalette": [
+        {
+          "command": "kaijuNC.machineMode.mill",
+          "when": "false"
+        },
+        {
+          "command": "kaijuNC.machineMode.latheRadius",
+          "when": "false"
+        },
+        {
+          "command": "kaijuNC.machineMode.latheDiameter",
+          "when": "false"
+        },
+        {
+          "command": "kaijuNC.gCodeDialect.fanucIso",
+          "when": "false"
+        },
+        {
+          "command": "kaijuNC.gCodeDialect.dmgMori",
+          "when": "false"
+        }
+      ],
       "editor/context": [
         {
           "command": "kaijuNC.formatDocument",
@@ -1734,19 +1792,39 @@
       ],
       "kaijuNC.machineModeMenu": [
         {
-          "command": "kaijuNC.machineMode.mill",
+          "command": "kaijuNC.machine.select",
           "when": "editorLangId == gcode",
-          "group": "navigation@1"
+          "group": "1_machine@1"
         },
         {
-          "command": "kaijuNC.machineMode.latheRadius",
+          "command": "kaijuNC.machineProfiles.manage",
           "when": "editorLangId == gcode",
-          "group": "navigation@2"
+          "group": "1_machine@2"
         },
         {
-          "command": "kaijuNC.machineMode.latheDiameter",
+          "command": "kaijuNC.machine.addFromPreset",
           "when": "editorLangId == gcode",
-          "group": "navigation@3"
+          "group": "2_share@1"
+        },
+        {
+          "command": "kaijuNC.machine.import",
+          "when": "editorLangId == gcode",
+          "group": "2_share@2"
+        },
+        {
+          "command": "kaijuNC.machine.export",
+          "when": "editorLangId == gcode",
+          "group": "2_share@3"
+        },
+        {
+          "command": "kaijuNC.machine.copy",
+          "when": "editorLangId == gcode",
+          "group": "2_share@4"
+        },
+        {
+          "command": "kaijuNC.machine.paste",
+          "when": "editorLangId == gcode",
+          "group": "2_share@5"
         }
       ]
     },

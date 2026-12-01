@@ -1,93 +1,82 @@
-# Machine Profiles and G-code Profiles
+# Your machine
 
 [Back to KAIJU Codex](README.md)
 
-Profiles tell KAIJU how to interpret a program and estimate its motion and time.
-A machine profile combines machine settings with a G-code profile. The G-code
-profile maps controller words to the functions KAIJU understands. Your program
-can use a saved machine and override its G-code selection separately.
+KAIJU checks, draws and times every program as **the current machine**. Its
+name is always in the bottom bar, on the right:
 
-## Which profile does what?
+| Bottom bar | Meaning |
+| --- | --- |
+| `Lathe 3 · Lathe Ø` | You're on *Lathe 3*, a lathe programmed in diameter. Click to switch machines. |
+| `Generic · Auto (Mill)` | No machine chosen yet: KAIJU works out mill or lathe from each program. |
+| `⚠ Lathe 3 · Lathe Ø · mill program?` | This program looks like it's for the other machine type. Switch if it is. |
+| `KAIJU: machine unavailable` (red) | The machine's settings can't be used; click to repair them. |
 
-| Choice | What it controls | Where to change it |
-| --- | --- | --- |
-| Machine profile | Machine type, G-code profile, startup modes, C-axis behavior, spindle limits, rapid/tool timings, work offsets, and semicolon / % delimiter formatting defaults. | Right-click **KAIJU Machine Profile**, or click the machine/profile status indicator. |
-| Machine mode | Mill, Lathe - Radius, or Lathe - Diameter; supplies the X programming convention. | Machine profile's **Machine** tab. Existing **KAIJU Machine Mode** commands remain available. |
-| G-code profile | Which G/M words activate supported functions, with separate Mill and Lathe bindings. | Right-click **KAIJU G-code Profile**. |
+Hover over it for the full identity card: name, type, control, the preset it
+came from, its source, its default work offsets and toolsetter offset, plus
+links to switch, edit or export.
 
-The status indicator shows the effective machine and G-code profile names for
-the active program, including a program's G-code override. These choices are
-shared by Vision, Sense, Chronoblade, and Alert. Selecting a profile does not
-rewrite the NC program.
+A machine combines its settings with its **G-code bindings**: which G and M
+words switch on each function KAIJU understands. Choosing a machine never
+rewrites the NC program.
+
+## Choose or add a machine
+
+Click the machine in the bottom bar (or run **KAIJU: Select Machine**):
+
+- **Your machines**: pick one to make it current. If the open program looks like
+  the other machine type, machines of the matching type are listed first.
+- **Shop machines**: machine files shared in your workspace (see below).
+- **Add a machine from a preset…**: start from a popular machine, give it your
+  own name ("Lathe 3"), then adjust anything that differs.
+- **Import**, **Paste**, **Export** and **Copy** share machines (see below).
+- **Edit machines…** opens the machine page.
+
+Presets cover FANUC mills, FANUC lathes (G-code system A), Haas NGC mills and
+lathes, Hurco in ISNC mode, LinuxCNC (and Tormach PathPilot), and DN Solutions
+Lynx lathes. Each preset names its control, its sources, and how sure we are
+(*Read*, *Seen*, *Identified*, *Inferred*). Always check a preset against your
+machine; a preset never contains work offsets.
 
 ## Set up a machine
 
-1. Open the NC program and choose **KAIJU Machine Profile**.
-2. Choose **New** and enter a name. **Copy settings from** can use any existing
-   machine; **Duplicate** starts with the currently selected machine as its source.
-3. In **Machine**, choose the machine type and G-code profile. Set any startup,
-   spindle, C-axis, and formatting defaults needed for this machine.
-4. In **Timing**, enter rapid rates, tool-change timings, and custom M-code times.
-5. In **Offsets**, enter the machine's G54-G59 origins if needed.
-6. Choose **Use for this program** to apply the machine to this NC file, or
-   **Set as default** to use it for unassigned programs.
-
-**Generic Machine** is the read-only starting profile. Copies are independent:
-editing one does not change the profile it was copied from.
+1. Add a machine from a preset, or choose **New** on the machine page.
+2. In **Machine**, check the machine type, startup modes, spindle limits,
+   C-axis behaviour and formatting defaults.
+3. In **Timing**, enter rapid rates, tool-change timings and custom M-code times.
+4. In **Offsets**, enter the default work offsets (G54–G59, measured from G53)
+   and the **toolsetter offset**: where your common touch-off point sits.
+5. In the G-code profile's bindings, check the codes your control uses.
+6. Choose **Use this machine**.
 
 | Action | Result |
 | --- | --- |
-| **Save profiles** | Stores reusable custom machine definitions. Saving alone does not assign the selected machine to a program. Programs already using an edited profile read its updated settings. |
-| **Use for this program** | Saves pending edits and assigns the machine to the program that opened the editor. It also selects that machine's G-code profile, replacing a separate G-code override. |
-| **Set as default** | Saves pending edits and selects the default machine for unassigned programs. Existing program selections remain in place. |
+| **Save profiles** | Stores your machines. Programs read the updated settings straight away. |
+| **Use this machine** | Saves pending edits and makes this the current machine for every program. |
 
-Machine definitions live in `kaijuNC.machineProfiles.customProfiles`; the default
-is `kaijuNC.machineProfiles.defaultProfile`. Program selections are saved by
-source-document URI in VS Code workspace state.
+Programs can still use their own work offsets: Vision's **Offsets** panel saves
+them for one program, and `G10 L2` writes in the program are followed.
 
-## Machine type and startup modes
+## Sharing machines
 
-| Machine type | X interpretation | Feed default when startup feed is set to machine default |
+Every machine travels as one `*.kaiju-machine.json` file, so the same file works
+everywhere:
+
+| Way to share | Who it's for | How |
 | --- | --- | --- |
-| **Mill** | Linear X axis. | Feed per minute. |
-| **Lathe - Radius** | X is radial distance. | Feed per revolution. |
-| **Lathe - Diameter** | X is diameter; physical radial travel uses half the X change. | Feed per revolution. |
+| **Export / Import** | Another person, another shop, a backup | **Export the current machine** saves the file; **Import a machine** shows what's inside before adding it. |
+| **Shop folder** | Everyone in a shop | Put machine files in `.kaiju/machines` in the shared workspace or repository. They appear under **Shop machines**; a newer revision updates the copy you use. |
+| **Settings Sync** | You, on your other computers | Your machines are VS Code settings, so Settings Sync carries them. |
+| **Copy / Paste** | Forums, chat, issue reports | **Copy the current machine as text**, then **Paste a machine** on the other end. |
 
-An incorrect type can change geometry, CSS calculations, and timing. Startup
-feed, plane, distance, and spindle settings supply the initial interpreted state;
-recognized program commands override them. CSS units select m/min or ft/min.
-A positive machine maximum RPM combines with a positive programmed RPM limit
-using the lower value. It does not supply a missing spindle speed.
+When exporting or copying, KAIJU asks whether to include the work offsets and
+toolsetter offset: include them for the same physical machine, leave them out
+when sharing a machine model. Machine files never contain user names or file
+paths. Importing never switches your current machine; you choose when.
 
-**Automatic** inspects executable code outside comments and angle brackets.
-Strong turning evidence includes CSS, `G50 S`, turning cycles, U/W moves, and
-four-digit tool calls. `G08` selects Lathe - Radius. Strong milling evidence
-includes `G43/G49`, or combined milling cycle, tool-change, and Y-axis use.
-Ambiguous programs retain the Lathe - Diameter fallback; a confident inferred
-result is identified in the status tooltip.
-
-## Defaults and program overrides
-
-KAIJU resolves selections in this order:
-
-1. A saved program machine takes priority over the default machine.
-2. An unassigned program uses the configured default machine.
-3. A separate G-code choice saved for the program takes priority over that
-   machine's G-code profile.
-4. Applying a machine again restores its G-code choice.
-
-Choosing a separate G-code profile for a program that inherited its machine
-from the default also saves that machine selection for the program. A later
-change to the default therefore does not change that program's machine.
-
-Until a machine is explicitly applied or a default explicitly chosen, Generic
-Machine preserves older Settings and saved Machine Mode choices. In that
-workflow, a saved mode beats `kaijuNC.chronoblade.machineMode`; Automatic
-inference is used when no specific mode is selected. The G-code fallback is
-`kaijuNC.gCodeDialect.defaultProfile` (FANUC / ISO by default), with older dialect
-settings retained for compatibility. Explicitly applying Generic Machine uses
-its displayed settings. Choosing an existing **KAIJU Machine Mode** command
-returns that program to the older mode-selection workflow.
+If you keep each machine's programs in their own folder, a VS Code folder
+setting (`kaijuNC.machineProfiles.defaultProfile`) gives each folder its own
+current machine.
 
 ## G-code bindings
 

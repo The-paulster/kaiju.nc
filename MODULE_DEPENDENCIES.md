@@ -118,6 +118,10 @@ flowchart TD
 	machineFeature --> dialect
 	machineFeature --> profileEditor[kaijuMachineMode/profileEditor.js]
 	machineFeature --> machineProfileEditor[kaijuMachineMode/machineProfileEditor.js]
+	machineFeature --> machinePicker[kaijuMachineMode/machinePicker.js]
+	machinePicker --> machine
+	machinePicker --> presets[MetaMachinePresets/index.js]
+	machine --> presets
 	machineProfileEditor --> machine
 	machineProfileEditor --> dialect
 	machineProfileEditor --> profileEditor
