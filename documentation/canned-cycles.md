@@ -62,5 +62,7 @@ cycle scripts or arbitrary file paths supplied by webview messages.
 
 Each new variant gets a distinct stable ID, script, common command, mode, support
 label, and Codex page (`codex/canned-cycles/<mode>/<family>/<name>.md`, named by
-its ID). A controller variant must not silently change an existing
+its ID). Every page carries one `gcode` example, and `test/codex-examples.test.js`
+checks it against the page's support label, so a page can't promise more than
+KAIJU does. A controller variant must not silently change an existing
 variant's parameter contract. New bindings, behavior, and reference pages ship together.
