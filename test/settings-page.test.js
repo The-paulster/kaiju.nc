@@ -119,3 +119,22 @@ test("the page renders groups, explanations, pictures and live examples, and sen
 	page.windowDouble.listeners.message({ data: { type: "error", key: "kaijuNC.alerts.rapidFeed.enabled", message: "Choose on or off." } });
 	assert.match(page.main.innerHTML, /<span class="error" role="alert">Choose on or off\.<\/span>/);
 });
+
+test("the current machine and Generic Machine's bindings are chosen by name from what exists", () => {
+	configurationValues.clear();
+	const byKey = key => getPageData().settings.find(setting => setting.key === key);
+	const machines = byKey("kaijuNC.machineProfiles.defaultProfile");
+	assert.deepEqual(machines.choices.find(choice => choice.value === "generic"), { value: "generic", label: "Generic Machine" });
+	const bindings = byKey("kaijuNC.gCodeDialect.defaultProfile");
+	assert.ok(bindings.choices.some(choice => choice.value === "fanucIso" && /FANUC/.test(choice.label)));
+	assert.ok(bindings.choices.some(choice => choice.value === "dmgMori"));
+	assert.throws(() => validateUpdate("kaijuNC.machineProfiles.defaultProfile", "no-such-machine"), /listed options/);
+	assert.equal(validateUpdate("kaijuNC.machineProfiles.defaultProfile", "generic"), "generic");
+	configurationValues.set("kaijuNC.machineProfiles.defaultProfile", "deleted-machine");
+	assert.deepEqual(byKey("kaijuNC.machineProfiles.defaultProfile").choices.at(-1), { value: "deleted-machine", label: "deleted-machine (not found)" }, "a missing machine stays visible");
+	configurationValues.clear();
+	const page = runPage();
+	assert.match(page.main.innerHTML, /<select id="control-kaijuNC-machineProfiles-defaultProfile"[^>]*><option value="generic" selected>Generic Machine<\/option>/);
+	assert.match(page.main.innerHTML, /<details class="details"><summary>VS Code description<\/summary><p>/, "the formal description is folded away");
+	assert.match(page.main.innerHTML, /<h3>Your machines<span class="key">machineProfiles\.customProfiles<\/span><\/h3>/);
+});

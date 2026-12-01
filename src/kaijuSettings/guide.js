@@ -41,6 +41,18 @@ const GUIDE = {
 		summary: "The machine every program is checked, drawn and timed as. It's shown in the bottom bar; click it there to switch.",
 		example: "Bottom bar: \"Lathe 3 · Lathe Ø\". Generic Machine works out mill or lathe from each program."
 	},
+	"kaijuNC.machineProfiles.customProfiles": {
+		title: "Your machines",
+		summary: "The machines you've added, with their settings, offsets and timings. Add and edit them on the machine page (Edit machines…) and share them as machine files; edit the JSON only if you know you need to."
+	},
+	"kaijuNC.gCodeDialect.customProfiles": {
+		title: "Your machines' G-code bindings",
+		summary: "The code tables your machines use after you change a code on the machine page's Controls or Cycles tab. They're saved, and shared, with the machine."
+	},
+	"kaijuNC.gCodeDialect.defaultProfile": {
+		title: "Bindings for Generic Machine",
+		summary: "Which G-code table KAIJU uses while the current machine is Generic Machine. Your own machines carry their own bindings."
+	},
 	"kaijuNC.machineProfiles.shopFolder": {
 		title: "Shop machines folder",
 		summary: "A workspace folder where your shop keeps shared machine files (*.kaiju-machine.json). Everything in it appears under Shop machines when you choose a machine.",
