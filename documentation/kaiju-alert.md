@@ -14,6 +14,10 @@ the full pass, including undefined-alias checks, 900 ms after the last edit.
 Opening or switching to a document, settings and machine changes refresh
 immediately. Edits with no text change (such as saving) don't trigger a pass.
 
+Delimiter checks count depth: each unclosed `(`/`[` and each `)`/`]` without an
+opener is a warning at that character. Comment text and `<...>` hide brackets;
+balanced nested comments are left to the multiple-parenthesis check.
+
 ## Connections
 
 - Consumes `MetaMacroInspection.inspectOrphanMacros` for static undefined uses,

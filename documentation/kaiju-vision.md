@@ -14,6 +14,10 @@ options.
 
 Basic G17/G90 mill drilling generates rapid/feed/retract motion through the shared cycle module and Motion Engine. Generated rows retain cycle identity and source/Trace occurrence links. Other mill entries retain depth markers with explicit expansion warnings; these are schematic. Lathe references are documented-only.
 
+Report actions use the program and selected lines captured by `MetaReportSource`
+when the report opened, whichever editor is active. The program may be in a
+background tab; once it is closed, an action warns instead of using another file.
+
 ## Connections
 
 - Consumes shared rows, geometry, modal meaning, and tool metadata from

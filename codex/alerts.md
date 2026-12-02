@@ -106,7 +106,12 @@ Set `kaijuNC.alerts.orphanAlerts.enabled` to false in Settings to change the
 default for files without an override; explicit file choices take precedence.
 The check shares Orphan Killer's ignored-macro ranges (default `1001-`).
 
-### Unclosed macro-expression bracket
+### Unbalanced brackets and parentheses
+
+Every `[` and `(` needs its own closer on the same line, and every `]` and `)`
+its own opener. Extra closers such as `(ROUGH))` and `X[#100]]` are flagged, as
+are missing ones such as `((ROUGH)` and `X[#100 + [#101]`. Brackets inside a
+comment are not checked.
 
 > **Bad — flagged**
 >

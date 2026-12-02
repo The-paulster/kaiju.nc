@@ -117,6 +117,14 @@ every motion.
 Position cells colour X, Y, Z, and C coordinates to match the editor and Vision;
 C uses purple when it appears in the shared motion result.
 
+Report actions use the program and selected lines captured by `MetaReportSource`
+when the report opened, whichever editor is active. The program may be in a
+background tab; once it is closed, an action warns instead of using another file.
+
+When operations have no known time, the Total card reads *Known time · N
+untimed*, section and group times carry `+ ?`, and the zero-time filter keeps
+sections containing them.
+
 ## Connections
 
 - Consumes `MetaMotionEngine` analysis and human-readable row data.

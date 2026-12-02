@@ -29,6 +29,9 @@ const {
 	normalizeVisionWorkOffsets
 } = require("./options");
 
+const { createReportSource } = require("../MetaReportSource");
+
+const visionSource = createReportSource();
 let visionPanel;
 let visionState;
 let visionContext;
@@ -36,6 +39,7 @@ let visionContext;
 function registerKaijuVisionWebview(context) {
 	visionContext = context;
 	context.subscriptions.push(
+		vscode.workspace.onDidChangeTextDocument(event => visionSource.noteEdit(event)),
 		vscode.commands.registerCommand("kaijuNC.vision", async () => {
 			await runKaijuVision();
 		}),
@@ -71,6 +75,7 @@ async function runKaijuVision() {
 }
 
 async function showVisionPanel(editor, mode, options) {
+	visionSource.capture(editor);
 	visionState = {
 		documentUriText: editor.document.uri.toString(),
 		mode,
@@ -91,10 +96,15 @@ async function showVisionPanel(editor, mode, options) {
 		visionPanel.onDidDispose(() => {
 			visionPanel = undefined;
 			visionState = undefined;
+			visionSource.clear();
 		});
 
 		visionPanel.webview.onDidReceiveMessage(async message => {
 			if (!message) {
+				return;
+			}
+			if (!getVisionSourceEditor() && message.type !== "offsetDraft") {
+				vscode.window.showWarningMessage("The program this Vision report shows is closed. Open it and run KAIJU Vision again.");
 				return;
 			}
 			if (message.type === "openProfiles") {
@@ -386,16 +396,7 @@ function getVisionDocumentKey(document) {
 	return document && document.uri ? document.uri.toString() : "";
 }
 function getVisionSourceEditor() {
-	const stateUriText = visionState && visionState.documentUriText;
-	const visibleEditor = stateUriText
-		? vscode.window.visibleTextEditors.find(editor => editor.document.uri.toString() === stateUriText)
-		: undefined;
-
-	if (visibleEditor) {
-		return visibleEditor;
-	}
-
-	return vscode.window.activeTextEditor;
+	return visionSource.get();
 }
 
 async function revealVisionSourceLine(rawLineNumber) {
@@ -424,7 +425,7 @@ async function renderVisionPanel(editor, mode, options) {
 		visionPanel.webview.html = renderProfileUnavailableHtml(options.profileError);
 		return false;
 	}
-	const range = getRangeForMode(editor, mode);
+	const range = mode === "selection" ? visionSource.getSelectedRange(editor.document) : undefined;
 
 	if (mode === "selection" && !range) {
 		vscode.window.showWarningMessage("Select a G-code section before sending the selection to KAIJU Vision.");
@@ -629,25 +630,6 @@ async function resetMacroInputsFromWebview(rawOptions) {
 	const options = makeVisionOptions(editor.document, settings);
 	visionState = { documentUriText: editor.document.uri.toString(), mode: visionState.mode, options };
 	await renderVisionPanel(editor, visionState.mode, options);
-}
-
-function getRangeForMode(editor, mode) {
-	if (mode === "whole") {
-		return undefined;
-	}
-
-	if (!editor.selection || editor.selection.isEmpty) {
-		return undefined;
-	}
-
-	if (editor.selection.end.character === 0 && editor.selection.end.line > editor.selection.start.line) {
-		return new vscode.Range(
-			editor.selection.start,
-			new vscode.Position(editor.selection.end.line - 1, Number.MAX_SAFE_INTEGER)
-		);
-	}
-
-	return editor.selection;
 }
 
 async function compactVisionPanelEditorGroup(options) {

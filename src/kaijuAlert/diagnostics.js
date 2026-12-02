@@ -158,7 +158,7 @@ function updateAlertDiagnostics(document, diagnostics, updateOptions = {}) {
 			...getNamedMacroRanges(line)
 		];
 
-		warnings.push(...makeUnclosedDelimiterWarnings(line, lineNumber));
+		warnings.push(...makeUnbalancedDelimiterWarnings(line, lineNumber));
 		warnings.push(...makeAddressInsideBracketWarnings(line, lineNumber, ignoreRanges));
 		if (options.warnMultipleCommentParenthesisWarnings) {
 			warnings.push(...makeMultipleCommentParenthesisWarnings(line, lineNumber));
@@ -857,71 +857,43 @@ function getBracketExpressionRanges(line, ignoreRanges) {
 	return ranges;
 }
 
-function makeUnclosedDelimiterWarnings(line, lineNumber) {
+// Every "(" and "[" needs its own closer. Brackets inside comments and
+// parentheses inside angle-bracket text are only text.
+function makeUnbalancedDelimiterWarnings(line, lineNumber) {
 	const warnings = [];
-	let commentStart = -1;
-	let bracketStart = -1;
-	let insideAngleBrackets = false;
+	const openParentheses = [];
+	const openBrackets = [];
 
 	for (let index = 0; index < line.length; index++) {
 		const character = line[index];
 
-		if (character === "<" && commentStart === -1) {
-			insideAngleBrackets = true;
+		if (character === "(") {
+			openParentheses.push(index);
+		} else if (character === ")") {
+			if (!openParentheses.length) {
+				warnings.push(makeDelimiterWarning(lineNumber, index, "Closing parenthesis has no opening parenthesis on this line."));
+			}
+			openParentheses.pop();
+		} else if (openParentheses.length) {
 			continue;
-		}
-
-		if (character === ">" && insideAngleBrackets) {
-			insideAngleBrackets = false;
-			continue;
-		}
-
-		if (insideAngleBrackets) {
-			continue;
-		}
-
-		if (character === "(" && commentStart === -1) {
-			commentStart = index;
-			continue;
-		}
-
-		if (character === ")" && commentStart !== -1) {
-			commentStart = -1;
-			continue;
-		}
-
-		if (commentStart !== -1) {
-			continue;
-		}
-
-		if (character === "[" && bracketStart === -1) {
-			bracketStart = index;
-			continue;
-		}
-
-		if (character === "]" && bracketStart !== -1) {
-			bracketStart = -1;
+		} else if (character === "<") {
+			const end = line.indexOf(">", index);
+			if (end !== -1) index = end;
+		} else if (character === "[") {
+			openBrackets.push(index);
+		} else if (character === "]") {
+			if (!openBrackets.length) {
+				warnings.push(makeDelimiterWarning(lineNumber, index, "Closing bracket has no opening bracket on this line."));
+			}
+			openBrackets.pop();
 		}
 	}
 
-	if (commentStart !== -1) {
-		warnings.push(
-			makeDelimiterWarning(
-				lineNumber,
-				commentStart,
-				"Opening parenthesis is not closed on this line."
-			)
-		);
+	for (const index of openParentheses) {
+		warnings.push(makeDelimiterWarning(lineNumber, index, "Opening parenthesis is not closed on this line."));
 	}
-
-	if (bracketStart !== -1) {
-		warnings.push(
-			makeDelimiterWarning(
-				lineNumber,
-				bracketStart,
-				"Opening bracket is not closed on this line."
-			)
-		);
+	for (const index of openBrackets) {
+		warnings.push(makeDelimiterWarning(lineNumber, index, "Opening bracket is not closed on this line."));
 	}
 
 	return warnings;

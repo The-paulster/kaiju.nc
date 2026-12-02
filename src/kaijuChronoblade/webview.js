@@ -19,6 +19,9 @@ const { decomposeDocument } = require("../kaijuDecomposition");
 const { onDidChangeMachineMode, onDidChangeWorkOffsets } = require("../MetaMachineMode");
 const { getChronobladeOptions } = require("./options");
 
+const { createReportSource } = require("../MetaReportSource");
+
+const chronobladeSource = createReportSource();
 let chronobladePanel;
 let chronobladeState;
 let chronobladeContext;
@@ -26,6 +29,7 @@ let chronobladeContext;
 function registerChronobladeWebview(context) {
 	chronobladeContext = context;
 	context.subscriptions.push(
+		vscode.workspace.onDidChangeTextDocument(event => chronobladeSource.noteEdit(event)),
 		vscode.commands.registerCommand("kaijuNC.chronoblade", async () => {
 			await runChronoblade();
 		}),
@@ -56,6 +60,7 @@ async function runChronoblade() {
 }
 
 async function showChronobladePanel(editor, mode, options) {
+	chronobladeSource.capture(editor);
 	chronobladeState = { documentUriText: editor.document.uri.toString(), mode, options };
 	if (!chronobladePanel) {
 		chronobladePanel = vscode.window.createWebviewPanel(
@@ -71,19 +76,22 @@ async function showChronobladePanel(editor, mode, options) {
 		chronobladePanel.onDidDispose(() => {
 			chronobladePanel = undefined;
 			chronobladeState = undefined;
+			chronobladeSource.clear();
 		});
 
 		chronobladePanel.webview.onDidReceiveMessage(async message => {
 			if (!message) return;
 			if (message.type === "editMachineTiming" || message.type === "openProfiles") {
-				const document = (vscode.workspace.textDocuments || []).find(document => document.uri.toString() === chronobladeState.documentUriText)
-					|| getChronobladeSourceEditor()?.document;
-				if (document && document.uri.toString() === chronobladeState.documentUriText) await vscode.commands.executeCommand("kaijuNC.machineProfiles.manage", { document, tab: "timing" });
+				const document = getChronobladeSourceEditor()?.document;
+				if (document) await vscode.commands.executeCommand("kaijuNC.machineProfiles.manage", { document, tab: "timing" });
 				return;
 			}
 			if (!["setChronobladeAnalysis", "setChronobladeLive", "setChronobladeGroupLabels"].includes(message.type)) return;
 			const sourceEditor = getChronobladeSourceEditor();
-			if (!sourceEditor) return;
+			if (!sourceEditor) {
+				vscode.window.showWarningMessage("The program this Chronoblade report shows is closed. Open it and run Chronoblade again.");
+				return;
+			}
 			await saveDocumentChronobladeSettings(sourceEditor.document, message.options || {});
 			const nextOptions = makeChronobladeOptions(sourceEditor.document, message.options || {});
 			chronobladeState = { documentUriText: sourceEditor.document.uri.toString(), mode: chronobladeState.mode, options: nextOptions };
@@ -109,7 +117,7 @@ async function renderChronobladePanel(editor, mode, options) {
 		chronobladePanel.webview.html = renderProfileUnavailableHtml(options.profileError);
 		return;
 	}
-	const range = getRangeForMode(editor, mode);
+	const range = mode === "selection" ? chronobladeSource.getSelectedRange(editor.document) : undefined;
 
 	if (mode === "selection" && !range) {
 		vscode.window.showWarningMessage("Select a G-code section before sending the selection to Chronoblade.");
@@ -176,8 +184,7 @@ function isUsableChronobladeTrace(trace) {
 }
 
 function getChronobladeSourceEditor() {
-	const uriText = chronobladeState && chronobladeState.documentUriText;
-	return (uriText && vscode.window.visibleTextEditors.find(editor => editor.document.uri.toString() === uriText)) || vscode.window.activeTextEditor;
+	return chronobladeSource.get();
 }
 
 function getChronobladeDocumentKey(document) {
@@ -204,25 +211,6 @@ async function saveDocumentChronobladeSettings(document, rawSettings) {
 
 function makeChronobladeOptions(document, rawOptions = {}) {
 	return getChronobladeOptions(document, Object.assign({}, getDocumentChronobladeSettings(document), rawOptions));
-}
-
-function getRangeForMode(editor, mode) {
-	if (mode === "whole") {
-		return undefined;
-	}
-
-	if (!editor.selection || editor.selection.isEmpty) {
-		return undefined;
-	}
-
-	if (editor.selection.end.character === 0 && editor.selection.end.line > editor.selection.start.line) {
-		return new vscode.Range(
-			editor.selection.start,
-			new vscode.Position(editor.selection.end.line - 1, Number.MAX_SAFE_INTEGER)
-		);
-	}
-
-	return editor.selection;
 }
 
 async function compactChronobladePanelEditorGroup(options) {
@@ -636,7 +624,7 @@ function renderChronobladeHtml(options, result) {
 <body>
 	<section class="controls">
 		<section class="summary">
-			${renderMetric("Total", formatChronobladeMetricTime(summary.totalTimeSeconds))}
+			${renderTotalMetric(summary)}
 			${renderMetric("Cutting", formatChronobladeMetricTime(summary.cuttingTimeSeconds))}
 			${renderMetric("G0", formatChronobladeMetricTime(summary.rapidTimeSeconds), "Total estimated G0 rapid-traverse time.")}
 			${renderMetric("Dwell", formatChronobladeMetricTime(summary.dwellTimeSeconds))}
@@ -681,7 +669,7 @@ function renderChronobladeHtml(options, result) {
 			<div class="report-toggles">
 			<label class="checkbox"><input id="live" type="checkbox"${options.live ? " checked" : ""}> Live</label>
 			<label class="checkbox" title="Show values without insignificant trailing fractional zeros while retaining a decimal point."><input id="significantFigures" type="checkbox"${options.significantFiguresOnly ? " checked" : ""}> Trim zeros</label>
-			<label class="checkbox" title="Hide N-label sections whose total estimated time is zero."><input id="hideZeroTimeLabels" type="checkbox"${options.hideZeroTimeLabels ? " checked" : ""}> Hide zero labels</label>
+			<label class="checkbox" title="Hide N-label sections whose total estimated time is zero. Sections with untimed operations stay visible."><input id="hideZeroTimeLabels" type="checkbox"${options.hideZeroTimeLabels ? " checked" : ""}> Hide zero labels</label>
 			<label class="checkbox" title="Combine consecutive repeated N-label sections or label sequences. Expand a group to inspect every execution occurrence."><input id="groupLabels" type="checkbox"${options.groupLabels ? " checked" : ""}> Group labels</label>
 			</div>
 		</div>
@@ -786,7 +774,7 @@ function renderChronobladeHtml(options, result) {
 					activeSection = {
 						label: { kind: "label", row, sectionId: activeSectionId, accumulatedLabelTimeSeconds },
 						rows: [],
-						hidden: hideZeroTimeLabelsInput.checked && Math.abs(Number(row.labelTotalTimeSeconds) || 0) < 0.000000001
+						hidden: hideZeroTimeLabelsInput.checked && !row.labelUnknownTimeRows && Math.abs(Number(row.labelTotalTimeSeconds) || 0) < 0.000000001
 					};
 					sections.push(activeSection);
 					continue;
@@ -856,6 +844,7 @@ function renderChronobladeHtml(options, result) {
 				groups.push({ kind: "group", id: String(repeated[0].label.sectionId) + ":" + String(repeated.at(-1).label.sectionId),
 					sections: repeated, patternLength: bestLength, repeatCount: bestRepeats,
 					timeSeconds: repeated.reduce((total, section) => total + (Number(section.label.row.labelTotalTimeSeconds) || 0), 0),
+					unknownTimeRows: repeated.reduce((total, section) => total + (section.label.row.labelUnknownTimeRows || 0), 0),
 					accumulatedLabelTimeSeconds: repeated.at(-1).label.accumulatedLabelTimeSeconds });
 				index += bestCoverage;
 			}
@@ -884,7 +873,7 @@ function renderChronobladeHtml(options, result) {
 			const expanded = expandedGroups.has(entry.id);
 			return '<tr class="group-row" data-group-id="' + entry.id + '"><td class="tool-marker-cell"></td><td class="tool-marker-gap"></td><td class="line-cell">—</td>' +
 				'<td colspan="7"><button class="section-toggle group-toggle" type="button" aria-expanded="' + String(expanded) + '" title="' + escapeAttribute((expanded ? 'Collapse' : 'Expand') + ' repeated labels: ' + labels.join(' → ')) + '"><span class="section-chevron" aria-hidden="true">' + (expanded ? '&#9660;' : '&#9654;') + '</span><code class="group-label-names">' + escapeHtml(labels.join(' → ')) + '</code><code class="group-repeat-count">×' + entry.repeatCount + '</code></button></td>' +
-				'<td><span class="cell-value">' + escapeHtml(formatVirtualSignificant(formatVirtualTime(entry.timeSeconds))) + '</span></td><td><span class="cell-value">' + escapeHtml(formatVirtualSignificant(formatVirtualAccumulatedTime(entry.accumulatedLabelTimeSeconds))) + '</span></td></tr>';
+				renderVirtualSectionTime(entry.timeSeconds, entry.unknownTimeRows) + '<td><span class="cell-value">' + escapeHtml(formatVirtualSignificant(formatVirtualAccumulatedTime(entry.accumulatedLabelTimeSeconds))) + '</span></td></tr>';
 		}
 
 		function renderVirtualReportRow(entry) {
@@ -902,7 +891,15 @@ function renderChronobladeHtml(options, result) {
 			const collapsed = collapsedSections.has(entry.sectionId);
 			return '<tr class="label-row" data-section-id="' + entry.sectionId + '">' + renderVirtualToolMarkerCell(row) + '<td class="tool-marker-gap"></td><td class="line-cell">' + escapeHtml(formatVirtualLine(row)) + '</td>' +
 				'<td colspan="7"><button class="section-toggle" type="button" aria-expanded="' + String(!collapsed) + '" title="Collapse this label section"><span class="section-chevron" aria-hidden="true">' + (collapsed ? '&#9654;' : '&#9660;') + '</span><code>' + escapeHtml(row.instruction) + '</code>' + escapeHtml(row.comment ? ' ' + row.comment : '') + '</button></td>' +
-				'<td><span class="cell-value">' + escapeHtml(formatVirtualSignificant(formatVirtualTime(row.labelTotalTimeSeconds))) + '</span></td><td><span class="cell-value">' + escapeHtml(formatVirtualSignificant(formatVirtualAccumulatedTime(entry.accumulatedLabelTimeSeconds))) + '</span></td></tr>';
+				renderVirtualSectionTime(row.labelTotalTimeSeconds, row.labelUnknownTimeRows) + '<td><span class="cell-value">' + escapeHtml(formatVirtualSignificant(formatVirtualAccumulatedTime(entry.accumulatedLabelTimeSeconds))) + '</span></td></tr>';
+		}
+
+		// "+ ?" marks a section whose time leaves out operations KAIJU can't time.
+		function renderVirtualSectionTime(seconds, unknownTimeRows) {
+			const time = formatVirtualSignificant(formatVirtualTime(seconds));
+			return unknownTimeRows
+				? '<td title="' + unknownTimeRows + ' untimed operation' + (unknownTimeRows === 1 ? '' : 's') + ' not included"><span class="cell-value">' + escapeHtml(time + ' + ?') + '</span></td>'
+				: '<td><span class="cell-value">' + escapeHtml(time) + '</span></td>';
 		}
 
 		function renderSpacerRow(height) {
@@ -969,6 +966,14 @@ function renderChronobladeHtml(options, result) {
 	</script>
 </body>
 </html>`;
+}
+
+function renderTotalMetric(summary) {
+	const time = formatChronobladeMetricTime(summary.totalTimeSeconds);
+	const count = summary.unknownTimeRows;
+	return count
+		? renderMetric(`Known time · ${count} untimed`, time, `${count} operation${count === 1 ? "" : "s"} KAIJU can't time ${count === 1 ? "is" : "are"} not included in this total.`)
+		: renderMetric("Total", time);
 }
 
 function renderMetric(label, value, tooltip = "") {

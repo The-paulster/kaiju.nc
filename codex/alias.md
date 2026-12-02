@@ -115,6 +115,9 @@ address words, not only `X` and `F`.
 - **Undefined names.** An alias such as `#finish_allowance` without a matching
   header definition can be flagged. Both spelling and placement above the
   first G/M block affect resolution.
+- **Duplicate names.** Two comments that make the same name, such as
+  `Stock diameter` and `Stock-diameter`, leave both variables numeric. Alias
+  shows both declarations.
 - **Document-wide rewrite.** Alias changes matching text throughout the
   active document, including references in comments outside the defining
   line. The diff shows the full scope of the edit.

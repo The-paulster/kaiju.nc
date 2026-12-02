@@ -10,6 +10,10 @@ document-level alias mode state used by the right-side status indicator. Its
 Square-bracket annotations and curly-brace annotations are excluded from the
 generated alias phrase/name while remaining in the source comment.
 
+When header comments of two variables make the same name, `buildAliasEntries`
+gives neither an alias and sets `conflictingAlias`, so every consumer reads
+them as numbers. The command warns with both declarations.
+
 ## Connections
 
 - Uses `MetaMacroEngine` to parse aliases and evaluate shared macro forms.

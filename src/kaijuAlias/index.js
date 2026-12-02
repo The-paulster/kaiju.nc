@@ -33,12 +33,37 @@ async function runMacroAliasCommand() {
 		return;
 	}
 
+	const conflictMessage = describeAliasConflicts(entries);
+
+	if (conflictMessage) {
+		vscode.window.showWarningMessage(conflictMessage);
+	}
+
 	if (!aliasedEntries.length) {
+		if (conflictMessage) return;
 		vscode.window.showWarningMessage("KAIJU.NC: No alias comments found before the first G/M block.");
 		return;
 	}
 
 	await toggleAliases(editor, aliasedEntries, getAliasOptions(editor.document));
+}
+
+// Macros whose header comments make the same name, with their declarations.
+function describeAliasConflicts(entries) {
+	const conflicts = new Map();
+
+	for (const entry of entries.filter(candidate => candidate.conflictingAlias)) {
+		const declarations = conflicts.get(entry.conflictingAlias) || [];
+		declarations.push(`${entry.macro} (${entry.phrase}, line ${entry.sourceLine + 1})`);
+		conflicts.set(entry.conflictingAlias, declarations);
+	}
+
+	if (!conflicts.size) {
+		return "";
+	}
+
+	const details = [...conflicts].map(([alias, declarations]) => `${declarations.join(" and ")} share #${alias}`);
+	return `KAIJU.NC: ${details.join("; ")}. They keep their numbers: give each its own name to alias them.`;
 }
 
 async function toggleAliases(editor, entries, options = {}) {
@@ -264,6 +289,7 @@ function restoreSourceMacros(text, tokens) {
 
 module.exports = {
 	registerKaijuAlias,
+	describeAliasConflicts,
 	documentHasAliases,
 	getAliasModeState,
 	getUndefinedAliasOccurrences,

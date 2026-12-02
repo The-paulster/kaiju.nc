@@ -12,6 +12,9 @@ An H after an explicit same-block `G43`/`G44` tool-length command retains its
 written offset value, including bracketed expressions. The formatter does not
 track modal context across lines.
 
+Semicolon insertion puts `;` after the last code character outside comments,
+so a comment between two words does not split the block.
+
 ## Connections
 
 - Decomposition reuses the formatter for its trace output.

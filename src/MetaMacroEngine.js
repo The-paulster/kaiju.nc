@@ -67,14 +67,23 @@ function buildAliasEntries(document) {
 		}
 	}
 
+	// Two macros can't share a name: it couldn't be turned back into the right
+	// number. Both keep their numbers, and conflictingAlias says why.
+	const macrosByAlias = new Map();
+	for (const { alias, macro } of aliases.values()) {
+		macrosByAlias.set(alias, [...(macrosByAlias.get(alias) || []), macro]);
+	}
+
 	return [...macros]
 		.sort(compareMacroNames)
 		.map(macro => {
 			const alias = aliases.get(macro);
+			const isConflict = Boolean(alias) && macrosByAlias.get(alias.alias).length > 1;
 
 			return {
 				macro,
-				alias: alias ? alias.alias : "",
+				alias: alias && !isConflict ? alias.alias : "",
+				conflictingAlias: isConflict ? alias.alias : "",
 				comment: alias ? alias.comment : "",
 				defaultComment: defaultComments.get(macro) || "",
 				phrase: alias ? alias.phrase : "",
