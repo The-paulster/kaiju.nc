@@ -2,16 +2,13 @@
 
 All notable changes to the "KAIJU.NC" extension will be documented in this file.
 
-## [Unreleased]
-
-- **Sense follows execution order.** Motion hovers and the cursor status bar now use the path Trace actually ran (`GOTO`, `IF`, `WHILE`) instead of reading top to bottom. A line that runs more than once shows its first occurrence and the count, or the occurrence you select for it in Macro Hunter. Lines Trace didn't reach are still read top to bottom, and say so.
-
 ## [0.7.0]
 
 ### Breaking and behaviour changes
 
 The same program can now be drawn, timed or checked differently.
 
+- **Sense follows execution order.** Motion hovers and the cursor status bar now use the path Trace actually ran (`GOTO`, `IF`, `WHILE`) instead of reading top to bottom. A line that runs more than once shows its first occurrence and the count, or the occurrence you select for it in Macro Hunter. Lines Trace didn't reach are still read top to bottom, and say so.
 - **Codes now belong to each machine** instead of separate G-code profiles, so changing a duplicate's codes no longer changes the original. `kaijuNC.gCodeDialect.customProfiles` is no longer read: **a machine that used a custom G-code profile shows as unavailable until you choose its built-in codes on the Machine tab and enter its changes again.** It never falls back to FANUC by itself, and until then it doesn't stop you saving or importing other machines.
 - **One current machine.** The machine in the bottom bar is now the machine every program is checked, drawn and timed as, named by its short name and type (`Lathe 3 · Lathe Ø`). Its tooltip is an identity card with links to switch, edit and export, and it warns when a program looks like it's for the other machine type. Clicking it opens **KAIJU: Select Machine**. On first start, per-file machine choices are folded into one current machine (your most-used one, if you hadn't picked a default).
 - The machine page's **Use for this program** and **Set as default** are replaced by **Use this machine**, and **Save profiles** is now **Save machines**.
