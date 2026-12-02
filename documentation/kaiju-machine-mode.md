@@ -79,8 +79,7 @@ default: the program's units per minute), `mm` or `inch`; fixed units are
 converted for `G20`/`G21` programs.
 
 **A ; in the middle of a line** (`semicolonMode`, Machine tab) is
-`endOfBlock` (FANUC, Haas; the default) or `comment` (LinuxCNC, Mach). The
-LinuxCNC preset sets `comment`. Trace reads it through
+`endOfBlock` (FANUC, Haas; the default) or `comment` (LinuxCNC, Mach). Trace reads it through
 `getSemicolonMode(document)`; motion consumers read it from the motion
 options. See Meta.
 
