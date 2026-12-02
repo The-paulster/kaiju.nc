@@ -35,13 +35,18 @@ test("every built-in preset is a valid, sourced machine file", () => {
 test("presets bind what their sources document", () => {
 	setup();
 	const haas = machine.makeMachineFromPreset("haas-ngc-mill", { existingIds: new Set() });
-	const haasCodes = dialect.normalizeCustomGCodeDialectProfiles([haas.gCodeProfile])[0];
+	const haasCodes = machine.getMachineCodes(haas.machine);
 	assert.equal(haasCodes.bindings.mill["cycle.mill.fanuc.backBoring"].code, 77, "Haas back bore is G77");
 	assert.equal(haasCodes.bindings.mill["cycle.mill.fanuc.manualBoring"], null, "Haas has no G88");
 	assert.equal(haasCodes.bindings.mill["cycle.mill.fanuc.drilling"].code, 81);
 	const linuxcnc = machine.makeMachineFromPreset("linuxcnc-mill", { existingIds: new Set() });
-	const linuxcncCodes = dialect.normalizeCustomGCodeDialectProfiles([linuxcnc.gCodeProfile])[0];
+	const linuxcncCodes = machine.getMachineCodes(linuxcnc.machine);
 	assert.equal(linuxcncCodes.bindings.mill["cycle.mill.fanuc.fineBoring"], null, "LinuxCNC G76 is threading, not fine boring");
+	for (const codes of [haasCodes, linuxcncCodes]) {
+		assert.equal(codes.bindings.mill["distance.absolute"].code, 90, "codes a preset doesn't change come from its built-in set");
+		assert.equal(codes.bindings.mill["feed.perMinute"].code, 94);
+		assert.equal(codes.bindings.mill["cycle.returnInitial"].code, 98);
+	}
 	assert.equal(machine.makeMachineFromPreset("fanuc-lathe-a", { existingIds: new Set() }).machine.machineMode, "latheDiameter");
 });
 
@@ -68,7 +73,7 @@ test("export and import round-trip a machine with its own bindings and identity"
 	assert.equal(machine.getMachineProfiles(document).find(entry => entry.id === saved.id).shortName, "VF2");
 	const exported = machine.makeMachineFile(saved);
 	assert.equal(exported.format, MACHINE_FILE_FORMAT);
-	assert.equal(exported.gCodeProfile.bindings.mill["cycle.mill.fanuc.backBoring"].code, 77);
+	assert.equal(exported.machine.bindings.mill["cycle.mill.fanuc.backBoring"].code, 77);
 	assert.doesNotMatch(JSON.stringify(exported), /paulster|\/home\/|C:\\\\Users/, "no personal details");
 	const parsed = machine.parseMachineFile(JSON.stringify(exported));
 	assert.equal(parsed.machine.label, "VF-2");
@@ -86,7 +91,7 @@ test("importing the same machine again adds a copy or updates it in place", asyn
 	const saved = await machine.saveMachineFromFile(document, made);
 	const copy = await machine.saveMachineFromFile(document, machine.parseMachineFile(machine.makeMachineFile(saved)));
 	assert.notEqual(copy.id, saved.id);
-	assert.notEqual(copy.gCodeDialectId, saved.gCodeDialectId, "the copy gets its own bindings");
+	assert.deepEqual(copy.bindings, saved.bindings, "the codes travel with the machine");
 	const newer = machine.parseMachineFile({ ...machine.makeMachineFile(saved), machine: { ...saved, rapidRate: 30000, revision: 2 } });
 	const updated = await machine.saveMachineFromFile(document, newer, { replaceId: saved.id });
 	assert.equal(updated.id, saved.id);
@@ -103,6 +108,7 @@ test("bad machine files are refused with a plain reason", () => {
 		[{ format: "kaiju-machine/2", machine: {} }, /newer KAIJU/],
 		[{ format: "kaiju-machine/1" }, /no machine in it/],
 		[{ format: "kaiju-machine/1", machine: { label: "X", machineMode: "spaceship" } }, /valid machine type/],
+		[{ format: "kaiju-machine/1", machine: { label: "X" }, gCodeProfile: {} }, /Export the machine again/],
 		["x".repeat(1024 * 1024 + 1), /too large/]
 	];
 	for (const [input, reason] of cases) assert.throws(() => machine.parseMachineFile(input), reason);
@@ -164,4 +170,70 @@ test("the bottom bar names the machine, its type, and a program that looks wrong
 	const broken = describeMachineStatus(millProgram);
 	assert.match(broken.text, /machine unavailable/);
 	assert.equal(broken.background, "statusBarItem.errorBackground");
+});
+
+test("codes belong to one machine: changing a duplicate's codes leaves the original alone", async () => {
+	setup();
+	const document = makeDocument("G0 X0", { uri: "own-codes.nc" });
+	const codes = { mill: { "transform.rotationOn": { code: 168 } } };
+	await machine.saveMachineProfiles(document, [profile("one", { bindings: codes }), profile("two", { bindings: { mill: { "transform.rotationOn": { code: 268 } } } }), profile("plain")]);
+	const [, one, two, plain] = machine.getMachineProfiles(document);
+	assert.equal(machine.getMachineCodes(one).bindings.mill["transform.rotationOn"].code, 168);
+	assert.equal(machine.getMachineCodes(two).bindings.mill["transform.rotationOn"].code, 268);
+	assert.equal(machine.getMachineCodes(plain).bindings.mill["transform.rotationOn"].code, 68);
+	for (const [id, code] of [["one", 168], ["two", 268], ["plain", 68]]) {
+		await machine.setCurrentMachine(document, id);
+		const { gCodeDialectId } = machine.getMachineModeForDocument(document);
+		assert.equal(dialect.getPreferredGCodeBinding("transform.rotationOn", { machineMode: "mill", gCodeDialectId }).code, code);
+	}
+});
+
+test("only differences are stored, including codes another function took, and they survive a reload", () => {
+	const full = JSON.parse(JSON.stringify(dialect.getGCodeDialectProfile("fanucIso").bindings));
+	assert.equal(machine.normalizeMachineProfiles([profile("same", { bindings: full })])[0].bindings, undefined, "an unchanged table stores nothing");
+	const [saved] = machine.normalizeMachineProfiles([profile("taken", { bindings: { mill: { "transform.rotationOn": { code: 92 } } } })]);
+	assert.equal(saved.bindings.mill["coordinate.positionSet"], null);
+	assert.deepEqual(Object.keys(saved.bindings.mill).sort(), ["coordinate.positionSet", "transform.rotationOn"]);
+	assert.deepEqual(machine.normalizeMachineProfiles([JSON.parse(JSON.stringify(saved))])[0], saved);
+	// Two functions that swap codes both keep them.
+	const table = full.mill;
+	[table["transform.rotationOn"], table["coordinate.positionSet"]] = [table["coordinate.positionSet"], table["transform.rotationOn"]];
+	const swapped = machine.normalizeMachineProfiles([profile("swap", { bindings: full })])[0];
+	const { mill } = machine.getMachineCodes(swapped).bindings;
+	assert.deepEqual([mill["transform.rotationOn"].code, mill["coordinate.positionSet"].code], [92, 68]);
+	assert.throws(() => machine.normalizeMachineProfiles([profile("wrong", { bindings: { drill: {} } })]), /mill and lathe/);
+});
+
+test("a machine whose codes are gone doesn't block saving others, and is kept as stored", async () => {
+	setup();
+	const document = makeDocument("G0 X0", { uri: "legacy.nc" });
+	const legacy = { ...profile("old", { gCodeDialectId: "my-custom" }), futureField: "kept" };
+	const stored = () => configurationValues.get("kaijuNC.machineProfiles.customProfiles");
+	configurationValues.set("kaijuNC.machineProfiles.customProfiles", [legacy]);
+	const added = await machine.saveMachineFromFile(document, machine.makeMachineFromPreset("haas-ngc-mill", { label: "New Mill", existingIds: new Set() }));
+	assert.equal(added.label, "New Mill");
+	assert.deepEqual(stored()[0], legacy, "untouched, byte for byte");
+
+	// The machine page sends the whole list back, through a message.
+	const page = () => JSON.parse(JSON.stringify(machine.getMachineProfiles(document).slice(1)));
+	let list = page();
+	list[1].rapidRate = 12345;
+	await machine.saveMachineProfiles(document, list);
+	assert.equal(stored()[1].rapidRate, 12345);
+	assert.deepEqual(stored()[0], legacy);
+
+	list = page();
+	list[0].rapidRate = 1;
+	await assert.rejects(machine.saveMachineProfiles(document, list), /codes old uses are unavailable/);
+	await assert.rejects(machine.saveMachineProfiles(document, [...page(), { ...page()[0], id: "old-copy", label: "Old copy" }]), /codes Old copy uses are unavailable/);
+	assert.deepEqual(stored()[0], legacy, "a refused save changes nothing");
+
+	list = page();
+	list[0].gCodeDialectId = "fanucIso";
+	await machine.saveMachineProfiles(document, list);
+	assert.equal(stored()[0].gCodeDialectId, "fanucIso", "choosing built-in codes repairs it");
+
+	configurationValues.set("kaijuNC.machineProfiles.customProfiles", [legacy, stored()[1]]);
+	await machine.saveMachineProfiles(document, page().slice(1));
+	assert.deepEqual(stored().map(entry => entry.label), ["New Mill"], "and it can be deleted");
 });

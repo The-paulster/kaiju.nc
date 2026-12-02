@@ -31,8 +31,8 @@ assignment. The left-side target is not itself counted as a reference.
 | `#100 = #100 + 1` | Yes | Yes |
 
 The report groups occurrences by variable. **Used but not defined** means at
-least one reference exists but the document has neither an assignment nor an
-Alias declaration for that variable. **Defined but not used** means at least one
+least one reference exists but the document has no assignment,
+Alias declaration or header default for that variable. **Defined but not used** means at least one
 assignment exists but no reference appears anywhere in the document. A macro
 can be assigned several times; this report does not evaluate whether each
 individual assignment contributes to a later result.

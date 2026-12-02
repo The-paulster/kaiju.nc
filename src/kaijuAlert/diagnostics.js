@@ -13,8 +13,8 @@ const {
 	getUndefinedAliasOccurrences
 } = require("../kaijuAlias");
 const { getAliasOptions } = require("../kaijuAlias/options");
-const { analyzeDocumentMotionChecks, parseWords, getMotionCodeForGCode, getMotionCode, getCycleRepeatWordRanges, describeNotSimulatedBlock } = require("../MetaMotionEngine");
-const { buildConditionalStructures } = require("../MetaExecutionTrace");
+const { createMotionCheck, parseWords, getMotionCodeForGCode, getMotionCode, getCycleRepeatWordRanges, describeNotSimulatedBlock } = require("../MetaMotionEngine");
+const { buildConditionalStructures, buildExecutionTrace, addTraceObserver, scheduleExecutionTrace } = require("../MetaExecutionTrace");
 const { onDidChangeMachineMode } = require("../MetaMachineMode");
 const { getAlertOptions } = require("./options");
 const { inspectOrphanMacros } = require("../MetaMacroInspection");
@@ -35,6 +35,18 @@ function registerDiagnostics(context) {
 		for (const timer of [...editTimers.values(), ...undefinedAliasTimers.values()]) clearTimeout(timer);
 	} });
 	context.subscriptions.push(diagnostics);
+	// Published when the passive trace finishes, so it has its own collection.
+	const motionDiagnostics = vscode.languages.createDiagnosticCollection("gcode-motion");
+	context.subscriptions.push(motionDiagnostics, addTraceObserver(document => {
+		const check = createMotionDiagnosticsCheck(document, getAlertOptions(document));
+		return {
+			visitLine: check ? check.visitLine : () => {},
+			finish: () => motionDiagnostics.set(document.uri, check ? check.finish() : [])
+		};
+	}, { getSignature: getMotionSignature }));
+	const updateDiagnostics = (document, collection) => updateAlertDiagnostics(document, collection, { motionFromTrace: true });
+	// Reruns only when the settings the motion checks use have changed.
+	const retrace = document => scheduleExecutionTrace(document);
 
 	if (vscode.window.activeTextEditor) {
 		updateDiagnostics(vscode.window.activeTextEditor.document, diagnostics);
@@ -68,21 +80,24 @@ function registerDiagnostics(context) {
 			) {
 				for (const editor of vscode.window.visibleTextEditors) {
 					updateDiagnostics(editor.document, diagnostics);
+					retrace(editor.document);
 				}
 			}
 		}),
 		onDidChangeMachineMode(document => {
 			updateDiagnostics(document, diagnostics);
+			retrace(document);
 		}),
 		vscode.workspace.onDidCloseTextDocument(document => {
 			clearUndefinedAliasTimer(document, undefinedAliasTimers);
 			clearUndefinedAliasTimer(document, editTimers);
 			diagnostics.delete(document.uri);
+			motionDiagnostics.delete(document.uri);
 		})
 	);
 }
 
-function updateDiagnostics(document, diagnostics, updateOptions = {}) {
+function updateAlertDiagnostics(document, diagnostics, updateOptions = {}) {
 	if (document.languageId !== "gcode") {
 		diagnostics.delete(document.uri);
 		return;
@@ -103,12 +118,14 @@ function updateDiagnostics(document, diagnostics, updateOptions = {}) {
 	}
 	const seenSequenceNumbers = new Map();
 	const sequenceNumberOrder = { previous: null };
-	// One shared pass serves both document-level motion checks.
-	const motionChecks = options.warnIllegalArcs || options.warnMissingFeed
-		? analyzeDocumentMotionChecks(document, options, { arcs: options.warnIllegalArcs, feed: options.warnMissingFeed })
-		: { arcs: new Map(), missingFeeds: [] };
-	const arcAnalyses = motionChecks.arcs;
-	warnings.push(...motionChecks.missingFeeds.map(makeMissingFeedWarning));
+	// Live, the motion checks ride on the passive trace and publish separately.
+	if (!updateOptions.motionFromTrace) {
+		const check = createMotionDiagnosticsCheck(document, options);
+		if (check) {
+			buildExecutionTrace(document, { visitLine: check.visitLine });
+			warnings.push(...check.finish());
+		}
+	}
 	const bindingMode = options.machineMode === "mill" ? "mill" : "lathe";
 	const boundGCodes = options.warnUnboundGCodes
 		? Object.values(options.gCodeDialect.bindings[bindingMode]).filter(binding => binding && (binding.letter || "G") === "G").map(binding => binding.code)
@@ -157,9 +174,6 @@ function updateDiagnostics(document, diagnostics, updateOptions = {}) {
 		}
 		if (options.warnAdjacentOperators) {
 			warnings.push(...makeAdjacentOperatorWarnings(line, lineNumber, ignoreRanges));
-		}
-		if (options.warnIllegalArcs) {
-			warnings.push(...makeIllegalArcWarnings(lineNumber, arcAnalyses.get(lineNumber)));
 		}
 		if (options.warnUnboundGCodes) {
 			warnings.push(...makeUnboundGCodeWarnings(line, lineNumber, options, bindingMode, boundGCodes));
@@ -234,6 +248,31 @@ function updateDiagnostics(document, diagnostics, updateOptions = {}) {
 	diagnostics.set(document.uri, warnings);
 }
 
+// Arc and feed diagnostics for the lines a trace executes: GOTO, WHILE and the
+// branch taken, up to M30.
+function createMotionDiagnosticsCheck(document, options) {
+	if (options.profileError || !(options.warnIllegalArcs || options.warnMissingFeed || options.warnNotSimulated)) return undefined;
+	const check = createMotionCheck(document, options, { arcs: options.warnIllegalArcs, feed: options.warnMissingFeed, corners: options.warnNotSimulated });
+	return {
+		visitLine: check.visitLine,
+		finish: () => {
+			const { arcs, missingFeeds, corners } = check.finish();
+			return [
+				...missingFeeds.map(makeMissingFeedWarning),
+				...corners.map(corner => makeNotSimulatedNote(corner.lineNumber, corner.word, corner.message)),
+				...[...arcs].flatMap(([lineNumber, arc]) => makeIllegalArcWarnings(lineNumber, arc))
+			];
+		}
+	};
+}
+
+// Settings the motion checks depend on; other alert switches don't need a trace.
+function getMotionSignature(document) {
+	const options = getAlertOptions(document);
+	return JSON.stringify(Object.entries(options).filter(([name]) => !name.startsWith("warn")
+		|| name === "warnIllegalArcs" || name === "warnMissingFeed" || name === "warnNotSimulated"));
+}
+
 function makeOrphanMacroWarnings(document) {
 	return inspectOrphanMacros(document, getOrphanKillerOptions(document)).undefinedUses.map(item => {
 		const first = item.occurrences[0];
@@ -251,15 +290,19 @@ function makeOrphanMacroWarnings(document) {
 // Information, not a problem: the block is valid, KAIJU just doesn't simulate it.
 function makeNotSimulatedNotes(line, lineNumber, options) {
 	const found = describeNotSimulatedBlock(maskProtectedRanges(line), options);
-	if (!found || !found.word) return [];
+	return found && found.word ? [makeNotSimulatedNote(lineNumber, found.word, found.message)] : [];
+}
+
+function makeNotSimulatedNote(lineNumber, word, message) {
+	const range = word || { start: 0, end: 1 };
 	const diagnostic = new vscode.Diagnostic(
-		new vscode.Range(lineNumber, found.word.start, lineNumber, found.word.end),
-		found.message,
+		new vscode.Range(lineNumber, range.start, lineNumber, range.end),
+		message,
 		vscode.DiagnosticSeverity.Information
 	);
 	diagnostic.source = DIAGNOSTIC_SOURCE;
 	diagnostic.code = "notSimulated";
-	return [diagnostic];
+	return diagnostic;
 }
 
 function makeRapidFeedWarnings(line, lineNumber, options) {
@@ -295,14 +338,14 @@ function makeRapidFeedWarnings(line, lineNumber, options) {
 	}));
 }
 
-// The first feed move made before any F word: the control has no feed for it.
+// The first feed move run before any F word: the control has no feed for it.
 function makeMissingFeedWarning(item) {
 	const range = item.word || { start: 0, end: 1 };
 	const diagnostic = new vscode.Diagnostic(
 		new vscode.Range(item.lineNumber, range.start, item.lineNumber, range.end),
 		item.zeroFeed
 			? "Feed move with a zero feed rate. The control alarms or doesn't move; set a positive F."
-			: "Feed move before any feed rate is set. No earlier block gives an F word, so the control has no feed for it (FANUC alarms). Add F here or earlier.",
+			: "Feed move before any feed rate is set. No block run before it gives an F word, so the control has no feed for it (FANUC alarms). Add F here or earlier.",
 		vscode.DiagnosticSeverity.Warning
 	);
 	diagnostic.source = DIAGNOSTIC_SOURCE;
@@ -409,7 +452,7 @@ function scheduleEditDiagnostics(document, diagnostics, timers) {
 	if (document.lineCount > LARGE_DOCUMENT_LINES) return;
 	const timer = setTimeout(() => {
 		timers.delete(document.uri.toString());
-		updateDiagnostics(document, diagnostics, { includeUndefinedAliases: false });
+		updateAlertDiagnostics(document, diagnostics, { includeUndefinedAliases: false, motionFromTrace: true });
 	}, EDIT_DIAGNOSTIC_DELAY_MS);
 	timers.set(document.uri.toString(), timer);
 }
@@ -423,7 +466,7 @@ function scheduleUndefinedAliasDiagnostics(document, diagnostics, timers) {
 
 	const timer = setTimeout(() => {
 		timers.delete(document.uri.toString());
-		updateDiagnostics(document, diagnostics);
+		updateAlertDiagnostics(document, diagnostics, { motionFromTrace: true });
 	}, UNDEFINED_ALIAS_DIAGNOSTIC_DELAY_MS);
 
 	timers.set(document.uri.toString(), timer);
@@ -1056,5 +1099,5 @@ function makeMissingDecimalWarning(lineNumber, start, end, text) {
 
 module.exports = {
 	registerDiagnostics,
-	updateDiagnostics
+	updateDiagnostics: updateAlertDiagnostics
 };

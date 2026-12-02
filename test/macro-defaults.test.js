@@ -24,6 +24,21 @@ test("bracket-at defaults retain header, trailing-literal and first-label rules"
 	assert.equal(buildInitialMacroDefaults(makeDocument("(#100 = Diameter [mm])\n(#100 = Diameter [mm][@200.000])")).has("#100"), false);
 });
 
+test("a header default needs no name and creates no alias", () => {
+	for (const label of ["#100 [@3.000]", "#100[@3.000]", "#100 = [@3.000]", "#100 {3.000}", "#100 [mm][@3.000]"]) {
+		const document = makeDocument(`(${label})\nG0 X#100\nM30`);
+		assert.equal(buildInitialMacroDefaults(document).get("#100"), 3, label);
+		assert.equal(buildMacroAliasMap(document).size, 0, label);
+		assert.equal(buildExecutionTrace(document).status, "ready", label);
+	}
+	const named = makeDocument("(#100 [@3.000])\n(#100 = Diameter [@9.000])\nG0 X#100");
+	assert.equal(buildInitialMacroDefaults(named).get("#100"), 3, "the first comment sets the value");
+	assert.equal(buildMacroAliasMap(named).get("#DIAMETER"), "#100", "a later name still applies");
+	for (const label of ["#100 [mm]", "#100 [@#101]", "#100 [@3.] trailing"]) {
+		assert.equal(buildInitialMacroDefaults(makeDocument(`(${label})\nG0 X#100`)).has("#100"), false, label);
+	}
+});
+
 test("Trace seeds bracket-at defaults, preserves override precedence and later assignments", () => {
 	const document = makeDocument("(#100 = Diameter [mm][@150.000])\nG0 X#100\n#100 = 20.\nG0 X#100\nM30");
 	const trace = buildExecutionTrace(document, { includePlaybackData: true, includeExecutionEntries: true });

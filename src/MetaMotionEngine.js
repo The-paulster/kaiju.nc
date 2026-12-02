@@ -4,12 +4,14 @@
 // are split between MetaGCodeDialect and the non-dialect MetaModalDefs table.
 const {
 	getCommentRanges,
+	maskDeletedBlock,
 	maskProtectedRanges,
 	maskSemicolonComment,
 	findBlockSemicolon
 } = require("./MetaTextRanges");
 const {
 	buildMacroAliasMap,
+	buildInitialMacroDefaults,
 	evaluateNumericExpression,
 	readMacroToken,
 	readNumericValueToken,
@@ -29,6 +31,7 @@ const {
 	getGCodeDialectProfile,
 	G_CODE_OPERATIONS,
 	G_CODE_OPERATION_DEFINITIONS,
+	copyResolvedOperations,
 	resolveGCodeOperations,
 	hasGCodeOperation,
 	getPreferredGCodeBinding,
@@ -47,17 +50,31 @@ const MOTION_OPERATIONS_BY_CODE = new Map([
 const { getCannedCycle } = require("./MetaCannedCycles");
 const { makeCycleSitePosition, applyCannedCyclePositionUpdate, getCannedCycleTopZ } = require("./MetaCannedCycles/mill/common");
 
-function estimateMotionAtLine(document, targetLineNumber, hoveredMotion, options) {
+// `execution` ({ path, step, readStep }, optional) reads one executed occurrence of
+// the line instead of walking source order. See advancePathWalk for long paths.
+function estimateMotionAtLine(document, targetLineNumber, hoveredMotion, options, execution) {
 	if (getMotionProfileError(options)) return undefined;
 	if (targetLineNumber < 0 || targetLineNumber >= document.lineCount) return undefined;
-	const walk = getLineWalkBefore(document, targetLineNumber, options, "motion");
-	const codeLine = maskCodeLine(document.lineAt(targetLineNumber).text, walk.options);
+	const walk = getWalkBefore(document, targetLineNumber, options, "motion", execution);
+	const readText = index => execution ? readPathText(document, execution, index) : document.lineAt(index).text;
+	const blockIndex = execution ? execution.step : targetLineNumber;
+	const blockCount = execution ? execution.path.steps.length : document.lineCount;
+	const codeLine = maskCodeLine(readText(blockIndex), walk.options);
 	trackMacroAssignments(codeLine, walk.macroValues, walk.macroAliases);
 	const words = parseWords(codeLine, walk.macroValues, walk.macroAliases);
 	const motionCode = getMotionCode(words, walk.options);
+	resolvePendingCorner(words, walk.state, walk.options);
 	applyModalState(words, motionCode, walk.state, walk.options);
 	if (motionCode !== hoveredMotion.code || !HOVER_MOTION_CODES.has(motionCode) || isCoordinateSettingLine(words, walk.options)) {
 		return undefined;
+	}
+	if (words.some(isCornerWord)) {
+		const macroValues = new Map(walk.macroValues);
+		planCornerAhead(words, motionCode, walk.state, walk.options, blockIndex + 1, blockCount, index => {
+			const nextLine = maskCodeLine(readText(index), walk.options);
+			trackMacroAssignments(nextLine, macroValues, walk.macroAliases);
+			return parseWords(nextLine, macroValues, walk.macroAliases);
+		});
 	}
 	return estimateMotion(words, motionCode, walk.state, walk.options);
 }
@@ -66,10 +83,10 @@ function estimateMotionAtLine(document, targetLineNumber, hoveredMotion, options
 // parsing as motion analysis, but it does not estimate geometry, time, or update
 // position. Dialect-owned movement/modal groups come from MetaGCodeDialect;
 // unrelated status-only groups remain in MetaModalDefs.json.
-function getModalStateAtLine(document, targetLineNumber, options = {}) {
+function getModalStateAtLine(document, targetLineNumber, options = {}, execution) {
 	if (getMotionProfileError(options)) return { modalGroups: [], profileError: getMotionProfileError(options) };
 	const lastLineNumber = Math.min(Math.max(targetLineNumber, 0), document.lineCount - 1);
-	const { state, statusState } = getLineWalkBefore(document, lastLineNumber + 1, options, "status");
+	const { state, statusState } = getWalkBefore(document, lastLineNumber + 1, options, "status", execution && { ...execution, step: execution.step + 1 });
 
 	return {
 		motionCode: state.motionCode,
@@ -126,6 +143,86 @@ function getLineWalkBefore(document, targetLineNumber, options, kind) {
 	return { ...cloneLineWalk(walk), macroAliases: cache.macroAliases };
 }
 
+function getWalkBefore(document, targetLineNumber, options, kind, execution) {
+	if (!execution) return getLineWalkBefore(document, targetLineNumber, options, kind);
+	if (usesSourceWalk(execution)) return getLineWalkBefore(document, execution.step, options, kind);
+	const cache = getPathWalkCache(document, execution, options, kind);
+	return { ...cloneLineWalk(runPathWalk(document, cache, execution, kind)), macroAliases: cache.macroAliases };
+}
+
+// Until the first jump the executed steps are the source lines, so the source
+// walk (whose snapshots survive edits) gives the same state. Not when macros
+// start with values, which the source walk doesn't know.
+function usesSourceWalk({ path, step }) {
+	return step <= path.straightSteps && path.initialMacroValues.size === 0;
+}
+
+// A path never changes, so its walk snapshots live as long as it does.
+const pathWalkCaches = new WeakMap();
+
+function getPathWalkCache(document, { path }, options, kind) {
+	const optionsKey = JSON.stringify(options);
+	let caches = pathWalkCaches.get(path);
+	if (!caches) pathWalkCaches.set(path, caches = {});
+	let cache = caches[kind];
+	if (!cache || cache.optionsKey !== optionsKey) {
+		cache = caches[kind] = {
+			optionsKey,
+			options,
+			macroAliases: buildMacroAliasMap(document),
+			interval: Math.max(LINE_WALK_CHECKPOINT_INTERVAL, Math.ceil(path.steps.length / 400)),
+			checkpoints: new Map(),
+			live: undefined
+		};
+	}
+	return cache;
+}
+
+// Walks towards execution.step; stops early once the budget is used, keeping
+// its progress in cache.live. `walk.line` counts path steps here.
+function runPathWalk(document, cache, execution, kind, budgetMs = Infinity) {
+	const { path, step: target } = execution;
+	let best = 0;
+	for (const step of cache.checkpoints.keys()) {
+		if (step <= target && step > best) best = step;
+	}
+	let walk = cache.live && cache.live.line <= target && cache.live.line >= best ? cache.live : undefined;
+	if (!walk) {
+		walk = { line: best, ...(best ? cloneLineWalk(cache.checkpoints.get(best)) : makeLineWalk(cache.options, kind)) };
+		if (!best) walk.macroValues = new Map(path.initialMacroValues);
+	}
+	const deadline = performance.now() + budgetMs;
+	while (walk.line < target) {
+		if (walk.line % 64 === 63 && performance.now() >= deadline) {
+			// Step past the check so the next slice always makes progress.
+			stepWalk(readPathText(document, execution, walk.line++), walk, cache.macroAliases, kind);
+			break;
+		}
+		stepWalk(readPathText(document, execution, walk.line), walk, cache.macroAliases, kind);
+		walk.line++;
+		if (walk.line % cache.interval === 0 && !cache.checkpoints.has(walk.line)) {
+			cache.checkpoints.set(walk.line, cloneLineWalk(walk));
+		}
+	}
+	cache.live = walk;
+	return walk;
+}
+
+function readPathText(document, execution, step) {
+	const { lineNumber, text } = execution.readStep(execution.path, step);
+	return text === undefined ? document.lineAt(lineNumber).text : text;
+}
+
+// Prepares the read for `execution` ("status" or "motion") for up to budgetMs.
+// True when the read is ready; otherwise call again. Keeps a long loop from
+// blocking the editor.
+function advancePathWalk(document, options, kind, execution, budgetMs) {
+	if (!execution || getMotionProfileError(options) || usesSourceWalk(execution)) return true;
+	const target = { ...execution, step: execution.step + (kind === "status" ? 1 : 0) };
+	if (usesSourceWalk(target)) return true;
+	return runPathWalk(document, getPathWalkCache(document, target, options, kind), target, kind, budgetMs).line >= target.step;
+}
+
 function makeLineWalk(options, kind) {
 	const walkOptions = { ...options };
 	return {
@@ -138,11 +235,17 @@ function makeLineWalk(options, kind) {
 }
 
 function stepLineWalk(document, walk, macroAliases, kind) {
-	const codeLine = maskCodeLine(document.lineAt(walk.line).text, walk.options);
+	stepWalk(document.lineAt(walk.line).text, walk, macroAliases, kind);
+}
+
+function stepWalk(text, walk, macroAliases, kind) {
+	const codeLine = maskCodeLine(text, walk.options);
 	trackMacroAssignments(codeLine, walk.macroValues, macroAliases);
 	const words = parseWords(codeLine, walk.macroValues, macroAliases);
 	const motionCode = getMotionCode(words, walk.options);
+	if (kind === "motion") resolvePendingCorner(words, walk.state, walk.options);
 	applyModalState(words, motionCode, walk.state, walk.options);
+	if (kind === "motion") notePendingCorner(words, motionCode, walk.state);
 	if (kind === "status") applyStatusModalState(words, walk.statusState, walk.options);
 	else applyPositionUpdate(words, walk.state, walk.options);
 }
@@ -276,6 +379,10 @@ function trackMacroAssignments(codeLine, macroValues, macroAliases) {
 	}
 }
 
+function isAsciiLetter(code) {
+	return (code >= 65 && code <= 90) || (code >= 97 && code <= 122);
+}
+
 function parseWords(codeLine, macroValues = new Map(), macroAliases = new Map()) {
 	const words = [];
 	let index = 0;
@@ -299,13 +406,14 @@ function parseWords(codeLine, macroValues = new Map(), macroAliases = new Map())
 
 		const letter = codeLine[index];
 
-		if (!/[A-Za-z]/.test(letter)) {
+		if (!isAsciiLetter(codeLine.charCodeAt(index))) {
 			index++;
 			continue;
 		}
-		const identifier = codeLine.slice(index).match(/^[A-Za-z]+/)[0];
-		if (identifier.length > 1) {
-			index += identifier.length;
+		let identifierEnd = index + 1;
+		while (isAsciiLetter(codeLine.charCodeAt(identifierEnd))) identifierEnd++;
+		if (identifierEnd - index > 1) {
+			index = identifierEnd;
 			continue;
 		}
 
@@ -338,7 +446,8 @@ function parseWords(codeLine, macroValues = new Map(), macroAliases = new Map())
 // Comments and angle-bracket text are masked everywhere; on machines where ";"
 // starts a comment, so is everything after it.
 function maskCodeLine(line, options = {}) {
-	const masked = maskProtectedRanges(line);
+	const protectedMasked = maskProtectedRanges(line);
+	const masked = options && options.blockDelete === true ? maskDeletedBlock(protectedMasked) : protectedMasked;
 	return options && options.semicolonMode === "comment" ? maskSemicolonComment(masked) : masked;
 }
 
@@ -668,66 +777,157 @@ function analyzeArcAtLine(document, targetLineNumber, options = {}) {
 	return undefined;
 }
 
-// Whole-document arc validation for batch consumers such as KAIJU Alert.
-// Modal and macro state advance once through the source rather than replaying
-// the program from line zero for every diagnostic candidate.
+// Arc validation in source order, for callers with no execution trace.
 function analyzeArcsInDocument(document, options = {}) {
-	return analyzeDocumentMotionChecks(document, options, { arcs: true }).arcs;
+	const check = createMotionCheck(document, options, { arcs: true });
+	for (let lineNumber = 0; lineNumber < document.lineCount; lineNumber++) {
+		check.visitLine(lineNumber, document.lineAt(lineNumber).text);
+	}
+	return check.finish().arcs;
 }
 
-// One source-order pass for Alert's static motion checks, so each check reads
-// the same modal state: arc validation (`arcs`, by line) and feed moves made
-// before any feed rate is set (`missingFeeds`). Each runs only when requested.
+// Alert's arc and feed checks over executed lines. MetaExecutionTrace supplies
+// the lines (see addTraceObserver); this owns the modal, position and macro
+// state. Macros are tracked here rather than taken from the trace, which
+// assumes unknown inputs are zero: an unknown must stay unresolved so it can't
+// cause a definite finding.
+// `corners` lists `,R`/`,C` corners that aren't applied, and why.
+// `arcs` is by line (an invalid run of a looped line wins). `missingFeeds` has
+// the first feed move of each stretch with no feed, or F0, once per line.
 // A program that ends in M99 without M30/M02 is a subprogram or an endless
-// loop, which inherits its feed from the caller, so it gets no feed notes.
-function analyzeDocumentMotionChecks(document, options = {}, checks = { arcs: true, feed: true }) {
-	const result = { arcs: new Map(), missingFeeds: [] };
-	if (getMotionProfileError(options)) return result;
+// loop, which inherits its feed from the caller, so it gets no feed findings.
+function createMotionCheck(document, options = {}, checks = { arcs: true, feed: true, corners: true }) {
+	const arcs = new Map();
+	const corners = new Map();
+	const findings = new Map();
+	const lines = new Map();
+	const visited = new Uint8Array(document.lineCount);
+	if (getMotionProfileError(options)) return { visitLine() {}, finish: () => ({ arcs, missingFeeds: [], corners: [] }) };
 	options = { ...options };
 	const state = makeInitialState(options);
-	const macroValues = new Map();
 	const macroAliases = buildMacroAliasMap(document);
+	const macroValues = buildInitialMacroDefaults(document, macroAliases);
 	let feedWordSeen = false;
-	let reportedWithoutFeed = false;
-	let returnsToCaller = false;
-	let endsProgram = false;
+	let feedResolved = false;
+	let reported = false;
 
-	for (let lineNumber = 0; lineNumber < document.lineCount; lineNumber++) {
-		const codeLine = maskCodeLine(document.lineAt(lineNumber).text, options);
-		trackMacroAssignments(codeLine, macroValues, macroAliases);
-
-		const words = parseWords(codeLine, macroValues, macroAliases);
+	function visitLine(lineNumber, effectiveCodeLine) {
+		const words = readWords(lineNumber, effectiveCodeLine);
+		if (!words.length) return;
 		const motionCode = getMotionCode(words, options);
+		if (checks.corners) noteCorner(resolvePendingCorner(words, state, options));
 		applyModalState(words, motionCode, state, options);
+		if (checks.corners) notePendingCorner(words, motionCode, state, lineNumber, effectiveCodeLine);
 
 		if (checks.arcs) {
 			const arc = analyzeArcWords(words, getArcCheckMotionCode(words, motionCode, state, options), state, options);
-			if (arc) {
-				result.arcs.set(lineNumber, arc);
+			const previous = arcs.get(lineNumber);
+			if (arc && (!previous || previous.validation.valid !== false)) {
+				arc.motionRange = toSourceRange(lineNumber, effectiveCodeLine, arc.motionRange);
+				arcs.set(lineNumber, arc);
 			}
 		}
 
 		if (checks.feed) {
-			if (hasMCode(words, 99)) returnsToCaller = true;
-			if (hasMCode(words, 30) || hasMCode(words, 2)) endsProgram = true;
 			const feedWord = lastWord(words, "F");
 			// An F the engine can't resolve (such as F#1 from a caller) still sets a feed.
 			if (feedWord) {
 				feedWordSeen = true;
-				reportedWithoutFeed = false;
+				feedResolved = Number.isFinite(feedWord.value);
+				reported = false;
 			}
-			const zeroFeed = feedWordSeen && Number.isFinite(state.feed) && state.feed <= 0;
-			if ((!feedWordSeen || zeroFeed) && !reportedWithoutFeed && isFeedMoveBlock(words, motionCode, state, options)) {
-				reportedWithoutFeed = true;
-				result.missingFeeds.push({ lineNumber, zeroFeed, word: findFeedMoveWord(words, motionCode, state, options) });
+			const zeroFeed = feedResolved && Number.isFinite(state.feed) && state.feed <= 0;
+			if ((!feedWordSeen || zeroFeed) && !reported && isFeedMoveBlock(words, motionCode, state, options)) {
+				reported = true;
+				if (!findings.has(lineNumber)) {
+					const word = findFeedMoveWord(words, motionCode, state, options);
+					findings.set(lineNumber, { lineNumber, zeroFeed, word: toSourceRange(lineNumber, effectiveCodeLine, word) });
+				}
 			}
 		}
 
 		applyPositionUpdate(words, state, options);
 	}
 
-	if (returnsToCaller && !endsProgram) result.missingFeeds = [];
-	return result;
+	function noteCorner(resolved) {
+		if (!resolved || !resolved.plan.reason || corners.has(resolved.pending.lineNumber)) return;
+		const { pending, plan } = resolved;
+		const { start, end } = pending.words.find(isCornerWord);
+		corners.set(pending.lineNumber, {
+			lineNumber: pending.lineNumber,
+			message: plan.reason,
+			word: toSourceRange(pending.lineNumber, pending.effectiveCodeLine, { start, end })
+		});
+	}
+
+	// A looped line is masked once, and parsed once unless it reads macros.
+	function readWords(lineNumber, effectiveCodeLine) {
+		let line = lines.get(lineNumber);
+		if (!line || line.text !== effectiveCodeLine) {
+			const codeLine = maskCodeLine(effectiveCodeLine, options);
+			line = { text: effectiveCodeLine, codeLine, usesMacros: codeLine.includes("#"), words: undefined };
+			// Most lines run once; keep only those a loop comes back to.
+			if (visited[lineNumber]) lines.set(lineNumber, line);
+			visited[lineNumber] = 1;
+		}
+		if (line.usesMacros) trackMacroAssignments(line.codeLine, macroValues, macroAliases);
+		// Macro values never change which words a line has, only their values.
+		if (!line.words || (line.usesMacros && line.words.length)) {
+			line.words = line.words && updateMacroWords(line.words) || parseWords(line.codeLine, macroValues, macroAliases);
+		}
+		return line.words;
+	}
+
+	// A looped line such as G1 X#1: re-evaluate X and keep the G1 lookup.
+	// Undefined when the lookup itself could change.
+	function updateMacroWords(words) {
+		const matches = resolveGCodeOperations(words, options);
+		if (matches.some(match => match.argumentWord)) return undefined;
+		const updated = [];
+		for (const word of words) {
+			if (!word.raw.includes("#")) {
+				updated.push(word);
+				continue;
+			}
+			if (word.letter === "G" || word.letter === "M") return undefined;
+			const value = evaluateNumericExpression(word.raw, macroValues, macroAliases);
+			if (Number.isFinite(value) !== Number.isFinite(word.value)) return undefined;
+			updated.push({ ...word, value });
+		}
+		copyResolvedOperations(words, updated);
+		return updated;
+	}
+
+	// The executed text can be one branch of an inline IF: find it in the source.
+	function toSourceRange(lineNumber, effectiveCodeLine, range) {
+		if (!range) return undefined;
+		const source = document.lineAt(lineNumber).text;
+		const text = effectiveCodeLine.slice(range.start, range.end);
+		if (source.slice(range.start, range.end) === text) return range;
+		const branchStart = source.indexOf(effectiveCodeLine);
+		const start = branchStart >= 0 ? branchStart + range.start : source.indexOf(text);
+		return start >= 0 ? { ...range, start, end: start + text.length } : undefined;
+	}
+
+	function finish() {
+		// A corner with nothing after it.
+		if (checks.corners) noteCorner(resolvePendingCorner(undefined, state, options));
+		return { arcs, corners: [...corners.values()], missingFeeds: findings.size && !inheritsFeedFromCaller() ? [...findings.values()] : [] };
+	}
+
+	function inheritsFeedFromCaller() {
+		let returnsToCaller = false;
+		for (let lineNumber = 0; lineNumber < document.lineCount; lineNumber++) {
+			const text = document.lineAt(lineNumber).text;
+			if (!/M/i.test(text)) continue;
+			const words = parseWords(maskCodeLine(text, options));
+			if (hasMCode(words, 30) || hasMCode(words, 2)) return false;
+			if (hasMCode(words, 99)) returnsToCaller = true;
+		}
+		return returnsToCaller;
+	}
+
+	return { visitLine, finish };
 }
 
 // The block's own G2/G3, or the modal one when a block with axis words
@@ -934,22 +1134,33 @@ function estimateMotion(words, motionCode, state, options) {
 	rebaseVisionPositionForCoordinateSystem(calculationState, endCoordinateSystem, options);
 	const start = calculationState.position;
 	const end = makeEndPosition(start, words, state.distanceMode, options, state.polarInterpolation);
+	// `,R`/`,C` corners shorten this move; the programmed end stays the position.
+	const { cornerStart, cornerPlan } = state;
+	state.cornerStart = undefined;
+	state.cornerPlan = undefined;
 
 	if (!hasKnownPosition(start) || !hasKnownPosition(end)) {
 		applyPositionUpdate(words, state, options);
-		return {
-			...makeUnavailableEstimate(motionCode, displayStart, normalizeRotaryPosition(end, options, state.polarInterpolation), "Start or end position is incomplete."),
-			...frames
-		};
+		const unavailable = makeUnavailableEstimate(motionCode, displayStart, normalizeRotaryPosition(end, options, state.polarInterpolation), "Start or end position is incomplete.");
+		if (cornerPlan && cornerPlan.reason) unavailable.warnings.push(cornerPlan.reason);
+		return { ...unavailable, ...frames };
 	}
 
 	const arcWords = motionCode === 2 || motionCode === 3 ? toArcOffsetWords(words, start, state, options) : words;
-	const path = buildPathPoints(motionCode, start, end, arcWords, state.arcPlane, options, state.polarInterpolation);
+	let path = buildPathPoints(motionCode, start, end, arcWords, state.arcPlane, options, state.polarInterpolation);
+	const corner = cornerPlan && cornerPlan.corner;
+	const trimmed = Boolean(corner || cornerStart);
+	if (trimmed) {
+		const element = corner ? cornerPlan.element : cornerStart.element;
+		path = buildTrimmedPath(element, cornerStart ? cornerStart.distance : 0, corner ? cornerPlan.distance : element.length, path, start, options);
+	}
+	const pathStart = trimmed ? path.points[0] : start;
+	const pathEnd = trimmed ? path.points[path.points.length - 1] : end;
 	const distance = sumPathDistance(path, options);
 	const rotaryFeedDistance = path.rotaryMotion && motionCode === 1
 		? options.rotaryFeedRule === "physical" ? integrateRotaryTravel(start, end, options) : getRotaryFeedDistance(start, end, options)
 		: NaN;
-	const geometry = makeMotionGeometry(motionCode, start, end, path, options);
+	const geometry = makeMotionGeometry(motionCode, pathStart, pathEnd, path, options);
 	let timing;
 	if (motionCode === 0) {
 		timing = estimateRapidTime(distance, withProgramUnitRapidRates(options, state), start, end, path.rotaryMotion);
@@ -962,6 +1173,9 @@ function estimateMotion(words, motionCode, state, options) {
 	} else {
 		timing = motionCode === 0 ? estimateRapidTime(distance, withProgramUnitRapidRates(options, state)) : estimatePathTime(path, state, options);
 	}
+	// A corner can use up the whole move.
+	const usedUp = trimmed && distance < 1e-9;
+	if (usedUp) timing = { ...timing, timeSeconds: 0 };
 	const warnings = collectUnresolvedWordWarnings(words, state.polarInterpolation
 		? ["X", "C", "Z", "U", "H", "W", "F"]
 		: ["X", "Y", "Z", "C", "U", "V", "W", "H", "F"]);
@@ -969,8 +1183,7 @@ function estimateMotion(words, motionCode, state, options) {
 	if (path.rotaryMotion && !Number.isFinite(timing.timeSeconds)) warnings.push(motionCode === 1 && options.rotaryFeedRule === "linearOnly" ? "Linear-only rotary feed needs linear travel to estimate time." : "Rotary C timing requires a known rate and supported interpolation rule.");
 	const transformWarning = describeActiveTransforms(state);
 	if (transformWarning) warnings.push(transformWarning);
-	const cornerWarning = describeCornerWords(words);
-	if (cornerWarning) warnings.push(cornerWarning);
+	if (cornerPlan && cornerPlan.reason) warnings.push(cornerPlan.reason);
 	const compensationNote = describeCutterCompensation(state, options);
 	if (compensationNote) warnings.push(compensationNote);
 	if (path.usedArcFallback && (motionCode === 2 || motionCode === 3)) {
@@ -985,7 +1198,7 @@ function estimateMotion(words, motionCode, state, options) {
 				: `Illegal arc: ${validation.message} The control would alarm.`);
 		}
 	}
-	if ((Number.isFinite(rotaryFeedDistance) ? rotaryFeedDistance : distance) <= 0 && !(motionCode === 0 && path.rotaryMotion)) {
+	if ((Number.isFinite(rotaryFeedDistance) ? rotaryFeedDistance : distance) <= 0 && !usedUp && !(motionCode === 0 && path.rotaryMotion)) {
 		warnings.push("Move distance is zero.");
 	}
 
@@ -1010,14 +1223,15 @@ function estimateMotion(words, motionCode, state, options) {
 	}
 
 	applyPositionUpdate(words, state, options);
+	if (corner) state.cornerStart = cornerPlan.next;
 
-	return {
+	const estimate = {
 		motionCode,
 		motionWord: getMotionWord(motionCode, options),
 		...frames,
-		start: displayStart,
+		start: cornerStart ? clonePosition(pathStart) : displayStart,
 		pathCoordinateSystem: endCoordinateSystem,
-		end: normalizeRotaryPosition(end, options, state.polarInterpolation),
+		end: normalizeRotaryPosition(corner ? clonePosition(pathEnd) : end, options, state.polarInterpolation),
 		distance,
 		feedDistance: rotaryFeedDistance,
 		timeSeconds: timing.timeSeconds,
@@ -1040,6 +1254,304 @@ function estimateMotion(words, motionCode, state, options) {
 		pathPoints: path.points,
 		usedArcFallback: path.usedArcFallback,
 		warnings
+	};
+	// The corner is cut at the end of this block, at this block's feed.
+	if (corner) estimate.corner = makeCornerEstimate(estimate, cornerPlan, start, state, options);
+	return estimate;
+}
+
+function makeCornerEstimate(estimate, plan, start, state, options) {
+	const { element, motionCode, label } = plan.corner;
+	const shape = element.kind === "arc" ? { kind: "arc", direction: motionCode === 2 ? "CW" : "CCW", plane: `${element.u}${element.v}`.toUpperCase() } : { kind: "linear" };
+	const path = buildTrimmedPath(element, 0, element.length, shape, start, options);
+	const first = path.points[0];
+	const last = path.points[path.points.length - 1];
+	const timing = estimatePathTime(path, state, options);
+	return {
+		...estimate,
+		...timing,
+		motionCode,
+		motionWord: getMotionWord(motionCode, options),
+		cornerLabel: label,
+		startCoordinateSystem: estimate.endCoordinateSystem,
+		start: clonePosition(first),
+		end: clonePosition(last),
+		distance: sumPathDistance(path, options),
+		feedDistance: NaN,
+		geometry: makeMotionGeometry(motionCode, first, last, path, options),
+		pathPoints: path.points,
+		usedArcFallback: false,
+		warnings: estimate.warnings.filter(warning => /^(Feed|Fixed RPM|CSS surface|No RPM)/.test(warning))
+	};
+}
+
+// Corners: `,R` (rounding) and `,C` (chamfer) between two moves.
+//
+// The corner is cut at the end of the block that carries the word, between that
+// move and the next one, so it's planned with the next block's words. The plan
+// has `reason` (not applied, why), or `corner` with the shortened end of this
+// move and `next`, the shortened start of the following move, or neither when
+// there's nothing to cut. Blocks with only an N or O number are looked past; any
+// other block that isn't a feed move in the same plane stops the corner, as on
+// the control.
+function isCornerSkippable(words) {
+	return words.every(word => word.letter === "N" || word.letter === "O");
+}
+
+function planCornerAhead(words, motionCode, state, options, firstIndex, count, readWords) {
+	if (!words.some(isCornerWord)) return;
+	let nextWords;
+	for (let index = firstIndex; index < count; index++) {
+		const candidate = readWords(index);
+		if (isCornerSkippable(candidate)) continue;
+		nextWords = candidate;
+		break;
+	}
+	state.cornerPlan = planCorner(words, motionCode, state, nextWords, options);
+}
+
+// For walks that can't look ahead: the corner waits for the next block.
+function notePendingCorner(words, motionCode, state, lineNumber, effectiveCodeLine) {
+	if (!words.some(isCornerWord)) return;
+	state.pendingCorner = {
+		words, lineNumber, effectiveCodeLine,
+		motionCode: Number.isFinite(motionCode) ? motionCode : state.motionCode,
+		state: { ...state, position: clonePosition(state.position), pendingCorner: undefined }
+	};
+}
+
+function resolvePendingCorner(nextWords, state, options) {
+	if (nextWords && isCornerSkippable(nextWords)) return undefined;
+	const pending = state.pendingCorner;
+	state.pendingCorner = undefined;
+	state.cornerStart = undefined;
+	if (!pending) return undefined;
+	const plan = planCorner(pending.words, pending.motionCode, pending.state, nextWords, options);
+	state.cornerStart = plan.next;
+	return { pending, plan };
+}
+
+function planCorner(words, motionCode, state, nextWords, options) {
+	options = { ...options };
+	const cornerWords = words.filter(isCornerWord);
+	const label = cornerWords.map(word => `${word.letter}${word.raw}`).join(" and ");
+	const refuse = why => ({ reason: `${label} isn't applied: ${why}. The sharp corner is drawn and timed.` });
+	if (cornerWords.length > 1) return refuse("a block can have only one corner");
+	const [word] = cornerWords;
+	const size = word.value;
+	if (!Number.isFinite(size)) return refuse("its value couldn't be resolved");
+	if (size < 0) return refuse("its value must be positive");
+	if (size === 0) return {};
+
+	const first = makeCornerElement(words, motionCode, state, options);
+	if (first.why) return refuse(`this block ${first.why}`);
+	if (!nextWords) return refuse("no move follows it");
+	const nextState = { ...state, position: clonePosition(state.position), cornerStart: undefined };
+	applyPositionUpdate(words, nextState, options);
+	const nextMotionCode = getMotionCode(nextWords, options);
+	const coordinateSystem = nextState.coordinateSystem;
+	applyModalState(nextWords, nextMotionCode, nextState, options);
+	if (nextState.coordinateSystem !== coordinateSystem) return refuse("the next block changes the work offset");
+	if (nextState.arcPlane !== state.arcPlane) return refuse("the next block changes the plane");
+	const second = makeCornerElement(nextWords, Number.isFinite(nextMotionCode) ? nextMotionCode : nextState.motionCode, nextState, options);
+	if (second.why) return refuse(`the next block ${second.why}`);
+
+	const a = first.element;
+	const b = second.element;
+	const [ax, ay] = getElementTangent(a, a.length);
+	const [bx, by] = getElementTangent(b, 0);
+	const turn = Math.atan2(ax * by - ay * bx, ax * bx + ay * by);
+	// FANUC ignores a corner between moves within 1 degree of straight on.
+	if (Math.abs(turn) < Math.PI / 180) return {};
+	if (Math.abs(turn) > Math.PI * 179 / 180) return refuse("the next move doubles back along this one");
+	if (word.letter === ",C" && (a.kind === "arc" || b.kind === "arc")) return refuse("KAIJU chamfers only between two straight moves");
+
+	const from = state.cornerStart ? state.cornerStart.distance : 0;
+	const fit = word.letter === ",C" ? fitChamfer(a, b, size) : fitRounding(a, b, size, turn > 0 ? 1 : -1, from);
+	if (!fit || fit.distance < from - 1e-6 || fit.nextDistance > b.length + 1e-6) {
+		return refuse("it doesn't fit between this move and the next. The control would alarm");
+	}
+	const sweepMotionCode = turn > 0 ? 3 : 2;
+	return {
+		element: a,
+		distance: Math.max(from, fit.distance),
+		next: { element: b, distance: Math.min(b.length, fit.nextDistance) },
+		corner: {
+			label,
+			element: fit.element,
+			motionCode: word.letter === ",C" ? 1 : getPlaneSweepMotionCode(sweepMotionCode, a.u, a.v)
+		}
+	};
+}
+
+// One G1/G2/G3 move in its plane's physical coordinates, or `why` it can't
+// meet a corner. Lengths are measured along it from its programmed start.
+function makeCornerElement(words, motionCode, state, options) {
+	if (motionCode !== 1 && motionCode !== 2 && motionCode !== 3) return { why: "isn't a G1, G2 or G3 move" };
+	if (isDwellLine(words, options) || hasGCodeOperation(words, G_CODE_OPERATIONS.REFERENCE_RETURN, options)
+		|| hasActiveCannedCycleOperation(words, state, getCannedCycleCode(words, options), options)
+		|| !hasMotionAxisWords(words, options, state)) return { why: "isn't a G1, G2 or G3 move" };
+	if (hasGCodeOperation(words, G_CODE_OPERATIONS.MACHINE_COORDINATE, options)) return { why: "moves in machine coordinates" };
+	if (state.polarInterpolation) return { why: "is in polar interpolation" };
+	const calculationState = { ...state, position: clonePosition(state.position) };
+	rebaseVisionPositionForCoordinateSystem(calculationState, state.coordinateSystem, options);
+	const start = calculationState.position;
+	const end = makeEndPosition(start, words, state.distanceMode, options);
+	if (collectUnresolvedWordWarnings(words, ["X", "Y", "Z", "C", "U", "V", "W", "H", "I", "J", "K", "R"]).length) return { why: "has a value that couldn't be resolved" };
+	if ((end.c ?? 0) !== (start.c ?? 0)) return { why: "turns the C axis" };
+	const noY = options.machineMode !== "mill" && !Number.isFinite(end.y) || end.y === start.y;
+	// A lathe's straight moves are in X-Z whether or not G18 was written.
+	const plane = getArcPlaneAxes(options.machineMode !== "mill" && motionCode === 1 && state.arcPlane === "xy" && noY ? "xz" : state.arcPlane);
+	const u = plane.primaryAxis;
+	const v = plane.secondaryAxis;
+	const startPoint = toPhysicalPoint({ ...start, c: undefined }, options);
+	const endPoint = toPhysicalPoint({ ...end, c: undefined }, options);
+	for (const axis of ["x", "y", "z"]) {
+		if (axis !== u && axis !== v && Number.isFinite(end[axis]) && !(Math.abs(end[axis] - start[axis]) < 1e-9)) {
+			return { why: `moves ${axis.toUpperCase()}, outside the active plane` };
+		}
+	}
+	const p0 = [startPoint[u], startPoint[v]];
+	const p1 = [endPoint[u], endPoint[v]];
+	if (![...p0, ...p1].every(Number.isFinite)) return { why: "starts from a position KAIJU doesn't know" };
+	if (motionCode === 1) {
+		const length = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]);
+		return length > 1e-9 ? { element: makeLineElement(p0, p1, u, v) } : { why: "doesn't move in the active plane" };
+	}
+	const arcWords = toArcOffsetWords(words, start, state, options);
+	const arcOptions = { ...options, arcTolerance: options.arcTolerance ?? DEFAULT_ARC_RADIUS_TOLERANCE };
+	const validation = validateArcGeometry(arcWords, start, end, state.arcPlane, arcOptions);
+	const path = buildArcPathPoints(motionCode, { ...start, c: undefined }, { ...end, c: undefined }, arcWords, state.arcPlane, options);
+	if (path.usedArcFallback || validation.valid !== true) return { why: "is an arc that can't be built as programmed" };
+	const center = toPhysicalPoint(path.center, options);
+	return { element: makeArcElement([center[u], center[v]], path.radius, path.startAngle, path.sweepRadians, path.sweepMotionCode === 3 ? 1 : -1, u, v) };
+}
+
+function makeLineElement(p0, p1, u, v) {
+	const length = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]);
+	const direction = length > 0 ? [(p1[0] - p0[0]) / length, (p1[1] - p0[1]) / length] : [1, 0];
+	return { kind: "line", p0, direction, length, u, v };
+}
+
+// `turn` is +1 counter-clockwise, -1 clockwise, in (u, v).
+function makeArcElement(center, radius, startAngle, sweep, turn, u, v) {
+	return { kind: "arc", center, radius, startAngle, turn, length: radius * sweep, u, v };
+}
+
+function getElementPoint(element, distance) {
+	if (element.kind === "line") return [element.p0[0] + element.direction[0] * distance, element.p0[1] + element.direction[1] * distance];
+	const angle = element.startAngle + element.turn * distance / element.radius;
+	return [element.center[0] + Math.cos(angle) * element.radius, element.center[1] + Math.sin(angle) * element.radius];
+}
+
+function getElementTangent(element, distance) {
+	if (element.kind === "line") return element.direction;
+	const angle = element.startAngle + element.turn * distance / element.radius;
+	return [-Math.sin(angle) * element.turn, Math.cos(angle) * element.turn];
+}
+
+// Distance along the element to the point nearest `point`.
+function getElementDistance(element, point) {
+	if (element.kind === "line") {
+		return (point[0] - element.p0[0]) * element.direction[0] + (point[1] - element.p0[1]) * element.direction[1];
+	}
+	const angle = Math.atan2(point[1] - element.center[1], point[0] - element.center[0]);
+	const travel = normalizePositiveAngle((angle - element.startAngle) * element.turn);
+	return (travel > Math.PI * 2 - 1e-9 ? 0 : travel) * element.radius;
+}
+
+function fitChamfer(a, b, size) {
+	const distance = a.length - size;
+	return {
+		distance,
+		nextDistance: size,
+		element: makeLineElement(getElementPoint(a, distance), getElementPoint(b, size), a.u, a.v)
+	};
+}
+
+// The rounding arc's centre is one radius from both moves, on the inside of the
+// turn: where their offset curves meet. Of the fits, the one nearest the corner.
+function fitRounding(a, b, radius, side, from) {
+	let best;
+	for (const center of intersectOffsets(offsetElement(a, side * radius), offsetElement(b, side * radius))) {
+		const distance = getElementDistance(a, center);
+		const nextDistance = getElementDistance(b, center);
+		if (distance < from - 1e-6 || distance > a.length + 1e-6 || nextDistance < -1e-6 || nextDistance > b.length + 1e-6) continue;
+		const removed = a.length - distance + nextDistance;
+		if (best && best.removed <= removed) continue;
+		const p0 = getElementPoint(a, distance);
+		const p1 = getElementPoint(b, nextDistance);
+		const startAngle = Math.atan2(p0[1] - center[1], p0[0] - center[0]);
+		const endAngle = Math.atan2(p1[1] - center[1], p1[0] - center[0]);
+		const sweep = normalizePositiveAngle((endAngle - startAngle) * side);
+		if (sweep > Math.PI + 1e-6) continue;
+		best = { removed, distance, nextDistance, element: makeArcElement(center, radius, startAngle, sweep, side, a.u, a.v) };
+	}
+	return best;
+}
+
+// Shifted `offset` to the left of travel.
+function offsetElement(element, offset) {
+	if (element.kind === "line") {
+		const [dx, dy] = element.direction;
+		return { ...element, p0: [element.p0[0] - dy * offset, element.p0[1] + dx * offset] };
+	}
+	const radius = element.radius - element.turn * offset;
+	return radius > 1e-9 ? { ...element, radius } : undefined;
+}
+
+function intersectOffsets(a, b) {
+	if (!a || !b) return [];
+	if (a.kind === "line" && b.kind === "line") {
+		const cross = a.direction[0] * b.direction[1] - a.direction[1] * b.direction[0];
+		const t = ((b.p0[0] - a.p0[0]) * b.direction[1] - (b.p0[1] - a.p0[1]) * b.direction[0]) / cross;
+		return [getElementPoint(a, t)];
+	}
+	if (a.kind === "line" || b.kind === "line") {
+		const line = a.kind === "line" ? a : b;
+		const circle = a.kind === "line" ? b : a;
+		const middle = getElementDistance(line, circle.center);
+		const foot = getElementPoint(line, middle);
+		const half = Math.sqrt(circle.radius ** 2 - Math.hypot(foot[0] - circle.center[0], foot[1] - circle.center[1]) ** 2);
+		return Number.isNaN(half) ? [] : [getElementPoint(line, middle - half), getElementPoint(line, middle + half)];
+	}
+	const dx = b.center[0] - a.center[0];
+	const dy = b.center[1] - a.center[1];
+	const gap = Math.hypot(dx, dy);
+	if (gap < 1e-9) return [];
+	const along = (a.radius ** 2 - b.radius ** 2 + gap ** 2) / (2 * gap);
+	const half = Math.sqrt(a.radius ** 2 - along ** 2);
+	if (Number.isNaN(half)) return [];
+	return [half, -half].map(h => [a.center[0] + (along * dx - h * dy) / gap, a.center[1] + (along * dy + h * dx) / gap]);
+}
+
+// A path for part of an element, with `path`'s labels and `start`'s other axes.
+function buildTrimmedPath(element, from, to, path, start, options) {
+	const { u, v } = element;
+	const base = toPhysicalPoint({ ...start, c: undefined }, options);
+	const toPosition = ([pu, pv]) => {
+		const position = fromPhysicalPoint({ ...base, [u]: pu, [v]: pv }, options);
+		return Number.isFinite(start.c) ? { ...position, c: start.c } : position;
+	};
+	if (element.kind === "line") {
+		return { ...path, points: [from, to].map(distance => toPosition(getElementPoint(element, distance))) };
+	}
+	const sweep = Math.max(0, to - from) / element.radius;
+	const samples = Number.isFinite(options.samples) && options.samples > 0 ? options.samples : 96;
+	const steps = Math.max(8, Math.ceil(samples * Math.min(1, sweep / (Math.PI * 2))));
+	const points = [];
+	for (let step = 0; step <= steps; step++) points.push(toPosition(getElementPoint(element, from + (to - from) * step / steps)));
+	return {
+		...path,
+		points,
+		center: fromPhysicalPoint({ ...base, [u]: element.center[0], [v]: element.center[1] }, options),
+		radius: element.radius,
+		startAngle: element.startAngle + element.turn * from / element.radius,
+		sweepMotionCode: element.turn > 0 ? 3 : 2,
+		sweepRadians: sweep,
+		sweepDegrees: radiansToDegrees(sweep),
+		arcLength: element.radius * sweep,
+		usedArcFallback: false
 	};
 }
 
@@ -2061,7 +2573,10 @@ function analyzeChronobladeRange(document, range, options) {
 	let previousTool;
 	let hasSeenProgramMotion = false;
 
-	for (let entryIndex = 0; entryIndex < (executionEntries ? executionEntries.length : document.lineCount); entryIndex++) {
+	const blockCount = executionEntries ? executionEntries.length : document.lineCount;
+	const readCornerWords = makeBlockWordReader(document, executionEntries, macroAliases, options);
+
+	for (let entryIndex = 0; entryIndex < blockCount; entryIndex++) {
 		const executionEntry = executionEntries ? executionEntries[entryIndex] : undefined;
 		const lineNumber = executionEntry ? executionEntry.lineNumber : entryIndex;
 		const line = executionEntry ? executionEntry.sourceLine : document.lineAt(lineNumber).text;
@@ -2199,6 +2714,7 @@ function analyzeChronobladeRange(document, range, options) {
 				rows.push(attachChronobladeLineData(makeDwellReportRow(lineNumber, words, getToolRangeAtLine(toolRanges, lineNumber)), lineNumber, executionEntry));
 			}
 		} else if (REPORT_MOTION_CODES.has(activeMotionCode) && hasMotionAxisWords(words, options, state)) {
+			planCornerAhead(words, activeMotionCode, state, options, entryIndex + 1, blockCount, readCornerWords(macroValues));
 			const estimate = estimateMotion(words, activeMotionCode, state, options);
 			positionWasUpdated = true;
 
@@ -2206,6 +2722,11 @@ function analyzeChronobladeRange(document, range, options) {
 			hasSeenProgramMotion = true;
 			if (!isFirstProgramMotion && isLineInRange(lineNumber, targetRange)) {
 				rows.push(attachChronobladeLineData(makeMotionReportRow(lineNumber, activeMotionCode, estimate, options, getToolRangeAtLine(toolRanges, lineNumber)), lineNumber, executionEntry));
+				if (estimate.corner) {
+					const row = makeMotionReportRow(lineNumber, estimate.corner.motionCode, estimate.corner, options, getToolRangeAtLine(toolRanges, lineNumber));
+					row.instruction = estimate.corner.cornerLabel;
+					rows.push(attachChronobladeLineData(row, lineNumber, executionEntry));
+				}
 			}
 		}
 
@@ -2266,6 +2787,21 @@ function estimatePhysicalRotaryTime(start, end, state, options) {
 	return { timeSeconds: timeSeconds > 0 ? timeSeconds : NaN, ...rpmRange };
 }
 
+// The words of a later block, for looking ahead from a corner. The macro values
+// are a copy, so looking ahead never changes the pass.
+function makeBlockWordReader(document, executionEntries, macroAliases, options) {
+	return currentValues => {
+		const ahead = new Map(currentValues);
+		return index => {
+			const entry = executionEntries ? executionEntries[index] : undefined;
+			const codeLine = maskCodeLine(entry ? entry.effectiveCodeLine ?? entry.sourceLine : document.lineAt(index).text, options);
+			if (entry) return parseWords(codeLine, new Map(Object.entries(entry.macroValues || {})), macroAliases);
+			trackMacroAssignments(codeLine, ahead, macroAliases);
+			return parseWords(codeLine, ahead, macroAliases);
+		};
+	};
+}
+
 function attachChronobladeLineData(row, lineNumber, executionEntry) {
 	row.sourceLineNumber = lineNumber + 1;
 	if (executionEntry) {
@@ -2296,7 +2832,10 @@ function analyzeVisionRange(document, range, options) {
 		: undefined;
 	let hasSeenProgramMotion = false;
 
-	for (let entryIndex = 0; entryIndex < (executionEntries ? executionEntries.length : document.lineCount); entryIndex++) {
+	const blockCount = executionEntries ? executionEntries.length : document.lineCount;
+	const readCornerWords = makeBlockWordReader(document, executionEntries, macroAliases, options);
+
+	for (let entryIndex = 0; entryIndex < blockCount; entryIndex++) {
 		const executionEntry = executionEntries ? executionEntries[entryIndex] : undefined;
 		const lineNumber = executionEntry ? executionEntry.lineNumber : entryIndex;
 		const line = executionEntry ? executionEntry.sourceLine : document.lineAt(lineNumber).text;
@@ -2418,6 +2957,7 @@ function analyzeVisionRange(document, range, options) {
 		} else if (isDwellLine(words, options)) {
 			positionWasUpdated = true;
 		} else if (REPORT_MOTION_CODES.has(activeMotionCode) && hasMotionAxisWords(words, options, state)) {
+			planCornerAhead(words, activeMotionCode, state, options, entryIndex + 1, blockCount, readCornerWords(macroValues));
 			const estimate = estimateMotion(words, activeMotionCode, state, options);
 			positionWasUpdated = true;
 
@@ -2427,6 +2967,11 @@ function analyzeVisionRange(document, range, options) {
 				const row = makeVisionMotionRow(lineNumber, words, activeMotionCode, estimate, options, getToolRangeAtLine(toolRanges, lineNumber));
 				attachVisionLineData(row, line, executionEntry);
 				rows.push(row);
+				if (estimate.corner) {
+					const cornerRow = makeVisionMotionRow(lineNumber, [], estimate.corner.motionCode, estimate.corner, options, getToolRangeAtLine(toolRanges, lineNumber));
+					cornerRow.instruction = estimate.corner.cornerLabel;
+					rows.push(attachVisionLineData(cornerRow, line, executionEntry));
+				}
 			}
 		}
 
@@ -2639,12 +3184,11 @@ function describeActiveTransforms(state) {
 // For editor diagnostics: why this block isn't simulated, or undefined.
 function describeNotSimulatedBlock(codeLine, options) {
 	const secondBlock = describeSecondBlock(codeLine, options);
-	if (!/[GgMm,]/.test(codeLine)) return secondBlock;
+	if (!/[GgMm]/.test(codeLine)) return secondBlock;
 	const words = parseWords(codeLine);
 	const found = getNotSimulatedOperation(words, options);
 	if (found) return { message: describeNotSimulated(found), word: found.match.word, kind: found.definition.notSimulated || "transform" };
-	const corner = words.find(isCornerWord);
-	return corner ? { message: describeCornerWords(words), word: corner, kind: "corner" } : secondBlock;
+	return secondBlock;
 }
 
 // Where ";" ends a block (FANUC, the default), words after it on the same line
@@ -2667,13 +3211,6 @@ function describeSecondBlock(codeLine, options = {}) {
 // FANUC/Haas-style ",R" corner rounding and ",C" chamfer between two moves.
 function isCornerWord(word) {
 	return word.letter === ",R" || word.letter === ",C";
-}
-
-function describeCornerWords(words) {
-	const corners = words.filter(isCornerWord);
-	if (!corners.length) return undefined;
-	const named = corners.map(word => `${word.letter}${word.raw}`).join(" and ");
-	return `${named} ${corners.length > 1 ? "round and chamfer this corner" : corners[0].letter === ",R" ? "rounds this corner" : "chamfers this corner"} on the control, but KAIJU doesn't apply ${corners.length > 1 ? "them" : "it"} yet: the sharp corner is drawn and timed.`;
 }
 
 function describeNotSimulated(found) {
@@ -3343,12 +3880,13 @@ module.exports = {
 	describeNotSimulatedBlock,
 	getCycleRepeatWordRanges,
 	estimateMotionAtLine,
+	advancePathWalk,
 	noteDocumentEdit,
 	getMotionCodeForGCode,
 	getMotionCode,
 	analyzeArcAtLine,
 	analyzeArcsInDocument,
-	analyzeDocumentMotionChecks,
+	createMotionCheck,
 	// Read-only modal snapshot for the KAIJU Sense status bar.
 	getModalStateAtLine,
 	formatModalStateStatus,

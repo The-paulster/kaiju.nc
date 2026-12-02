@@ -1,0 +1,105 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const { makeDocument, configurationValues } = require("./helpers");
+const trace = require("../src/MetaExecutionTrace");
+const motion = require("../src/MetaMotionEngine");
+const { getSenseExecution, selectOccurrence } = require("../src/kaijuSense/occurrence");
+
+const options = { machineMode: "mill", gCodeDialectId: "fanucIso", samples: 24, defaultFeedMode: "perMinute" };
+
+async function traced(source, uri) {
+	const document = makeDocument(source, { uri });
+	configurationValues.set("kaijuNC.trace.debounceMs", 50);
+	trace.scheduleExecutionTrace(document);
+	configurationValues.delete("kaijuNC.trace.debounceMs");
+	for (let tries = 0; tries < 1000; tries++) {
+		const state = trace.getExecutionTrace(document);
+		if (state && state.status !== "running") return document;
+		await new Promise(resolve => setTimeout(resolve, 10));
+	}
+	throw new Error("trace didn't finish");
+}
+
+const hover = (document, line) => motion.estimateMotionAtLine(document, line, { code: 1 }, options, getSenseExecution(document, line).execution);
+const distanceCode = (document, line) => motion.getModalStateAtLine(document, line, options, getSenseExecution(document, line).execution)
+	.modalGroups.map(group => group.code);
+
+test("code skipped by GOTO or an untaken IF doesn't affect hover or status", async () => {
+	for (const skip of ["GOTO 10\nG91 G0 X50.\nN10", "IF [1 EQ 2] THEN G91", "IF [1 EQ 2] THEN\nG91 G0 X50.\nENDIF"]) {
+		const source = `G90 G0 X1. Y0. Z0.\n${skip}\nG1 X5. F100.\nM30`;
+		const document = await traced(source, `skip-${skip}.nc`);
+		const line = source.split("\n").length - 2;
+		assert.equal(hover(document, line).start.x, 1, skip);
+		assert.equal(hover(document, line).end.x, 5, skip);
+		assert.ok(distanceCode(document, line).includes("G90"), skip);
+	}
+});
+
+test("a line reached by a backward jump uses the state it was jumped to with", async () => {
+	const document = await traced("G90 G0 X0. Y0. Z0.\nGOTO 20\nN10 G1 X3. F100.\nM30\nN20 G0 X9.\nGOTO 10", "backward.nc");
+	assert.equal(hover(document, 2).start.x, 9);
+});
+
+const LOOP = "G90 G0 X0. Y0. Z0.\n#1=0\nWHILE [#1 LT 3] DO1\n#1=#1+1\nG1 X[#1*10] F100.\nEND1\nG1 X[#1*10+1] Y1.\nM30";
+
+test("a looped line shows its first occurrence unless another is selected", async () => {
+	const document = await traced(LOOP, "loop.nc");
+	assert.equal(getSenseExecution(document, 4).note, "Occurrence 1 of 3");
+	assert.deepEqual([hover(document, 4).start.x, hover(document, 4).end.x], [0, 10]);
+	selectOccurrence(document, 4, 2);
+	assert.match(getSenseExecution(document, 4).note, /^Occurrence 3 of 3/);
+	assert.deepEqual([hover(document, 4).start.x, hover(document, 4).end.x], [20, 30]);
+	selectOccurrence(document, 4, 0);
+	assert.equal(hover(document, 4).end.x, 10);
+	assert.equal(hover(document, 6).start.x, 30, "after the loop");
+	selectOccurrence(document, 4, 1);
+	document.version++;
+	assert.equal(getSenseExecution(document, 4).execution, undefined, "a stale trace isn't used");
+});
+
+test("header defaults and assumed zeros match Trace; unreached lines say so", async () => {
+	const document = await traced("(#100 [@3.000])\nG90 G0 X0. Y0. Z0.\n#2=#100+#5\nG1 X#2 F100.\nM30\nG1 X9.", "defaults.nc");
+	assert.equal(hover(document, 3).end.x, 3);
+	assert.deepEqual(getSenseExecution(document, 5), { execution: undefined, note: "Not reached by Trace; read top to bottom" });
+});
+
+test("execution-order motion matches Vision's traced rows on every occurrence", async () => {
+	const document = await traced(LOOP, "vision-match.nc");
+	const detailed = trace.getDetailedExecutionTrace(document, { includeExecutionEntries: true });
+	const rows = motion.analyzeChronobladeRange(document, undefined, { ...options, executionTrace: detailed }).rows
+		.filter(row => row.lineNumber === 5 && Number.isFinite(row.distance));
+	assert.equal(rows.length, 3);
+	rows.forEach((row, occurrence) => {
+		selectOccurrence(document, 4, occurrence);
+		assert.ok(Math.abs(hover(document, 4).distance - row.distance) < 1e-9);
+	});
+});
+
+test("a long loop is walked in slices and gives the same state", async () => {
+	const source = "G90 G0 X0. Y0. Z0.\n#1=0\nWHILE [#1 LT 30000] DO1\n#1=#1+1\nG1 X#1 F100.\nEND1\nG91 G1 X1.\nM30";
+	const document = await traced(source, "long.nc");
+	const { execution } = getSenseExecution(document, 6);
+	let slices = 1;
+	while (!motion.advancePathWalk(document, options, "motion", execution, 5)) slices++;
+	assert.ok(slices > 3, `${slices} slices`);
+	const sliced = hover(document, 6);
+	assert.deepEqual([sliced.start.x, sliced.end.x], [30000, 30001]);
+	selectOccurrence(document, 4, 14999);
+	assert.equal(hover(document, 4).end.x, 15000);
+});
+
+test("the hover provider shows the count and selected occurrence", async () => {
+	const vscode = require("vscode");
+	const { Hover } = vscode;
+	vscode.Hover = class { constructor(contents) { this.contents = contents; } };
+	try {
+		const { provideKaijuSenseHover } = require("../src/kaijuSense/hover");
+		const document = await traced(LOOP, "provider.nc");
+		const read = async () => (await provideKaijuSenseHover(document, { line: 4, character: 1 })).contents.value;
+		assert.match(await read(), /Occurrence 1 of 3/);
+		selectOccurrence(document, 4, 1);
+		assert.match(await read(), /Occurrence 2 of 3 \(selected in Macro Hunter\)[\s\S]*X10\.000[\s\S]*X20\.000/);
+	} finally {
+		vscode.Hover = Hover;
+	}
+});

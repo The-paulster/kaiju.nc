@@ -67,7 +67,18 @@ function maskSemicolonComment(line) {
 	return index === -1 ? text : text.slice(0, index) + " ".repeat(text.length - index);
 }
 
+// With the block delete switch on, a block starting with "/" (or "/1" to "/9",
+// optionally after its N label) is ignored up to its end. The text is masked so
+// offsets are preserved; an N label before the slash stays. Pass text whose
+// comments are already masked.
+function maskDeletedBlock(codeLine) {
+	const text = String(codeLine || "");
+	const match = text.match(/^(\s*(?:N\d+\s*)?)\/[1-9]?(?!\d)[^;]*/i);
+	return match ? match[1] + " ".repeat(match[0].length - match[1].length) + text.slice(match[0].length) : text;
+}
+
 module.exports = {
+	maskDeletedBlock,
 	findBlockSemicolon,
 	maskSemicolonComment,
 	getCommentRanges,

@@ -92,9 +92,9 @@ Use `MetaMotionEngine` for all motion/modal interpretation:
 
 | Consumer need | API |
 | --- | --- |
-| Cursor hover | `estimateMotionAtLine` and `getMotionCodeForGCode` |
-| Cursor modal status | `getModalStateAtLine` (cached walk; report edits with `noteDocumentEdit`) |
-| Arc and feed diagnostics | `analyzeArcAtLine`, or the one-pass `analyzeDocumentMotionChecks(document, options, { arcs, feed })`, which returns `{ arcs, missingFeeds }`: arc analyses by line, and the first feed move made before any F word (or with F0) as `{ lineNumber, zeroFeed, word }`. A program ending in M99 without M30/M02 returns no feed findings. `analyzeArcsInDocument` returns only `arcs`. |
+| Cursor hover | `estimateMotionAtLine` (optional `execution`, below) and `getMotionCodeForGCode` |
+| Cursor modal status | `getModalStateAtLine` (cached walk; report edits with `noteDocumentEdit`; optional `execution`, below) |
+| Arc and feed diagnostics | `analyzeArcAtLine`, or `createMotionCheck(document, options, { arcs, feed, corners })`, which returns `{ visitLine(lineNumber, effectiveCodeLine), finish() }`. Feed it executed lines through `MetaExecutionTrace.addTraceObserver(factory, { getSignature })` (the passive trace) or `buildExecutionTrace`'s `visitLine`; `finish()` returns `{ arcs, missingFeeds, corners }`: arc analyses by line, feed findings as `{ lineNumber, zeroFeed, word }`, and `,R`/`,C` corners that aren't applied as `{ lineNumber, message, word }`. A program ending in M99 without M30/M02 returns no feed findings. `analyzeArcsInDocument` walks source order and returns only `arcs`. |
 | Authored address words | `parseWords(codeLine, macroValues?, macroAliases?)` returns `{ letter, raw, value, start, end }` with exclusive end; pass offset-preserving masked text. It skips macro names, standalone bracket expressions, and multi-letter identifiers. A comma address (FANUC/Haas `,R` corner rounding, `,C` chamfer) keeps the comma in `letter` (`",R"`, `",C"`) and its range starts at the comma, so it is never read as the arc radius `R` or the C axis. Static consumers should limit checks to literal values; macro values require execution context. |
 | Cycle-time report | `analyzeChronobladeRange` |
 | Toolpath inspection | `analyzeVisionRange` |
@@ -126,14 +126,22 @@ Catalog metadata comes from `MetaCannedCycles`; features must not execute its be
 `MetaExecutionTrace` is the only control-flow executor. Use:
 
 - `getExecutionTrace(document)` for the passive version-matched cached result;
-- `buildExecutionTrace(document, options)` for an explicit snapshot;
+- `getDetailedExecutionTrace(document, options)` for a report's per-occurrence
+  data, shared between reports and read-only;
+- `buildExecutionTrace(document, options)` for an independent snapshot;
+- `getLineOccurrence(trace, lineNumber, occurrence)` and `getPathStep(path, step)`
+  to read the passive trace's compact `executionPath`. Pass
+  `{ path: trace.executionPath, step, readStep: getPathStep }` as `execution` to
+  the cursor reads, after `advancePathWalk(document, options, "status" | "motion",
+  execution, budgetMs)` returns true. Only use a path from a trace of the current version;
+- `addTraceObserver` to follow the passive run's executed lines;
 - `includeExecutionEntries` for occurrence order;
 - `includePlaybackData` for playback deltas;
 - `includeDecompositionData` for resolved control decisions, assignments, and
   termination metadata.
 
 Decomposition may prompt for missing inputs, but it feeds those values back to
-`buildExecutionTrace` and formats the returned occurrences. Features must not
+`getDetailedExecutionTrace` and formats the returned occurrences. Features must not
 implement their own `IF`, `ELSE`, `ENDIF`, `GOTO`, `WHILE`, loop, alarm, or repeated-state walk.
 Both passive and explicit builds use `kaijuNC.trace.maxExecutionSteps` by
 default. An explicit `maxExecutionSteps` option is reserved for targeted runs

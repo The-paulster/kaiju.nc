@@ -4,7 +4,6 @@ const { makeDocument } = require("./helpers");
 const { configurationValues } = require("./helpers");
 const machineMode = require("../src/MetaMachineMode");
 const dialect = require("../src/MetaGCodeDialect");
-const { reloadConfiguredGCodeDialectProfiles } = require("../src/kaijuMachineMode/profileEditor");
 
 test("machine and dialect state persist per document behind the Meta read contract", async () => {
 	let stored = {};
@@ -63,21 +62,3 @@ test("automatic Mill mode ignores a stale legacy Diameter X-axis setting", () =>
 	}
 });
 
-test("custom profiles load from Settings before documents select them", () => {
-	const operations = dialect.G_CODE_OPERATIONS;
-	configurationValues.set("kaijuNC.gCodeDialect.customProfiles", [{
-		id: "settings-profile",
-		label: "Settings Profile",
-		bindings: {
-			mill: { [operations.FEED_PER_MINUTE]: { code: 94 } },
-			lathe: { [operations.FEED_PER_MINUTE]: { code: 98 } }
-		}
-	}]);
-	try {
-		assert.equal(reloadConfiguredGCodeDialectProfiles(makeDocument("G1 X1")), undefined);
-		assert.equal(dialect.getGCodeDialectProfile("settings-profile").label, "Settings Profile");
-	} finally {
-		configurationValues.delete("kaijuNC.gCodeDialect.customProfiles");
-		dialect.setCustomGCodeDialectProfiles([]);
-	}
-});

@@ -113,7 +113,8 @@ A numeric value in `{number}` or `[@number]` at the **end of a macro's header co
 provides an initial value for Decomposition and the shared Trace. The comment
 must precede the first executable G or M block:
 
-Both spellings have identical rules. For example,
+Both spellings have identical rules, and the name is optional: `(#100 [@3.000])`
+starts `#100` at `3.000` without giving it an alias. For example,
 `(#100 = Diameter [mm][@150.000])` supplies the same starting value as
 `(#100 = Diameter [mm]{150.000})`: Trace starts `#100` at `150.000`.
 

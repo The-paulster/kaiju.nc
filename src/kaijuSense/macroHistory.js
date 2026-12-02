@@ -3,7 +3,8 @@
 // already-recorded macro deltas for a Sense sidebar.
 const vscode = require("vscode");
 const { buildAliasEntries } = require("../MetaMacroEngine");
-const { buildExecutionTrace } = require("../MetaExecutionTrace");
+const { getDetailedExecutionTrace } = require("../MetaExecutionTrace");
+const { getSelectedOccurrence, selectOccurrence } = require("./occurrence");
 const { makeWebviewNonce } = require("../MetaWebviewSecurity");
 
 const VIEW_ID = "kaijuNC.macroHistory";
@@ -64,6 +65,14 @@ class MacroHistoryViewProvider {
 	}
 
 	handleMessage(message) {
+		if (message && message.type === "selectOccurrence") {
+			// Ignore a choice made on a line or version the view has since left.
+			const target = this.pinned ? getPinnedTarget(this.pinned) : getActiveTarget();
+			if (target && target.document.uri.toString() === message.documentUri && target.document.version === message.version) {
+				selectOccurrence(target.document, message.lineNumber, message.occurrence);
+			}
+			return;
+		}
 		if (!message || message.type !== "setPinned") return;
 		if (message.pinned) {
 			const editor = vscode.window.activeTextEditor;
@@ -94,7 +103,7 @@ class MacroHistoryViewProvider {
 			snapshot = Object.assign({ version: document.version }, buildMacroHistoryPayload(document, lineNumber));
 			this.snapshots.set(key, snapshot);
 		}
-		return Object.assign({}, snapshot, { lineNumber });
+		return Object.assign({}, snapshot, { lineNumber, documentUri: key, selectedOccurrence: getSelectedOccurrence(document, lineNumber) });
 	}
 }
 
@@ -116,7 +125,7 @@ function getPinnedTarget(pinned) {
 }
 
 function buildMacroHistoryPayload(document, lineNumber) {
-	const trace = buildExecutionTrace(document, { includePlaybackData: true });
+	const trace = getDetailedExecutionTrace(document, { includePlaybackData: true });
 	const aliases = Object.fromEntries(buildAliasEntries(document)
 		.filter(entry => entry.phrase || entry.alias)
 		.map(entry => [entry.macro.toUpperCase(), entry.phrase || entry.alias]));
@@ -170,7 +179,8 @@ function renderMacroHistoryHtml(nonce = makeWebviewNonce()) {
 	</style></head><body><header id="toolbar"></header><main id="content" class="note">Move the caret through a G-code program.</main><script nonce="${nonce}">
 		const vscode = acquireVsCodeApi(); let state; let selectedOccurrence = 0; let selectedMacro; let accessCheckpointCache; let tableResizeObserver;
 		const toolbar = document.getElementById("toolbar"), content = document.getElementById("content");
-		window.addEventListener("message", event => { if (event.data.type !== "state") return; state = event.data; selectedOccurrence = 0; selectedMacro = undefined; accessCheckpointCache = undefined; render(); });
+		window.addEventListener("message", event => { if (event.data.type !== "state") return; state = event.data; selectedOccurrence = state.selectedOccurrence || 0; selectedMacro = undefined; accessCheckpointCache = undefined; render(); });
+		function choose(index) { selectedOccurrence = index; vscode.postMessage({ type: 'selectOccurrence', documentUri: state.documentUri, version: state.version, lineNumber: state.lineNumber, occurrence: index }); render(); }
 		function apply(values, changes) { for (const change of changes || []) { if (Number.isFinite(change.current)) values.set(change.macro, change.current); else values.delete(change.macro); } }
 		function checkpoints() { const result = new Map([[0, new Map(Object.entries(state.initialMacroValues || {}))]]), values = new Map(Object.entries(state.initialMacroValues || {})); state.entries.forEach((entry, index) => { apply(values, entry.macroChanges); if ((index + 1) % ${CHECKPOINT_INTERVAL} === 0) result.set(index + 1, new Map(values)); }); return result; }
 		function restore(entryIndex) { const all = checkpoints(), completed = entryIndex + 1, start = Math.floor(completed / ${CHECKPOINT_INTERVAL}) * ${CHECKPOINT_INTERVAL}, values = new Map(all.get(start) || all.get(0)); for (let i = start; i < completed; i++) apply(values, state.entries[i].macroChanges); return values; }
@@ -185,7 +195,7 @@ function renderMacroHistoryHtml(nonce = makeWebviewNonce()) {
 			selectedOccurrence = Math.max(0, Math.min(selectedOccurrence, occurrences.length - 1)); const current = occurrences[selectedOccurrence], values = restore(current.index), previousValues = selectedOccurrence > 0 ? restore(occurrences[selectedOccurrence - 1].index) : new Map(), accesses = restoreAccesses(current.index); const rows = [...values.entries()].filter(([, value]) => Number.isFinite(value)).sort(([left], [right]) => (accesses.get(right) ?? -1) - (accesses.get(left) ?? -1) || left.localeCompare(right, undefined, { numeric: true })).map(([macro, value]) => { const previous = previousValues.get(macro); const changeClass = Number.isFinite(previous) && value > previous ? ' value-increased' : Number.isFinite(previous) && value < previous ? ' value-decreased' : ''; return '<tr><td class="macro" data-macro="' + esc(macro) + '"><code>' + esc(macro) + '</code></td><td class="value-column' + changeClass + '"><code>' + esc(format(value)) + '</code></td><td>' + esc(state.aliases[macro] || '—') + '</td></tr>'; }).join("") || '<tr><td colspan="3" class="note">No resolved macro values.</td></tr>';
 			toolbar.innerHTML = '<div class="toolbar"><label class="occurrence-control">Occurrence <select id="occurrence" aria-label="Execution occurrence" title="Scroll to change occurrence">' + occurrences.map((item, index) => '<option value="' + index + '"' + (index === selectedOccurrence ? ' selected' : '') + '>' + (index + 1) + ' / ' + occurrences.length + '</option>').join("") + '</select></label><button id="pin" class="pin" type="button" title="' + (state.pinned ? 'Follow the caret' : 'Pin this source line') + '">' + (state.pinned ? 'Unpin' : 'Pin') + '</button></div>' + (state.pinned ? '<div class="pinned-line">Pinned to L' + (state.lineNumber + 1) + '</div>' : '') + '<div id="horizontalScroll" class="horizontal-scroll" aria-label="Macro table horizontal scroll"><div id="horizontalWidth" class="horizontal-width"></div></div>';
 			content.innerHTML = '<div class="state"><table><thead><tr><th title="Most recently read or assigned first">Macro</th><th class="value-column">Value</th><th>Name</th></tr></thead><tbody>' + rows + '</tbody></table></div>' + (selectedMacro ? '<section class="history" id="history"></section>' : '');
-			const occurrence = toolbar.querySelector('#occurrence'), stateTable = content.querySelector('.state'); occurrence.addEventListener('change', event => { selectedOccurrence = Number(event.target.value); render(); }); occurrence.addEventListener('wheel', event => { event.preventDefault(); const step = event.deltaY > 0 ? 1 : -1; const next = Math.max(0, Math.min(occurrences.length - 1, selectedOccurrence + step)); if (next !== selectedOccurrence) { selectedOccurrence = next; render(); } }, { passive: false }); toolbar.querySelector('#pin').addEventListener('click', () => vscode.postMessage({ type: "setPinned", pinned: !state.pinned })); connectHorizontalScroll(stateTable); content.querySelectorAll('[data-macro]').forEach(cell => cell.addEventListener('click', () => { selectedMacro = cell.dataset.macro; render(); })); if (selectedMacro) renderHistory(occurrences);
+			const occurrence = toolbar.querySelector('#occurrence'), stateTable = content.querySelector('.state'); occurrence.addEventListener('change', event => choose(Number(event.target.value))); occurrence.addEventListener('wheel', event => { event.preventDefault(); const step = event.deltaY > 0 ? 1 : -1; const next = Math.max(0, Math.min(occurrences.length - 1, selectedOccurrence + step)); if (next !== selectedOccurrence) choose(next) }, { passive: false }); toolbar.querySelector('#pin').addEventListener('click', () => vscode.postMessage({ type: "setPinned", pinned: !state.pinned })); connectHorizontalScroll(stateTable); content.querySelectorAll('[data-macro]').forEach(cell => cell.addEventListener('click', () => { selectedMacro = cell.dataset.macro; render(); })); if (selectedMacro) renderHistory(occurrences);
 		}
 		function renderHistory(occurrences) { const history = document.getElementById('history'); if (!history) return; const values = occurrences.map((item, index) => { const value = restore(item.index).get(selectedMacro); return '<tr><td>' + (index + 1) + '</td><td><code>' + (Number.isFinite(value) ? esc(format(value)) : '—') + '</code></td></tr>'; }).join(''); history.innerHTML = '<strong>' + esc(selectedMacro) + ' across all occurrences</strong><table><thead><tr><th>Occurrence</th><th>Value</th></tr></thead><tbody>' + values + '</tbody></table>'; }
 	</script></body></html>`;

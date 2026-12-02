@@ -26,9 +26,15 @@ immediately. Edits with no text change (such as saving) don't trigger a pass.
   The matcher accepts optional-block `/` and `/1` through `/9` prefixes on
   conditional delimiters, avoiding false unmatched-ENDIF findings.
 - Consults Alias state/options where alias-aware diagnostics need that context.
-- Consumes `MetaMotionEngine`'s one-pass document arc geometry validation for
-  explicit `G2`/`G3` diagnostics, using the active program's machine profile X
-  radius/diameter mode.
+- Runs `MetaMotionEngine.createMotionCheck` (arcs, missing feed and unapplied corners) as an
+  observer of `MetaExecutionTrace`'s passive trace (`addTraceObserver`), using
+  the active machine's X radius/diameter mode. There is no second trace or
+  source-order pass. Findings are published when the trace finishes, in their
+  own diagnostic collection; a settings or machine change the motion checks use
+  starts a new trace (`getMotionSignature`).
+  Lines that don't execute (an untaken branch, after M30, after a trace stop,
+  `M98` subprograms) are not checked. Unknown macros stay unresolved, but the
+  branch taken follows Trace's assumed zeros.
 - Uses the active program's shared G-code dialect through `MetaMotionEngine`;
   Alert does not maintain controller-code mappings.
 - Is activated by the Extension Host; Quick Toggles can change one of its
@@ -37,7 +43,8 @@ immediately. Edits with no text change (such as saving) don't trigger a pass.
 ## Boundary
 
 The default-on `orphanAlerts.enabled` caution marks only the first occurrence
-of each macro used without an assignment or an Alias declaration in the file.
+of each macro used without an assignment, an Alias declaration or a header
+default (`(#100 [@3.000])`) in the file.
 It is a yellow Warning, not a claim that the macro is unset at runtime: a caller or controller
 may supply it. The message explains both off switches. Unused assignments do
 not produce this caution. It shares Orphan Killer's alias handling, protected
@@ -64,11 +71,11 @@ inherited rapid mode from earlier blocks. Disable it with
 
 The default-on `missingFeed.enabled` caution marks the first feed move
 (G1/G2/G3 with motion, or a canned-cycle hole) made before any F word, and a
-feed move under `F0`. It comes from `MetaMotionEngine.analyzeDocumentMotionChecks`,
-the same source-order pass as arc validation, so Alert reads no modal state
-itself. An F the engine can't resolve (`F#1` set by a caller) counts as set,
+feed move under `F0`, in execution order. Alert reads no modal state itself.
+An F the engine can't resolve (`F#1` set by a caller) counts as set,
 and a program that ends in M99 without M30/M02 (a subprogram) is skipped.
-Only the first such move is marked until an F word appears.
+Only the first such move is marked until an F word runs, and a looped line is
+marked once.
 
 The default-on `duplicateAddresses.enabled` caution marks the repeat when an
 axis, arc, feed or spindle address (X Y Z U V W A B C I J K R F S) appears

@@ -246,7 +246,12 @@ the 2D Grid checkbox. **Box** places them on the faces of the visible extents
 furthest from the camera. Choosing a WCS used by the program passes them through
 its zero and counts from it, using `workFrameOrigins` from `MetaMotionEngine`:
 the origin in effect at that frame's first reported move. Later rewrites do not
-move the grid. The 2D zero lines still use the Offsets panel values.
+move the grid. Zero lines use the same origins, and the Offsets panel values for
+frames with no reported move.
+
+The grid box and fitted view cover cutting moves, cycles, and rapids within one
+cutting span of them. Farther moves, such as a return to machine zero, are drawn
+without widening the view. Programs with no cutting moves fit everything.
 
 Nodes merge only when they also agree in depth, except above 4,000 label
 points, where they merge by screen position and overlapping markers are thinned.

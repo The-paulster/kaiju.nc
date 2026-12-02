@@ -2,13 +2,11 @@
 // change notifications. Commands and status-bar presentation belong to the
 // kaijuMachineMode feature.
 const vscode = require("vscode");
+const { isDeepStrictEqual } = require("util");
 const {
 	getGCodeDialectProfile,
 	getGCodeDialectProfiles,
-	getBuiltInGCodeDialectProfiles,
-	normalizeCustomGCodeDialectProfiles,
-	setCustomGCodeDialectProfiles,
-	G_CODE_OPERATION_DEFINITIONS
+	compileMachineCodes
 } = require("./MetaGCodeDialect");
 const { MACHINE_FILE_FORMAT, getMachinePreset } = require("./MetaMachinePresets");
 const { maskProtectedRanges } = require("./MetaTextRanges");
@@ -86,7 +84,7 @@ function normalizeMachineProfiles(value, { validateGCodeProfiles = true } = {}) 
 		if (!label || label.length > 80) throw new Error("Enter a machine profile name of up to 80 characters.");
 		ids.add(id);
 		if (!["auto", ...Object.keys(MACHINE_MODE_PROFILES)].includes(raw.machineMode)) throw new Error("Select a valid machine type.");
-		if (typeof raw.gCodeDialectId !== "string" || !raw.gCodeDialectId.trim() || (validateGCodeProfiles && !dialectIds.has(raw.gCodeDialectId))) throw new Error(`G-code profile for ${label} is unavailable. Select an existing G-code profile.`);
+		if (typeof raw.gCodeDialectId !== "string" || !raw.gCodeDialectId.trim() || (validateGCodeProfiles && !dialectIds.has(raw.gCodeDialectId))) throw new Error(`The codes ${label} uses are unavailable. Choose its built-in codes on the machine page.`);
 		if (!["wrapped", "continuous"].includes(raw.cAxisCoordinates)) throw new Error("Select a valid C-axis coordinate behavior.");
 		if (typeof raw.cAxisResetOnDisable !== "boolean") throw new Error("C-axis reset must be enabled or disabled.");
 		if (raw.requiresSemicolons !== undefined && typeof raw.requiresSemicolons !== "boolean") throw new Error("Requires semicolons must be enabled or disabled.");
@@ -104,6 +102,14 @@ function normalizeMachineProfiles(value, { validateGCodeProfiles = true } = {}) 
 			machineMode: raw.machineMode, gCodeDialectId: raw.gCodeDialectId,
 			cAxisCoordinates: raw.cAxisCoordinates, cAxisResetOnDisable: raw.cAxisResetOnDisable,
 			requiresSemicolons: raw.requiresSemicolons === true, requiresPercentDelimiters: raw.requiresPercentDelimiters === true, customTimes };
+		// A missing built-in set is reported above on save, and as "machine
+		// unavailable" when read: its codes are never guessed.
+		if (raw.bindings !== undefined && raw.bindings !== null) {
+			if (dialectIds.has(raw.gCodeDialectId)) {
+				const codes = compileMachineCodes(raw.gCodeDialectId, raw.bindings, label);
+				if (codes) profile.bindings = codes.overrides;
+			} else profile.bindings = raw.bindings;
+		}
 		for (const key of ["rapidRate", "toolChangeSeconds", "extraStationSeconds"]) {
 			if (typeof raw[key] !== "number" || !Number.isFinite(raw[key]) || raw[key] < 0) throw new Error(`${key} must be a non-negative number.`);
 			profile[key] = raw[key];
@@ -174,7 +180,7 @@ function getMachineProfiles(document) {
 }
 
 // Resolve independently so a malformed, unrelated entry cannot replace a valid
-// selected machine. Editors retain strict whole-list validation before saving.
+// selected machine. Saving validates every new or changed machine.
 function getMachineProfileState(document) {
 	const raw = vscode.workspace.getConfiguration("kaijuNC.machineProfiles", document && document.uri).get("customProfiles", []);
 	const profiles = [{ ...GENERIC_MACHINE_PROFILE }], errors = new Map();
@@ -254,13 +260,29 @@ function machineProfileConfigurationTarget(config, key) {
 	return vscode.ConfigurationTarget.Global;
 }
 
+// Machines are saved as one list. One whose codes are unavailable must not stop
+// the others being saved: untouched, it's kept exactly as stored. New or changed
+// machines must be valid.
+function keepUntouchedUnavailableMachines(profiles, stored) {
+	const dialectIds = new Set(getGCodeDialectProfiles().map(profile => profile.id));
+	return normalizeMachineProfiles(profiles, { validateGCodeProfiles: false }).map(profile => {
+		if (dialectIds.has(profile.gCodeDialectId)) return profile;
+		const before = (Array.isArray(stored) ? stored : []).find(item => item && typeof item.id === "string" && item.id.trim() === profile.id);
+		if (before) {
+			const [unchanged] = normalizeMachineProfiles([before], { validateGCodeProfiles: false });
+			if (isDeepStrictEqual(unchanged, profile)) return before;
+		}
+		return normalizeMachineProfiles([profile])[0];
+	});
+}
+
 async function saveMachineProfiles(document, profiles) {
-	const normalized = normalizeMachineProfiles(profiles);
 	const config = vscode.workspace.getConfiguration("kaijuNC.machineProfiles", document && document.uri);
-	await config.update("customProfiles", normalized, machineProfileConfigurationTarget(config, "customProfiles"));
+	const next = keepUntouchedUnavailableMachines(profiles, config.get("customProfiles", []));
+	await config.update("customProfiles", next, machineProfileConfigurationTarget(config, "customProfiles"));
 	const effectiveConfig = vscode.workspace.getConfiguration("kaijuNC.machineProfiles", document && document.uri);
-	const effective = normalizeMachineProfiles(effectiveConfig.get("customProfiles", []));
-	if (JSON.stringify(effective) !== JSON.stringify(normalized)) throw new Error("Saved machine profiles are overridden by another Settings layer. Review Workspace and language-specific Settings.");
+	const readBack = value => JSON.stringify(normalizeMachineProfiles(value, { validateGCodeProfiles: false }));
+	if (readBack(effectiveConfig.get("customProfiles", [])) !== readBack(next)) throw new Error("Saved machine profiles are overridden by another Settings layer. Review Workspace and language-specific Settings.");
 	notifyMachineProfilesChanged();
 }
 
@@ -340,8 +362,8 @@ async function migrateToCurrentMachine(document) {
 
 // ---- Machine files: presets, export, import ----------------------------------
 // One self-contained format (kaiju-machine/1) for presets, exports, shop files
-// and pasted text: { format, machine, gCodeProfile?, preset? }. A machine whose
-// bindings differ from a built-in profile carries its own G-code profile.
+// and pasted text: { format, machine, preset? }. A machine carries its own
+// codes, as differences from a built-in set, in machine.bindings.
 
 function makeMachineId(label, existingIds) {
 	const base = String(label || "machine").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60) || "machine";
@@ -367,10 +389,7 @@ function makeMachineFromPreset(presetId, { label, existingIds = new Set() } = {}
 	// A name the user typed is the name they expect in the bottom bar, so the
 	// preset's own short name only stays when the preset's name is kept.
 	if (name !== preset.machine.label) delete machine.shortName;
-	const gCodeProfile = preset.gCodeProfile
-		? { ...preset.gCodeProfile, id: `${id}-codes`, label: `${name} codes` }
-		: undefined;
-	return { machine, gCodeProfile, preset };
+	return { machine, preset };
 }
 
 // Plain data for a file or the clipboard. Never adds personal details.
@@ -380,36 +399,12 @@ function makeMachineFile(machineProfile, { includeOffsets = true } = {}) {
 		delete machine.workOffsets;
 		delete machine.workReferenceShift;
 	}
-	const dialect = getGCodeDialectProfile(machine.gCodeDialectId);
-	const builtIn = getBuiltInGCodeDialectProfiles().some(profile => profile.id === dialect.id);
-	const file = { format: MACHINE_FILE_FORMAT, machine };
-	if (!builtIn && !dialect.unavailable) {
-		file.gCodeProfile = {
-			id: dialect.id,
-			label: dialect.label,
-			description: dialect.description || "",
-			bindings: { mill: serializeBindingTable(dialect.bindings.mill), lathe: serializeBindingTable(dialect.bindings.lathe) }
-		};
-	}
-	return file;
-}
-
-function serializeBindingTable(table) {
-	return Object.fromEntries(Object.keys(G_CODE_OPERATION_DEFINITIONS).map(operation => {
-		const binding = table && table[operation];
-		return [operation, binding ? {
-			letter: binding.letter || "G",
-			code: binding.code,
-			requiredWords: [...(binding.requiredWords || [])],
-			...(binding.argumentWord ? { argumentWord: binding.argumentWord } : {}),
-			...(binding.workOffsetWrite ? { workOffsetWrite: binding.workOffsetWrite } : {})
-		} : null];
-	}));
+	return { format: MACHINE_FILE_FORMAT, machine };
 }
 
 const MACHINE_FILE_MAX_BYTES = 1024 * 1024;
 
-// Validates a machine file (text or object). Returns { machine, gCodeProfile,
+// Validates a machine file (text or object). Returns { machine,
 // preset, warnings } or throws an Error with a plain-language reason.
 function parseMachineFile(input) {
 	let data = input;
@@ -422,27 +417,23 @@ function parseMachineFile(input) {
 	if (!version) throw new Error("This isn't a KAIJU machine file: it has no kaiju-machine format line.");
 	if (Number(version[1]) > 1) throw new Error("This machine was saved by a newer KAIJU. Update KAIJU to import it.");
 	if (!data.machine || typeof data.machine !== "object") throw new Error("This machine file has no machine in it.");
+	if (data.gCodeProfile) throw new Error("This machine file keeps its codes outside the machine, from a KAIJU preview. Export the machine again.");
 	const warnings = [];
-	const known = new Set(["format", "machine", "gCodeProfile", "preset"]);
+	const known = new Set(["format", "machine", "preset"]);
 	const unknown = Object.keys(data).filter(key => !known.has(key));
 	if (unknown.length) warnings.push(`Ignored unknown fields: ${unknown.join(", ")}.`);
 	const raw = { ...GENERIC_MACHINE_PROFILE, ...data.machine };
 	raw.id = typeof raw.id === "string" && raw.id.trim() && raw.id !== "generic" ? raw.id.trim() : makeMachineId(raw.label, new Set());
-	let gCodeProfile;
-	if (data.gCodeProfile) {
-		const profile = { ...data.gCodeProfile, id: data.gCodeProfile.id || `${raw.id}-codes`, label: data.gCodeProfile.label || `${raw.label} codes` };
-		normalizeCustomGCodeDialectProfiles([profile]);
-		gCodeProfile = profile;
-		raw.gCodeDialectId = profile.id;
-	} else if (!getGCodeDialectProfiles().some(profile => profile.id === raw.gCodeDialectId)) {
+	if (!getGCodeDialectProfiles().some(profile => profile.id === raw.gCodeDialectId)) {
 		warnings.push(`It uses G-code profile "${raw.gCodeDialectId}", which isn't installed here, so it will use FANUC / ISO.`);
 		raw.gCodeDialectId = "fanucIso";
+		delete raw.bindings;
 	}
 	const [machine] = normalizeMachineProfiles([raw], { validateGCodeProfiles: false });
-	return { machine, gCodeProfile, preset: data.preset, warnings };
+	return { machine, preset: data.preset, warnings };
 }
 
-// Adds a machine (and its own G-code profile, if any) to the user's machines.
+// Adds a machine, with its own codes, to the user's machines.
 // replaceId updates that machine in place instead (same identity, newer file).
 async function saveMachineFromFile(document, parsed, { replaceId } = {}) {
 	const scope = document && document.uri;
@@ -451,26 +442,22 @@ async function saveMachineFromFile(document, parsed, { replaceId } = {}) {
 	const keptMachines = existingMachines.filter(profile => profile && profile.id !== replaceId);
 	const machine = { ...parsed.machine };
 	machine.id = replaceId || makeMachineId(machine.id, new Set(keptMachines.map(profile => profile.id)));
-	if (parsed.gCodeProfile) {
-		const dialectConfig = vscode.workspace.getConfiguration("kaijuNC.gCodeDialect", scope);
-		const replacedCodes = existingMachines.find(profile => profile && profile.id === replaceId)?.gCodeDialectId;
-		const existingCodes = (dialectConfig.get("customProfiles", []) || []).filter(profile => profile && profile.id !== replacedCodes);
-		const takenIds = new Set([...existingCodes.map(profile => profile.id), ...getBuiltInGCodeDialectProfiles().map(profile => profile.id)]);
-		const takenLabels = new Set(existingCodes.map(profile => String(profile.label).toLowerCase()));
-		const codes = { ...parsed.gCodeProfile };
-		for (let index = 2; takenIds.has(codes.id); index++) codes.id = `${parsed.gCodeProfile.id}-${index}`;
-		for (let index = 2; takenLabels.has(String(codes.label).toLowerCase()); index++) codes.label = `${parsed.gCodeProfile.label} (${index})`;
-		const nextCodes = [...existingCodes, codes];
-		normalizeCustomGCodeDialectProfiles(nextCodes);
-		await dialectConfig.update("customProfiles", nextCodes, machineProfileConfigurationTarget(dialectConfig, "customProfiles"));
-		setCustomGCodeDialectProfiles(nextCodes);
-		machine.gCodeDialectId = codes.id;
-	}
 	const nextMachines = replaceId
 		? existingMachines.map(profile => profile && profile.id === replaceId ? machine : profile)
 		: [...existingMachines, machine];
 	await saveMachineProfiles(document, nextMachines);
 	return getMachineProfiles(document).find(profile => profile.id === machine.id);
+}
+
+// The operator's block delete switch. It applies to every program and machine,
+// so it is not part of a machine profile or a shared machine file.
+function getBlockDeleteEnabled(document) {
+	return vscode.workspace.getConfiguration("kaijuNC.machineProfiles", document && document.uri).get("blockDelete", false) === true;
+}
+
+// "comment" when ";" starts a comment on the current machine, else "endOfBlock".
+function getSemicolonMode(document) {
+	return getMachineModeForDocument(document).motionOptions.semicolonMode === "comment" ? "comment" : "endOfBlock";
 }
 
 function notifyMachineProfilesChanged() {
@@ -535,6 +522,14 @@ async function setGCodeDialect(document, dialectId) {
 	return dialect;
 }
 
+// The codes a machine uses: its own, or the built-in set it names.
+function getMachineCodes(machine) {
+	const base = getGCodeDialectProfile(machine.gCodeDialectId);
+	if (base.unavailable) return base;
+	const own = compileMachineCodes(machine.gCodeDialectId, machine.bindings, machine.label);
+	return own ? own.profile : base;
+}
+
 function getMachineModeForDocument(document) {
 	const stored = getStoredMachineModes()[getMachineModeDocumentKey(document)];
 	const { profiles, errors, error } = getMachineProfileState(document);
@@ -551,8 +546,10 @@ function getMachineModeForDocument(document) {
 	const configuredProfileId = useMachineSettings ? machineProfile.machineMode : config.get("machineMode", "auto");
 	const inferred = !(stored && stored.profileId) && configuredProfileId === "auto" ? inferMachineModeForDocument(document) : undefined;
 	const profile = getMachineModeProfile(stored && stored.profileId || inferred && inferred.profileId || configuredProfileId);
-	const gCodeDialect = getGCodeDialectProfile(stored && stored.gCodeDialectId || (useMachineSettings ? machineProfile.gCodeDialectId : getConfiguredGCodeDialectId(document, profile)));
-	if (gCodeDialect.unavailable) profileError = [profileError, `The G-code bindings "${gCodeDialect.id}" this machine uses are unavailable. Choose another machine, or set its codes again on the machine page's Controls tab.`].filter(Boolean).join(" ");
+	const gCodeDialect = stored && stored.gCodeDialectId ? getGCodeDialectProfile(stored.gCodeDialectId)
+		: useMachineSettings ? getMachineCodes(machineProfile)
+			: getGCodeDialectProfile(getConfiguredGCodeDialectId(document, profile));
+	if (gCodeDialect.unavailable) profileError = [profileError, `The G-code bindings "${gCodeDialect.id}" this machine uses are unavailable. Choose another machine, or choose its built-in codes on the machine page's Machine tab.`].filter(Boolean).join(" ");
 
 	return {
 		profileError,
@@ -562,6 +559,7 @@ function getMachineModeForDocument(document) {
 		machineSettings: useMachineSettings ? machineProfile : undefined,
 		motionOptions: {
 			profileError,
+			blockDelete: getBlockDeleteEnabled(document),
 			...(useMachineSettings ? {
 			rapidRates: machineProfile.rapidRates, turretStationCount: machineProfile.turretStationCount, turretIndexing: machineProfile.turretIndexing,
 			cAxisTravel: machineProfile.cAxisTravel, rotaryFeedRule: machineProfile.rotaryFeedRule, rotaryFeedScale: machineProfile.rotaryFeedScale,
@@ -697,8 +695,8 @@ module.exports = {
 	migrateToCurrentMachine,
 	clearPerFileMachineSelections,
 	normalizeMachineIdentity,
-	getProfileConfigurationTarget: machineProfileConfigurationTarget,
 	getMachineProfileState,
+	getMachineCodes,
 	normalizeMachineWorkOffsets,
 	getDocumentWorkOffsets,
 	saveDocumentWorkOffsets,
@@ -710,6 +708,8 @@ module.exports = {
 	setDefaultMachineProfile,
 	setMachineProfile,
 	notifyMachineProfilesChanged,
+	getBlockDeleteEnabled,
+	getSemicolonMode,
 	MACHINE_MODE_PROFILES,
 	initializeMachineMode,
 	getMachineModeProfile,

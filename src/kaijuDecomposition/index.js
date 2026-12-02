@@ -22,7 +22,7 @@ const {
 	getFormattingOptions,
 	formatDocumentText
 } = require("../kaijuReconstructor/formatter");
-const { buildExecutionTrace } = require("../MetaExecutionTrace");
+const { getDetailedExecutionTrace } = require("../MetaExecutionTrace");
 const {
 	getDecompositionOptions
 } = require("./options");
@@ -196,7 +196,7 @@ function collectRuntimeMacroInputs(runtimeOptions, macroAliases, manualInputs) {
 
 async function buildResolvedDecompositionTrace(document, runtimeOptions, traceInputs, context) {
 	while (true) {
-		const trace = buildExecutionTrace(document, {
+		const trace = getDetailedExecutionTrace(document, {
 			initialMacroValues: traceInputs,
 			initialMacroOverrides: runtimeOptions.initialMacroOverrides,
 			includeDecompositionData: true,

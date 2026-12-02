@@ -16,6 +16,28 @@ async function retry(check, label, timeout = 15000) {
   throw new Error(`${label}: ${lastError?.message}`, { cause: lastError });
 }
 
+// Chromium sometimes never delivers a synthesized click to a webview, although
+// Playwright reports success. Resend only a click whose target saw no event:
+// a page that receives a click and ignores it must still fail its check.
+async function click(locator) {
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const target = await locator.elementHandle();
+    await target.evaluate(element => {
+      element.kaijuClicked = false;
+      element.addEventListener('click', () => { element.kaijuClicked = true; }, { capture: true, once: true });
+    });
+    await locator.click();
+    for (let wait = 0; wait < 10; wait++) {
+      // A click that re-renders the report destroys the page it landed on.
+      const received = await target.evaluate(element => element.kaijuClicked).catch(() => true);
+      if (received) return;
+      await pause(100);
+    }
+    console.log('Resending a click the webview never received');
+  }
+  throw new Error('The webview never received the click');
+}
+
 async function visionFrame(browser) {
   return retry(async () => {
     for (const page of browser.contexts().flatMap(context => context.pages())) {
@@ -72,9 +94,9 @@ async function checkVision(browser, request, artifactDirectory) {
   assert.equal(raster.error, 0, 'Actual shaders and drawing produce no GL error');
   assert.ok(raster.colored > 0, 'Real path canvas contains painted pixels');
   await frame.locator('#viewer').screenshot({ path: path.join(artifactDirectory, request.file + '.png') });
-  await frame.locator('#dualViewToggle').click();
+  await click(frame.locator('#dualViewToggle'));
   await retry(async () => assert.ok(await frame.locator('#vision-canvas-secondary').isVisible()), 'Dual View paints a second canvas');
-  await frame.locator('#playbackToggle').click();
+  await click(frame.locator('#playbackToggle'));
   await retry(async () => {
     frame = await visionFrame(browser);
     assert.equal(await frame.evaluate(() => JSON.parse(document.getElementById('vision-data').textContent).playback?.autoStart), true);
@@ -96,17 +118,17 @@ async function checkVision(browser, request, artifactDirectory) {
 
 async function checkProgrammedWorkOffsets(browser, frame, request, artifactDirectory) {
   await frame.locator('#plane').selectOption('xz');
-  await frame.locator('#offsetsToggle').click();
+  await click(frame.locator('#offsetsToggle'));
   assert.match(await frame.locator('#workReferenceShift').innerText(), /X10 Y-20 Z320/);
-  await frame.locator('#offsetsToggle').click();
-  await frame.locator('#viewToggle').click();
+  await click(frame.locator('#offsetsToggle'));
+  await click(frame.locator('#viewToggle'));
   await frame.locator('#zeroLines').check();
-  await frame.locator('#viewToggle').click();
+  await click(frame.locator('#viewToggle'));
   await retry(async () => {
     assert.equal(await frame.locator('line[data-zero-frame="G54"][y1="-100"][y2="-100"]').count(), 1);
     assert.equal(await frame.locator('line[data-zero-frame="G53"][y1="0"][y2="0"]').count(), 1);
   }, 'Vision projects both starting origins in machine coordinates');
-  await frame.locator('#motionTableToggle').click();
+  await click(frame.locator('#motionTableToggle'));
   await retry(async () => {
     const table = frame.locator('#visionTableWrap');
     assert.ok(await table.isVisible());
@@ -125,7 +147,7 @@ async function checkProgrammedWorkOffsets(browser, frame, request, artifactDirec
   assert.match(stopHover, /G53/);
   assert.match(stopHover, /Z-250\.000/);
   await frame.locator('#visionTableWrap').screenshot({ path: path.join(artifactDirectory, request.file + '-table.png') });
-  await frame.locator('#playbackToggle').click();
+  await click(frame.locator('#playbackToggle'));
   let rows;
   await retry(async () => {
     frame = await visionFrame(browser);
@@ -182,7 +204,7 @@ async function checkRetainedCAxis(browser, frame, request, artifactDirectory) {
     close(Number(connector.opacity), 0.75);
     assert.match(connector.title, /C-axis cancellation:.*no tool motion/);
   }, 'Retained C uses the C0 turning plane and faint dotted connector');
-  await frame.locator('#playbackToggle').click();
+  await click(frame.locator('#playbackToggle'));
   await retry(async () => {
     frame = await visionFrame(browser);
     assert.equal(await frame.evaluate(() => JSON.parse(document.getElementById('vision-data').textContent).playback?.autoStart), true);
@@ -212,14 +234,10 @@ async function checkRetainedCAxis(browser, frame, request, artifactDirectory) {
   console.log(`PASS ${request.file}: C0 turning plane, retained-C readout, dotted connectors and reverse playback`);
 }
 
-// Clicks a machine-page tab and confirms it opened, retrying a dropped click.
 async function openTab(frame, name) {
-  for (let attempt = 0; attempt < 4; attempt++) {
-    await frame.locator('#' + name + 'Tab').click();
-    if (await frame.locator('#' + name + 'Tab').getAttribute('aria-selected') === 'true') return;
-    await new Promise(resolve => setTimeout(resolve, 250));
-  }
-  throw new Error('The ' + name + ' tab did not open');
+  const tab = frame.locator('#' + name + 'Tab');
+  await click(tab);
+  assert.equal(await tab.getAttribute('aria-selected'), 'true', 'The ' + name + ' tab opens');
 }
 
 async function checkProfileUI(browser, request, artifacts) {
@@ -246,7 +264,7 @@ async function checkProfileUI(browser, request, artifacts) {
       for (const [axis, value] of [['X', '10'], ['Y', '-20'], ['Z', '320']]) {
         await frame.locator('#workShift' + axis).fill(value);
       }
-      await frame.locator('#save').click();
+      await click(frame.locator('#save'));
       await retry(async () => assert.match(await frame.locator('#notice').innerText(), /Machines saved/), 'Save the shared work reference shift');
       // The keybinding table lives on the machine page.
       await openTab(frame, 'controls');
@@ -262,12 +280,12 @@ async function checkProfileUI(browser, request, artifacts) {
   let frame = await visionFrame(browser);
   const input = '[data-offset-code="G54"] [data-offset-axis="x"]';
   if (request.phase === 'draft') {
-    await frame.locator('#offsetsToggle').click();
+    await click(frame.locator('#offsetsToggle'));
     await frame.locator(input).fill('123');
     // Input notification protects even an edit which has not been committed by blur.
   }
-  if (request.phase === 'apply') await frame.locator('#saveOffsets').click();
-  if (request.phase === 'reset') await frame.locator('#resetOffsets').click();
+  if (request.phase === 'apply') await click(frame.locator('#saveOffsets'));
+  if (request.phase === 'reset') await click(frame.locator('#resetOffsets'));
   await retry(async () => {
     frame = await visionFrame(browser);
     assert.equal(Number(await frame.locator(input).inputValue()), request.phase === 'reset' ? 999 : 123);
@@ -294,7 +312,7 @@ async function checkSettingsPage(browser, artifacts) {
   assert.match(text, /Live example: Format Document with your settings/);
   assert.ok(await frame.locator('[data-picture="pathStyle"] svg').count() > 0, 'Vision pictures are drawn');
   await frame.locator('body').screenshot({ path: path.join(artifacts, 'settings-page.png') });
-  await frame.locator('[data-filter="core"]').click();
+  await click(frame.locator('[data-filter="core"]'));
   assert.match(await frame.locator('#main').innerText(), /Impossible arcs/);
   assert.doesNotMatch(await frame.locator('#main').innerText(), /Merge nearby points/);
   await frame.locator('body').screenshot({ path: path.join(artifacts, 'settings-core.png') });

@@ -26,8 +26,23 @@ trace in a fraction of a second per 100,000 lines.
   the cache. Its passive file-open run
   keeps only the health and macro-history data needed by Trace and Sense;
   Vision and Chronoblade explicitly request the fuller per-occurrence data when opened.
+- `addTraceObserver` lets Alert's motion checks follow the passive run's
+  executed lines without a second trace. A failing observer is dropped for that run.
+- On machines where `;` starts a comment (`semicolonMode`), the text after it is
+  masked before labels, control flow, assignments and program ends are read.
+- A passive run is kept while the document version, trace settings, block
+  delete, `semicolonMode` and every observer's `getSignature` are unchanged, so switching tabs or
+  saving doesn't retrace. An edit that leaves the masked code (ignoring trailing
+  blanks), macro aliases and header defaults unchanged also reuses the result.
+- Passive runs advance in slices of about 12 ms and are abandoned when the
+  document changes. Observers must expect a run that never reaches `finish`.
+- `getDetailedExecutionTrace` gives Vision, Chronoblade, Decomposition and Macro
+  Hunter one shared detailed trace per document version and inputs. Only the
+  latest is kept; treat it as read-only. `buildExecutionTrace` stays synchronous.
 - Decomposition consumes the same occurrence stream and formats its optional
   condition/assignment metadata; it is not a second execution engine.
+- The passive run records a compact `executionPath` (line and selected branch per
+  step) that Sense's motion hovers and cursor status follow.
 - Sense consumes per-line macro histories, showing all values through ten
   occurrences and otherwise the first five and last five.
 - Decomposition remains interactive and requests unresolved macro values when
@@ -56,8 +71,12 @@ contributes only its selected action. Unmatched `ELSE` or `ENDIF`, duplicate
 
 Shared conditional matching and execution recognize a leading optional-block
 prefix `/` or `/1` through `/9`, including sequence-numbered IF/ELSE/ENDIF
-blocks. Source positions remain unchanged. These prefixes do not enable a
-block-delete switch: Trace continues to inspect the included blocks. Comments,
+blocks. Source positions remain unchanged. The block delete
+switch (`kaijuNC.machineProfiles.blockDelete`, default off) decides whether they
+run. When on, the text from the slash to the block's end is masked before
+labels, conditionals, and loops are read; an `N` label before the slash remains
+a GOTO target. Wholly deleted blocks produce no execution entry, and the status
+bar adds **· block delete**. One switch covers `/` and `/1`-`/9`. Comments,
 angle-bracket text, and division operators do not act as block prefixes.
 
 An explicit playback consumer may request initial macro state, recorded
@@ -67,7 +86,7 @@ data. Playback restores and reuses the prepared data; it does not evaluate
 source text while navigating.
 
 To supply a passive default, place an initial header comment before the first
-executable G/M block, for example `(#100 {3.000})` or
+executable G/M block, for example `(#100 [@3.000])` or
 `(#100 = Diameter [mm][@150.000])`. A trailing `{number}` or `[@number]`
-provides Trace's initial value using the same rules. Both accept signed decimal
+provides Trace's initial value using the same rules; a name is optional. Both accept signed decimal
 literals, not expressions; ordinary unit brackets such as `[mm]` are unchanged.

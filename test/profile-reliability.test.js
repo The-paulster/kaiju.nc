@@ -6,7 +6,6 @@ const dialect = require("../src/MetaGCodeDialect");
 const motion = require("../src/MetaMotionEngine");
 const { getVisionOptions } = require("../src/kaijuVision/options");
 const { getChronobladeOptions } = require("../src/kaijuChronoblade/options");
-const editor = require("../src/kaijuMachineMode/profileEditor");
 function setup() {
  configurationValues.clear(); dialect.setCustomGCodeDialectProfiles([]);
  const saved = new Map();
@@ -38,55 +37,48 @@ test("invalid unrelated profiles leave the selected machine intact; invalid or r
  assert.ok(motion.analyzeVisionRange(document,undefined,getVisionOptions(document)).rows.length);
 });
 
-test("removed controller stays unavailable without FANUC substitution and recovers when restored",async()=>{
+test("a machine naming codes that don't exist stays unavailable without FANUC substitution and recovers",async()=>{
  setup(); const document=makeDocument("G0 X0.\nG1 X20. F100.");
- dialect.setCustomGCodeDialectProfiles([{id:"controller",label:"Controller",bindings:{mill:{},lathe:{}}}]);
- configurationValues.set("kaijuNC.machineProfiles.customProfiles",[{...profile(),gCodeDialectId:"controller"}]);
- await machine.setMachineProfile(document,"shop");
- dialect.setCustomGCodeDialectProfiles([]);
- const state=machine.getMachineModeForDocument(document);
- assert.match(state.profileError,/controller.*unavailable/);
- assert.equal(state.gCodeDialectId,"controller");
- assert.deepEqual(dialect.resolveGCodeOperations(motion.parseWords("G1 X20."),getVisionOptions(document)),[]);
+ for (const bindings of [undefined, {mill:{"motion.linear":{code:101}}}]) {
+  configurationValues.set("kaijuNC.machineProfiles.customProfiles",[{...profile(),gCodeDialectId:"controller",bindings}]);
+  await machine.setMachineProfile(document,"shop");
+  const state=machine.getMachineModeForDocument(document);
+  assert.match(state.profileError,/controller.*unavailable/);
+  assert.equal(state.gCodeDialectId,"controller");
+  assert.deepEqual(dialect.resolveGCodeOperations(motion.parseWords("G1 X20."),getVisionOptions(document)),[]);
+ }
  await assert.rejects(machine.setGCodeDialect(document,"controller"),/unavailable/);
- dialect.setCustomGCodeDialectProfiles([{id:"controller",label:"Controller",bindings:{mill:{},lathe:{}}}]);
+ configurationValues.set("kaijuNC.machineProfiles.customProfiles",[profile()]);
  assert.equal(machine.getMachineModeForDocument(document).profileError,undefined);
 });
 
-test("one invalid controller does not remove independently valid controllers",()=>{
- setup();
- const good={id:"valid-controller",label:"Valid",bindings:{mill:{},lathe:{}}};
- configurationValues.set("kaijuNC.gCodeDialect.customProfiles",[good,{id:"bad",label:"Bad",bindings:{mill:{unknownOperation:{code:123}},lathe:{}}}]);
- assert.match(editor.reloadConfiguredGCodeDialectProfiles(makeDocument("G0 X1.")),/Unknown canonical/);
- assert.equal(dialect.getGCodeDialectProfile("valid-controller").label,"Valid");
- assert.equal(dialect.getGCodeDialectProfile("bad").unavailable,true);
+test("bad codes on one machine block only that machine",async()=>{
+ setup(); const document=makeDocument("G0 X0.\nG1 X20. F100.");
+ configurationValues.set("kaijuNC.machineProfiles.customProfiles",[profile()]);
+ await machine.setMachineProfile(document,"shop");
+ configurationValues.set("kaijuNC.machineProfiles.customProfiles",[profile(),{...profile(),id:"bad",bindings:{lathe:{unknownOperation:{code:123}}}}]);
+ assert.equal(machine.getMachineModeForDocument(document).profileError,undefined);
+ configurationValues.set("kaijuNC.machineProfiles.defaultProfile","bad");
+ assert.match(machine.getMachineModeForDocument(makeDocument("G0 X0.",{uri:"other.nc"})).profileError,/bad.*unavailable.*Unknown canonical/);
 });
 
-test("G-code saves preserve User, Workspace and Folder scopes, reread effective settings and reject shadowed success", async()=>{
- const original=vscode.workspace.getConfiguration;
- const targets=vscode.ConfigurationTarget;
+
+test("machine saves with codes use each Settings scope and reject shadowed success", async()=>{
+ const original=vscode.workspace.getConfiguration, targets=vscode.ConfigurationTarget;
  vscode.ConfigurationTarget={Global:1,Workspace:2,WorkspaceFolder:3};
  try {
   for(const scope of [1,2,3]) {
-   setup(); let handler, disposePanel; const messages=[],writes=[];
-   const layers={1:[],2:undefined,3:undefined}; layers[scope]=[];
-   let shadow=false;
-   vscode.workspace.getConfiguration=(section)=> section!=="kaijuNC.gCodeDialect" ? original(section) : {
+   setup(); const writes=[], layers={1:[],2:undefined,3:undefined}; layers[scope]=[]; let shadow=false;
+   vscode.workspace.getConfiguration=section=> section!=="kaijuNC.machineProfiles" ? original(section) : {
     get(key,fallback){if(key!=="customProfiles")return fallback;return shadow?[]:layers[3]??layers[2]??layers[1];},
     inspect(){return {globalValue:layers[1],workspaceValue:layers[2],workspaceFolderValue:layers[3]};},
     async update(key,value,target){writes.push(target);layers[target]=value;}
    };
-   const panel={webview:{html:"",onDidReceiveMessage(fn){handler=fn;},async postMessage(m){messages.push(m);}},onDidDispose(fn){disposePanel=fn;},reveal(){}};
-   vscode.window.createWebviewPanel=()=>panel; vscode.ViewColumn={Beside:2};
-   const doc=makeDocument("G0 X1."); await editor.showGCodeProfileEditor(doc);
-   const profiles=[{id:"saved",label:"Saved controller",bindings:{mill:{},lathe:{}}}];
-   await handler({type:"saveGCodeProfiles",profiles});
-   assert.deepEqual(writes,[scope]); assert.match(panel.webview.html,/Profiles saved/);
-   assert.match(panel.webview.html,new RegExp("Saved in: "+({1:"User",2:"Workspace",3:"Workspace Folder"}[scope])));
-   assert.equal(dialect.getGCodeDialectProfile("saved").unavailable,undefined);
-   shadow=true;await handler({type:"saveGCodeProfiles",profiles});
-   assert.equal(messages.at(-1).type,"error");assert.match(messages.at(-1).message,/overridden/);
-   disposePanel();
+   const doc=makeDocument("G0 X1."), own=[{...profile(),bindings:{lathe:{"feed.perMinute":{code:198}}}}];
+   await machine.saveMachineProfiles(doc,own);
+   assert.deepEqual(writes,[scope]);
+   assert.equal(machine.getMachineCodes(machine.getMachineProfiles(doc)[1]).bindings.lathe["feed.perMinute"].code,198);
+   shadow=true; await assert.rejects(machine.saveMachineProfiles(doc,own),/overridden/);
   }
  }finally{vscode.workspace.getConfiguration=original;vscode.ConfigurationTarget=targets;setup();}
 });

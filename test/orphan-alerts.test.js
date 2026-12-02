@@ -64,6 +64,16 @@ test("orphan checks accept the same header declarations as Alias regardless of h
 	assert.deepEqual(report.unusedDefinitions.map(item => item.macro), ["#131"]);
 });
 
+test("a header default without a name counts as a declaration", () => {
+	for (const label of ["#199 [@3.000]", "#199 {3.000}"]) {
+		const document = makeDocument(`(${label})\nG1 X#199 Y#198`);
+		assert.deepEqual(inspectOrphanMacros(document).undefinedUses.map(item => item.macro), ["#198"], label);
+		assert.equal(cautions(document).length, 1, label);
+	}
+	assert.equal(cautions(makeDocument("G1 X#199\n(#199 [@3.000])")).length, 1, "only in the header");
+	assert.equal(cautions(makeDocument("(#199 [mm])\nG1 X#199")).length, 1, "a unit isn't a default");
+});
+
 test("orphan toggle persists per file, refreshes diagnostics immediately and follows Settings for other files", async () => {
 	const saved = new Map();
 	const context = { subscriptions: [], workspaceState: {

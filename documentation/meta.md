@@ -12,12 +12,12 @@ rather than replicate its capabilities.
 
 | Component | Owns | Consumers |
 | --- | --- | --- |
-| `MetaMacroInspection.js` | Static macro definitions/references, undefined uses, unused definitions, alias grouping, ignored ranges and source occurrences | Orphan Killer, Alert |
-| `MetaMotionEngine.js` | Modal state, motion geometry, one-pass document arc validation, cycle/time and distance summaries, shared report rows including Chronoblade custom timing events, and status-modal read model | Alert, Sense, Vision, Chronoblade |
-| `MetaExecutionTrace.js` | Sole control-flow execution pass, including literal and computed GOTO targets, WHILE, inline IF, and nested IF THEN / ELSE / ENDIF branches; debounced cache, occurrence stream, macro history, initial-value overrides, assumed-zero inputs, safety state, and execution-to-formatted-line mapping | Trace, Decomposition, Sense, Vision, Chronoblade, Alert |
+| `MetaMacroInspection.js` | Static macro definitions/references and header defaults, undefined uses, unused definitions, alias grouping, ignored ranges and source occurrences | Orphan Killer, Alert |
+| `MetaMotionEngine.js` | Modal state, motion geometry, execution-order arc, feed and corner checks (`createMotionCheck`), cycle/time and distance summaries, shared report rows including Chronoblade custom timing events, and status-modal read model | Alert, Sense, Vision, Chronoblade |
+| `MetaExecutionTrace.js` | Sole control-flow execution pass, including literal and computed GOTO targets, WHILE, inline IF, and nested IF THEN / ELSE / ENDIF branches; debounced, sliced and reusable passive runs with observers, the shared detailed trace, occurrence stream, macro history, initial-value overrides, assumed-zero inputs, safety state, and execution-to-formatted-line mapping | Trace, Decomposition, Sense, Vision, Chronoblade, Alert |
 | `MetaMacroEngine.js` | Macro aliases, assignment tokenization, header defaults, expression evaluation, normalization, and value resolution | Alias, Trace, Sense, Decomposition, Orphan Killer, Tool Model, Motion Engine |
 | `MetaToolModel.js` | Tool identity/ranges and stable tool colors | Sense, Rangefinder, Warpaint, Motion Engine |
-| `MetaTextRanges.js` | Comment and angle-bracket protected ranges plus offset-preserving masking; `findBlockSemicolon` and `maskSemicolonComment` for machines where `;` starts a comment | Features that scan code text; Macro Engine; Motion Engine; Alert |
+| `MetaTextRanges.js` | Comment and angle-bracket protected ranges plus offset-preserving masking; `maskDeletedBlock` for the block delete switch; `findBlockSemicolon` and `maskSemicolonComment` for machines where `;` starts a comment | Features that scan code text; Macro Engine; Motion Engine; Alert |
 | `MetaMachineMode.js` | Named machine-profile validation, defaults, per-program machine and mill/lathe persistence, Settings fallback, and change notifications | Machine Mode, Alert, Sense, Vision, Chronoblade, Reconstructor |
 | `MetaGCodeDialect.js` | Versioned canonical G-code operations, validated controller bindings, companion-word requirements, built-in profiles, and the live custom-profile registry | Machine Mode, Motion Engine |
 | `MetaHumanFormat.js` | Formatting already-calculated values for UI | Motion Engine and reports |
@@ -49,16 +49,31 @@ before timing a rapid. Feeds are always in program units, C rates in degrees.
 
 The machine's `semicolonMode` (`endOfBlock`, the default, or `comment`) is
 passed in the motion options. `MetaMotionEngine.maskCodeLine` masks a `;`
-comment for every walker, and Alert masks it before its line checks. In
+comment for every walker, `MetaExecutionTrace` masks it through
+`getSemicolonMode(document)`, and Alert masks it before its line checks. In
 `endOfBlock` mode the engine still reads one block per line;
 `describeNotSimulatedBlock` returns a `secondBlock` note for words after a `;`.
 
 `MetaMotionEngine.parseWords` exposes the existing shared address-word scanner
 for static consumers such as Alert's profile-binding check. Comma addresses
 (`,R` corner rounding, `,C` chamfer) are returned as their own letters, never
-as the arc radius or the C axis; moves carrying them are drawn with the sharp
-corner and say so. `analyzeDocumentMotionChecks` is the single source-order
-pass behind Alert's arc and missing-feed checks. Callers mask
+as the arc radius or the C axis.
+
+`MetaMotionEngine.planCorner` plans a corner from its block and the next block:
+the shortened end of this move, the rounding arc or chamfer, and the shortened
+start of the next. `state.position` stays the programmed corner, so arc
+validation and incremental moves are unaffected. `estimateMotion` returns the
+corner as `estimate.corner`, timed at its own block's feed; Vision and
+Chronoblade add it as a separate row. The reports and the hovered block look
+ahead (`planCornerAhead`, through Trace entries when tracing); cursor walks and
+`createMotionCheck` wait for the next block (`notePendingCorner`). Blocks with
+only N/O words are looked past. Moves within 1 degree of straight on get no
+corner. Both moves must be G1/G2/G3 in one plane and work frame. Lathe straight
+moves use X-Z without G18. Sizes are physical (radius) lengths. `,C` beside an
+arc is refused. A refused corner is drawn sharp with a warning.
+
+`createMotionCheck` holds Alert's arc, missing-feed and unapplied-corner checks
+and follows the passive trace's executed lines, supplied by `MetaExecutionTrace.addTraceObserver`. Callers mask
 protected text first and retain its source offsets; macro evaluation requires
 the relevant execution context. See the data-access contract for returned fields.
 
@@ -119,6 +134,11 @@ existing consumers. Trace owns conditions (comparisons joined logically by
 AND/OR/XOR, compact spellings such as `#1EQ1`) and reports every unevaluable
 condition or assignment as a problem instead of substituting zero; division by
 zero stops the trace like an alarm.
+
+`MetaMacroEngine.memoizeByText` is the bounded cache for work that depends only
+on source text (expression tokens, direct macro reads, assignments, and Trace's
+condition splitting). Cached results are shared and must not be mutated. `getDirectMacroReads` is the
+cached list of a text's direct macros (null when one is indirect).
 
 `MetaMacroEngine` resolves indirect numeric variables such as `#[#100]`,
 computed addresses such as `#[#100+1]`, and nested indirect reads. The same
@@ -252,10 +272,11 @@ wins and clears the previous owner's cell. The exported binding/table builders
 preserve that rule for the profile editor. A C-axis operation requires an M word;
 the existing G operations require G words.
 
-Built-in profiles are immutable. `kaijuMachineMode/profileEditor.js` sends its
-custom tables through `normalizeCustomGCodeDialectProfiles()` and
-`setCustomGCodeDialectProfiles()` before they become available through
-`getGCodeDialectProfile()` or `getGCodeDialectProfiles()`. A profile may have
+Built-in profiles are immutable. `compileMachineCodes(baseId, bindings, label)`
+layers a machine's differences over a built-in set and registers the result under
+an ID derived from its content; `MetaMachineMode.getMachineCodes(machine)` returns
+a machine's codes. `setCustomGCodeDialectProfiles()` registers extra tables for
+tests only and isn't backed by Settings. A table may have
 only one binding for a numeric G/M word within a mill or lathe table, even when a
 binding needs a companion word. That conservative rule prevents ambiguous
 source blocks such as `G50 S...` from resolving to two operations.
@@ -273,5 +294,4 @@ Meta only when it is genuinely reusable and has no product-specific UI policy.
 Profile-resolution errors are explicit in MetaMachineMode's shared read model.
 MetaGCodeDialect does not substitute FANUC for a missing explicit ID. Shared
 motion consumers suppress calculations under `profileError`; report owners show
-the repair UI. Profile scope selection is shared through
-`getProfileConfigurationTarget`; both editors reread effective saved settings.
+the repair UI. The machine page rereads effective saved settings.

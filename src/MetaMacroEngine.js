@@ -41,6 +41,7 @@ const CLOSING_BRACKETS = Object.freeze({ "[": "]", "(": ")" });
 
 function buildAliasEntries(document) {
 	const aliases = new Map();
+	const defaultComments = new Map();
 	const macros = new Set();
 
 	for (let lineNumber = 0; lineNumber < document.lineCount; lineNumber++) {
@@ -55,7 +56,12 @@ function buildAliasEntries(document) {
 		}
 
 		for (const candidate of findAliasCandidatesInLine(line, lineNumber)) {
-			if (!aliases.has(candidate.macro)) {
+			// A comment with only a default, (#100 [@3.0]), names nothing: it
+			// must not take the place of a later comment that does.
+			if (!defaultComments.has(candidate.macro)) {
+				defaultComments.set(candidate.macro, candidate.comment);
+			}
+			if (candidate.alias && !aliases.has(candidate.macro)) {
 				aliases.set(candidate.macro, candidate);
 			}
 		}
@@ -70,6 +76,7 @@ function buildAliasEntries(document) {
 				macro,
 				alias: alias ? alias.alias : "",
 				comment: alias ? alias.comment : "",
+				defaultComment: defaultComments.get(macro) || "",
 				phrase: alias ? alias.phrase : "",
 				sourceLine: alias ? alias.lineNumber : -1
 			};
@@ -141,10 +148,13 @@ function makeInlineAssignmentAliasCandidate(line, commentRange, lineNumber) {
 	return makeAliasCandidate(macro, commentText, lineNumber);
 }
 
+// Optional [unit] notes, then a default marker, and no name.
+const NAMELESS_DEFAULT = /^\s*(?:\[[^@\]][^\]]*\]\s*)*(?:\{[^}]*\}|\[@[^\]]*\])\s*$/;
+
 function makeAliasCandidate(macro, phrase, lineNumber) {
 	const alias = makeAliasName(phrase);
 
-	if (!alias) {
+	if (!alias && !NAMELESS_DEFAULT.test(phrase)) {
 		return undefined;
 	}
 
@@ -212,7 +222,7 @@ function buildInitialMacroDefaults(document, macroAliases = buildMacroAliasMap(d
 	const defaults = new Map();
 
 	for (const entry of buildAliasEntries(document)) {
-		const match = String(entry.comment || "").match(/(?:\{\s*([-+]?(?:\d+(?:\.\d*)?|\.\d+))\s*\}|\[@\s*([-+]?(?:\d+(?:\.\d*)?|\.\d+))\s*\])\s*$/);
+		const match = String(entry.defaultComment || "").match(/(?:\{\s*([-+]?(?:\d+(?:\.\d*)?|\.\d+))\s*\}|\[@\s*([-+]?(?:\d+(?:\.\d*)?|\.\d+))\s*\])\s*$/);
 		if (match) {
 			setMacroValue(defaults, entry.macro, Number(match[1] ?? match[2]), macroAliases);
 		}
@@ -235,6 +245,8 @@ function readBracketToken(text, start) {
 }
 
 // Sticky: matches at an exact index without copying the rest of the line.
+const NUMERIC_VALUE_TOKEN = /[-+]?(?:\d+(?:\.\d*)?|\.\d+)/y;
+const NUMERIC_LITERAL = /^[-+]?(?:\d+(?:\.\d*)?|\.\d+)$/;
 const MACRO_NAME_TOKEN = /#(?:\d+|[A-Za-z_][A-Za-z0-9_]*)/y;
 
 function readMacroToken(text, start = 0) {
@@ -253,12 +265,34 @@ function readNumericValueToken(text, start = 0) {
 	const valueStart = /[-+]/.test(text[start] || "") ? start + 1 : start;
 	const macro = readMacroToken(text, valueStart);
 	if (macro) return { text: text.slice(start, macro.end), start, end: macro.end };
-	const match = text.slice(start).match(/^[-+]?(?:\d+(?:\.\d*)?|\.\d+)/);
+	NUMERIC_VALUE_TOKEN.lastIndex = start;
+	const match = NUMERIC_VALUE_TOKEN.exec(text);
 	return match ? { text: match[0], start, end: start + match[0].length } : undefined;
 }
 
+// Loops revisit the same text many times, so what depends only on the text is
+// worked out once. Bounded: cleared when full. Results must not be mutated.
+function memoizeByText(compute, limit = 5000) {
+	const cache = new Map();
+	return text => {
+		let result = cache.get(text);
+		if (result === undefined) {
+			result = compute(text);
+			if (cache.size >= limit) cache.clear();
+			cache.set(text, result);
+		}
+		return result;
+	};
+}
+
+const NO_ASSIGNMENTS = Object.freeze([]);
+
 function findMacroAssignments(codeLine) {
 	const text = String(codeLine || "");
+	return text.includes("=") && text.includes("#") ? scanMacroAssignments(text) : NO_ASSIGNMENTS;
+}
+
+const scanMacroAssignments = memoizeByText(text => {
 	const matches = [];
 	for (let index = 0; index < text.length; index++) {
 		const token = readMacroToken(text, index);
@@ -276,6 +310,54 @@ function findMacroAssignments(codeLine) {
 			semicolon === -1 ? text.length : semicolon);
 		return { macro: normalizeMacro(token.text), value: text.slice(valueStart, valueEnd).trim() };
 	});
+});
+
+// The direct macros a text reads, in order; null when one is indirect (#[...]),
+// since its address depends on current values.
+const getDirectMacroReads = memoizeByText(text => {
+	const macros = [];
+	for (let index = text.indexOf("#"); index !== -1; index = text.indexOf("#", index)) {
+		const token = readMacroToken(text, index);
+		if (!token) { index++; continue; }
+		if (token.text.startsWith("#[")) return null;
+		macros.push(normalizeMacro(token.text));
+		index = token.end;
+	}
+	return macros;
+});
+
+// Tokens of an expression with a slot for each direct macro. null: use the
+// general path (indirect macros, or text that can't be tokenized).
+const getExpressionTemplate = memoizeByText(text => {
+	if (text.includes("#[")) return null;
+	const template = [];
+	let start = 0;
+	for (let index = 0; index <= text.length;) {
+		const macro = index < text.length && text[index] === "#" ? readMacroToken(text, index) : undefined;
+		if (index < text.length && !macro) { index++; continue; }
+		const tokens = tokenizeExpression(text.slice(start, index));
+		if (!tokens) return null;
+		template.push(...tokens);
+		if (!macro) break;
+		template.push({ macro: normalizeMacro(macro.text) });
+		start = index = macro.end;
+	}
+	return template;
+});
+
+const OPEN_GROUP = Object.freeze({ type: "op", value: "(" });
+const CLOSE_GROUP = Object.freeze({ type: "op", value: ")" });
+
+// Undefined when a macro has no value, so the general path reports why.
+function fillExpressionTemplate(template, macroValues, macroAliases) {
+	const tokens = [];
+	for (const item of template) {
+		if (item.macro === undefined) { tokens.push(item); continue; }
+		const value = getMacroValue(item.macro, macroValues, macroAliases);
+		if (!Number.isFinite(value)) return undefined;
+		tokens.push(OPEN_GROUP, { type: "number", value: value === 0 ? 0 : value }, CLOSE_GROUP);
+	}
+	return tokens;
 }
 
 function resolveMacroReference(macro, macroValues, macroAliases = new Map(), onMacroRead, depth = 0) {
@@ -298,6 +380,12 @@ function getExpressionMacroReferences(expression, macroValues, macroAliases = ne
 // evaluating it. Indirect addresses (#[#1+1]) are resolved with current values.
 function forEachMacroRead(expression, macroValues, macroAliases = new Map(), onMacroRead) {
 	const text = String(expression || "");
+	if (!text.includes("#")) return;
+	const direct = getDirectMacroReads(text);
+	if (direct) {
+		if (onMacroRead) direct.forEach(macro => onMacroRead(macro));
+		return;
+	}
 	for (let index = text.indexOf("#"); index !== -1; index = text.indexOf("#", index)) {
 		const token = readMacroToken(text, index);
 		if (!token) { index++; continue; }
@@ -337,8 +425,11 @@ function evaluateNumericExpression(expression, macroValues, macroAliases = new M
 // onMacroRead before evaluation, even when the expression later fails.
 function explainNumericExpression(expression, macroValues, macroAliases = new Map(), onMacroRead, depth = 0) {
 	if (depth > 64) return { value: NaN, error: { code: "syntax" } };
-	const text = replaceMacroReads(String(expression || "").trim(), macroValues, macroAliases, onMacroRead, depth);
-	const tokens = tokenizeExpression(text);
+	const source = String(expression || "").trim();
+	if (NUMERIC_LITERAL.test(source)) return { value: Number(source) || 0 };
+	const template = onMacroRead ? null : getExpressionTemplate(source);
+	const tokens = (template && fillExpressionTemplate(template, macroValues, macroAliases))
+		|| tokenizeExpression(replaceMacroReads(source, macroValues, macroAliases, onMacroRead, depth));
 	if (!tokens || !tokens.length) return { value: NaN, error: { code: "syntax" } };
 	const parser = { tokens, index: 0, error: undefined, readVacant: false };
 	const value = parseAdditive(parser);
@@ -595,6 +686,8 @@ function escapeRegex(text) {
 }
 
 module.exports = {
+	memoizeByText,
+	getDirectMacroReads,
 	MACRO_REGEX,
 	readMacroToken,
 	readNumericValueToken,

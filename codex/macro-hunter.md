@@ -27,6 +27,10 @@ A line that ran once shows one occurrence. If Trace never reached the selected
 line, Hunter says so; for example, that line may be in a branch that was not
 taken. The view reports when no G-code program is active.
 
+The chosen occurrence also sets what [Sense](sense.md)'s motion hover and modal
+status show for that line. Each line remembers its own choice until you edit
+the program; choose occurrence 1 to go back to the default.
+
 ## What an occurrence contains
 
 The table has **Macro**, **Value**, and **Name** columns. It shows the full

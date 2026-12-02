@@ -96,6 +96,10 @@ playback using the actual controls. Software WebGL keeps these checks usable on
 CI machines. Screenshots are saved in the printed test workspace's `screenshots/`
 directory for visual review; they are not automatically accepted golden images.
 
+Chromium occasionally drops a synthesized click on a webview. Use the `click()`
+helper in `test/integration/webviews.js`, which resends a click only if the
+page never received it and logs each resend.
+
 The integration suite also creates a retained-C fixture and machine profile in
 the disposable workspace. With cancellation reset disabled, it asserts C90 is
 retained while turning projects onto the C0 plane, and re-engagement restores

@@ -2,7 +2,7 @@
   "name": "kaiju-nc",
   "displayName": "KAIJU.NC",
   "description": "VSCode extension for working with .nc files. Provides syntax highlighting, warnings, automatic formatting, and basic diagnostic tools.",
-  "version": "0.6.6",
+  "version": "0.7.0",
   "scripts": {
     "test": "node --test test/*.test.js",
     "test:examples": "node --test test/examples.test.js",
@@ -404,7 +404,7 @@
             "type": "boolean",
             "default": false,
             "scope": "window",
-            "description": "Show KAIJU File Settings below Machine Profile and G-code Profile in the editor context menu. The read-only viewer is always available from the Command Palette."
+            "description": "Show KAIJU File Settings below Machine Profile in the editor context menu. The read-only viewer is always available from the Command Palette."
           }
         }
       },
@@ -486,7 +486,7 @@
             "type": "boolean",
             "default": true,
             "scope": "resource",
-            "description": "Show a yellow caution at the first use of each macro without an assignment or an Alias declaration in this file. KAIJU Quick Toggles > Orphan alerts saves an On/Off override for the current file; files without an override follow this setting."
+            "description": "Show a yellow caution at the first use of each macro without an assignment, an Alias declaration or a header default in this file. KAIJU Quick Toggles > Orphan alerts saves an On/Off override for the current file; files without an override follow this setting."
           },
           "kaijuNC.alerts.rapidFeed.enabled": {
             "type": "boolean",
@@ -498,7 +498,7 @@
             "type": "boolean",
             "default": true,
             "scope": "resource",
-            "description": "Show an information note on blocks KAIJU recognises but doesn't simulate yet, such as lathe G71/G76 cycles, G68 rotation, G51 scaling, M98 calls or ,R corner rounding, so a Vision path or Chronoblade time is never mistaken for complete."
+            "description": "Show an information note on blocks KAIJU recognises but doesn't simulate yet, such as lathe G71/G76 cycles, G68 rotation, G51 scaling, M98 calls or a ,R/,C corner that can't be applied, so a Vision path or Chronoblade time is never mistaken for complete."
           },
           "kaijuNC.alerts.duplicateAddresses.enabled": {
             "type": "boolean",
@@ -510,7 +510,7 @@
             "type": "boolean",
             "default": true,
             "scope": "resource",
-            "description": "Show a caution on the first feed move (G01/G02/G03 or a canned cycle) made before any F word, or with F0. Subprograms that end in M99 without M30 are skipped, since their feed comes from the caller."
+            "description": "Show a caution on the first feed move (G01/G02/G03 or a canned cycle) run before any F word, or with F0, following jumps, loops and IF branches. Subprograms that end in M99 without M30 are skipped, since their feed comes from the caller."
           },
           "kaijuNC.alerts.illegalArcs.enabled": {
             "type": "boolean",
@@ -1165,7 +1165,13 @@
                   ]
                 },
                 "gCodeDialectId": {
-                  "type": "string"
+                  "type": "string",
+                  "description": "The built-in codes this machine starts from: fanucIso or dmgMori."
+                },
+                "bindings": {
+                  "type": "object",
+                  "description": "This machine's own codes, as differences from its built-in codes. Edit them on the machine page's Controls and Cycles tabs.",
+                  "properties": { "mill": { "type": "object" }, "lathe": { "type": "object" } }
                 },
                 "rapidRate": { "type": "number", "minimum": 0 },
                 "toolChangeSeconds": { "type": "number", "minimum": 0 },
@@ -1363,6 +1369,12 @@
               }
             }
           },
+          "kaijuNC.machineProfiles.blockDelete": {
+            "type": "boolean",
+            "default": false,
+            "scope": "resource",
+            "description": "Block delete switch. On skips blocks that start with / or /1 to /9 in Trace, Vision, Chronoblade, Decomposition, Sense, and Alert's motion checks. Off runs them."
+          },
           "kaijuNC.machineProfiles.defaultProfile": {
             "type": "string",
             "default": "generic",
@@ -1380,36 +1392,10 @@
       {
         "title": "KAIJU.NC: G-code Profiles",
         "properties": {
-          "kaijuNC.gCodeDialect.customProfiles": {
-            "type": "array",
-            "default": [],
-            "items": {
-              "type": "object",
-              "required": [
-                "id",
-                "label",
-                "bindings"
-              ],
-              "properties": {
-                "id": { "type": "string" },
-                "label": { "type": "string" },
-                "description": { "type": "string" },
-                "bindings": {
-                  "type": "object",
-                  "properties": {
-                    "mill": { "type": "object" },
-                    "lathe": { "type": "object" }
-                  }
-                }
-              }
-            },
-            "description": "The G-code bindings your machines use after you change a code on the machine page's Controls or Cycles tab. Saved and shared with the machine."
-          ,
-            "scope": "resource"},
           "kaijuNC.gCodeDialect.defaultProfile": {
             "type": "string",
             "default": "fanucIso",
-            "description": "The G-code bindings KAIJU uses while the current machine is Generic Machine: fanucIso for FANUC / ISO, dmgMori for DMG MORI, or the ID of a custom table. Your own machines carry their own bindings."
+            "description": "The G-code bindings KAIJU uses while the current machine is Generic Machine: fanucIso for FANUC / ISO or dmgMori for DMG MORI. Your own machines carry their own bindings."
           ,
             "scope": "resource"}
         }
@@ -1547,6 +1533,14 @@
       {
         "command": "kaijuNC.warpaint",
         "title": "KAIJU Warpaint"
+      },
+      {
+        "command": "kaijuNC.quickToggle.blockDeleteOn",
+        "title": "Block Delete: On"
+      },
+      {
+        "command": "kaijuNC.quickToggle.blockDeleteOff",
+        "title": "Block Delete: Off"
       },
       {
         "command": "kaijuNC.quickToggle.orphanAlertsOn",
@@ -1695,6 +1689,10 @@
         {
           "command": "kaijuNC.gCodeDialect.dmgMori",
           "when": "false"
+        },
+        {
+          "command": "kaijuNC.gCodeDialect.manage",
+          "when": "false"
         }
       ],
       "editor/context": [
@@ -1772,6 +1770,16 @@
         }
       ],
       "kaijuNC.quickTogglesMenu": [
+        {
+          "command": "kaijuNC.quickToggle.blockDeleteOn",
+          "when": "editorLangId == gcode && kaijuNC.quickToggle.blockDeleteEnabled",
+          "group": "navigation@0"
+        },
+        {
+          "command": "kaijuNC.quickToggle.blockDeleteOff",
+          "when": "editorLangId == gcode && !kaijuNC.quickToggle.blockDeleteEnabled",
+          "group": "navigation@0"
+        },
         {
           "command": "kaijuNC.quickToggle.orphanAlertsOn",
           "when": "editorLangId == gcode && kaijuNC.quickToggle.orphanAlertsEnabled",

@@ -4,7 +4,6 @@ const vscode = require("vscode");
 const { getAliasModeState } = require("../kaijuAlias");
 const { getAliasOptions } = require("../kaijuAlias/options");
 const { getGCodeDialectProfiles } = require("../MetaGCodeDialect");
-const { registerGCodeProfileEditor, reloadConfiguredGCodeDialectProfiles } = require("./profileEditor");
 const { registerMachineProfileEditor } = require("./machineProfileEditor");
 const { registerMachinePicker, describeType, isLatheType } = require("./machinePicker");
 const {
@@ -32,8 +31,6 @@ const ALIAS_STATUS_COLORS = {
 
 function registerKaijuMachineMode(context) {
 	initializeMachineMode(context);
-	const profileLoadError = reloadConfiguredGCodeDialectProfiles(getActiveDocument());
-	if (profileLoadError) vscode.window.showWarningMessage(`KAIJU could not load custom G-code profiles: ${profileLoadError}`);
 	for (const profile of Object.values(MACHINE_MODE_PROFILES)) {
 		context.subscriptions.push(vscode.commands.registerCommand(`kaijuNC.machineMode.${profile.id}`, async () => {
 			const document = getActiveDocument();
@@ -52,8 +49,10 @@ function registerKaijuMachineMode(context) {
 				: `KAIJU fallback G-code profile set to ${selected.label}.`);
 		}));
 	}
-	registerGCodeProfileEditor(context);
 	registerMachineProfileEditor(context);
+	// The old G-code Profile editor's command opens its replacement.
+	context.subscriptions.push(vscode.commands.registerCommand("kaijuNC.gCodeDialect.manage", () =>
+		vscode.commands.executeCommand("kaijuNC.machineProfiles.manage", { tab: "controls" })));
 	registerMachinePicker(context);
 	registerMachineModeStatusBar(context);
 	void announceCurrentMachineMigration();
@@ -97,17 +96,11 @@ function registerMachineModeStatusBar(context) {
 			if (event.document === getActiveDocument()) update();
 		}),
 		vscode.workspace.onDidChangeConfiguration(event => {
-			if (event.affectsConfiguration("kaijuNC.gCodeDialect.customProfiles")) {
-				const profileLoadError = reloadConfiguredGCodeDialectProfiles(getActiveDocument());
-				if (profileLoadError) vscode.window.showWarningMessage(`KAIJU could not load custom G-code profiles: ${profileLoadError}`);
-				notifyMachineProfilesChanged();
-			}
 			if (event.affectsConfiguration("kaijuNC.machineProfiles")) notifyMachineProfilesChanged();
 			if (event.affectsConfiguration("kaijuNC.gCodeDialect.defaultProfile")) notifyMachineProfilesChanged();
 			if (
 				event.affectsConfiguration("kaijuNC.chronoblade.machineMode")
 				|| event.affectsConfiguration("kaijuNC.gCodeDialect.defaultProfile")
-				|| event.affectsConfiguration("kaijuNC.gCodeDialect.customProfiles")
 				|| event.affectsConfiguration("kaijuNC.machineProfiles")
 				|| event.affectsConfiguration("kaijuNC.alias")
 				|| event.affectsConfiguration("kaijuNC.display.statusBarModeColors")

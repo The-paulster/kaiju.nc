@@ -62,6 +62,11 @@ flowchart TD
 	senseHover --> motion[MetaMotionEngine.js]
 	senseStatus --> motion
 	senseStatus --> machine
+	senseStatus --> trace
+	senseStatus --> senseOccurrence[kaijuSense/occurrence.js]
+	senseHover --> senseOccurrence
+	senseMacroHistory --> senseOccurrence
+	senseOccurrence --> trace
 	senseStatus --> senseOptions[kaijuSense/options.js]
 	senseOptions --> machine
 	senseFork --> text
@@ -71,6 +76,7 @@ flowchart TD
 	alert --> text
 	alert --> machine
 	alert --> motion
+	alert --> trace
 	alert --> alertOptions[kaijuAlert/options.js]
 	alert --> macroInspection[MetaMacroInspection.js]
 	alert --> orphanOptions[kaijuOrphanKiller/options.js]
@@ -122,7 +128,6 @@ flowchart TD
 
 	machineFeature --> machine
 	machineFeature --> dialect
-	machineFeature --> profileEditor[kaijuMachineMode/profileEditor.js]
 	machineFeature --> machineProfileEditor[kaijuMachineMode/machineProfileEditor.js]
 	machineFeature --> machinePicker[kaijuMachineMode/machinePicker.js]
 	machineProfileEditor --> bindingTable[kaijuMachineMode/bindingTable.js]
@@ -133,11 +138,8 @@ flowchart TD
 	machine --> presets
 	machineProfileEditor --> machine
 	machineProfileEditor --> dialect
-	machineProfileEditor --> profileEditor
 	machineFeature --> alias
 	machineFeature --> aliasOptions[kaijuAlias/options.js]
-	profileEditor --> dialect
-	profileEditor --> machine
 
 	motion --> text
 	motion --> macro
@@ -151,17 +153,16 @@ flowchart TD
 	vision --> webviewSecurity
 	orphan --> webviewSecurity
 	warpaint --> webviewSecurity
-	profileEditor --> webviewSecurity
 	senseMacroHistory --> webviewSecurity
 	trace --> text
 	trace --> macro
+	trace --> machine
 	macro --> text
 	tool --> macro
 	tool --> text
 	motion --> canned[MetaCannedCycles/index.js]
 	motion --> cycleCommon[MetaCannedCycles/mill/common.js]
 	dialect --> canned
-	profileEditor --> canned
 	codex --> canned
 	canned --> drilling[MetaCannedCycles/mill/drilling.js]
 	drilling --> cycleCommon
@@ -220,9 +221,9 @@ flowchart LR
 - `MetaGCodeDialect.js` maps profile-specific G-code patterns to stable shared
   motion/modal operations before `MetaMotionEngine.js` applies them. Every
   profile exposes independent mill and lathe keybinding tables with explicit
-  unbound operation slots. `kaijuMachineMode/profileEditor.js` owns the
-  Settings-backed custom-profile table editor; Meta validates and exposes the
-  resulting profiles to all consumers.
+  unbound operation slots. `kaijuMachineMode/bindingTable.js` edits a machine's
+  own codes; `MetaMachineMode.js` stores them in the machine and Meta validates
+  and exposes the compiled tables to all consumers.
 - `MetaExecutionTrace.js` owns execution-order data and shared Trace-output mapping for Vision and Chronoblade.
 - `kaijuDecomposition` formats `MetaExecutionTrace` occurrences; it does not
   execute a second control-flow pass.

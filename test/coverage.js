@@ -9,9 +9,7 @@ const path = require("node:path");
 
 const root = path.join(__dirname, "..");
 // Files allowed to stay unloaded, each with the reason. Keep this list short.
-const KNOWN_UNLOADED = {
-	"src/kaijuRangefinder/options.js": "empty placeholder; Rangefinder has no settings and nothing requires it"
-};
+const KNOWN_UNLOADED = {};
 const lcovPath = path.join(root, "coverage", "lcov.info");
 const toPosix = file => file.split(path.sep).join("/");
 const testFiles = fs.readdirSync(__dirname).filter(name => name.endsWith(".test.js")).sort().map(name => path.join("test", name));

@@ -5,8 +5,12 @@ const vscode = require("vscode");
 const { EventEmitter } = require("events");
 const {
 	getCommentRanges,
-	maskProtectedRanges
+	maskDeletedBlock,
+	maskProtectedRanges,
+	maskSemicolonComment,
+	findBlockSemicolon
 } = require("./MetaTextRanges");
+const { getBlockDeleteEnabled, getSemicolonMode, onDidChangeMachineMode } = require("./MetaMachineMode");
 const {
 	buildMacroAliasMap,
 	buildInitialMacroDefaults,
@@ -18,10 +22,12 @@ const {
 	readNumericValueToken,
 	resolveMacroReference,
 	getExpressionMacroReferences,
+	getDirectMacroReads,
 	findMacroAssignments,
 	normalizeMacro,
 	resolveMacroAlias,
-	setMacroValue
+	setMacroValue,
+	memoizeByText
 } = require("./MetaMacroEngine");
 
 const DEFAULT_DEBOUNCE_MS = 350;
@@ -31,6 +37,14 @@ const DEFAULT_COMPARISON_TOLERANCE = 1e-7;
 const traceCache = new Map();
 const pendingRuns = new Map();
 const traceEvents = new EventEmitter();
+const traceObservers = new Map();
+let observerCount = 0;
+// Per finished trace: the settings signature and document inputs it used.
+const runDetails = new WeakMap();
+const TRACE_SLICE_MS = 12;
+const STEPS_PER_CLOCK_CHECK = 64;
+// The latest detailed trace only: its per-occurrence entries are large.
+let detailedTrace;
 
 function registerExecutionTrace(context) {
 	const scheduleActive = (options) => {
@@ -53,9 +67,29 @@ function registerExecutionTrace(context) {
 			if (event.affectsConfiguration("kaijuNC.trace")) {
 				scheduleActive({ force: true });
 			}
+			if (event.affectsConfiguration("kaijuNC.machineProfiles.blockDelete")) {
+				// Every cached trace may now be wrong, not only the active one.
+				for (const trace of [...traceCache.values()]) clearExecutionTrace(trace.document);
+				scheduleActive({ force: true });
+			}
 		}),
+		onDidChangeMachineMode(document => retraceIfSettingsChanged(document)),
 		{ dispose: () => disposeExecutionTraceService() }
 	);
+}
+
+// A machine change can change what ";" means, so a trace from other settings
+// is dropped. Other documents are retraced when they become active.
+function retraceIfSettingsChanged(document) {
+	const key = document.uri.toString();
+	const current = traceCache.get(key);
+	if (!current) return;
+	const signature = current.status === "running" ? pendingRuns.get(key)?.signature : runDetails.get(current)?.signature;
+	// A run that hasn't started will read the current settings.
+	if (signature === undefined || signature === getRunSignature(document)) return;
+	clearExecutionTrace(document);
+	const editor = vscode.window.activeTextEditor;
+	if (editor && editor.document === document) scheduleExecutionTrace(document);
 }
 
 function scheduleExecutionTrace(document, { force = false } = {}) {
@@ -67,32 +101,150 @@ function scheduleExecutionTrace(document, { force = false } = {}) {
 	const existing = pendingRuns.get(key);
 	const current = traceCache.get(key);
 
-	// Trace-state notifications are synchronous. A consumer that refreshes while
-	// the initial "running" state is announced must not restart that same run.
-	if (!force && existing && current && current.status === "running" && current.version === document.version) {
+	// Nothing to redo: this version is already traced, or being traced, with the
+	// same settings. Trace-state notifications are synchronous, so this also
+	// stops a consumer that refreshes on "running" from restarting that run.
+	if (!force && current && current.document === document && current.version === document.version) {
+		if (current.status === "running") {
+			if (existing && (existing.signature === undefined || existing.signature === getRunSignature(document))) return;
+		} else if (runDetails.get(current)?.signature === getRunSignature(document)) {
+			return;
+		}
+	}
+
+	cancelPendingRun(key);
+	const pending = {
+		timer: undefined,
+		immediate: undefined,
+		// Set once the run starts; until then it will read current settings.
+		signature: undefined,
+		// The last finished trace, in case the edit changes nothing it read.
+		previous: force ? undefined : existing ? existing.previous : current && current.status !== "running" ? current : undefined
+	};
+	pending.timer = setTimeout(() => startPassiveRun(document, key, pending), getExecutionTraceOptions(document).debounceMs);
+	pendingRuns.set(key, pending);
+	setTraceState(key, { status: "running", version: document.version, document });
+}
+
+function cancelPendingRun(key) {
+	const pending = pendingRuns.get(key);
+	if (!pending) return;
+	clearTimeout(pending.timer);
+	clearImmediate(pending.immediate);
+	pendingRuns.delete(key);
+}
+
+function startPassiveRun(document, key, pending) {
+	const version = document.version;
+	pending.signature = getRunSignature(document);
+	const inputs = readTraceInputs(document);
+	const details = { signature: pending.signature, inputs };
+	const publish = trace => {
+		pendingRuns.delete(key);
+		runDetails.set(trace, details);
+		setTraceState(key, trace);
+	};
+
+	const previous = pending.previous;
+	const previousDetails = previous && previous.document === document ? runDetails.get(previous) : undefined;
+	if (previousDetails && previousDetails.signature === details.signature && sameTraceInputs(previousDetails.inputs, inputs)) {
+		// Only comments or trailing blanks changed: every result, and every
+		// observer's findings, still hold.
+		publish({ ...previous, version });
 		return;
 	}
 
-	if (existing) {
-		clearTimeout(existing.timer);
-	}
-
-	const options = getExecutionTraceOptions(document);
-	const timer = setTimeout(() => {
-		pendingRuns.delete(key);
-		const trace = buildExecutionTrace(document, options);
-
-		// The document may have changed while this debounced run was pending.
-		if (document.version !== trace.version) {
+	const observers = startTraceObservers(document);
+	const run = startExecutionTrace(document, { ...getExecutionTraceOptions(document), visitLine: observers.visitLine, recordPath: true, inputs });
+	// Run in short slices so typing is never blocked by a long program.
+	const continueRun = () => {
+		pending.immediate = undefined;
+		if (document.version !== version) {
+			pendingRuns.delete(key);
 			scheduleExecutionTrace(document);
 			return;
 		}
+		if (!run.advance(TRACE_SLICE_MS)) {
+			pending.immediate = setImmediate(continueRun);
+			return;
+		}
+		publish(run.finish());
+		observers.finish(traceCache.get(key));
+	};
+	continueRun();
+}
 
-		setTraceState(key, trace);
-	}, options.debounceMs);
+// Everything besides the document that a passive run's results depend on.
+function getRunSignature(document) {
+	const { maxExecutionSteps, comparisonTolerance } = getExecutionTraceOptions(document);
+	const parts = [maxExecutionSteps, comparisonTolerance, getBlockDeleteEnabled(document), getSemicolonMode(document)];
+	for (const observer of traceObservers.values()) {
+		let signature = "";
+		try {
+			signature = observer.getSignature ? observer.getSignature(document) : "";
+		} catch (error) {
+			console.error("KAIJU trace observer failed", error);
+		}
+		parts.push(observer.id, signature);
+	}
+	return JSON.stringify(parts);
+}
 
-	pendingRuns.set(key, { timer });
-	setTraceState(key, { status: "running", version: document.version, document });
+// What a trace reads from the document: code without comments, and the macro
+// aliases and defaults that header comments declare.
+function readTraceInputs(document) {
+	const macroAliases = buildMacroAliasMap(document);
+	return {
+		sourceMaskedLines: getMaskedLines(document),
+		macroAliases,
+		macroDefaults: buildInitialMacroDefaults(document, macroAliases)
+	};
+}
+
+// Leading text is compared exactly: findings underline by column.
+function sameTraceInputs(left, right) {
+	return left.sourceMaskedLines.length === right.sourceMaskedLines.length
+		&& left.sourceMaskedLines.every((line, index) => line === right.sourceMaskedLines[index]
+			|| line.trimEnd() === right.sourceMaskedLines[index].trimEnd())
+		&& JSON.stringify([...left.macroAliases]) === JSON.stringify([...right.macroAliases])
+		&& JSON.stringify([...left.macroDefaults]) === JSON.stringify([...right.macroDefaults]);
+}
+
+// Let a consumer follow the passive trace's executed lines instead of running
+// its own trace. `factory(document)` is called per run and returns
+// { visitLine(lineNumber, effectiveCodeLine), finish(trace) }, or undefined.
+// A run is spread over several turns and may be abandoned before `finish`.
+// `getSignature(document)` names the settings the observer depends on; while it
+// and the code are unchanged, the previous run (and its findings) are kept.
+function addTraceObserver(factory, { getSignature } = {}) {
+	traceObservers.set(factory, { id: ++observerCount, getSignature });
+	return { dispose: () => traceObservers.delete(factory) };
+}
+
+// An observer that throws is dropped for the run; it can't break the trace.
+function startTraceObservers(document) {
+	const active = new Set();
+	const guard = (observer, action) => {
+		try {
+			return action();
+		} catch (error) {
+			active.delete(observer);
+			console.error("KAIJU trace observer failed", error);
+			return undefined;
+		}
+	};
+	for (const factory of traceObservers.keys()) {
+		const observer = guard(undefined, () => factory(document));
+		if (observer) active.add(observer);
+	}
+	return {
+		visitLine: active.size ? (lineNumber, codeLine) => {
+			for (const observer of active) guard(observer, () => observer.visitLine(lineNumber, codeLine));
+		} : undefined,
+		finish: trace => {
+			for (const observer of active) guard(observer, () => observer.finish(trace));
+		}
+	};
 }
 
 function getExecutionTrace(document) {
@@ -115,25 +267,18 @@ function clearExecutionTrace(document) {
 	}
 
 	const key = document.uri.toString();
-	const pending = pendingRuns.get(key);
-
-	if (pending) {
-		clearTimeout(pending.timer);
-		pendingRuns.delete(key);
-	}
-
+	cancelPendingRun(key);
 	traceCache.delete(key);
+	if (detailedTrace && detailedTrace.document === document) detailedTrace = undefined;
 	traceEvents.emit("change", document);
 }
 
 function disposeExecutionTraceService() {
-	for (const pending of pendingRuns.values()) {
-		clearTimeout(pending.timer);
-	}
-
-	pendingRuns.clear();
+	for (const key of [...pendingRuns.keys()]) cancelPendingRun(key);
+	detailedTrace = undefined;
 	traceCache.clear();
 	traceEvents.removeAllListeners();
+	traceObservers.clear();
 }
 
 function setTraceState(key, trace) {
@@ -151,6 +296,41 @@ function getExecutionTraceOptions(document) {
 }
 
 function buildExecutionTrace(document, options = {}) {
+	const run = startExecutionTrace(document, options);
+	run.advance();
+	return run.finish();
+}
+
+// One detailed trace shared by the reports (Vision, Chronoblade, Decomposition,
+// Macro Hunter). Reused while the document and inputs are unchanged and it has
+// the data asked for. Treat it as read-only; attachTraceOutputLines is safe to
+// repeat because it derives the same lines from the same trace.
+function getDetailedExecutionTrace(document, options = {}) {
+	const { includePlaybackData = false, includeDecompositionData = false, includeExecutionEntries = false, ...inputs } = options;
+	const key = JSON.stringify([
+		Object.entries(inputs.initialMacroValues || {}),
+		Object.entries(inputs.initialMacroOverrides || {}),
+		inputs.comparisonTolerance ?? DEFAULT_COMPARISON_TOLERANCE,
+		inputs.maxExecutionSteps ?? getExecutionTraceOptions(document).maxExecutionSteps,
+		getBlockDeleteEnabled(document),
+		getSemicolonMode(document)
+	]);
+	const cached = detailedTrace;
+	if (cached && cached.document === document && cached.version === document.version && cached.key === key
+		&& (cached.playback || !includePlaybackData) && (cached.decomposition || !includeDecompositionData)) {
+		return cached.trace;
+	}
+	const trace = buildExecutionTrace(document, { ...inputs, includePlaybackData, includeDecompositionData, includeExecutionEntries });
+	detailedTrace = {
+		document, version: document.version, key, trace,
+		playback: includePlaybackData, decomposition: includeDecompositionData
+	};
+	return trace;
+}
+
+// A trace that can be advanced in slices. The document must not change between
+// slices; scheduleExecutionTrace abandons the run when it does.
+function startExecutionTrace(document, options = {}) {
 	const configuredMaxExecutionSteps = getExecutionTraceOptions(document).maxExecutionSteps;
 	const traceOptions = {
 		maxExecutionSteps: clampInteger(options.maxExecutionSteps, configuredMaxExecutionSteps, 1, MAX_EXECUTION_STEPS_LIMIT),
@@ -164,15 +344,22 @@ function buildExecutionTrace(document, options = {}) {
 			|| options.includePlaybackData === true
 			|| options.includeDecompositionData === true
 	};
-	const macroAliases = buildMacroAliasMap(document);
+	const inputs = options.inputs || readTraceInputs(document);
+	const macroAliases = inputs.macroAliases;
 	// Mask comments once per trace; loops revisit the same lines many times.
-	const maskedLines = getMaskedLines(document);
+	// With block delete on, deleted blocks are blank for control flow too.
+	const blockDelete = getBlockDeleteEnabled(document);
+	const sourceMaskedLines = inputs.sourceMaskedLines;
+	const maskedLines = blockDelete ? sourceMaskedLines.map(maskDeletedBlock) : sourceMaskedLines;
 	const context = {
 		document,
 		maskedLines,
+		semicolonComments: getSemicolonMode(document) === "comment",
 		lineSyntax: new Array(document.lineCount),
+		historyPlans: new Map(),
+		stateKeyNames: [],
 		macroAliases,
-		macroValues: buildInitialMacroDefaults(document, macroAliases),
+		macroValues: new Map(inputs.macroDefaults),
 		initialOverrides: new Set(),
 		firstExecutableLine: findFirstExecutableGMLine(document, maskedLines),
 		labels: buildLabelMap(document, maskedLines),
@@ -203,95 +390,171 @@ function buildExecutionTrace(document, options = {}) {
 			setMacroValue(context.macroValues, macro, Number(value), macroAliases);
 		}
 	}
+	const path = options.recordPath === true ? makeExecutionPath(inputs.macroDefaults) : undefined;
 	const initialMacroValues = traceOptions.includePlaybackData ? Object.fromEntries(context.macroValues) : undefined;
 	let lineNumber = 0;
 	let steps = 0;
 	let stopReason = "complete";
 	let arrivedByJump = false;
+	let pausedAtStep = -1;
+	const lineCount = document.lineCount;
 
-	try {
-		while (lineNumber < document.lineCount) {
-			if (++steps > traceOptions.maxExecutionSteps) {
-				addProblem(context, lineNumber, `Stopped after ${traceOptions.maxExecutionSteps} execution steps.`);
-				stopReason = "capped";
-				break;
-			}
+	// Runs until done (true), or until the time budget is used (false).
+	function advance(budgetMs = Infinity) {
+		const deadline = performance.now() + budgetMs;
+		try {
+			while (lineNumber < lineCount) {
+				if (steps % STEPS_PER_CLOCK_CHECK === 0 && steps !== pausedAtStep && performance.now() >= deadline) {
+					pausedAtStep = steps;
+					return false;
+				}
+				if (++steps > traceOptions.maxExecutionSteps) {
+					addProblem(context, lineNumber, `Stopped after ${traceOptions.maxExecutionSteps} execution steps.`);
+					stopReason = "capped";
+					break;
+				}
 
-			// A line can only be revisited through a jump (GOTO, END, a skipped
-			// branch), so endless-loop detection only needs to look there.
-			if (arrivedByJump) {
-				const stateKey = makeExecutionStateKey(context.macroValues);
-				const previousStates = context.lineStates.get(lineNumber) || new Set();
-				if (previousStates.has(stateKey)) {
-					addProblem(context, lineNumber, "Stopped after reaching this line again with the same macro values.");
+				// A line can only be revisited through a jump (GOTO, END, a skipped
+				// branch), so endless-loop detection only needs to look there.
+				if (arrivedByJump) {
+					const stateKey = makeExecutionStateKey(context);
+					const previousStates = context.lineStates.get(lineNumber) || new Set();
+					if (previousStates.has(stateKey)) {
+						addProblem(context, lineNumber, "Stopped after reaching this line again with the same macro values.");
+						stopReason = "repeating";
+						break;
+					}
+					previousStates.add(stateKey);
+					context.lineStates.set(lineNumber, previousStates);
+				}
+
+				const codeLine = context.maskedLines[lineNumber];
+				const macroValuesBeforeLine = traceOptions.includePlaybackData
+					? new Map(context.macroValues)
+					: undefined;
+				const control = executeControlLine(codeLine, lineNumber, context);
+				const assignments = control.handled
+					? control.assignments || []
+					: applyAssignments(codeLine, lineNumber, context);
+				const effectiveCodeLine = control.effectiveCodeLine === undefined ? codeLine : control.effectiveCodeLine;
+				// An expression the control would alarm on (division by zero) stops
+				// execution exactly like a #3000 alarm.
+				const alarmReason = context.pendingAlarmReason;
+				context.pendingAlarmReason = undefined;
+				const macroAlarm = Boolean(alarmReason)
+					|| (control.handled ? control.terminal === true : isMacroAlarmLine(effectiveCodeLine));
+				const programEnd = !macroAlarm && isProgramEndLine(effectiveCodeLine);
+
+				recordLineMacroValues(codeLine, lineNumber, context, assignments);
+				if (path) recordPathStep(path, lineNumber, codeLine, effectiveCodeLine);
+				// Streams executed lines to a consumer that needs no stored entries.
+				if (options.visitLine) options.visitLine(lineNumber, effectiveCodeLine);
+				const deletedBlock = codeLine !== sourceMaskedLines[lineNumber] && !codeLine.replace(/;/g, "").trim();
+				if (traceOptions.includeExecutionEntries && !deletedBlock) {
+					recordExecutionEntry(
+						document.lineAt(lineNumber).text,
+						codeLine,
+						effectiveCodeLine,
+						lineNumber,
+						context,
+						macroValuesBeforeLine,
+						control,
+						assignments,
+						alarmReason ? { macroAlarm, programEnd, alarmReason } : { macroAlarm, programEnd }
+					);
+				}
+
+				if (control.repeating) {
 					stopReason = "repeating";
 					break;
 				}
-				previousStates.add(stateKey);
-				context.lineStates.set(lineNumber, previousStates);
-			}
+				if (control.flowError || macroAlarm || programEnd) {
+					stopReason = control.flowError ? "error" : macroAlarm ? "terminal" : "complete";
+					break;
+				}
 
-			const codeLine = context.maskedLines[lineNumber];
-			const macroValuesBeforeLine = traceOptions.includePlaybackData || traceOptions.includeDecompositionData
-				? new Map(context.macroValues)
-				: undefined;
-			const control = executeControlLine(codeLine, lineNumber, context);
-			const assignments = control.handled
-				? control.assignments || []
-				: applyAssignments(codeLine, lineNumber, context);
-			const effectiveCodeLine = control.effectiveCodeLine === undefined ? codeLine : control.effectiveCodeLine;
-			// An expression the control would alarm on (division by zero) stops
-			// execution exactly like a #3000 alarm.
-			const alarmReason = context.pendingAlarmReason;
-			context.pendingAlarmReason = undefined;
-			const macroAlarm = Boolean(alarmReason)
-				|| (control.handled ? control.terminal === true : isMacroAlarmLine(effectiveCodeLine));
-			const programEnd = !macroAlarm && isProgramEndLine(effectiveCodeLine);
-
-			recordLineMacroValues(codeLine, lineNumber, context, assignments);
-			if (traceOptions.includeExecutionEntries) {
-				recordExecutionEntry(
-					document.lineAt(lineNumber).text,
-					codeLine,
-					effectiveCodeLine,
-					lineNumber,
-					context,
-					macroValuesBeforeLine,
-					control,
-					assignments,
-					alarmReason ? { macroAlarm, programEnd, alarmReason } : { macroAlarm, programEnd }
-				);
+				arrivedByJump = control.nextLine !== undefined;
+				lineNumber = control.nextLine === undefined ? lineNumber + 1 : control.nextLine;
 			}
-
-			if (control.repeating) {
-				stopReason = "repeating";
-				break;
-			}
-			if (control.flowError || macroAlarm || programEnd) {
-				stopReason = control.flowError ? "error" : macroAlarm ? "terminal" : "complete";
-				break;
-			}
-
-			arrivedByJump = control.nextLine !== undefined;
-			lineNumber = control.nextLine === undefined ? lineNumber + 1 : control.nextLine;
+		} catch (error) {
+			addProblem(context, lineNumber, `Trace error: ${error.message || String(error)}`);
+			stopReason = "error";
 		}
-	} catch (error) {
-		addProblem(context, lineNumber, `Trace error: ${error.message || String(error)}`);
-		stopReason = "error";
+		return true;
 	}
 
-	return {
-		document,
-		version: document.version,
-		steps,
-		stopReason,
-		status: stopReason === "complete" ? (context.assumptions.size ? "assumed" : "ready") : stopReason,
-		lineMacroHistories: context.lineMacroHistories,
-		...(traceOptions.includePlaybackData ? { initialMacroValues } : {}),
-		executionEntries: context.executionEntries,
-		assumptions: context.assumptions,
-		problems: context.problems
-	};
+	function finish() {
+		// Trace reads an unknown macro as zero; whoever replays the path must too.
+		if (path) for (const macro of context.assumptions.keys()) if (!path.initialMacroValues.has(macro)) path.initialMacroValues.set(macro, 0);
+		return {
+			document,
+			...(path ? { executionPath: path } : {}),
+			version: document.version,
+			blockDelete,
+			steps,
+			stopReason,
+			status: stopReason === "complete" ? (context.assumptions.size ? "assumed" : "ready") : stopReason,
+			lineMacroHistories: context.lineMacroHistories,
+			...(traceOptions.includePlaybackData ? { initialMacroValues } : {}),
+			executionEntries: context.executionEntries,
+			assumptions: context.assumptions,
+			problems: context.problems
+		};
+	}
+
+	return { advance, finish };
+}
+
+// The executed lines in order, small enough to keep for a million steps. Each
+// step is lineNumber * PATH_VARIANTS + variant; variant 0 is the whole source
+// line, others index the line's selected branch texts. `straightSteps` is how
+// many leading steps ran in plain source order. Immutable once the run ends.
+const PATH_VARIANTS = 8;
+
+function makeExecutionPath(macroDefaults) {
+	return { steps: [], variants: new Map(), straightSteps: 0, initialMacroValues: new Map(macroDefaults), index: undefined };
+}
+
+function recordPathStep(path, lineNumber, codeLine, effectiveCodeLine) {
+	let variant = 0;
+	if (effectiveCodeLine !== codeLine) {
+		let texts = path.variants.get(lineNumber);
+		if (!texts) path.variants.set(lineNumber, texts = [undefined]);
+		variant = texts.indexOf(effectiveCodeLine);
+		if (variant < 0) variant = texts.push(effectiveCodeLine) - 1;
+	}
+	if (path.straightSteps === path.steps.length && lineNumber === path.steps.length && variant === 0) path.straightSteps++;
+	path.steps.push(lineNumber * PATH_VARIANTS + variant);
+}
+
+// { lineNumber, text }; text is undefined when the whole source line ran.
+function getPathStep(path, step) {
+	const packed = path.steps[step];
+	const variant = packed % PATH_VARIANTS;
+	const lineNumber = (packed - variant) / PATH_VARIANTS;
+	return { lineNumber, text: variant ? path.variants.get(lineNumber)[variant] : undefined };
+}
+
+// One run of a source line in a finished passive trace: { step, occurrence,
+// count }, occurrence being 0-based and clamped. Undefined if it never ran.
+function getLineOccurrence(trace, lineNumber, occurrence = 0) {
+	const path = trace && trace.executionPath;
+	if (!path) return undefined;
+	const lineOf = packed => Math.floor(packed / PATH_VARIANTS);
+	if (!path.index) {
+		path.index = new Map();
+		path.steps.forEach((packed, step) => {
+			const entry = path.index.get(lineOf(packed));
+			if (entry) entry.count++;
+			else path.index.set(lineOf(packed), { first: step, count: 1 });
+		});
+	}
+	const entry = path.index.get(lineNumber);
+	if (!entry) return undefined;
+	const wanted = Math.max(0, Math.min(occurrence, entry.count - 1));
+	let step = entry.first;
+	for (let left = wanted; left > 0;) if (lineOf(path.steps[++step]) === lineNumber) left--;
+	return { step, occurrence: wanted, count: entry.count };
 }
 
 function recordExecutionEntry(sourceLine, codeLine, effectiveCodeLine, lineNumber, context, macroValuesBeforeLine, control, assignments, termination) {
@@ -369,7 +632,9 @@ function getExplicitDecimalPrecision(expression) {
 }
 
 function renderTraceLine(line, context) {
-	const text = String(line || "");
+	const source = String(line || "");
+	const semicolon = context.semicolonComments ? findBlockSemicolon(source) : -1;
+	const text = semicolon === -1 ? source : source.slice(0, semicolon);
 	const commentRanges = getCommentRanges(text).sort((left, right) => left.start - right.start);
 	const parts = [];
 	let cursor = 0;
@@ -381,6 +646,7 @@ function renderTraceLine(line, context) {
 	}
 
 	parts.push(renderTraceCodeSegment(text.slice(cursor), context));
+	if (semicolon !== -1) parts.push(source.slice(semicolon));
 	return parts.join("");
 }
 
@@ -605,9 +871,11 @@ function applyAssignments(codeLine, lineNumber, context) {
 }
 
 function getMaskedLines(document) {
+	const semicolonComments = getSemicolonMode(document) === "comment";
 	const lines = new Array(document.lineCount);
 	for (let lineNumber = 0; lineNumber < document.lineCount; lineNumber++) {
-		lines[lineNumber] = maskProtectedRanges(document.lineAt(lineNumber).text);
+		const masked = maskProtectedRanges(document.lineAt(lineNumber).text);
+		lines[lineNumber] = semicolonComments ? maskSemicolonComment(masked) : masked;
 	}
 	return lines;
 }
@@ -673,7 +941,7 @@ const CONDITION_COMPARISONS = new Set(["EQ", "NE", "GT", "GE", "LT", "LE"]);
 
 // Letter runs outside macro names, with their bracket depth. Compact FANUC
 // text such as #1EQ1 or [#2]LT3AND#4GE5 yields EQ, LT, AND and GE.
-function scanConditionWords(expression) {
+const scanConditionWords = memoizeByText(expression => {
 	const words = [];
 	let depth = 0;
 	for (let index = 0; index < expression.length;) {
@@ -694,7 +962,7 @@ function scanConditionWords(expression) {
 		index++;
 	}
 	return words;
-}
+});
 
 function splitTopLevelConditionWords(expression, keywords) {
 	const splits = scanConditionWords(expression).filter(word => word.depth === 0 && keywords.includes(word.word));
@@ -711,7 +979,7 @@ function splitTopLevelConditionWords(expression, keywords) {
 	return parts;
 }
 
-function splitTopLevelComparison(expression) {
+const splitTopLevelComparison = memoizeByText(expression => {
 	const comparisons = scanConditionWords(expression).filter(word => word.depth === 0 && CONDITION_COMPARISONS.has(word.word));
 	if (!comparisons.length) return undefined;
 	if (comparisons.length > 1) {
@@ -723,9 +991,9 @@ function splitTopLevelComparison(expression) {
 		operator: comparison.word,
 		right: expression.slice(comparison.end).trim()
 	};
-}
+});
 
-function stripBalancedOuterBrackets(text) {
+const stripBalancedOuterBrackets = memoizeByText(text => {
 	let trimmed = String(text || "").trim();
 	while (trimmed.startsWith("[")) {
 		const token = readBracketToken(trimmed, 0);
@@ -733,7 +1001,7 @@ function stripBalancedOuterBrackets(text) {
 		trimmed = trimmed.slice(1, -1).trim();
 	}
 	return trimmed;
-}
+});
 
 // Assignment values. A value KAIJU can't evaluate leaves the macro vacant and
 // records why; division by zero also stops execution, as the control alarms.
@@ -781,17 +1049,11 @@ function captureExpressionMacroValues(expression, context) {
 }
 
 function recordLineMacroValues(codeLine, lineNumber, context, assignments = []) {
-	const macros = new Set([
-		...getExpressionMacroReferences(codeLine, context.macroValues, context.macroAliases),
-		...assignments.map(assignment => assignment.resolvedMacro)
-	]);
-	for (const macro of macros) {
-		const resolved = resolveMacroAlias(macro, context.macroAliases);
+	for (const { resolved, key } of getLineHistoryTargets(codeLine, lineNumber, context, assignments)) {
 		const value = context.macroValues.get(resolved);
 		if (!Number.isFinite(value)) {
 			continue;
 		}
-		const key = `${lineNumber}:${resolved}`;
 		const history = context.lineMacroHistories.get(key) || { count: 0, values: [] };
 		history.count++;
 		if (history.count <= 10) {
@@ -807,6 +1069,34 @@ function recordLineMacroValues(codeLine, lineNumber, context, assignments = []) 
 		}
 		context.lineMacroHistories.set(key, history);
 	}
+}
+
+const NO_HISTORY_TARGETS = Object.freeze([]);
+
+// The macros whose values a line records. Worked out once per line, unless an
+// indirect macro (#[...]) or an unlisted assignment target makes it vary.
+function getLineHistoryTargets(codeLine, lineNumber, context, assignments) {
+	let plan = context.historyPlans.get(lineNumber);
+	if (!plan) {
+		if (!assignments.length && !codeLine.includes("#")) return NO_HISTORY_TARGETS;
+		const reads = getDirectMacroReads(codeLine);
+		plan = reads
+			? { names: new Set(reads), targets: makeHistoryTargets(new Set(reads), lineNumber, context) }
+			: { names: undefined };
+		context.historyPlans.set(lineNumber, plan);
+	}
+	if (plan.names && assignments.every(assignment => plan.names.has(assignment.resolvedMacro))) return plan.targets;
+	return makeHistoryTargets(new Set([
+		...(plan.names || getExpressionMacroReferences(codeLine, context.macroValues, context.macroAliases)),
+		...assignments.map(assignment => assignment.resolvedMacro)
+	]), lineNumber, context);
+}
+
+function makeHistoryTargets(macros, lineNumber, context) {
+	return [...macros].map(macro => {
+		const resolved = resolveMacroAlias(macro, context.macroAliases);
+		return { resolved, key: `${lineNumber}:${resolved}` };
+	});
 }
 
 function getMacroHistory(trace, lineNumber, macro, macroAliases = new Map()) {
@@ -934,8 +1224,8 @@ function findLoopEnd(codeLine) {
 	return match ? { doNumber: match[1] } : undefined;
 }
 
-// Recognize optional-block prefixes without changing source offsets or choosing
-// a controller block-delete switch state. Division elsewhere remains untouched.
+// Recognize optional-block prefixes of blocks that run, without changing source
+// offsets (deleted blocks are already masked). Division elsewhere is untouched.
 function maskBlockSkipPrefix(codeLine) {
 	return String(codeLine || "").replace(/^\s*(?:N\d+\s*)?\/[1-9]?(?!\d)\s*/i,
 		prefix => " ".repeat(prefix.length));
@@ -982,7 +1272,8 @@ function findMatchingEnd(document, startLine, doNumber, maskedLines) {
 // that on the second pass instead of running to the step limit, which is the
 // usual state of a loop that is still being written.
 function isRunawayWhile(lineNumber, whileStart, condition, context) {
-	const inputs = Object.entries(condition.macroValues).sort(([left], [right]) => left.localeCompare(right));
+	const inputs = Object.entries(condition.macroValues);
+	if (inputs.length > 1) inputs.sort(([left], [right]) => left < right ? -1 : left > right ? 1 : 0);
 	const key = JSON.stringify(inputs);
 	const previous = context.whileConditionInputs.get(lineNumber);
 	context.whileConditionInputs.set(lineNumber, key);
@@ -1077,8 +1368,19 @@ function skipWhitespace(text, index) {
 	return index;
 }
 
-function makeExecutionStateKey(macroValues) {
-	return [...macroValues.entries()].filter(([, value]) => Number.isFinite(value)).sort(([a], [b]) => a.localeCompare(b)).map(([macro, value]) => `${macro}=${value}`).join("|");
+// Macro names rarely change between jumps, so their sorted order is kept.
+function makeExecutionStateKey(context) {
+	const { macroValues } = context;
+	let names = context.stateKeyNames;
+	if (names.length !== macroValues.size || !names.every(name => macroValues.has(name))) {
+		names = context.stateKeyNames = [...macroValues.keys()].sort();
+	}
+	let key = "";
+	for (const name of names) {
+		const value = macroValues.get(name);
+		if (Number.isFinite(value)) key += `${name}=${value}|`;
+	}
+	return key;
 }
 
 function attachTraceOutputLines(trace, decompositionLines) {
@@ -1115,11 +1417,15 @@ function clampNumber(value, fallback, min) {
 }
 
 module.exports = {
+	getPathStep,
+	getLineOccurrence,
 	registerExecutionTrace,
 	scheduleExecutionTrace,
 	getExecutionTrace,
 	onDidChangeExecutionTrace,
+	addTraceObserver,
 	buildExecutionTrace,
+	getDetailedExecutionTrace,
 	buildConditionalStructures,
 	getMacroHistory,
 	attachTraceOutputLines
