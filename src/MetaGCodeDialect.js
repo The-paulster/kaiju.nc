@@ -1,5 +1,6 @@
 // Role: map controller-specific G/M words to stable KAIJU motion/modal
 // operations. Keep calculation and modal state updates in MetaMotionEngine.
+const { createHash } = require("crypto");
 const { getCycleOperationDefinitions, getDefaultCycleBindings } = require("./MetaCannedCycles");
 const G_CODE_OPERATIONS = Object.freeze({
 	MOTION_RAPID: "motion.rapid",
@@ -213,6 +214,10 @@ const BUILT_IN_G_CODE_DIALECT_PROFILES = Object.freeze({
 
 validateProfiles(BUILT_IN_G_CODE_DIALECT_PROFILES);
 let customGCodeDialectProfiles = Object.freeze({});
+// Compiled machine codes. IDs name their content, so machines in different
+// folders can't overwrite each other and an ID never changes meaning.
+const machineCodesByKey = new Map();
+const machineCodesById = new Map();
 
 function binding(code, options = {}) {
 	const numericCode = Number(code);
@@ -306,7 +311,7 @@ function makeProfile(profile) {
 
 function getGCodeDialectProfile(profileId) {
 	if (!profileId) return BUILT_IN_G_CODE_DIALECT_PROFILES.fanucIso;
-	return customGCodeDialectProfiles[profileId] || BUILT_IN_G_CODE_DIALECT_PROFILES[profileId]
+	return machineCodesById.get(profileId) || customGCodeDialectProfiles[profileId] || BUILT_IN_G_CODE_DIALECT_PROFILES[profileId]
 		|| { id: profileId, label: `Unavailable: ${profileId}`, unavailable: true, bindings: { mill: {}, lathe: {} } };
 }
 
@@ -322,6 +327,45 @@ function setCustomGCodeDialectProfiles(rawProfiles) {
 	const normalized = normalizeCustomGCodeDialectProfiles(rawProfiles);
 	customGCodeDialectProfiles = Object.freeze(Object.fromEntries(normalized.map(profile => [profile.id, profile])));
 	return getGCodeDialectProfiles();
+}
+
+// A machine's own codes are its differences from a built-in set: a missing
+// operation keeps the built-in code and null means "not on this machine".
+// Returns { overrides, profile }, or undefined when nothing differs.
+function compileMachineCodes(baseId, rawBindings, label) {
+	if (rawBindings === undefined || rawBindings === null) return undefined;
+	const base = BUILT_IN_G_CODE_DIALECT_PROFILES[baseId];
+	if (!base) throw new Error(`The built-in codes "${baseId}" are unavailable.`);
+	if (typeof rawBindings !== "object" || Array.isArray(rawBindings) || Object.keys(rawBindings).some(mode => !["mill", "lathe"].includes(mode))) {
+		throw new Error("A machine's codes need mill and lathe tables.");
+	}
+	const key = JSON.stringify([baseId, label, rawBindings]);
+	if (machineCodesByKey.has(key)) return machineCodesByKey.get(key);
+	const overrides = {};
+	const bindings = {};
+	for (const mode of ["mill", "lathe"]) {
+		const source = rawBindings[mode];
+		if (source !== undefined && (!source || typeof source !== "object" || Array.isArray(source))) throw new Error(`A machine's ${mode} codes must be a table.`);
+		const normalized = normalizeBindingSource(source);
+		for (const [operation, value] of Object.entries(normalized)) {
+			const required = G_CODE_OPERATION_DEFINITIONS[operation].mode;
+			if (value && required && required !== mode) throw new Error(`${operation} requires ${required} mode.`);
+		}
+		const changed = Object.fromEntries(Object.entries(normalized).filter(([operation, value]) => JSON.stringify(value) !== JSON.stringify(base.bindings[mode][operation])));
+		bindings[mode] = makeBindingTable(base.bindings[mode], changed);
+		// Includes codes another function took, so the differences stand alone.
+		const differences = Object.entries(bindings[mode]).filter(([operation, value]) => JSON.stringify(value) !== JSON.stringify(base.bindings[mode][operation]));
+		if (differences.length) overrides[mode] = JSON.parse(JSON.stringify(Object.fromEntries(differences)));
+	}
+	let compiled;
+	if (Object.keys(overrides).length) {
+		const id = `machine-codes-${createHash("sha256").update(JSON.stringify([baseId, label, overrides])).digest("hex").slice(0, 24)}`;
+		const profile = machineCodesById.get(id) || Object.freeze({ id, label: `${label} codes`, description: "", schemaVersion: 3, bindings: Object.freeze(bindings) });
+		machineCodesById.set(id, profile);
+		compiled = Object.freeze({ overrides, profile });
+	}
+	machineCodesByKey.set(key, compiled);
+	return compiled;
 }
 
 function normalizeCustomGCodeDialectProfiles(rawProfiles) {
@@ -426,6 +470,13 @@ function resolveGCodeOperations(words, options = {}) {
 	return resolved;
 }
 
+// For a copy of a block that differs only in macro-computed values its matches
+// don't depend on (see MetaMotionEngine.createMotionCheck).
+function copyResolvedOperations(from, to) {
+	const resolved = resolutionCache.get(from);
+	if (resolved) resolutionCache.set(to, resolved);
+}
+
 // Binding tables are replaced, never mutated, when a profile changes, so an
 // index keyed by table identity stays valid for that table's lifetime.
 const bindingIndexes = new WeakMap();
@@ -515,6 +566,7 @@ module.exports = {
 	G_CODE_OPERATION_DEFINITIONS,
 	G_CODE_DIALECT_PROFILES: BUILT_IN_G_CODE_DIALECT_PROFILES,
 	getBuiltInGCodeDialectProfiles,
+	compileMachineCodes,
 	setCustomGCodeDialectProfiles,
 	normalizeCustomGCodeDialectProfiles,
 	createGCodeBinding: binding,
@@ -524,6 +576,7 @@ module.exports = {
 	getPreferredGCodeBinding,
 	getGCodeWordForOperation,
 	formatGCodeBinding,
+	copyResolvedOperations,
 	resolveGCodeOperations,
 	hasGCodeOperation
 };

@@ -11,7 +11,7 @@ const {
 	summarizeVisionRows
 } = require("../MetaMotionEngine");
 const {
-	buildExecutionTrace,
+	getDetailedExecutionTrace,
 	getExecutionTrace,
 	onDidChangeExecutionTrace,
 	scheduleExecutionTrace,
@@ -506,7 +506,7 @@ function makeLiveTraceWarning(traceOrError) {
 
 async function getVisionTrace(document, includePlaybackData = false) {
 	const inputs = getDocumentVisionTraceInputs(document);
-	const trace = buildExecutionTrace(document, {
+	const trace = getDetailedExecutionTrace(document, {
 		initialMacroValues: inputs.initialValues,
 		initialMacroOverrides: inputs.overrides,
 		includeExecutionEntries: true,
@@ -2115,26 +2115,45 @@ function renderVisionHtml(document, mode, options, result) {
 			return plane.iso ? ["x", "y", "z", "c"] : [plane.h, plane.v, "c"];
 		}
 
+		// Extents of the cutting moves plus nearby rapids. A far home move is still
+		// drawn, but does not shrink the part to make room for itself.
 		function makeIsoWorldBox(scene) {
+			const axes = ["x", "y", "z"];
 			const box = { min: { x: Infinity, y: Infinity, z: Infinity }, max: { x: -Infinity, y: -Infinity, z: -Infinity } };
+			// Match project(): an unresolved axis is drawn at zero.
+			const value = (point, axis) => Number.isFinite(Number(point && point[axis])) ? Number(point[axis]) : 0;
 			const include = point => {
-				for (const axis of ["x", "y", "z"]) {
-					// Match project(): an unresolved axis is drawn at zero.
-					const value = Number.isFinite(Number(point && point[axis])) ? Number(point[axis]) : 0;
-					box.min[axis] = Math.min(box.min[axis], value);
-					box.max[axis] = Math.max(box.max[axis], value);
+				for (const axis of axes) {
+					box.min[axis] = Math.min(box.min[axis], value(point, axis));
+					box.max[axis] = Math.max(box.max[axis], value(point, axis));
 				}
 			};
-			for (const row of [...scene.rows, ...scene.cycles]) {
-				for (const point of row.points || []) include(point);
-				if (row.type === "cycle" && !(row.points || []).length) include(row.point || row.end);
+			const other = [];
+			for (const row of scene.rows) {
+				for (const point of row.points || []) {
+					if (row.motionCode === 0) other.push(point);
+					else include(point);
+				}
 			}
-			for (const row of [...scene.toolChanges, ...scene.events]) include(row.point);
+			for (const row of scene.cycles) {
+				for (const point of row.points || []) include(point);
+				if (!(row.points || []).length) include(row.point || row.end);
+			}
+			for (const row of [...scene.toolChanges, ...scene.events]) if (row.point) other.push(row.point);
+			const getSpan = () => Math.max(...axes.map(axis => box.max[axis] - box.min[axis]));
+			if (Number.isFinite(box.min.x)) {
+				const reach = getSpan();
+				const near = { min: { ...box.min }, max: { ...box.max } };
+				for (const point of other) {
+					if (axes.every(axis => value(point, axis) >= near.min[axis] - reach && value(point, axis) <= near.max[axis] + reach)) include(point);
+				}
+			} else other.forEach(include);
 			if (!Number.isFinite(box.min.x)) return undefined;
-			const pad = Math.max(...["x", "y", "z"].map(axis => box.max[axis] - box.min[axis])) * 0.04 || 1;
-			for (const axis of ["x", "y", "z"]) { box.min[axis] -= pad; box.max[axis] += pad; }
+			const pad = getSpan() * 0.04 || 1;
+			for (const axis of axes) { box.min[axis] -= pad; box.max[axis] += pad; }
 			return box;
 		}
+
 
 		function getIsoWcsLabel(code) {
 			return (data.coordinateFrameLabels || {})[code] || code;
@@ -4817,7 +4836,8 @@ function renderVisionHtml(document, mode, options, result) {
 
 			for (const input of document.querySelectorAll("[data-offset-zero]:checked")) {
 				const code = input.closest("[data-offset-code]").getAttribute("data-offset-code");
-				const offset = data.workFrameDisplayOffsets[code];
+				// The program's own offset wins over the panel's starting value.
+				const offset = (data.workFrameOrigins || {})[code] || data.workFrameDisplayOffsets[code];
 				const origin = project({
 					x: data.options.xAxisMode === "diameter" ? offset.x / 2 : offset.x,
 					y: offset.y,

@@ -51,16 +51,66 @@ test("subprograms that return with M99 inherit their feed and aren't flagged", (
 	assert.equal(mainAndSub[0].range.start.line, 1);
 });
 
-test("the feed check follows its setting and shares one pass with the arc check", () => {
+test("the feed check follows the executed path, not the order of the text", () => {
+	const lines = source => diagnosticsFor(source, "missingFeed").map(warning => warning.range.start.line);
+	assert.deepEqual(lines("GOTO10\nN20 G1 X1.\nM30\nN10 F100.\nGOTO20"), [], "F below the move runs first");
+	assert.deepEqual(lines("GOTO10\nF100.\nN10 G1 X1.\nM30"), [2], "a skipped F sets nothing");
+	assert.deepEqual(lines("#1=1\nIF[#1EQ1]THEN\nF100.\nELSE\nG1 X5.\nENDIF\nG1 X1.\nM30"), [], "the branch not taken isn't checked");
+	assert.deepEqual(lines("#1=0\nIF[#1EQ1]THEN\nF100.\nENDIF\nG1 X1.\nM30"), [4]);
+	assert.deepEqual(lines("G0 X0\nM30\nG1 X1."), [], "text after M30 isn't run");
+	assert.deepEqual(lines("#1=0\nWHILE[#1LT3]DO1\nG1 X1. F0\n#1=#1+1\nEND1\nM30"), [2], "a loop reports a line once");
+	const inline = "#1=0\nIF[#1EQ1]THEN F100. ELSE G1 X1.\nM30";
+	const inlineWarnings = diagnosticsFor(inline, "missingFeed");
+	assert.equal(inlineWarnings.length, 1);
+	assert.equal(underlined(inline, inlineWarnings[0]), "G1");
+});
+
+test("the arc check follows the executed path, not the order of the text", () => {
+	configurationValues.set("kaijuNC.chronoblade.machineMode", "mill");
+	try {
+		const lines = source => diagnosticsFor("G17 G90 G94 F100.\n" + source, undefined)
+			.filter(warning => /^Illegal arc:/.test(warning.message)).map(warning => warning.range.start.line);
+		assert.deepEqual(lines("G0 X0 Y0\nGOTO10\nG0 X50.\nN10 G2 X10. Y0 R5.\nM30"), [], "a skipped move doesn't shift the arc's start");
+		assert.deepEqual(lines("G0 X0 Y0\nGOTO10\nN20 G2 X10. Y0 R5.\nM30\nN10 G0 X50.\nGOTO20"), [3], "the move that ran first does");
+		assert.deepEqual(lines("G0 X0 Y0\n#1=0\nWHILE[#1LT2]DO1\nG2 X10. Y0 R[5-#1]\nG0 X0 Y0\n#1=#1+1\nEND1\nM30"), [4], "a bad pass of a loop is found, once");
+		assert.deepEqual(lines("G0 X0 Y0\nM30\nG2 X10. Y0 R1."), [], "text after M30 isn't run");
+	} finally {
+		configurationValues.delete("kaijuNC.chronoblade.machineMode");
+	}
+});
+
+test("live, motion findings come from the one passive trace", async () => {
+	const trace = require("../src/MetaExecutionTrace");
+	const calls = [];
+	const bad = trace.addTraceObserver(() => ({ visitLine() { throw new Error("observer"); }, finish() {} }));
+	const good = trace.addTraceObserver(() => ({ visitLine: line => calls.push(line), finish: result => calls.push(result.status) }));
+	const originalError = console.error;
+	console.error = () => {};
+	try {
+		trace.scheduleExecutionTrace(makeDocument("GOTO10\nG0 X1.\nN10 M30", { uri: "observed.nc" }));
+		await new Promise(resolve => setTimeout(resolve, 600));
+		assert.deepEqual(calls, [0, 2, "ready"], "a failing observer doesn't affect the trace or other observers");
+	} finally {
+		console.error = originalError;
+		bad.dispose();
+		good.dispose();
+	}
+});
+
+test("a feed computed from an assumed-zero macro isn't called F0", () => {
+	assert.equal(diagnosticsFor("#10=#5*2\nG1 X1. F#10\nM30", "missingFeed").length, 0);
+	assert.equal(diagnosticsFor("#10=0\nG1 X1. F#10\nM30", "missingFeed").length, 1);
+	assert.equal(diagnosticsFor("#10=#5\nG1 X1. F0\nM30", "missingFeed").length, 1);
+});
+
+test("the feed check follows its setting", () => {
 	configurationValues.set("kaijuNC.alerts.missingFeed.enabled", false);
 	try {
 		assert.equal(diagnosticsFor("G1 X1.\nM30", "missingFeed").length, 0);
 	} finally {
 		configurationValues.delete("kaijuNC.alerts.missingFeed.enabled");
 	}
-	const result = motion.analyzeDocumentMotionChecks(makeDocument("G0 X0 Y0\nG2 X10. Y0 R4.\nM30"), MILL, { arcs: true });
-	assert.equal(result.missingFeeds.length, 0, "the feed check only runs when asked for");
-	assert.equal(result.arcs.get(1).validation.valid, false);
+	assert.equal(motion.analyzeArcsInDocument(makeDocument("G0 X0 Y0\nG2 X10. Y0 R4.\nM30"), MILL).get(1).validation.valid, false);
 	assert.deepEqual([...motion.analyzeArcsInDocument(makeDocument("G0 X0 Y0\nG2 X10. Y0 R4.\nM30"), MILL).keys()], [1]);
 });
 
@@ -101,18 +151,24 @@ test(",R corner rounding and ,C chamfer are their own words, not the arc radius 
 	const arcs = motion.analyzeArcsInDocument(document, MILL);
 	assert.equal(arcs.get(3).validation.valid, true, "the arc uses R10., not ,R1.");
 	const rows = motion.analyzeVisionRange(document, undefined, MILL).rows.filter(row => row.warnings && row.warnings.some(text => /corner/.test(text)));
-	assert.equal(rows.length, 2, "both moves say the corner isn't applied");
-	const notes = diagnosticsFor("G1 X10. ,R2. F100.\nX20. Y10.", "notSimulated");
-	assert.equal(notes.length, 1);
-	assert.match(notes[0].message, /,R2\. rounds this corner on the control, but KAIJU doesn't apply it yet/);
+	assert.equal(rows.length, 1, "the arc's corner has no move after it");
+	configurationValues.set("kaijuNC.chronoblade.machineMode", "mill");
+	try {
+		assert.equal(diagnosticsFor("G17 G90 G0 X0 Y0\nG1 X10. ,R2. F100.\n(note)\nN5\nX20. Y10.", "notSimulated").length, 0);
+		const source = "G17 G90 G0 X0 Y0\nG1 X10. ,R2. F100.\nG0 X20. Y10.";
+		const notes = diagnosticsFor(source, "notSimulated");
+		assert.equal(notes.length, 1);
+		assert.equal(underlined(source, notes[0]), ",R2.");
+		assert.match(notes[0].message, /,R2\. isn't applied: the next block isn't a G1, G2 or G3 move/);
+	} finally {
+		configurationValues.delete("kaijuNC.chronoblade.machineMode");
+	}
 });
 
 test("an arc right after G28 is judged from machine zero, as on the control and in Vision", () => {
 	// From X5 Y5 an R4 arc to X10 Y0 fits; from machine zero (the G28 home) it can't.
 	const source = "G17 G90 G94\nG0 X5. Y5. Z0\nG91 G28 X0. Y0.\nG90 G2 X10. Y0 R4. F100.\nM30";
-	for (const checks of [{ arcs: true }, { arcs: true, feed: true }]) {
-		assert.equal(motion.analyzeDocumentMotionChecks(makeDocument(source), MILL, checks).arcs.get(3).validation.valid, false, JSON.stringify(checks));
-	}
+	assert.equal(motion.analyzeArcsInDocument(makeDocument(source), MILL).get(3).validation.valid, false);
 	const row = motion.analyzeVisionRange(makeDocument(source), undefined, MILL).rows.find(candidate => candidate.type === "motion" && candidate.lineNumber === 4);
 	assert.match(row.warnings.join(" "), /can't be drawn as programmed|Illegal arc/, "Vision agrees");
 });

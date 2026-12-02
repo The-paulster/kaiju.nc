@@ -45,10 +45,6 @@ const GUIDE = {
 		title: "Your machines",
 		summary: "The machines you've added, with their settings, offsets and timings. Add and edit them on the machine page (Edit machines…) and share them as machine files; edit the JSON only if you know you need to."
 	},
-	"kaijuNC.gCodeDialect.customProfiles": {
-		title: "Your machines' G-code bindings",
-		summary: "The code tables your machines use after you change a code on the machine page's Controls or Cycles tab. They're saved, and shared, with the machine."
-	},
 	"kaijuNC.gCodeDialect.defaultProfile": {
 		title: "Bindings for Generic Machine",
 		summary: "Which G-code table KAIJU uses while the current machine is Generic Machine. Your own machines carry their own bindings."
@@ -81,12 +77,12 @@ const GUIDE = {
 	},
 	"kaijuNC.alerts.missingFeed.enabled": {
 		title: "Feed move with no feed", core: true,
-		summary: "Cautions on the first G01/G02/G03 or canned cycle that runs before any F word (or with F0). The control has no feed for it, and Chronoblade can't time it. Subprograms ending in M99 are skipped, since the caller sets their feed.",
+		summary: "Cautions on the first G01/G02/G03 or canned cycle that runs before any F word (or with F0), following the program's jumps, loops and branches. The control has no feed for it, and Chronoblade can't time it. Subprograms ending in M99 are skipped, since the caller sets their feed.",
 		example: "G00 X0 Y0 Z2.\nG01 Z-1.   →  Feed move before any feed rate is set."
 	},
 	"kaijuNC.alerts.notSimulated.enabled": {
 		title: "Recognised but not simulated", core: true,
-		summary: "A gentle note on blocks KAIJU knows but doesn't draw or time yet, such as lathe G71/G76 cycles, G68 rotation, M98 calls or ,R corner rounding, so a Vision path or Chronoblade time is never mistaken for complete.",
+		summary: "A gentle note on blocks KAIJU knows but doesn't draw or time yet, such as lathe G71/G76 cycles, G68 rotation, M98 calls or a ,R/,C corner that can't be applied, so a Vision path or Chronoblade time is never mistaken for complete.",
 		example: "G71 P10 Q20 U0.5 W0.1 F0.25   →  ⓘ recognised, but not simulated yet."
 	},
 	"kaijuNC.alerts.unboundGCodes.enabled": {
@@ -131,6 +127,11 @@ const GUIDE = {
 		title: "Step limit", core: true,
 		summary: "How many executed lines Trace, Vision, Chronoblade, Decomposition and Macro Hunter follow before a safety stop. One step is one executed line, so a 100,000-line program needs at least 100,000 steps. Loops that can never end are stopped early whatever this is.",
 		example: "Default 1,000,000. Raise it for very long programs; KAIJU traces about 100,000 lines in well under a second."
+	},
+	"kaijuNC.machineProfiles.blockDelete": {
+		title: "Block delete switch", core: true,
+		summary: "Like the switch on the control. On skips every block that starts with / (or /1 to /9) in Trace, Vision, Chronoblade, Decomposition and Sense. Off runs them.",
+		example: "/G01 X10. F100.   →  Off: runs.   On: skipped."
 	},
 	"kaijuNC.trace.debounceMs": { title: "Wait after typing", summary: "How long KAIJU waits after you stop typing before re-tracing the program in the background." },
 	"kaijuNC.trace.comparisonTolerance": { title: "Comparison tolerance", summary: "How close two values must be for EQ to count as equal in IF and WHILE conditions, so 0.1+0.2 EQ 0.3 is true, as on a control." },

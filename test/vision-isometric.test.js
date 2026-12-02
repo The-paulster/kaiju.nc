@@ -113,3 +113,25 @@ test('dense isometric views thin overlapping markers without hiding separate end
   const flat = targets.map(({ point }) => ({ point: { x: point.x, y: point.y } }));
   assert.equal(run(flat).length, 5000, '2D planes keep every marker');
 });
+
+test('a far home move does not widen the isometric box, but nearby rapids count', () => {
+  const api = load(['makeIsoWorldBox']);
+  const row = (motionCode, ...points) => ({ motionCode, points: points.map(([x, y, z]) => ({ x, y, z })) });
+  const cut = row(1, [0, 0, 0], [50, 30, -10]);
+  const scene = rows => ({ rows, cycles: [], toolChanges: [], events: [{ point: { x: 900, y: 0, z: 0 } }] });
+  const box = api.makeIsoWorldBox(scene([cut, row(0, [50, 30, -10], [50, 30, 40]), row(0, [50, 30, 40], [800, 0, 500])]));
+  assert.ok(box.max.x < 60 && box.max.z >= 40 && box.max.z < 50);
+  assert.ok(api.makeIsoWorldBox(scene([row(0, [0, 0, 0], [800, 0, 500])])).max.x >= 900, 'rapid-only programs fit everything');
+});
+
+test('zero lines use the origin the program wrote', () => {
+  const input = code => ({ closest: () => ({ getAttribute: () => code }) });
+  const api = load(['renderZeroAxes', 'project'], {
+    document: { querySelectorAll: () => [input('G54'), input('G55')] },
+    data: { options: { xAxisMode: 'radius' }, workFrameOrigins: { G54: { x: -30, y: -20, z: 0 } },
+      workFrameDisplayOffsets: { G54: { x: 0, y: 0, z: 0 }, G55: { x: 5, y: 6, z: 0 } } }
+  });
+  const markup = api.renderZeroAxes({ minX: -100, minY: -100, width: 200, height: 200 }, { h: 'x', v: 'y', hSign: 1, vSign: 1 });
+  assert.match(markup, /data-zero-frame="G54" x1="-30"/);
+  assert.match(markup, /data-zero-frame="G55" x1="5"/);
+});

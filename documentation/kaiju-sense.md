@@ -78,9 +78,18 @@ Custom modal names are a Sense presentation preference: they apply only to the
 Sense status bar, while Meta remains the owner of modal detection and defaults.
 Keep its subfeatures separate: N-label navigation is `nLabels.js`; ambiguous
 fork notifications are `fork.js`; macro hovers are `macro.js`; macro history is
-`macroHistory.js`; motion hovers are `hover.js`; cursor status is `statusBar.js`.
+`macroHistory.js`; occurrence choice is `occurrence.js`; motion hovers are `hover.js`; cursor status is `statusBar.js`.
 
-Cursor status and motion hovers read `MetaMotionEngine.getModalStateAtLine` and
+Cursor status and motion hovers follow Trace's executed path. `occurrence.js`
+picks the occurrence: the first, or the one selected for that line in Macro
+Hunter (remembered per line until the document is edited). It passes
+`{ path, step, readStep }` to the Motion Engine, and returns the occurrence
+note shown in the hover and status tooltip. Lines Trace didn't reach, every line
+while Trace isn't ready, and moves the chosen occurrence skips are read in
+source order and say so. Walks behind long loops run in slices through
+`advancePathWalk`.
+
+Source-order reads use `MetaMotionEngine.getModalStateAtLine` and
 `estimateMotionAtLine`, which keep a walk snapshot every 500 lines per document
 version, so moving the cursor costs only the lines in between. The status bar
 reports each edit's first changed line through `noteDocumentEdit`, which keeps

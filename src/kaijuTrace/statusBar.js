@@ -38,17 +38,21 @@ function updateKaijuTraceStatusBar(item) {
 	}
 
 	if (trace.status === "ready") {
-		item.text = "KAIJU Trace: ready";
+		item.text = `KAIJU Trace: ready${getBlockDeleteSuffix(trace)}`;
 		item.color = undefined;
-		item.tooltip = `KAIJU Trace completed ${trace.steps} execution steps.`;
+		item.tooltip = `KAIJU Trace completed ${trace.steps} execution steps.${trace.blockDelete ? " Block delete is on: / blocks are skipped." : ""}`;
 		item.show();
 		return;
 	}
 
-	item.text = getTraceLabel(trace);
+	item.text = getTraceLabel(trace) + getBlockDeleteSuffix(trace);
 	item.color = trace.status === "assumed" ? "#DCDCAA" : "#ff8800";
 	item.tooltip = makeTraceTooltipMarkdown(trace);
 	item.show();
+}
+
+function getBlockDeleteSuffix(trace) {
+	return trace.blockDelete ? " · block delete" : "";
 }
 
 function getTraceLabel(trace) {
@@ -71,7 +75,7 @@ function makeTraceTooltip(trace) {
 		for (const [macro, occurrences] of trace.assumptions) {
 			lines.push(`${macro}: ${formatLineNumbers(occurrences)}`);
 		}
-		lines.push("", "Tip: To set an assumed default for a macro variable, add a header comment such as (#100 {3.000}) before the first executable G/M block.");
+		lines.push("", "Tip: To set an assumed default for a macro variable, add a header comment such as (#100 [@3.000]) before the first executable G/M block.");
 	}
 	if (trace.problems.length) {
 		lines.push("", "Trace problems:");

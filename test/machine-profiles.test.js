@@ -403,3 +403,65 @@ test("the Cycles tab edits the machine's peck clearance and chip-break retract",
 	assert.equal(sent.peckClearance, 0.8);
 	assert.deepEqual(machine.normalizeMachineProfiles([sent])[0].chipBreakRetract, 0.25);
 });
+
+test("on the page, editing a duplicate's codes leaves the original's alone, and switching built-in sets back restores edits", () => {
+	setup();
+	const source = profile("source", { machineMode: "mill", gCodeDialectId: "fanucIso", bindings: { mill: { "transform.rotationOn": { letter: "G", code: 168, requiredWords: [] } } } });
+	const page = runPage({ profiles: [machine.GENERIC_MACHINE_PROFILE, source], dialects: [{ id: "fanucIso", label: "FANUC / ISO" }, { id: "dmgMori", label: "DMG MORI" }], currentId: "source", defaultId: "source" });
+	const node = id => page.elements.get(id);
+	const type = value => node("controlsPane").handlers.change({ target: {
+		getAttribute: () => null,
+		closest: () => ({ value, getAttribute: name => ({ "data-operation": "transform.rotationOn", "data-mode": "mill" })[name] })
+	} });
+	const codesOf = message => Object.fromEntries(machine.normalizeMachineProfiles(JSON.parse(JSON.stringify(message.profiles)))
+		.map(entry => [entry.label, machine.getMachineCodes(entry).bindings.mill["transform.rotationOn"].code]));
+	assert.match(node("controlsBody").innerHTML, /value="G168"/);
+	node("copyProfile").onclick(); node("newName").value = "Copy"; node("createProfile").onclick();
+	type("G268");
+	node("save").onclick();
+	assert.deepEqual(codesOf(page.messages[0]), { source: 168, Copy: 268 });
+	page.listeners.message({ data: { type: "saved", currentId: "source", defaultId: "source", notice: "Saved" } });
+	node("gCodeDialectId").value = "dmgMori"; node("gCodeDialectId").handlers.input();
+	assert.match(node("controlsBody").innerHTML, /value="G68"/);
+	node("gCodeDialectId").value = "fanucIso"; node("gCodeDialectId").handlers.input();
+	assert.match(node("controlsBody").innerHTML, /value="G268"/);
+});
+
+test("Delete asks first, never offers Generic, and removes the machine on save", () => {
+	setup();
+	const page = runPage({ profiles: [machine.GENERIC_MACHINE_PROFILE, profile("one"), profile("two")], dialects: [{ id: "dmgMori", label: "DMG MORI" }], currentId: "one", defaultId: "one" });
+	const node = id => page.elements.get(id);
+	node("deleteProfile").onclick();
+	assert.equal(node("deleteForm").hidden, false);
+	assert.match(node("deleteText").textContent, /Delete one .*Generic Machine becomes current/);
+	node("cancelDelete").onclick();
+	assert.equal(node("deleteForm").hidden, true);
+	node("deleteProfile").onclick(); node("confirmDelete").onclick();
+	assert.equal(node("deleteProfile").disabled, true, "Generic is selected now and can't be deleted");
+	assert.equal(page.messages.length, 0, "nothing is saved yet");
+	node("save").onclick();
+	assert.deepEqual([...page.messages[0].profiles.map(entry => entry.id)], ["two"]);
+});
+
+test("saving without the current machine makes Generic current instead of unavailable", async () => {
+	const context = setup();
+	const document = makeDocument("G0 X0", { uri: "delete.nc", languageId: "gcode" });
+	let manage, handler; const messages = [];
+	const { registerCommand } = vscode.commands, { createWebviewPanel, activeTextEditor } = vscode.window, columns = vscode.ViewColumn;
+	vscode.commands.registerCommand = (id, run) => { manage = run; return { dispose() {} }; };
+	vscode.window.createWebviewPanel = () => ({ webview: { html: "", onDidReceiveMessage: run => { handler = run; }, postMessage: async message => messages.push(message) }, onDidDispose() {}, reveal() {} });
+	vscode.ViewColumn = { Beside: 2 };
+	try {
+		await machine.saveMachineProfiles(document, [profile("one"), profile("two")]);
+		await machine.setCurrentMachine(document, "one");
+		registerMachineProfileEditor(context);
+		manage({ document });
+		await handler({ type: "save", profiles: [profile("two")], selectedId: "generic" });
+	} finally {
+		vscode.commands.registerCommand = registerCommand; vscode.window.createWebviewPanel = createWebviewPanel; vscode.window.activeTextEditor = activeTextEditor; vscode.ViewColumn = columns;
+	}
+	assert.equal(messages[0].type, "saved", messages[0].notice);
+	assert.match(messages[0].notice, /Generic Machine is now current/);
+	assert.equal(machine.getCurrentMachineId(document), "generic");
+	assert.equal(machine.getMachineModeForDocument(document).profileError, undefined);
+});

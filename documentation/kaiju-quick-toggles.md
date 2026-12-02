@@ -11,6 +11,9 @@ settings. The latter controls `kaijuNC.alerts.unboundGCodes.enabled` and appears
 as **Unbound G-code Alerts: On/Off**, defaulting to Off. Both follow the active document's setting
 and preserve its existing workspace-folder, workspace, or global scope.
 
+**Block Delete: On/Off** flips `kaijuNC.machineProfiles.blockDelete`, owned by
+`MetaMachineMode`. The menu label shows the current state; it defaults to Off.
+
 ## Connections
 
 - **Orphan alerts: On/Off** shows the current file's effective state and toggles
@@ -18,7 +21,7 @@ and preserve its existing workspace-folder, workspace, or global scope.
   notification. Files without an override follow
   `kaijuNC.alerts.orphanAlerts.enabled` (default On). File overrides take
   precedence over that default and do not change other files or Settings.
-- Writes a setting owned by Alert.
+- Writes settings owned by Alert and `MetaMachineMode`.
 - Is registered by the Extension Host and represented in `package.json` menus.
 
 ## Boundary

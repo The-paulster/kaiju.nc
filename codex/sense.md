@@ -12,7 +12,9 @@ Sense presents program context at the editor cursor. It combines motion and macr
 
 ## Motion hovers
 
-Sense attaches motion hovers to explicit motion `G` words recognized by the active G-code profile, including `G00`, `G01`, `G02`, and `G03`. A line that continues a modal move without repeating its `G` word still contributes to program motion, but has no motion word to hover. The hover is calculated using preceding program state, including position, feed mode, spindle mode, and the selected machine profile.
+Sense attaches motion hovers to explicit motion `G` words recognized by the active G-code profile, including `G00`, `G01`, `G02`, and `G03`. A line that continues a modal move without repeating its `G` word still contributes to program motion, but has no motion word to hover. The hover is calculated using preceding program state in execution order, following Trace through `GOTO`, `IF` and `WHILE`, including position, feed mode, spindle mode, and the selected machine profile.
+
+A line that runs more than once shows its first occurrence, with the count (`Occurrence 1 of 8`). Select another occurrence for that line in [Macro Hunter](macro-hunter.md) to see that one instead; the choice lasts until you edit the program. A line Trace didn't reach is read top to bottom, and the hover says so.
 
 | Field | Meaning |
 | --- | --- |
@@ -59,7 +61,7 @@ Sense uses the shared tool model to mark the lines belonging to each tool range 
 
 ## Cursor modal status
 
-The **left-side** status-bar readout follows the caret and shows modal codes active at that source line. In verbose mode it includes descriptions, for example `G00 (Rapid)` and `M08 (Coolant on)`; compact mode shows codes only. The readout can include the active profile's additional modal states, such as lathe polar interpolation. The machine-profile indicator on the right side of the status bar shows the selected or inferred machine configuration.
+The **left-side** status-bar readout follows the caret and shows modal codes active at that source line, for the same occurrence as the motion hover. Its tooltip gives the occurrence and count. In verbose mode it includes descriptions, for example `G00 (Rapid)` and `M08 (Coolant on)`; compact mode shows codes only. The readout can include the active profile's additional modal states, such as lathe polar interpolation. The machine-profile indicator on the right side of the status bar shows the selected or inferred machine configuration.
 
 The labels in this readout can be customized without changing G-code interpretation. For example, this Settings JSON changes the displayed name of `G00`:
 

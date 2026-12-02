@@ -8,8 +8,6 @@ const dialect = require('../src/MetaGCodeDialect');
 const motion = require('../src/MetaMotionEngine');
 const { buildExecutionTrace } = require('../src/MetaExecutionTrace');
 const { getCycleCodexPage } = require('../src/kaijuCodex');
-const Module = require('node:module');
-const vm = require('node:vm');
 const drilling = 'cycle.mill.fanuc.drilling';
 const options = { machineMode: 'mill', xAxisMode: 'radius', defaultFeedMode: 'perMinute', rapidRate: 600, gCodeDialectId: 'fanucIso' };
 const program = 'G17 G90 G94\nG0 X0 Y0 Z10\nG99 G81 X10 Y0 Z-10 R2 F100\nX20\nG98 X30\nG80\nG1 Z0 F100';
@@ -132,57 +130,3 @@ test('Trace occurrences expand holes with resolved macros and preserve source li
 	assert.ok(rows.every(row => row.lineNumber === 5));
 });
 
-test('binding editor renders both lists and opens cycle Codex without saving a profile', () => {
-	const filename = path.resolve(__dirname, '../src/kaijuMachineMode/profileEditor.js');
-	const loaded = new Module(filename, module);
-	loaded.filename = filename;
-	loaded.paths = Module._nodeModulePaths(path.dirname(filename));
-	loaded._compile(fs.readFileSync(filename, 'utf8') + '\nmodule.exports.render = renderGCodeProfilesHtml;', filename);
-	const profile = { ...dialect.getGCodeDialectProfile('fanucIso'), builtIn: true };
-	const html = loaded.exports.render([profile], 'fanucIso');
-	const start = html.indexOf('<script nonce=', html.indexOf('</script>') + 9);
-	const script = html.slice(html.indexOf('>', start) + 1, html.indexOf('</script>', start));
-	const initial = html.slice(html.indexOf('>', html.lastIndexOf('<script', html.indexOf('id="profileData"'))) + 1, html.indexOf('</script>'));
-	const nodes = new Map();
-	function node(id) {
-		if (!nodes.has(id)) nodes.set(id, { innerHTML: '', textContent: '', dataset: {}, classList: { toggle() {} }, handlers: {}, addEventListener(type, fn) { this.handlers[type] = fn; } });
-		return nodes.get(id);
-	}
-	node('profileData').textContent = initial;
-	const tabs = [node('mill-tab'), node('lathe-tab')];
-	const cycleTabs = [node('mill-cycle-tab'), node('lathe-cycle-tab')];
-	for (const group of [tabs, cycleTabs]) { group[0].dataset.mode = 'mill'; group[1].dataset.mode = 'lathe'; }
-	const messages = [];
-	vm.runInNewContext(script, {
-		document: { getElementById: node, querySelectorAll: selector => selector === ".cycle-mode-tab" ? cycleTabs : tabs },
-		window: { addEventListener() {} }, acquireVsCodeApi: () => ({ postMessage: message => messages.push(message) })
-	});
-	assert.match(html, /<h2>Canned cycles<\/h2>/);
-	assert.match(html, /class="cycle-mode-tab[\s\S]*?<a id="cycleCodex" class="codex-link" href="#">Canned cycles<\/a>/);
-	assert.doesNotMatch(html, /<button[^>]*id="cycleCodex"|Canned cycle Codex/);
-	assert.doesNotMatch(node('bindingsBody').innerHTML, /data-operation="cycle\./);
-	assert.match(node('bindingsBody').innerHTML, /data-operation="coordinate.work1" value="G54"/);
-	assert.match(node('bindingsBody').innerHTML, /data-operation="coordinate.work6" value="G59"/);
-	assert.match(node('cyclesBody').innerHTML, /data-operation="cycle.mill.fanuc.drilling" value="G81"/);
-	tabs[1].handlers.click();
-	assert.match(node('cyclesBody').innerHTML, /data-operation="cycle.mill.fanuc.drilling"/);
-	cycleTabs[1].handlers.click();
-	assert.match(node('cyclesBody').innerHTML, /Common G76/);
-	// Recognised lathe entries are bindable now; nothing shows as unavailable.
-	assert.match(node('cyclesBody').innerHTML, /data-operation="cycle.lathe.fanuc.threadingTwoBlock" value="G76"/);
-	assert.doesNotMatch(node('cyclesBody').innerHTML, /Unavailable/);
-	assert.doesNotMatch(node('cyclesBody').innerHTML, /data-operation="cycle.mill/);
-	node('cycleCodex').handlers.click({ preventDefault() {} });
-	node('cyclesBody').handlers.click({ preventDefault() {}, target: { closest: () => ({ dataset: { cycleCodex: 'cycle.lathe.fanuc.threadingTwoBlock' } }) } });
-	assert.deepEqual(JSON.parse(JSON.stringify(messages)), [
-		{ type: 'openCycleCodex', topic: 'cannedCycles' },
-		{ type: 'openCycleCodex', topic: 'cycle.lathe.fanuc.threadingTwoBlock' }
-	]);
-	// Editing a mill cycle while general bindings show lathe must save to mill.
-	node('duplicateProfile').handlers.click();
-	cycleTabs[0].handlers.click();
-	node('cyclesBody').handlers.change({ target: { closest: () => ({ dataset: { operation: drilling }, value: 'G181' }) } });
-	node('saveProfile').handlers.click();
-	assert.equal(messages[2].profiles[0].bindings.mill[drilling].code, 181);
-	assert.equal(messages[2].profiles[0].bindings.lathe[drilling], null);
-});

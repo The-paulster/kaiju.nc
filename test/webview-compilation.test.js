@@ -188,18 +188,6 @@ test("Orphan Killer generated webview scripts compile", () => {
 	assert.doesNotMatch(html, /test\.nc/);
 });
 
-test("G-code profile editor scripts compile", () => {
-	const render = loadPrivateRenderer("src/kaijuMachineMode/profileEditor.js", "renderGCodeProfilesHtml");
-	const html = render([], "fanucIso", undefined, "Profiles saved.");
-	compileEmbeddedScripts(html);
-	assert.match(html, /id="saveProfile" class="primary" type="button" disabled>Save profiles/);
-	assert.match(html, /id="useProfile" class="primary" type="button">Use for this program/);
-	assert.doesNotMatch(html, /Save and use for this program|Save as fallback/);
-	assert.match(html, /function markDirty\(\) \{ dirty = true; saveProfile\.disabled = false; \}/);
-	assert.match(html, /type: 'useGCodeProfile', profiles: customProfiles, profileId: selected\.id/);
-	assert.match(html, /initial\.notice \|\| ''/);
-});
-
 test("Vision reference changes preserve G53 offsets across edits and reopening", () => {
 	const render = loadPrivateRenderer("src/kaijuVision/webview.js", "renderVisionHtml");
 	const workOffsets = {

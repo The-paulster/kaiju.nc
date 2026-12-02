@@ -46,9 +46,13 @@ G01 Z-1.
 ```
 
 `G01` gets a yellow caution: "Feed move before any feed rate is set." No
-earlier block gives an `F` word, so the control has no feed for the move (a
+block that runs before it gives an `F` word, so the control has no feed for the move (a
 FANUC control alarms), and Chronoblade can't time it. Only the first such move
 is marked. Canned cycles count as feed moves, and `F0` gets its own message.
+
+The check follows the program as it runs: jumps, loops, the `IF` branch taken,
+and the end at `M30`. Lines that don't run aren't checked, and an `F` inside an
+`M98` subprogram isn't seen.
 
 An `F` that KAIJU can't work out, such as `F#1` set by a calling program,
 counts as a feed. A subprogram that ends in `M99` without `M30` is skipped,
@@ -66,11 +70,17 @@ block. Turn it off with `kaijuNC.alerts.duplicateAddresses.enabled`.
 
 ## Corner rounding and chamfer (`,R` and `,C`)
 
-`G01 X10. ,R2. F100.` rounds the corner at the end of the move on the control
-(`,C` chamfers it). KAIJU reads `,R` and `,C` as their own words, so they never
-change an arc's `R` or move the C axis, but it doesn't apply them yet: Vision
-draws and Chronoblade times the sharp corner. The block gets an information
-note saying so.
+`G01 X10. ,R2. F100.` rounds the corner between this move and the next one
+with a 2 mm radius; `,C2.` cuts a chamfer starting 2 mm before the corner and
+ending 2 mm after it. Vision draws the corner, and Chronoblade times it at this
+block's feed, as its own row. `,R` works between straight moves and arcs, `,C`
+between straight moves. On a lathe the sizes are radius values.
+
+An information note gives the reason when a corner isn't applied, and the sharp
+corner is drawn instead. The next block must be a `G01`, `G02` or `G03` move in
+the same plane and work offset, and both moves must be long enough. Chamfers
+next to an arc aren't applied yet. Corners written without the comma (`G01 X10.
+R2.`) aren't read as corners.
 
 ## Two blocks on one line
 
@@ -84,7 +94,8 @@ Put the second block on its own line. On a machine where `;` starts a comment
 
 ### Orphan alerts
 
-A macro used without an assignment or an Alias declaration gets
+A macro used without an assignment, an Alias declaration or a header default
+such as `(#100 [@3.000])` gets
 one yellow caution at its first use. The hover notes that a calling program or
 the controller may supply it and explains how to turn the caution off. The
 check looks for declarations and assignments across the whole document.
@@ -341,7 +352,8 @@ Whether a decimal point is required depends on the controller and shop style.
 
 ## Arc geometry
 
-Arc checks use the active machine mode and G-code profile. These examples use
+Arc checks use the active machine mode and G-code profile, and follow the
+program as it runs, so a line that never runs isn't checked. These examples use
 Mill mode in the `G17` X-Y plane.
 
 ### R radius too small for the endpoints

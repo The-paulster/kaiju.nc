@@ -32,13 +32,13 @@ links. Clicking opens **KAIJU: Select Machine** (`machinePicker.js`).
 
 **Presets and sharing.** `src/MetaMachinePresets/*.kaiju-machine.json` are
 data-only presets in the shared `kaiju-machine/1` format
-(`{ format, machine, gCodeProfile?, preset? }`; presets add
+(`{ format, machine, preset? }`; presets add
 `preset.{id, version, confidence, sources}` and never contain work offsets).
 `MetaMachineMode` owns `makeMachineFromPreset`, `makeMachineFile`,
 `parseMachineFile` (plain-language rejection of invalid, newer-format or
 oversized files; warnings for unknown fields and uninstalled G-code profiles)
-and `saveMachineFromFile` (adds a machine and its own G-code profile with unique
-IDs, or replaces one in place by `replaceId`). Machines carry optional identity
+and `saveMachineFromFile` (adds a machine with its own codes under a unique
+ID, or replaces one in place by `replaceId`). Machines carry optional identity
 fields: `shortName`, `control`, `source`, `checked`, `basedOn`, `revision`.
 `machinePicker.js` adds Select, Add from preset, Import, Export, Copy and Paste,
 and lists shop machines from `kaijuNC.machineProfiles.shopFolder`
@@ -46,13 +46,12 @@ and lists shop machines from `kaijuNC.machineProfiles.shopFolder`
 Exports ask whether to include work offsets and the toolsetter offset, and never
 add personal details.
 
-It also owns the **KAIJU G-code Profile** webview. The editor is a
-controller-profile keybinding table, not a second motion interpreter.
+Codes belong to the machine: `gCodeDialectId` names a built-in set and the
+optional `bindings` holds the differences from it.
 
 ## Machine profiles
 
-**KAIJU Machine Profile** opens a separate webview beside **KAIJU G-code
-Profile** in the G-code editor context menu. Each reusable machine profile
+**KAIJU Machine Profile** opens from the G-code editor context menu. Each reusable machine profile
 contains its machine type, selected G-code profile, G0 rapid rate (program
 units/minute), tool-change and extra-station seconds, and C-axis coordinate
 and disengagement-reset behavior. Automatic machine type uses the existing
@@ -81,29 +80,36 @@ converted for `G20`/`G21` programs.
 
 **A ; in the middle of a line** (`semicolonMode`, Machine tab) is
 `endOfBlock` (FANUC, Haas; the default) or `comment` (LinuxCNC, Mach). The
-LinuxCNC preset sets `comment`. Shared consumers read it from the motion
-options; see Meta.
+LinuxCNC preset sets `comment`. Trace reads it through
+`getSemicolonMode(document)`; motion consumers read it from the motion
+options. See Meta.
+
+**Block delete** (`kaijuNC.machineProfiles.blockDelete`) is the operator's
+switch, not a machine profile field: it isn't saved, shared or exported with a
+machine. `getBlockDeleteEnabled(document)` supplies Trace, and
+`motionOptions.blockDelete` supplies the shared motion consumers. It is toggled
+from Quick Toggles.
 
 **Generic Machine** is the immutable starting profile. **New** asks for a name
 and offers **Copy settings from** any existing profile; **Duplicate** preselects
-the current profile as the source. Copies are independent. **Save machines**
+the current profile as the source. Copies are independent. **Delete** asks first and takes effect on save; if it
+removes the current machine, Generic Machine becomes current. **Save machines**
 writes custom profiles to `kaijuNC.machineProfiles.customProfiles` and confirms
-**Machines saved.**
+**Machines saved.** New and changed machines must be valid; a machine whose codes
+are unavailable doesn't block the others, and is kept as stored while untouched.
 The coordinate-setting row's `workOffsetWrite` (write rule and P-to-frame
 map) is edited in a detail row under it on the Controls tab
-(`offsetDetailHtml`, `applyOffsetField`). The legacy G-code Profile editor
-(`profileEditor.js`) is no longer in the editor context menu; it remains
-registered and in the Command Palette as **KAIJU G-code Profile**.
+(`offsetDetailHtml`, `applyOffsetField`). The old editor's command,
+`kaijuNC.gCodeDialect.manage`, is hidden from the Command Palette and opens the
+Controls tab.
 **Controls and Cycles tabs** (`bindingTable.js`) put the keybinding table on the
 machine page. The client function is injected with `Function.prototype.toString`
-(one source for the logic) and edits the selected machine's own G-code profile:
-the first edit to a machine using a built-in profile copies it to
-`<machine id>-codes` and points the machine at it. Rows show the FANUC / ISO
+(one source for the logic) and edits the selected machine's own codes.
+Drafts are kept per machine and built-in set; Duplicate copies them. Rows show the FANUC / ISO
 reference, a changed marker and Reset; taking another function's code clears it
 there with an Undo notice; a search box and mill/lathe tabs (Automatic machines
 only) filter rows; cycle rows show their support level and an allowlisted Codex
-link. Saving writes `kaijuNC.gCodeDialect.customProfiles` before the machines.
-The separate G-code Profiles editor remains for one release.
+link. Codes are saved inside the machine.
 
 **Use this machine** saves pending edits and makes the selected machine the
 current machine for every program (`setCurrentMachine`), visibly confirming it.
@@ -118,9 +124,8 @@ also retains a machine inherited from the default as the program's saved
 machine selection, so changing that default later does not detach it; applying a
 machine again restores its G-code choice.
 
-If a referenced G-code profile is removed, the editor retains the machine and
-marks that controller as unavailable. Select an existing controller before
-saving. An unavailable controller is never replaced by FANUC / ISO; its table
+If a machine names a built-in set that doesn't exist, the editor retains the
+machine and marks its codes unavailable. Choose a built-in set before saving. An unavailable controller is never replaced by FANUC / ISO; its table
 has no bindings and motion analysis is unavailable until repaired.
 
 The C-coordinate choices are **Wrap angle to 0–360°** and **Continuous angle
@@ -192,15 +197,13 @@ touch-off puts work Z0 at machine Z +100.
 - Reads Alias feature state solely to present the adjacent Alias indicator.
 - Chronoblade, Vision, Sense, and Alert independently read
   `getMachineModeForDocument(document)`; they do not scrape the status bar.
-- Uses `MetaGCodeDialect` to validate and register custom profiles before any
+- Uses `MetaGCodeDialect` to compile each machine's codes before any
   feature can select or interpret them.
 
-## Custom G-code profiles
+## Machine codes
 
-Open a G-code document, then choose **KAIJU G-code Profile** in the editor
-context menu. The list contains built-in and saved custom profiles. Built-in
-profiles are read-only; use **Duplicate** to start a custom profile from a
-built-in table, or **New** to start with unbound operations.
+Edit codes on the machine page's **Controls** and **Cycles** tabs. Built-in
+profiles are read-only: the first edit gives the machine its own copy.
 
 Each profile has independent **Mill bindings** and **Lathe bindings**. A row
 names a stable KAIJU function; its binding cell accepts `G98`, or `G50 S` when
@@ -211,36 +214,25 @@ M words, with `M45`/`M46` bound in both built-in lathe profiles. Mill rows
 leave these operations unbound. This prevents a source block from
 acquiring two controller meanings.
 
-**Save profiles** writes reusable custom profiles to
-`kaijuNC.gCodeDialect.customProfiles`. It is disabled until a profile change is
-made and, after a successful write, the editor visibly confirms **Profiles
-saved.** **Use for this program** assigns the selected built-in or saved custom
-profile to the active program and visibly confirms the selection. The fallback
-profile remains a Settings choice.
+**Save machines** writes the differences into the machine in
+`kaijuNC.machineProfiles.customProfiles`.
 
 The saved shape is intentionally declarative:
 
 ```json
 {
-  "id": "my-controller",
-  "label": "My Controller",
-  "description": "Optional notes",
+  "id": "lathe-3",
+  "gCodeDialectId": "fanucIso",
   "bindings": {
-    "mill": { "feed.perMinute": { "code": 94 } },
     "lathe": {
-      "feed.perMinute": { "code": 98 },
-      "spindle.rpmLimit": {
-        "code": 50,
-        "requiredWords": ["S"],
-        "argumentWord": "S"
-      }
+      "feed.perMinute": { "letter": "G", "code": 198, "requiredWords": [] },
+      "transform.rotationOn": null
     }
   }
 }
 ```
 
-The editor writes the complete normalized table, including `null` for unbound
-operations. Users should normally use the editor rather than edit this JSON
+A missing operation keeps the built-in code; `null` means it's unbound. Users should normally use the editor rather than edit this JSON
 directly.
 
 The built-in FANUC / ISO profile uses G94/G95 for mill feed/min and feed/rev,
@@ -299,7 +291,7 @@ stay in Meta. Adding another consumer must not add feature-specific UI back to
 `MetaMachineMode`.
 
 
-When enabled through `kaijuNC.fileSettings.showInContextMenu` (default off), **KAIJU File Settings** appears immediately below Machine Profile and G-code Profile in the same editor context-menu group. Its separate feature presents a read-only snapshot of the program configuration and remains available from the Command Palette; see [File Settings](kaiju-file-settings.md).
+When enabled through `kaijuNC.fileSettings.showInContextMenu` (default off), **KAIJU File Settings** appears immediately below Machine Profile in the same editor context-menu group. Its separate feature presents a read-only snapshot of the program configuration and remains available from the Command Palette; see [File Settings](kaiju-file-settings.md).
 
 ## Profile errors and save scope
 
@@ -313,9 +305,7 @@ restores analysis. Generic/FANUC defaults still apply when no explicit selection
 exists. Invalid machine JSON can be repaired through the editor's Open Settings
 action; strict save validation prevents accidentally overwriting invalid entries.
 
-Both profile editors preserve the existing Workspace Folder, Workspace, or User
-scope, in that order, and show **Saved in**. After saving they reread effective
-configuration and report shadowing by another layer instead of claiming success.
-`getProfileConfigurationTarget(config, key)` in MetaMachineMode owns this shared
-scope selection. G-code profile loading retains independently valid controllers
-when an unrelated entry is invalid, reporting the load error.
+The machine page preserves the existing Workspace Folder, Workspace, or User
+scope, in that order, and shows **Saved in**. After saving it rereads effective
+configuration and reports shadowing by another layer instead of claiming success.
+`MetaMachineMode` owns scope selection.

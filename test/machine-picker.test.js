@@ -162,7 +162,7 @@ test("a bad file is refused before anything is saved", async () => {
 
 test("machines in the shop folder are offered and added on first use", async () => {
 	const shared = machine.makeMachineFromPreset("hurco-isnc-mill", { label: "Shop Hurco", existingIds: new Set() });
-	host.files.set("file:///shop/.kaiju/machines/hurco.kaiju-machine.json", JSON.stringify({ format: MACHINE_FILE_FORMAT, machine: shared.machine, gCodeProfile: shared.gCodeProfile }));
+	host.files.set("file:///shop/.kaiju/machines/hurco.kaiju-machine.json", JSON.stringify({ format: MACHINE_FILE_FORMAT, machine: shared.machine }));
 	host.files.set("file:///shop/.kaiju/machines/broken.kaiju-machine.json", "{");
 	let shopItems;
 	host.ui.quickPick = items => {
@@ -174,4 +174,12 @@ test("machines in the shop folder are offered and added on first use", async () 
 	assert.match(shopItems[0].detail, /^\.kaiju\/machines\/hurco\.kaiju-machine\.json/);
 	assert.equal(currentMachine(millProgram).label, "Shop Hurco");
 	assert.ok(host.statusMessages.some(message => /from the shop folder/.test(message)));
+});
+
+test("the old G-code Profile command opens the machine page on the Controls tab", async () => {
+	const original = host.registered.commands.get("kaijuNC.machineProfiles.manage");
+	let opened;
+	host.registered.commands.set("kaijuNC.machineProfiles.manage", options => { opened = options; });
+	try { await run("kaijuNC.gCodeDialect.manage"); } finally { host.registered.commands.set("kaijuNC.machineProfiles.manage", original); }
+	assert.deepEqual(opened, { tab: "controls" });
 });

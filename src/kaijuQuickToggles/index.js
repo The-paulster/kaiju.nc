@@ -4,6 +4,17 @@ const { getOrphanAlertsEnabled } = require("../kaijuAlert/options");
 const { setOrphanAlertOverride, onDidChangeOrphanAlerts } = require("../kaijuAlert/state");
 
 const TOGGLES = {
+	blockDelete: {
+		commands: [
+			"kaijuNC.quickToggle.blockDeleteOn",
+			"kaijuNC.quickToggle.blockDeleteOff"
+		],
+		section: "kaijuNC.machineProfiles",
+		key: "blockDelete",
+		defaultValue: false,
+		contextKey: "kaijuNC.quickToggle.blockDeleteEnabled",
+		label: "Block Delete"
+	},
 	unboundGCodes: {
 		commands: [
 			"kaijuNC.quickToggle.unboundGCodesOn",

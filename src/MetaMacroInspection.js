@@ -1,12 +1,14 @@
 // Shared static macro definition/reference inspection for reports and cautions.
 const { getCommentRanges, getAngleBracketRanges, isInsideRange } = require("./MetaTextRanges");
-const { buildAliasEntries } = require("./MetaMacroEngine");
+const { buildAliasEntries, buildInitialMacroDefaults } = require("./MetaMacroEngine");
 const DEFAULT_IGNORED_MACROS = "1001-";
 
 function inspectOrphanMacros(document, options = {}) {
 	const definitions = new Map();
 	const references = new Map();
 	const macroAliases = buildMacroAliasMap(document);
+	// A header default says the program will have a value in the macro.
+	const headerDefaults = buildInitialMacroDefaults(document);
 	const ignoredMacros = options.ignoredMacros === undefined
 		? DEFAULT_IGNORED_MACROS
 		: options.ignoredMacros;
@@ -39,7 +41,7 @@ function inspectOrphanMacros(document, options = {}) {
 
 	return {
 		undefinedUses: [...references.keys()]
-			.filter(macro => !definitions.has(macro) && !macroAliases.has(macro))
+			.filter(macro => !definitions.has(macro) && !macroAliases.has(macro) && !headerDefaults.has(macro))
 			.sort(compareMacroNames)
 			.map(macro => makeResultItem(macro, references.get(macro), macroAliases)),
 		unusedDefinitions: [...definitions.keys()]

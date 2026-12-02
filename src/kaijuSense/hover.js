@@ -8,24 +8,28 @@ const {
 	isInsideRange
 } = require("../MetaTextRanges");
 const {
+	advancePathWalk,
 	estimateMotionAtLine,
 	formatNumber,
 	formatTime,
 	getMotionCodeForGCode
 } = require("../MetaMotionEngine");
 const { getSenseOptions } = require("./options");
+const { getSenseExecution } = require("./occurrence");
+
+const WALK_SLICE_MS = 12;
 
 function registerKaijuSenseHover(context) {
 	context.subscriptions.push(
 		vscode.languages.registerHoverProvider({ language: "gcode", scheme: "*" }, {
-			provideHover(document, position) {
-				return provideKaijuSenseHover(document, position);
+			provideHover(document, position, token) {
+				return provideKaijuSenseHover(document, position, token);
 			}
 		})
 	);
 }
 
-function provideKaijuSenseHover(document, position) {
+function provideKaijuSenseHover(document, position, token) {
 	if (document.languageId !== "gcode") {
 		return undefined;
 	}
@@ -41,13 +45,37 @@ function provideKaijuSenseHover(document, position) {
 		return undefined;
 	}
 
-	const estimate = estimateMotionAtLine(document, position.line, hoveredMotion, options);
+	const { execution, note } = getSenseExecution(document, position.line);
+	const advance = () => advancePathWalk(document, options, "motion", execution, WALK_SLICE_MS);
+	const render = () => makeHover(document, position, hoveredMotion, options, execution, note);
+
+	return advance() ? render() : finishWalk(document, token, advance, render);
+}
+
+// A line reached only after a long loop takes a while: let other work run.
+async function finishWalk(document, token, advance, render) {
+	const version = document.version;
+	do {
+		await new Promise(resolve => setImmediate(resolve));
+		if (document.version !== version || (token && token.isCancellationRequested)) return undefined;
+	} while (!advance());
+	return render();
+}
+
+function makeHover(document, position, hoveredMotion, options, execution, note) {
+	let estimate = estimateMotionAtLine(document, position.line, hoveredMotion, options, execution);
+
+	if (!estimate && execution) {
+		// Such as an inline IF whose move this occurrence skips.
+		estimate = estimateMotionAtLine(document, position.line, hoveredMotion, options);
+		note = `${note ? `${note}: move` : "Move"} not made; read top to bottom`;
+	}
 
 	if (!estimate) {
 		return undefined;
 	}
 
-	return new vscode.Hover(renderKaijuSenseHover(estimate, options));
+	return new vscode.Hover(renderKaijuSenseHover(estimate, options, note));
 }
 
 function getMotionAtPosition(document, position, options) {
@@ -80,13 +108,14 @@ function getMotionAtPosition(document, position, options) {
 	return undefined;
 }
 
-function renderKaijuSenseHover(estimate, options = {}) {
+function renderKaijuSenseHover(estimate, options = {}, note) {
 	const md = new vscode.MarkdownString();
 	const geometry = estimate.geometry || {};
 	const humanFormat = options.humanFormat;
 	const coloredValues = options.syntaxColoredHoverValues === true;
 
 	md.appendMarkdown(`**KAIJU Sense - ${estimate.motionWord || `G${String(estimate.motionCode).padStart(2, "0")}`}**\n\n`);
+	if (note) md.appendMarkdown(`*${note}*\n\n`);
 	appendHoverValue(md, "Start", formatPosition(estimate.start, humanFormat), coloredValues);
 	appendHoverValue(md, "End", formatPosition(estimate.end, humanFormat), coloredValues);
 	appendHoverValue(md, "Delta", formatDelta(geometry.delta, humanFormat), coloredValues);
@@ -200,5 +229,6 @@ function formatSignedNumber(value, humanFormat) {
 }
 
 module.exports = {
-	registerKaijuSenseHover
+	registerKaijuSenseHover,
+	provideKaijuSenseHover
 };

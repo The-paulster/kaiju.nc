@@ -9,8 +9,7 @@ const {
 	G_CODE_OPERATION_DEFINITIONS,
 	WORK_OFFSET_WRITE_RULES,
 	STANDARD_WORK_OFFSET_TARGETS,
-	getBuiltInGCodeDialectProfiles,
-	getGCodeDialectProfiles
+	getBuiltInGCodeDialectProfiles
 } = require("../MetaGCodeDialect");
 const { getCannedCycles } = require("../MetaCannedCycles");
 
@@ -41,8 +40,6 @@ function serializeProfile(profile, builtIn) {
 
 // Everything the client needs, as plain JSON.
 function getBindingTableData() {
-	const builtInIds = new Set(getBuiltInGCodeDialectProfiles().map(profile => profile.id));
-	const profiles = getGCodeDialectProfiles().filter(profile => !profile.unavailable);
 	return {
 		referenceProfileId: REFERENCE_PROFILE_ID,
 		coordinateSetting: G_CODE_OPERATIONS.COORDINATE_SETTING,
@@ -56,8 +53,7 @@ function getBindingTableData() {
 			support: definition.support
 		}])),
 		cycles: getCannedCycles().map(({ id, label, mode, commonCode, support }) => ({ id, label, mode, commonCode, support })),
-		builtIns: profiles.filter(profile => builtInIds.has(profile.id)).map(profile => serializeProfile(profile, true)),
-		customs: profiles.filter(profile => !builtInIds.has(profile.id)).map(profile => serializeProfile(profile, false))
+		builtIns: getBuiltInGCodeDialectProfiles().map(profile => serializeProfile(profile, true))
 	};
 }
 
@@ -230,8 +226,9 @@ function bindingTableClient(hooks) {
 			for (const button of modeTabs.querySelectorAll("[data-binding-mode]")) button.classList.toggle("primary", button.getAttribute("data-binding-mode") === state[pane].mode);
 			part(pane, "[data-binding-source]").textContent = machine.id === "generic"
 				? "Generic Machine uses the built-in bindings. Add or choose your own machine to change them."
-				: codes.builtIn ? "Using the built-in " + codes.label + " bindings. Changing a code gives " + machine.label + " its own copy."
-					: machine.label + " has its own bindings (" + codes.label + ").";
+				: codes.unavailable ? machine.label + "'s codes are unavailable. Choose its built-in codes on the Machine tab, or change a code to start from " + codes.label + " (shown here)."
+				: codes.builtIn ? "Using the built-in " + codes.label + " bindings. Changing a code gives " + machine.label + " its own."
+					: machine.label + " has its own bindings, based on " + codes.label + ".";
 			part(pane, "[data-binding-reset-all]").disabled = !editable;
 			const search = state[pane].search;
 			const rows = operationsFor(pane, state[pane].mode).map(operation => rowHtml(operation, codes, state[pane].mode, editable, search)).join("");

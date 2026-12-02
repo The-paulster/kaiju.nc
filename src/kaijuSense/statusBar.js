@@ -2,6 +2,7 @@
 // interpretation in ../MetaMotionEngine.js and keep hover content in hover.js.
 const vscode = require("vscode");
 const {
+	advancePathWalk,
 	getModalStateAtLine,
 	formatModalStateStatus,
 	noteDocumentEdit
@@ -9,19 +10,34 @@ const {
 
 const TEXT_CHANGE_UPDATE_DELAY_MS = 120;
 const { onDidChangeMachineMode } = require("../MetaMachineMode");
+const { onDidChangeExecutionTrace, getExecutionTrace } = require("../MetaExecutionTrace");
 const { getSenseOptions } = require("./options");
+const { getSenseExecution, onDidChangeSelectedOccurrence } = require("./occurrence");
+
+const WALK_SLICE_MS = 12;
+const TOOLTIP = "KAIJU Sense modal state at cursor";
 
 function registerKaijuSenseStatusBar(context) {
 	const statusBar = {
 		plainItem: vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 90),
 		coloredItems: []
 	};
-	statusBar.plainItem.tooltip = "KAIJU Sense modal state at cursor";
+	statusBar.plainItem.tooltip = TOOLTIP;
 	context.subscriptions.push(statusBar.plainItem);
 
-	const update = () => updateKaijuSenseStatusBar(statusBar, context);
+	const update = () => {
+		clearTimeout(statusBar.pendingWalk);
+		updateKaijuSenseStatusBar(statusBar, context, update);
+	};
+	const updateFor = document => {
+		const editor = vscode.window.activeTextEditor;
+		if (editor && editor.document === document) update();
+	};
 	let pendingTextUpdate;
-	context.subscriptions.push({ dispose: () => clearTimeout(pendingTextUpdate) });
+	context.subscriptions.push({ dispose: () => {
+		clearTimeout(pendingTextUpdate);
+		clearTimeout(statusBar.pendingWalk);
+	} });
 
 	update();
 	context.subscriptions.push(
@@ -43,14 +59,17 @@ function registerKaijuSenseStatusBar(context) {
 				update();
 			}
 		}),
-		onDidChangeMachineMode(document => {
-			const editor = vscode.window.activeTextEditor;
-			if (editor && editor.document === document) update();
+		onDidChangeMachineMode(updateFor),
+		onDidChangeSelectedOccurrence(updateFor),
+		onDidChangeExecutionTrace(document => {
+			// "Running" is announced on every keystroke; the text update covers it.
+			const trace = getExecutionTrace(document);
+			if (trace && trace.status !== "running") updateFor(document);
 		})
 	);
 }
 
-function updateKaijuSenseStatusBar(statusBar, context) {
+function updateKaijuSenseStatusBar(statusBar, context, retry) {
 	const editor = vscode.window.activeTextEditor;
 
 	if (!editor || !editor.document || editor.document.languageId !== "gcode") {
@@ -65,7 +84,16 @@ function updateKaijuSenseStatusBar(statusBar, context) {
 		return;
 	}
 
-	const state = getModalStateAtLine(editor.document, editor.selection.active.line, options);
+	const line = editor.selection.active.line;
+	const { execution, note } = getSenseExecution(editor.document, line);
+	// A line reached only after a long loop: keep the last text until it's ready.
+	if (!advancePathWalk(editor.document, options, "status", execution, WALK_SLICE_MS)) {
+		statusBar.pendingWalk = setTimeout(retry, 0);
+		return;
+	}
+	const state = getModalStateAtLine(editor.document, line, options, execution);
+	statusBar.tooltip = note ? `${TOOLTIP}\n${note}` : TOOLTIP;
+	statusBar.plainItem.tooltip = statusBar.tooltip;
 	const namedState = applyModalNames(state, options.modalNames);
 	const text = formatModalStateStatus(namedState, options.statusVerbose);
 
@@ -130,7 +158,7 @@ function renderColoredKaijuSenseStatusBar(statusBar, context, state, verbose) {
 		}
 
 		item.text = verbose ? `${entry.code} (${entry.label})` : entry.code;
-		item.tooltip = "KAIJU Sense modal state at cursor";
+		item.tooltip = statusBar.tooltip;
 		item.color = getModalStatusColor(entry);
 		item.show();
 	}

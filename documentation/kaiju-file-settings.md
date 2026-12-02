@@ -7,7 +7,7 @@
 Presents an exhaustive, read-only snapshot for one G-code document. Open
 **KAIJU File Settings** from the Command Palette. Enable **KAIJU.NC: File
 Settings > Show In Context Menu** (`kaijuNC.fileSettings.showInContextMenu`)
-to show it immediately below Machine Profile and G-code Profile in the editor
+to show it immediately below Machine Profile in the editor
 context menu. This window-scoped setting defaults to off and can be changed
 in User or Workspace Settings; it does not disable the command.
 

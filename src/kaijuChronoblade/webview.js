@@ -9,7 +9,7 @@ const {
 	formatTime
 } = require("../MetaMotionEngine");
 const {
-	buildExecutionTrace,
+	getDetailedExecutionTrace,
 	getExecutionTrace,
 	onDidChangeExecutionTrace,
 	scheduleExecutionTrace,
@@ -160,7 +160,7 @@ function showChronobladeLiveWarning(trace) {
 }
 
 async function getChronobladeTrace(document) {
-	const trace = buildExecutionTrace(document, { includeDecompositionData: true });
+	const trace = getDetailedExecutionTrace(document, { includeDecompositionData: true });
 	const decomposition = isUsableChronobladeTrace(trace)
 		? await decomposeDocument(document, { promptForUnknownMacros: false, executionTrace: trace })
 		: undefined;

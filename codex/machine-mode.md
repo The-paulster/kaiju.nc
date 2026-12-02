@@ -111,8 +111,9 @@ adds to it, and **P to work frame** says which P value writes which frame
 bindings, like any other code. FANUC / ISO and DMG MORI Mill use G90 to replace and G91 to
 add. DMG MORI Lathe uses X/Z to replace and U/W to add.
 
-Custom tables are saved with the machine, in
-`kaijuNC.gCodeDialect.customProfiles`, and travel with it in a machine file.
+A machine's codes are part of the machine: they're saved with it, copied when you
+duplicate it, and travel with it in a machine file. **Built-in codes** on the
+Machine tab chooses the set they start from.
 
 In **Cycles**, a machine set to work out mill or lathe per program has separate
 Mill and Lathe lists; a mill or a lathe shows its own.
@@ -212,9 +213,9 @@ See [Alerts](alerts.md).
 
 If geometry or timing is unexpected, first check the status indicator, machine
 type, active Mill/Lathe bindings, startup modes, and preceding modal commands.
-If a machine references a deleted G-code profile, the machine editor marks it
-unavailable; choose an existing profile before saving. Analysis falls back to
-FANUC / ISO until the reference is repaired.
+If a machine names codes that no longer exist (such as a custom G-code profile
+from an older KAIJU), it shows as unavailable and isn't analysed. Choose its
+**Built-in codes** on the Machine tab, then enter any codes your machine changes.
 
 Bindings connect supported KAIJU functions to controller words. They do not add
 new controller algorithms or establish that a controller accepts a program.

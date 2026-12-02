@@ -151,7 +151,7 @@ async function addFromPreset(makeCurrent) {
 	if (label === undefined) return undefined;
 	const existingIds = new Set(getMachineProfiles(document).map(machine => machine.id));
 	const made = makeMachineFromPreset(picked.preset.preset.id, { label: label.trim(), existingIds });
-	const saved = await saveMachineFromFile(document, { machine: made.machine, gCodeProfile: made.gCodeProfile });
+	const saved = await saveMachineFromFile(document, { machine: made.machine });
 	if (makeCurrent) await setCurrentMachine(document, saved.id);
 	const choice = await vscode.window.showInformationMessage(
 		`Added ${saved.label}${makeCurrent ? " and made it the current machine" : ""}. Set its work offsets and toolsetter offset to match the machine.`,
@@ -168,7 +168,7 @@ async function confirmAndSave(document, parsed, sourceLabel) {
 	const details = [
 		`${describeType(machine)}${machine.control ? ` · ${machine.control}` : ""}`,
 		machine.source ? `Source: ${machine.source}` : undefined,
-		parsed.gCodeProfile ? "Includes its own G-code bindings." : `Uses the built-in ${machine.gCodeDialectId === "dmgMori" ? "DMG MORI" : "FANUC / ISO"} bindings.`,
+		machine.bindings ? "Includes its own G-code bindings." : `Uses the built-in ${machine.gCodeDialectId === "dmgMori" ? "DMG MORI" : "FANUC / ISO"} bindings.`,
 		machine.workOffsets && Object.keys(machine.workOffsets).length ? "Includes work offsets and the toolsetter offset." : "No work offsets included.",
 		...parsed.warnings
 	].filter(Boolean);
