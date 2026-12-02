@@ -16,7 +16,7 @@ const OPTIONS = {
 };
 
 function pageOf(entry) {
-	const text = fs.readFileSync(path.join(__dirname, "..", "codex", getCycleCodexPage(entry.id)), "utf8");
+	const text = fs.readFileSync(path.join(__dirname, "..", "codex", getCycleCodexPage(entry.id)), "utf8").replace(/\r\n/g, "\n");
 	const support = text.match(/\*\*KAIJU support:\*\* (.+)$/m)[1].trim();
 	const example = (text.match(/```gcode\n([\s\S]*?)```/) || [])[1];
 	return { support, example };
