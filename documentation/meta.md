@@ -74,6 +74,9 @@ Machine-change events remain separate so offset edits do not reset view planes.
 `MetaMotionEngine.getWorkFrameDisplayOffset` applies the shift to G54–G59
 when converting between frames, including the chosen display reference.
 Vision uses the same helper for the starting zero lines.
+`analyzeVisionRange` also returns `workFrameOrigins`: each frame's display offset
+when its first reported move runs, including programmed offset writes.
+
 `MetaMotionEngine` rebases position into the destination frame before computing
 travel/time, preserves physical axes across frame changes and non-modal G53,
 and projects C offsets into rotary rendering. Returned `pathCoordinateSystem`

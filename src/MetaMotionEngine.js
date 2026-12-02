@@ -2287,6 +2287,9 @@ function analyzeVisionRange(document, range, options) {
 	const toolRanges = getToolRanges(document);
 	const rows = [];
 	const positionEvents = [];
+	// Display origin of each work frame when its first reported move runs, so
+	// programmed offset writes and frame shifts are included.
+	const workFrameOrigins = {};
 	const targetRange = normalizeLineRange(range, document.lineCount);
 	const executionEntries = options.executionTrace && Array.isArray(options.executionTrace.executionEntries)
 		? options.executionTrace.executionEntries
@@ -2430,11 +2433,17 @@ function analyzeVisionRange(document, range, options) {
 		if (!positionWasUpdated) {
 			applyPositionUpdate(words, state, options);
 		}
+
+		const lastRow = rows[rows.length - 1];
+		if (lastRow && (lastRow.type === "motion" || lastRow.type === "cycle") && lastRow.coordinateSystem && !workFrameOrigins[lastRow.coordinateSystem]) {
+			workFrameOrigins[lastRow.coordinateSystem] = getWorkFrameDisplayOffset(lastRow.coordinateSystem, options);
+		}
 	}
 
 	return {
 		rows,
 		positionEvents,
+		workFrameOrigins,
 		range: targetRange,
 		motionDisplayWords: getMotionDisplayWords(options)
 	};
