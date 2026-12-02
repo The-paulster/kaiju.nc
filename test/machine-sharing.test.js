@@ -20,7 +20,7 @@ const profile = (id, options = {}) => ({ ...machine.GENERIC_MACHINE_PROFILE, id,
 test("every built-in preset is a valid, sourced machine file", () => {
 	setup();
 	const presets = getMachinePresets();
-	assert.ok(presets.length >= 7);
+	assert.ok(presets.length >= 6);
 	for (const preset of presets) {
 		assert.equal(preset.format, MACHINE_FILE_FORMAT, preset.file);
 		assert.ok(CONFIDENCE_LEVELS.includes(preset.preset.confidence), `${preset.file} confidence`);
@@ -39,15 +39,24 @@ test("presets bind what their sources document", () => {
 	assert.equal(haasCodes.bindings.mill["cycle.mill.fanuc.backBoring"].code, 77, "Haas back bore is G77");
 	assert.equal(haasCodes.bindings.mill["cycle.mill.fanuc.manualBoring"], null, "Haas has no G88");
 	assert.equal(haasCodes.bindings.mill["cycle.mill.fanuc.drilling"].code, 81);
-	const linuxcnc = machine.makeMachineFromPreset("linuxcnc-mill", { existingIds: new Set() });
-	const linuxcncCodes = machine.getMachineCodes(linuxcnc.machine);
-	assert.equal(linuxcncCodes.bindings.mill["cycle.mill.fanuc.fineBoring"], null, "LinuxCNC G76 is threading, not fine boring");
-	for (const codes of [haasCodes, linuxcncCodes]) {
+	for (const codes of [haasCodes]) {
 		assert.equal(codes.bindings.mill["distance.absolute"].code, 90, "codes a preset doesn't change come from its built-in set");
 		assert.equal(codes.bindings.mill["feed.perMinute"].code, 94);
 		assert.equal(codes.bindings.mill["cycle.returnInitial"].code, 98);
 	}
 	assert.equal(machine.makeMachineFromPreset("fanuc-lathe-a", { existingIds: new Set() }).machine.machineMode, "latheDiameter");
+});
+
+test("a machine made from a preset that was later removed keeps working", () => {
+	setup();
+	assert.throws(() => machine.makeMachineFromPreset("linuxcnc-mill"), /isn't available/);
+	const { machine: made } = machine.makeMachineFromPreset("fanuc-mill", { label: "Router", existingIds: new Set() });
+	const bindings = { mill: { "cycle.mill.fanuc.fineBoring": null, "arc.centerAbsolute": { code: 90.1 } } };
+	const [kept] = machine.normalizeMachineProfiles([{ ...made, semicolonMode: "comment", bindings, basedOn: { preset: "linuxcnc-mill", version: 1 } }]);
+	assert.equal(kept.semicolonMode, "comment");
+	const codes = machine.getMachineCodes(kept);
+	assert.equal(codes.bindings.mill["cycle.mill.fanuc.fineBoring"], null);
+	assert.equal(codes.bindings.mill["arc.centerAbsolute"].code, 90.1);
 });
 
 test("a machine made from a preset gets a unique ID and remembers its preset", () => {

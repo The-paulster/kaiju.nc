@@ -134,12 +134,12 @@ test("a caller that leaves out the feed mode gets the machine type's usual defau
 });
 
 test("G90.1 absolute arc centres are followed where the machine's codes bind them", () => {
-	const made = machine.makeMachineFromPreset("linuxcnc-mill", { existingIds: new Set() });
-	const codesId = machine.getMachineCodes(made.machine).id;
+	const made = machine.makeMachineFromPreset("fanuc-mill", { existingIds: new Set() });
+	const codesId = machine.getMachineCodes({ ...made.machine, bindings: { mill: { "arc.centerAbsolute": { code: 90.1 }, "arc.centerIncremental": { code: 91.1 } } } }).id;
 	{
 		const source = "G17 G90 G94 G90.1\nG0 X10. Y0 Z0\nG2 X20. Y10. I20. J0 F100.\nG91.1\nG2 X30. Y0 I0 J-10.\nM30";
-		const linuxcnc = motionRows(source, { ...mill, gCodeDialectId: codesId });
-		for (const row of linuxcnc) {
+		const absolute = motionRows(source, { ...mill, gCodeDialectId: codesId });
+		for (const row of absolute) {
 			close(row.distance, Math.PI * 5, 0.01); // a sampled quarter circle of R10
 			assert.ok(!row.warnings.some(text => /Illegal arc/.test(text)), `line ${row.lineNumber} is a legal quarter circle`);
 		}

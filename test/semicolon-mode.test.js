@@ -62,11 +62,11 @@ test("Alert's checks skip the comment on a LinuxCNC-style machine", () => {
 	});
 });
 
-test("the setting is validated, defaults to FANUC, and the LinuxCNC preset uses comments", () => {
+test("the setting is validated, defaults to FANUC, and can be a comment", () => {
 	const [normalized] = machine.normalizeMachineProfiles([{ ...machine.GENERIC_MACHINE_PROFILE, id: "plain", label: "Plain", machineMode: "mill", gCodeDialectId: "fanucIso", semicolonMode: undefined }]);
 	assert.equal(normalized.semicolonMode, "endOfBlock");
 	assert.throws(() => machine.normalizeMachineProfiles([{ ...machine.GENERIC_MACHINE_PROFILE, id: "bad", label: "Bad", machineMode: "mill", gCodeDialectId: "fanucIso", semicolonMode: "maybe" }]), /semicolonMode/);
-	assert.equal(machine.makeMachineFromPreset("linuxcnc-mill", { existingIds: new Set() }).machine.semicolonMode, "comment");
+	assert.equal(machine.normalizeMachineProfiles([{ ...machine.GENERIC_MACHINE_PROFILE, id: "comments", label: "Comments", machineMode: "mill", gCodeDialectId: "fanucIso", semicolonMode: "comment" }])[0].semicolonMode, "comment");
 	assert.equal(machine.makeMachineFromPreset("fanuc-mill", { existingIds: new Set() }).machine.semicolonMode, "endOfBlock", "FANUC presets keep the default");
 });
 

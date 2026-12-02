@@ -116,7 +116,7 @@ cancelled by `G40`; the non-dialect group in `MetaModalDefs.json`) is kept in
 `state.cutterCompensation`. KAIJU never offsets the path; each move made while
 it's on carries a note that the programmed path is drawn, not the tool centre.
 Arc-centre mode (`arc.centerAbsolute`/`arc.centerIncremental`, `G90.1`/`G91.1`
-in the LinuxCNC preset, unbound in the built-in tables) is kept in
+where a machine binds them, unbound in the built-in tables) is kept in
 `state.arcCenterMode`. Under absolute centres on a mill, `toArcOffsetWords`
 turns the block's I/J/K into offsets from the start point before the shared
 arc builder and validator run, so both see the same centre.

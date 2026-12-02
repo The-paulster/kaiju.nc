@@ -61,7 +61,7 @@ test("adding a machine from a preset names it and makes it current", async () =>
 		return "  Mill 2  ";
 	};
 	await run("kaijuNC.machine.addFromPreset");
-	assert.ok(presetItems.length >= 7, "every preset is offered");
+	assert.ok(presetItems.length >= 6, "every preset is offered");
 	assert.ok(presetItems.every(item => /· (Documented|Checked|Community|Verified|[A-Za-z ]+)$/.test(item.description)), "each preset shows its type and confidence");
 	const added = currentMachine(millProgram);
 	assert.equal(added.label, "Mill 2", "the name is trimmed");

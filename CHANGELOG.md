@@ -4,6 +4,7 @@ All notable changes to the "KAIJU.NC" extension will be documented in this file.
 
 ## [0.7.1]
 
+- **Removed the LinuxCNC/PathPilot machine preset.** KAIJU is built for FANUC-style controls and doesn't read LinuxCNC's O-words or named parameters. A machine you already added from it keeps working.
 - **Alias** no longer restores the wrong variable when two header comments make the same name (`Stock diameter` and `Stock-diameter`). Both variables keep their numbers and a warning names both declarations.
 - **Auto semicolon** goes after the last word of the block, also when a comment sits in the middle: `G1 X10. (rough pass) Y20.` is no longer split into two blocks.
 - **Vision and Chronoblade stay with the program they were opened on.** Their actions no longer reach another file when that program isn't visible, and a report on a selection keeps the lines it was opened with when you move the caret. If the program has been closed, they say so.
