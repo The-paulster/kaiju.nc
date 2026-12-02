@@ -225,6 +225,39 @@ position is resolved.
 
 C appears in that readout only when the source program commands a C word.
 
+## Isometric view
+
+**Isometric** in the Plane control draws the same Motion Engine points through
+an orthographic camera at one of eight corners: the square picks the corner and
+**Above / Below** picks the side. Either choice fits the view. Mills stand Z up
+on an X-Y floor; lathes keep X up with Z running right and do not apply the 2D
+axis-direction settings. Choosing Isometric is saved per program; the corner,
+side, rotation and grid choices are webview presentation state. Isometric is
+never a configured or Auto default, and Dual View keeps its axis-aligned planes.
+
+**Free rotate** makes dragging rotate the view; Shift-drag pans and clicking a
+corner returns to true isometric. While dragging, WebGL rotates one uploaded
+copy of the 3D path, and labels, endpoints, arrows and the playback dot are
+hidden until release. Without WebGL every frame is reprojected.
+
+The XY, XZ and YZ toggles draw grids spaced by the View panel's grid Size
+(widened when too dense, with the drawn spacing shown). They are independent of
+the 2D Grid checkbox. **Box** places them on the faces of the visible extents
+furthest from the camera. Choosing a WCS used by the program passes them through
+its zero and counts from it, using `workFrameOrigins` from `MetaMotionEngine`:
+the origin in effect at that frame's first reported move. Later rewrites do not
+move the grid. The 2D zero lines still use the Offsets panel values.
+
+Nodes merge only when they also agree in depth, except above 4,000 label
+points, where they merge by screen position and overlapping markers are thinned.
+Above 2,000 rows, the full view is rebuilt 350 ms after a rotation ends and
+labels are built in short background slices. Isometric scenes use a linear
+visibility scan instead of the path index.
+
+A move with an unresolved axis is drawn at zero on that axis rather than hidden.
+Screen lengths are foreshortened and paths keep program paint order; there is no
+hidden-line removal. This is path inspection, not stock simulation.
+
 ## Dual view
 
 Vision can toggle a synchronized second projection inside the same webview. In

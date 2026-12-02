@@ -707,6 +707,7 @@ function renderVisionHtml(document, mode, options, result) {
 		coordinateFrameNumbers,
 		coordinateFrameLabels,
 		workFrameDisplayOffsets: Object.fromEntries(VISION_COORDINATE_FRAME_CODES.map(code => [code, getWorkFrameDisplayOffset(code, options)])),
+		workFrameOrigins: result.workFrameOrigins || {},
 		rows: result.rows,
 		positionEvents: result.positionEvents || [],
 		options,
@@ -1076,9 +1077,99 @@ function renderVisionHtml(document, mode, options, result) {
 			pointer-events: none;
 		}
 
-		.viewer svg {
-			pointer-events: auto;
+		.viewer svg.vision-iso-grid { pointer-events: none; }
+		.vision-iso-grid path { fill: none; stroke: var(--vscode-foreground, #d4d4d4); stroke-width: 1; vector-effect: non-scaling-stroke; }
+		.vision-iso-grid .iso-plane { stroke-opacity: .34; fill: var(--vscode-foreground, #d4d4d4); fill-opacity: .025; }
+		.vision-iso-grid .iso-lines { stroke-opacity: .13; }
+
+		.iso-control {
+			position: absolute;
+			top: 10px;
+			right: 10px;
+			z-index: 8;
+			box-sizing: border-box;
+			width: 148px;
+			max-height: calc(100% - 20px);
+			overflow-y: auto;
+			padding: 8px;
+			display: flex;
+			flex-direction: column;
+			gap: 6px;
+			border: 1px solid var(--vscode-panel-border, #3c3c3c);
+			border-radius: 6px;
+			background: var(--vscode-editorHoverWidget-background, #252526);
+			color: var(--vscode-editorHoverWidget-foreground, #d4d4d4);
+			box-shadow: 0 2px 8px rgba(0, 0, 0, .3);
+			font: 11px var(--vscode-font-family, sans-serif);
 		}
+		.iso-control > * { flex-shrink: 0; }
+		.iso-control[hidden] { display: none !important; }
+		.iso-square { position: relative; width: 112px; height: 112px; margin: 0 auto; }
+		.iso-square::before {
+			content: "";
+			position: absolute;
+			inset: 28px;
+			border: 1px solid var(--vscode-descriptionForeground, #9ca3af);
+			border-radius: 2px;
+			background:
+				linear-gradient(currentColor, currentColor) center / 100% 1px no-repeat,
+				linear-gradient(currentColor, currentColor) center / 1px 100% no-repeat;
+			color: var(--vscode-panel-border, #3c3c3c);
+		}
+		.iso-square > span { position: absolute; transform: translate(-50%, -50%); font: 600 11px Consolas, monospace; pointer-events: none; }
+		.iso-control .iso-corner {
+			position: absolute;
+			width: 26px;
+			height: 26px;
+			min-width: 0;
+			padding: 0;
+			transform: translate(-50%, -50%);
+			border: 0;
+			border-radius: 50%;
+			background: transparent;
+			cursor: pointer;
+		}
+		.iso-corner::before {
+			content: "";
+			position: absolute;
+			inset: 8px;
+			box-sizing: border-box;
+			border: 1.5px solid var(--vscode-descriptionForeground, #9ca3af);
+			border-radius: 50%;
+			background: var(--vscode-editorHoverWidget-background, #252526);
+			transition: inset .1s;
+		}
+		.iso-corner:hover::before { inset: 6px; border-color: var(--vscode-focusBorder, #007fd4); }
+		.iso-corner[aria-pressed="true"]::before {
+			inset: 6px;
+			border-color: var(--vscode-button-background, #0e639c);
+			background: var(--vscode-button-background, #0e639c);
+			box-shadow: 0 0 0 2px var(--vscode-editorHoverWidget-background, #252526), 0 0 0 3px var(--vscode-button-background, #0e639c);
+		}
+		.iso-corner:focus-visible { outline: 1px solid var(--vscode-focusBorder, #007fd4); }
+		.iso-section { display: flex; flex-direction: column; gap: 5px; padding-top: 7px; border-top: 1px solid var(--vscode-panel-border, #3c3c3c); }
+		.iso-heading { display: flex; justify-content: space-between; color: var(--vscode-descriptionForeground, #9ca3af); }
+		.iso-side { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+		.iso-grid-toggles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
+		.iso-control .iso-chip { position: relative; display: block; margin: 0; cursor: pointer; }
+		.iso-chip input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+		.iso-chip span {
+			display: block;
+			padding: 3px 0;
+			border: 1px solid var(--vscode-panel-border, #3c3c3c);
+			border-radius: 4px;
+			color: var(--vscode-descriptionForeground, #9ca3af);
+			text-align: center;
+			white-space: nowrap;
+		}
+		.iso-chip:hover span { border-color: var(--vscode-focusBorder, #007fd4); }
+		.iso-chip input:checked + span {
+			border-color: var(--vscode-button-background, #0e639c);
+			background: var(--vscode-button-background, #0e639c);
+			color: var(--vscode-button-foreground, #fff);
+		}
+		.iso-chip input:focus-visible + span { outline: 1px solid var(--vscode-focusBorder, #007fd4); outline-offset: 1px; }
+		.iso-control select { box-sizing: border-box; width: 100%; min-width: 0; height: 24px; margin: 0; padding: 0 4px; border-radius: 4px; font: inherit; }
 
 		.vision-tooltip {
 			position: absolute;
@@ -1299,6 +1390,7 @@ function renderVisionHtml(document, mode, options, result) {
 				<option value="zx"${options.plane === "zx" ? " selected" : ""}>Z-X</option>
 				<option value="yz"${options.plane === "yz" ? " selected" : ""}>Y-Z</option>
 				<option value="zy"${options.plane === "zy" ? " selected" : ""}>Z-Y</option>
+				<option value="iso"${options.plane === "iso" ? " selected" : ""}>Isometric</option>
 			</select>
 		</label>
 		<button id="viewToggle">View</button>
@@ -1318,6 +1410,7 @@ function renderVisionHtml(document, mode, options, result) {
 		<button id="fit">Fit View</button>
 		<button id="zoomOut">Zoom -</button>
 		<button id="zoomIn">Zoom +</button>
+		${workOffsetRows.length ? '<button id="motionTableToggle" type="button" aria-expanded="false" aria-controls="visionTableWrap">Motion table</button>' : ""}
 		<button id="playbackToggle" class="playback-button" type="button" title="Play program" aria-label="Play program">&#9654;</button>
 	</section>
 
@@ -1343,7 +1436,6 @@ function renderVisionHtml(document, mode, options, result) {
 		<span>${escapeHtml(formatNumber(summary.totalDistance, options.humanFormat))} total distance</span>
 		${summary.unknownRows ? `<span>${escapeHtml(summary.unknownRows)} row(s) have incomplete path data</span>` : ""}
 		<span class="legend"><span><span class="swatch" style="background: var(--rapid)"></span>${escapeHtml(rapidMotionLabel)}</span><span><span class="swatch" style="background: var(--cut)"></span>${escapeHtml(cuttingMotionLabel)}</span><span id="zoomLabel" class="zoom-readout" title="View zoom">100%</span></span>
-		${workOffsetRows.length ? '<button id="motionTableToggle" type="button" aria-expanded="false" aria-controls="visionTableWrap">Motion table</button>' : ""}
 		${hasWorkOffsetWarnings ? '<span class="trace-warning" title="Open Motion table to see which offset writes were skipped.">Work-offset warning</span>' : ""}
 		${result.traceWarning ? `<span class="trace-warning" title="${escapeAttribute(result.traceWarning)}">⚠ TRACE WARNING</span>` : ""}
 		<span id="liveWarning" class="trace-warning" hidden></span>
@@ -1353,6 +1445,32 @@ function renderVisionHtml(document, mode, options, result) {
 		<div id="viewerGrid" class="viewer-grid">
 			<div id="viewer" class="viewer" data-view-key="primary"></div>
 			<div id="secondaryViewer" class="viewer secondary-viewer" data-view-key="secondary" hidden></div>
+		</div>
+		<div id="isoControl" class="iso-control" hidden>
+			<div class="iso-square" role="group" aria-label="Isometric viewpoint">
+				<span id="isoEdgeRight" style="left:100px;top:56px"></span>
+				<span id="isoEdgeLeft" style="left:12px;top:56px"></span>
+				<span id="isoEdgeTop" style="left:56px;top:12px"></span>
+				<span id="isoEdgeBottom" style="left:56px;top:100px"></span>
+				<button id="isoCorner_np" class="iso-corner" type="button" style="left:28px;top:28px"></button>
+				<button id="isoCorner_pp" class="iso-corner" type="button" style="left:84px;top:28px"></button>
+				<button id="isoCorner_nn" class="iso-corner" type="button" style="left:28px;top:84px"></button>
+				<button id="isoCorner_pn" class="iso-corner" type="button" style="left:84px;top:84px"></button>
+			</div>
+			<div class="iso-side" role="radiogroup" aria-label="Viewing side">
+				<label class="iso-chip" title="Look down from the upper corners"><input id="isoAbove" name="isoSide" type="radio"><span>Above</span></label>
+				<label class="iso-chip" title="Look up from the lower corners"><input id="isoBelow" name="isoSide" type="radio"><span>Below</span></label>
+			</div>
+			<label class="iso-chip" title="Drag to rotate; Shift-drag to pan. Click a corner to snap back."><input id="isoFree" type="checkbox"><span>Free rotate</span></label>
+			<div class="iso-section">
+				<div class="iso-heading"><span>Grid planes</span><span id="isoGridStep" title="Program units between grid lines. Set Size in the View panel; it is widened when the lines would be too dense."></span></div>
+				<div class="iso-grid-toggles" role="group" aria-label="Plane grids">
+					<label class="iso-chip" title="Show the X-Y plane grid"><input id="isoGrid_xy" type="checkbox"><span>XY</span></label>
+					<label class="iso-chip" title="Show the X-Z plane grid"><input id="isoGrid_xz" type="checkbox"><span>XZ</span></label>
+					<label class="iso-chip" title="Show the Y-Z plane grid"><input id="isoGrid_yz" type="checkbox"><span>YZ</span></label>
+				</div>
+				<select id="isoGridMode" aria-label="Grid plane position" title="Box: grids on the far faces around the toolpath. A work coordinate system: grids through its zero."><option value="box">Box</option></select>
+			</div>
 		</div>
 		<div id="visionTooltip" class="vision-tooltip"></div>
 		<div id="markerLegend" class="vision-marker-legend"></div>
@@ -1365,7 +1483,7 @@ function renderVisionHtml(document, mode, options, result) {
 		const vscode = acquireVsCodeApi();
 		const data = JSON.parse(document.getElementById("vision-data").textContent);
 		const savedWebviewState = vscode.getState() || {};
-		const savedViewport = savedWebviewState.viewport && (savedWebviewState.dualView === true || savedWebviewState.viewport.plane === data.options.plane)
+		const savedViewport = savedWebviewState.viewport && (savedWebviewState.dualView === true || String(savedWebviewState.viewport.plane).replace(/^iso_.*/, "iso") === data.options.plane)
 			? savedWebviewState.viewport
 			: undefined;
 		const planeSelect = document.getElementById("plane");
@@ -1430,6 +1548,26 @@ function renderVisionHtml(document, mode, options, result) {
 			? { x: Number(savedWebviewState.worldPan.x), y: Number(savedWebviewState.worldPan.y), z: Number(savedWebviewState.worldPan.z) }
 			: { x: 0, y: 0, z: 0 };
 		let dualView = savedWebviewState.dualView === true;
+		const isoCorners = ["pn", "pp", "np", "nn"];
+		const isoGridPlanes = ["xy", "xz", "yz"];
+		let isoCorner = [...isoCorners, "free"].includes(savedWebviewState.isoCorner) ? savedWebviewState.isoCorner : "pn";
+		// Box, or the work coordinate system whose zero the grids pass through.
+		const isoWcsCodes = [...new Set(data.rows.map(getRowWcsKey))].filter(code => (data.workFrameDisplayOffsets || {})[code]).sort();
+		let isoGridMode = isoWcsCodes.includes(savedWebviewState.isoGridMode) ? savedWebviewState.isoGridMode : "box";
+		document.getElementById("isoGridMode").innerHTML = '<option value="box">Box</option>'
+			+ isoWcsCodes.map(code => '<option value="' + escapeAttribute(code) + '">' + svgEscape(getIsoWcsLabel(code)) + '</option>').join("");
+		let isoBelow = savedWebviewState.isoBelow === true;
+		let isoFreeRotate = savedWebviewState.isoFreeRotate === true;
+		let isoAngles = savedWebviewState.isoAngles && ["azimuth", "elevation"].every(key => Number.isFinite(savedWebviewState.isoAngles[key]))
+			? savedWebviewState.isoAngles : { azimuth: -Math.PI / 4, elevation: Math.asin(1 / Math.sqrt(3)) };
+		let isoRevision = 0;
+		const isoExtentsCache = new Map();
+		const positionLineCache = new WeakMap();
+		// Above this many moves, isometric settles and labels in the background.
+		const isoLargeProgram = data.rows.length > 2000;
+		let isoSettleTimer;
+		let isoLabelJob;
+		const isoGrid = Object.assign({ xy: true, xz: true, yz: true }, savedWebviewState.isoGrid);
 		const sharedAxisModes = ["xHorizontal", "xVertical", "yHorizontal", "yVertical", "zHorizontal", "zVertical"];
 		let sharedAxis = sharedAxisModes.includes(savedWebviewState.sharedAxis)
 			? savedWebviewState.sharedAxis
@@ -1465,7 +1603,13 @@ function renderVisionHtml(document, mode, options, result) {
 				viewport: { plane: getPrimaryPlaneKey(), zoom, pan: getProjectedPan(planes[getPrimaryPlaneKey()] || planes.xz) },
 				worldPan: { x: worldPan.x, y: worldPan.y, z: worldPan.z },
 				dualView,
-				sharedAxis
+				sharedAxis,
+				isoCorner,
+				isoBelow,
+				isoGridMode,
+				isoFreeRotate,
+				isoAngles,
+				isoGrid
 			}));
 		}
 		function makePlaybackMotionState(rows) {
@@ -1500,7 +1644,13 @@ function renderVisionHtml(document, mode, options, result) {
 			yz: makePlane("Y-Z", getOrderedOrientation(data.options.zyOrientation, "yRightZUp", "y", "z"), "y", "z"),
 			zy: makePlane("Z-Y", getOrderedOrientation(data.options.zyOrientation, "zRightYUp", "z", "y"), "z", "y")
 		};
-		if (!hasSavedWorldPan && savedViewport && savedViewport.pan
+		const isoLathe = data.options.machineMode !== "mill";
+		for (const corner of isoCorners) {
+			planes["iso_" + corner] = makeIsoPlane(corner, isoLathe);
+			planes["iso_" + corner + "_below"] = makeIsoPlane(corner, isoLathe, true);
+		}
+		planes.iso_free = makeFreePlane();
+		if (!hasSavedWorldPan && savedViewport && savedViewport.pan && !String(savedViewport.plane).startsWith("iso")
 			&& Number.isFinite(Number(savedViewport.pan.x)) && Number.isFinite(Number(savedViewport.pan.y))) {
 			const savedPlane = planes[savedViewport.plane] || planes.xz;
 			worldPan[savedPlane.h] = Number(savedViewport.pan.x) / savedPlane.hSign;
@@ -1523,7 +1673,8 @@ function renderVisionHtml(document, mode, options, result) {
 		}
 
 		function getPrimaryPlaneKey() {
-			return dualView ? getDualPlanePair(sharedAxis)[0] : planeSelect.value;
+			if (dualView) return getDualPlanePair(sharedAxis)[0];
+			return planeSelect.value === "iso" ? "iso_" + isoCorner + (isoBelow && isoCorner !== "free" ? "_below" : "") : planeSelect.value;
 		}
 
 		function getSecondaryPlaneKey() {
@@ -1538,9 +1689,38 @@ function renderVisionHtml(document, mode, options, result) {
 			secondaryViewer.hidden = !dualView;
 			dualViewToggle.setAttribute("aria-pressed", String(dualView));
 			dualViewToggle.textContent = dualView ? "Single View" : "Dual View";
+			updateIsoControl();
+		}
+
+		function updateIsoControl() {
+			const isoControl = document.getElementById("isoControl");
+			isoControl.hidden = dualView || planeSelect.value !== "iso";
+			const plane = planes["iso_" + isoCorner];
+			const signedAxis = (entry, sign) => (entry.sign * sign > 0 ? "+" : "-") + entry.axis.toUpperCase();
+			for (const [id, entry, sign] of [["Right", plane.across, 1], ["Left", plane.across, -1], ["Top", plane.away, 1], ["Bottom", plane.away, -1]]) {
+				const label = document.getElementById("isoEdge" + id);
+				label.textContent = signedAxis(entry, sign);
+				label.className = "axis-" + entry.axis;
+			}
+			for (const corner of isoCorners) {
+				const button = document.getElementById("isoCorner_" + corner);
+				const title = "View from " + signedAxis(plane.across, corner[0] === "p" ? 1 : -1) + " " + signedAxis(plane.away, corner[1] === "p" ? 1 : -1) + (isoBelow ? ", below" : ", above");
+				button.title = title;
+				button.setAttribute("aria-label", title);
+				button.setAttribute("aria-pressed", String(corner === isoCorner));
+			}
+			for (const key of isoGridPlanes) document.getElementById("isoGrid_" + key).checked = isoGrid[key] !== false;
+			document.getElementById("isoAbove").checked = !isoBelow;
+			document.getElementById("isoBelow").checked = isoBelow;
+			document.getElementById("isoFree").checked = isoFreeRotate;
+			document.getElementById("isoGridMode").value = isoGridMode;
 		}
 
 		function getProjectedPan(plane, sourceWorldPan = worldPan) {
+			if (plane.iso) {
+				const pan = project(sourceWorldPan, plane);
+				return { x: pan.x, y: pan.y };
+			}
 			return {
 				x: (sourceWorldPan[plane.h] || 0) * plane.hSign,
 				y: -(sourceWorldPan[plane.v] || 0) * plane.vSign
@@ -1548,6 +1728,12 @@ function renderVisionHtml(document, mode, options, result) {
 		}
 
 		function getWorldPanForProjectedPan(plane, projectedPan, baseWorldPan = worldPan) {
+			if (plane.iso) {
+				// The basis is orthonormal, so this is the pan with no depth component.
+				const next = {};
+				for (const axis of ["x", "y", "z"]) next[axis] = projectedPan.x * plane.right[axis] - projectedPan.y * plane.up[axis];
+				return next;
+			}
 			const next = Object.assign({}, baseWorldPan || worldPan);
 			next[plane.h] = projectedPan.x / plane.hSign;
 			next[plane.v] = -projectedPan.y / plane.vSign;
@@ -1744,7 +1930,291 @@ function renderVisionHtml(document, mode, options, result) {
 			};
 		}
 
+		// Orthonormal isometric camera above or below one corner of the floor square. Mills
+		// stand Z up on an X-Y floor; lathes keep X up with Z running to the right.
+		function makeIsoPlane(corner, lathe, below = false) {
+			const across = lathe ? { axis: "z", sign: 1 } : { axis: "x", sign: 1 };
+			const away = lathe ? { axis: "y", sign: -1 } : { axis: "y", sign: 1 };
+			const vertical = lathe ? "x" : "z";
+			const a = corner[0] === "p" ? 1 : -1;
+			const b = corner[1] === "p" ? 1 : -1;
+			const side = below ? -1 : 1;
+			const vector = (acrossValue, awayValue, upValue, length) => ({
+				[across.axis]: acrossValue * across.sign / length,
+				[away.axis]: awayValue * away.sign / length,
+				[vertical]: upValue / length
+			});
+			return {
+				label: "Isometric",
+				iso: true,
+				across,
+				away,
+				right: vector(-b, a, 0, Math.sqrt(2)),
+				up: vector(-a * side, -b * side, 2, Math.sqrt(6)),
+				toward: vector(a, b, side, Math.sqrt(3))
+			};
+		}
+
+		function makeFreePlane() {
+			const base = makeIsoPlane("pn", isoLathe);
+			const { azimuth, elevation } = isoAngles;
+			const vertical = isoLathe ? "x" : "z";
+			const vector = (a, b, c) => ({ [base.across.axis]: a * base.across.sign, [base.away.axis]: b * base.away.sign, [vertical]: c });
+			return Object.assign(base, {
+				label: "Free rotation",
+				free: true,
+				revision: ++isoRevision,
+				right: vector(-Math.sin(azimuth), Math.cos(azimuth), 0),
+				up: vector(-Math.sin(elevation) * Math.cos(azimuth), -Math.sin(elevation) * Math.sin(azimuth), Math.cos(elevation)),
+				toward: vector(Math.cos(elevation) * Math.cos(azimuth), Math.cos(elevation) * Math.sin(azimuth), Math.sin(elevation))
+			});
+		}
+
+		function beginIsoRotation(event) {
+			const corner = isoCorner;
+			if (corner !== "free") isoAngles = {
+				azimuth: Math.atan2(corner[1] === "p" ? 1 : -1, corner[0] === "p" ? 1 : -1),
+				elevation: (isoBelow ? -1 : 1) * Math.asin(1 / Math.sqrt(3))
+			};
+			return { startX: event.clientX, startY: event.clientY, startAngles: isoAngles };
+		}
+
+		function rotateIso(state, event) {
+			const limit = Math.PI / 2 - 0.01;
+			isoAngles = {
+				azimuth: state.startAngles.azimuth - (event.clientX - state.startX) * 0.008,
+				elevation: Math.max(-limit, Math.min(limit, state.startAngles.elevation + (event.clientY - state.startY) * 0.008))
+			};
+			planes.iso_free = makeFreePlane();
+			projectedPlaneCache.delete("iso_free");
+			const below = isoAngles.elevation < 0;
+			if (isoCorner !== "free" || below !== isoBelow) { isoCorner = "free"; isoBelow = below; updateIsoControl(); }
+			if (!previewIsoRotation()) render();
+		}
+
+		function getIsoBoxCentre(box) {
+			return { x: (box.min.x + box.max.x) / 2, y: (box.min.y + box.max.y) / 2, z: (box.min.z + box.max.z) / 2 };
+		}
+
+		// A fixed enclosing sphere keeps the scale steady while rotating.
+		function getFreeRotationBounds(box, plane) {
+			const middle = project(getIsoBoxCentre(box), plane);
+			const diameter = Math.max(1, Math.hypot(box.max.x - box.min.x, box.max.y - box.min.y, box.max.z - box.min.z));
+			return { minX: middle.x - diameter / 2, minY: middle.y - diameter / 2, width: diameter, height: diameter };
+		}
+
+		// While dragging, the GPU rotates one uploaded copy of the 3D path. The full
+		// projection, index, arrows and labels are rebuilt once on release.
+		function previewIsoRotation() {
+			const canvas = viewer.querySelector("canvas");
+			const renderer = canvas && webglRenderers.get(canvas);
+			const state = renderer && renderer.drawState;
+			const scene = state && state.sceneToken;
+			if (!renderer || renderer.lost || !renderer.orbitProgram || !scene || !scene.worldBox) return false;
+			if (dragState.previewPending) return true;
+			dragState.previewPending = true;
+			const drag = dragState;
+			window.requestAnimationFrame(() => {
+				drag.previewPending = false;
+				if (dragState !== drag) return;
+				drawIsoRotationPreview(canvas, renderer, state, scene);
+			});
+			return true;
+		}
+
+		function drawIsoRotationPreview(canvas, renderer, state, scene) {
+			const plane = planes.iso_free;
+			const rect = canvas.getBoundingClientRect();
+			const aspect = Math.max(1, rect.width) / Math.max(1, rect.height);
+			const fitBounds = getFreeRotationBounds(scene.worldBox, plane);
+			const bounds = zoomBounds(fitBounds, aspect, plane, getFitHeight(fitBounds, aspect));
+			uploadWebglOrbitScene(renderer, state, scene);
+			drawWebglOrbitScene(renderer, state, plane, bounds, canvas.width, canvas.height);
+			const layer = viewer.querySelector(".vision-iso-grid");
+			if (layer) {
+				layer.innerHTML = renderIsoGrid(scene.worldBox, plane, getIsoGridStep(scene.worldBox, normalizeGridSize(gridSizeInput.value)), isoGrid, scene.gridOrigin);
+				layer._scene = undefined;
+				setIsoGridViewBox(viewer, bounds);
+			}
+			const overlayHost = viewer.querySelector(".vision-overlay-host");
+			const unitsPerPixel = bounds.height / Math.max(1, rect.height);
+			const size = unitsPerPixel * data.options.compassSize;
+			overlayHost.innerHTML = '<svg class="vision-overlay" xmlns="http://www.w3.org/2000/svg" viewBox="' + [bounds.minX, bounds.minY, bounds.width, bounds.height].join(" ") + '" preserveAspectRatio="none" aria-hidden="true">'
+				+ '<style>.zero-line{stroke:#6f6f6f;stroke-width:' + 0.8 * data.options.lineThickness + ';stroke-dasharray:6 5;vector-effect:non-scaling-stroke;}.compass{font-family:Consolas,monospace;font-weight:600;}</style>'
+				+ (zeroLinesInput.checked ? renderZeroAxes(bounds, plane) : "")
+				+ renderCompass(bounds, plane, size, unitsPerPixel * data.options.compassOffsetX, unitsPerPixel * data.options.compassOffsetY, size * 0.16) + '</svg>';
+			overlayHost._markup = undefined;
+		}
+
+		function uploadWebglOrbitScene(renderer, state, scene) {
+			const centre = getIsoBoxCentre(scene.worldBox);
+			const playbackMap = state.playback && state.playback.motionIndexByExecutionIndex;
+			const key = [scene.key, state.useToolColors, state.lineScale].join();
+			if (renderer.orbitKey === key && renderer.orbitPlaybackMap === playbackMap) return;
+			const rows = [...(state.sceneRows || []), ...(state.sceneCycles || [])];
+			const values = new Float32Array(rows.reduce((sum, row) => sum + Math.max(0, (row.points || []).length - 1), 0) * 13);
+			const coordinate = (point, axis) => (Number.isFinite(Number(point[axis])) ? Number(point[axis]) : 0) - centre[axis];
+			let at = 0;
+			for (const row of rows) {
+				const points = row.points || [];
+				if (points.length < 2) continue;
+				const cycle = row.type === "cycle", rapid = !cycle && row.motionCode === 0;
+				const color = webglColor(cycle ? (state.useToolColors && row.toolColor ? boostToolColor(row.toolColor) : "#4fc3ff") : getMotionStrokeColor(row, state.useToolColors));
+				const motion = getWebglMotionIndex(row, state);
+				const width = (cycle ? 1.45 : rapid ? 1.1 : 1.4) * state.lineScale;
+				for (let index = 1; index < points.length; index++) {
+					for (const point of [points[index - 1], points[index]]) for (const axis of ["x", "y", "z"]) values[at++] = coordinate(point, axis);
+					for (const channel of color) values[at++] = channel;
+					values[at++] = motion;
+					values[at++] = width;
+					values[at++] = rapid ? 1 : 0;
+				}
+			}
+			const gl = renderer.gl;
+			gl.bindBuffer(gl.ARRAY_BUFFER, renderer.orbitBuffer);
+			gl.bufferData(gl.ARRAY_BUFFER, values, gl.STATIC_DRAW);
+			renderer.orbitCount = at / 13;
+			renderer.orbitCentre = centre;
+			renderer.orbitKey = key;
+			renderer.orbitPlaybackMap = playbackMap;
+		}
+
+		function drawWebglOrbitScene(renderer, state, plane, bounds, width, height) {
+			const gl = renderer.gl, program = renderer.orbitProgram;
+			const uniform = name => gl.getUniformLocation(program, name);
+			gl.viewport(0, 0, width, height);
+			gl.clearColor(0, 0, 0, 0);
+			gl.clear(gl.COLOR_BUFFER_BIT);
+			gl.enable(gl.BLEND);
+			gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+			if (!renderer.orbitCount) return;
+			gl.useProgram(program);
+			gl.bindBuffer(gl.ARRAY_BUFFER, renderer.orbitBuffer);
+			const layout = [[0, 3, 0], [1, 3, 3], [2, 4, 6], [3, 1, 10], [4, 1, 11], [5, 1, 12]];
+			for (const [location, size, offset] of layout) {
+				gl.enableVertexAttribArray(location);
+				gl.vertexAttribPointer(location, size, gl.FLOAT, false, 13 * 4, offset * 4);
+				gl.vertexAttribDivisor(location, 1);
+			}
+			gl.disableVertexAttribArray(6);
+			gl.vertexAttrib1f(6, 0);
+			const centre = project(renderer.orbitCentre, plane);
+			gl.uniform3f(uniform("uRight"), plane.right.x, plane.right.y, plane.right.z);
+			gl.uniform3f(uniform("uUp"), plane.up.x, plane.up.y, plane.up.z);
+			gl.uniform4f(uniform("uBounds"), bounds.minX - centre.x, bounds.minY - centre.y, bounds.width, bounds.height);
+			gl.uniform2f(uniform("uViewport"), width, height);
+			gl.uniform1f(uniform("uPixelRatio"), window.devicePixelRatio || 1);
+			const active = state.playbackActive === true;
+			gl.uniform1i(uniform("uPlaybackActive"), active ? 1 : 0);
+			gl.uniform1f(uniform("uCurrentMotion"), active ? state.playback.currentMotionIndex : -1);
+			gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, renderer.orbitCount);
+			for (const [location] of layout) gl.vertexAttribDivisor(location, 0);
+		}
+
+		function getPlaneLabelAxes(plane) {
+			return plane.iso ? ["x", "y", "z", "c"] : [plane.h, plane.v, "c"];
+		}
+
+		function makeIsoWorldBox(scene) {
+			const box = { min: { x: Infinity, y: Infinity, z: Infinity }, max: { x: -Infinity, y: -Infinity, z: -Infinity } };
+			const include = point => {
+				for (const axis of ["x", "y", "z"]) {
+					// Match project(): an unresolved axis is drawn at zero.
+					const value = Number.isFinite(Number(point && point[axis])) ? Number(point[axis]) : 0;
+					box.min[axis] = Math.min(box.min[axis], value);
+					box.max[axis] = Math.max(box.max[axis], value);
+				}
+			};
+			for (const row of [...scene.rows, ...scene.cycles]) {
+				for (const point of row.points || []) include(point);
+				if (row.type === "cycle" && !(row.points || []).length) include(row.point || row.end);
+			}
+			for (const row of [...scene.toolChanges, ...scene.events]) include(row.point);
+			if (!Number.isFinite(box.min.x)) return undefined;
+			const pad = Math.max(...["x", "y", "z"].map(axis => box.max[axis] - box.min[axis])) * 0.04 || 1;
+			for (const axis of ["x", "y", "z"]) { box.min[axis] -= pad; box.max[axis] += pad; }
+			return box;
+		}
+
+		function getIsoWcsLabel(code) {
+			return (data.coordinateFrameLabels || {})[code] || code;
+		}
+
+		function getIsoGridOrigin(code) {
+			const offset = (data.workFrameOrigins || {})[code] || (data.workFrameDisplayOffsets || {})[code] || {};
+			const x = Number(offset.x) || 0;
+			return { code, x: data.options.xAxisMode === "diameter" ? x / 2 : x, y: Number(offset.y) || 0, z: Number(offset.z) || 0 };
+		}
+
+		function includeIsoOrigin(box, origin) {
+			const pad = Math.max(...["x", "y", "z"].map(axis => box.max[axis] - box.min[axis])) * 0.04;
+			for (const axis of ["x", "y", "z"]) {
+				box.min[axis] = Math.min(box.min[axis], origin[axis] - pad);
+				box.max[axis] = Math.max(box.max[axis], origin[axis] + pad);
+			}
+		}
+
+		function getIsoGridStep(box, size) {
+			const span = Math.max(...["x", "y", "z"].map(axis => box.max[axis] - box.min[axis]));
+			let step = size;
+			for (let index = 0; span / step > 80 && index < 100; index++) step *= index % 3 === 1 ? 2.5 : 2;
+			return step;
+		}
+
+		// Box grids lie on the faces of the program's extents furthest from the
+		// camera; WCS grids pass through that work zero and count from it.
+		function renderIsoGrid(box, plane, step, enabled, origin) {
+			const pathPoint = point => { const at = project(point, plane); return round(at.x) + " " + round(at.y); };
+			return ["xy", "xz", "yz"].filter(key => enabled[key] !== false).map(key => {
+				const first = key[0], second = key[1];
+				const normal = ["x", "y", "z"].find(axis => !key.includes(axis));
+				const level = origin ? origin[normal] : plane.toward[normal] > 0 ? box.min[normal] : box.max[normal];
+				const at = (u, v) => pathPoint({ [first]: u, [second]: v, [normal]: level });
+				const lines = [];
+				for (const [axis, other, place] of [[first, second, at], [second, first, (u, v) => at(v, u)]]) {
+					const base = origin ? origin[axis] : 0;
+					for (let index = Math.ceil((box.min[axis] - base) / step); base + index * step <= box.max[axis]; index++) lines.push("M" + place(base + index * step, box.min[other]) + "L" + place(base + index * step, box.max[other]));
+				}
+				return '<path class="iso-plane" d="M' + [at(box.min[first], box.min[second]), at(box.max[first], box.min[second]), at(box.max[first], box.max[second]), at(box.min[first], box.max[second])].join("L") + 'Z" /><path class="iso-lines" d="' + lines.join("") + '" />';
+			}).join("");
+		}
+
+		function setIsoGridViewBox(viewerElement, bounds) {
+			const layer = viewerElement.querySelector(".vision-iso-grid");
+			if (layer) layer.setAttribute("viewBox", [bounds.minX, bounds.minY, bounds.width, bounds.height].join(" "));
+		}
+
+		function updateIsoGridLayer(viewerElement, plane, scene, bounds, size) {
+			const layer = viewerElement.querySelector(".vision-iso-grid");
+			if (!layer) return;
+			layer.style.display = plane.iso && scene.worldBox ? "" : "none";
+			if (!plane.iso || !scene.worldBox) return;
+			const step = getIsoGridStep(scene.worldBox, size);
+			const key = [size, ...isoGridPlanes.map(name => isoGrid[name] !== false)].join();
+			if (layer._scene !== scene || layer._key !== key) {
+				layer.innerHTML = renderIsoGrid(scene.worldBox, plane, step, isoGrid, scene.gridOrigin);
+				layer._scene = scene;
+				layer._key = key;
+			}
+			document.getElementById("isoGridStep").textContent = "every " + Number(step.toFixed(6));
+			setIsoGridViewBox(viewerElement, bounds);
+		}
+
 		function project(point, plane) {
+			if (plane.iso) {
+				const px = Number(point.x), py = Number(point.y), pz = Number(point.z);
+				const hasX = Number.isFinite(px), hasY = Number.isFinite(py), hasZ = Number.isFinite(pz);
+				if (!hasX && !hasY && !hasZ) return undefined;
+				// Draw an unresolved axis at zero rather than hiding the whole move.
+				const x = hasX ? px : 0, y = hasY ? py : 0, z = hasZ ? pz : 0;
+				const { right, up, toward } = plane;
+				return {
+					x: x * right.x + y * right.y + z * right.z,
+					y: -(x * up.x + y * up.y + z * up.z),
+					depth: x * toward.x + y * toward.y + z * toward.z
+				};
+			}
+
 			const x = Number(point[plane.h]);
 			const y = Number(point[plane.v]);
 
@@ -1758,12 +2228,24 @@ function renderVisionHtml(document, mode, options, result) {
 			};
 		}
 
+		// Coordinate text does not depend on the projection.
+		function getCachedPositionLine(position) {
+			if (!position || typeof position !== "object") return makeVisiblePositionLine(position, data.options.humanFormat);
+			let line = positionLineCache.get(position);
+			if (line === undefined) {
+				line = makeVisiblePositionLine(position, data.options.humanFormat);
+				positionLineCache.set(position, line);
+			}
+			return line;
+		}
+
 		function getProjectedPlaneData(planeKey, plane) {
 			if (projectedPlaneCache.has(planeKey)) {
 				return projectedPlaneCache.get(planeKey);
 			}
 
 			const projected = {
+				plane,
 				rows: [],
 				cycles: [],
 				toolChanges: [],
@@ -1792,7 +2274,7 @@ function renderVisionHtml(document, mode, options, result) {
 							projectedPoints: points,
 							projectedPoint,
 							projectedBounds: makePointSetBounds(points.length ? points : [projectedPoint]),
-							labelCoordinateLine: makeVisiblePositionLine(row.end, data.options.humanFormat),
+							labelCoordinateLine: getCachedPositionLine(row.end),
 							labelHoverHtml: { row, position: row.end }
 						}));
 					}
@@ -1827,9 +2309,9 @@ function renderVisionHtml(document, mode, options, result) {
 							projectedPoints: points,
 							projectedEnd: end,
 							projectedBounds: makePointSetBounds(points),
-							startCoordinateLine: makeVisiblePositionLine(row.start, data.options.humanFormat),
+							startCoordinateLine: getCachedPositionLine(row.start),
 							startHoverHtml: { row, position: row.start, start: true },
-							endCoordinateLine: makeVisiblePositionLine(row.end, data.options.humanFormat),
+							endCoordinateLine: getCachedPositionLine(row.end),
 							endHoverHtml: { row, position: row.end }
 						}));
 					}
@@ -1841,7 +2323,8 @@ function renderVisionHtml(document, mode, options, result) {
 		}
 
 		function getVisibleProjectedData(projected, visibility) {
-			const key = getVisibilityKey(visibility);
+			const iso = Boolean(projected.plane && projected.plane.iso);
+			const key = getVisibilityKey(visibility) + (iso ? "::" + isoGridMode : "");
 			const cached = visibleSceneCache.get(projected);
 			if (cached && cached.key === key) return cached;
 			const visible = {
@@ -1852,8 +2335,33 @@ function renderVisionHtml(document, mode, options, result) {
 				events: projected.events.filter(row => isRowVisible(row, visibility)),
 				positionEvents: (projected.positionEvents || []).filter(row => isRowVisible(row, visibility))
 			};
-			visible.bounds = makeBounds(visible.rows, visible.cycles, visible.toolChanges, visible.events);
-			try {
+			if (iso) {
+				// The extents do not depend on the camera, so rotating reuses them.
+				let extents = isoExtentsCache.get(key);
+				if (!extents) {
+					extents = { worldBox: makeIsoWorldBox(visible) };
+					if (extents.worldBox && isoGridMode !== "box") {
+						extents.gridOrigin = getIsoGridOrigin(isoGridMode);
+						includeIsoOrigin(extents.worldBox, extents.gridOrigin);
+					}
+					isoExtentsCache.set(key, extents);
+				}
+				Object.assign(visible, extents);
+				if (visible.worldBox) {
+					// Fit the whole projected box so the plane grids are never cropped.
+					const { min, max } = visible.worldBox;
+					const corners = [min.x, max.x].flatMap(x => [min.y, max.y].flatMap(y => [min.z, max.z].map(z => project({ x, y, z }, projected.plane))));
+					visible.bounds = makeBounds([{ projectedPoints: corners }], [], [], []);
+					if (projected.plane.free) visible.bounds = getFreeRotationBounds(visible.worldBox, projected.plane);
+				}
+			}
+			if (!visible.bounds) visible.bounds = makeBounds(visible.rows, visible.cycles, visible.toolChanges, visible.events);
+			if (iso) {
+				// Isometric scenes are short-lived and WebGL draws the whole path, so
+				// the linear fallback is cheaper than indexing every new angle.
+				visible.rowIndex = { linear: true, rows: visible.rows };
+				visible.cycleIndex = { linear: true, rows: visible.cycles };
+			} else try {
 				visible.rowIndex = buildPathIndex(visible.rows);
 				visible.cycleIndex = buildPathIndex(visible.cycles);
 			} catch (error) {
@@ -1917,6 +2425,12 @@ function renderVisionHtml(document, mode, options, result) {
 
 		function queryPathIndex(node, bounds, result = []) {
 			if (!node) return result;
+			if (node.linear) {
+				for (const row of node.rows) {
+					if (rowBoundsIntersect(row.projectedBounds, bounds)) result.push(row);
+				}
+				return result;
+			}
 			try {
 				const maxX = bounds.minX + bounds.width;
 				const maxY = bounds.minY + bounds.height;
@@ -2422,7 +2936,7 @@ function renderVisionHtml(document, mode, options, result) {
 			const showWcsNumbers = wcsNumbersInput.checked && !playbackActive;
 			const showEndpoints = endpointsInput.checked && !playbackActive;
 			const showZeroLines = zeroLinesInput.checked;
-			const showGrid = gridInput.checked;
+			const showGrid = gridInput.checked && !plane.iso;
 			const gridSize = normalizeGridSize(gridSizeInput.value);
 			const useToolColors = toolColorsInput.checked;
 			const unitsPerPixel = bounds.height / Math.max(1, viewerRect.height);
@@ -2448,12 +2962,13 @@ function renderVisionHtml(document, mode, options, result) {
 			}
 
 			const zoomBucket = getZoomBucket(zoom);
-			const labelEntry = playbackActive ? { mergeDistance: 0, labelSize: 0, targets: [], spatialCells: new Map(), spatialCellSize: 1 }
-				: getLabelCacheEntry({ planeKey, plane, visibilityKey, showLabels, showWcsNumbers, showEndpoints, zoomBucket, viewportAspect, fitBounds, fitHeight, viewerSize: Math.max(1, viewerRect.height), rows, cycles, toolChanges, events });
+			const rotating = Boolean(dragState && dragState.rotated);
+			const labelEntry = playbackActive || rotating ? { mergeDistance: 0, labelSize: 0, targets: [], spatialCells: new Map(), spatialCellSize: 1 }
+				: (plane.iso && isoLargeProgram ? getIsoLabelEntry : getLabelCacheEntry)({ planeKey, plane, visibilityKey, showLabels, showWcsNumbers, showEndpoints, zoomBucket, viewportAspect, fitBounds, fitHeight, viewerSize: Math.max(1, viewerRect.height), rows, cycles, toolChanges, events });
 			currentLabelEntryByViewer.set(viewerElement, labelEntry);
 			if (viewKey === "primary") currentLabelEntry = labelEntry;
-			if (!playbackActive) scheduleLabelCachePrewarm({ planeKey, plane, visibilityKey, showLabels, showWcsNumbers, showEndpoints, zoomBucket, viewportAspect, fitBounds, fitHeight, viewerSize: Math.max(1, viewerRect.height), rows, cycles, toolChanges, events });
-			const visibleLabelTargets = playbackActive ? [] : queryLabelCacheEntry(labelEntry, bounds, Math.max(labelEntry.mergeDistance, labelEntry.labelSize * 8));
+			if (!playbackActive && !(plane.iso && isoLargeProgram) && !plane.free) scheduleLabelCachePrewarm({ planeKey, plane, visibilityKey, showLabels, showWcsNumbers, showEndpoints, zoomBucket, viewportAspect, fitBounds, fitHeight, viewerSize: Math.max(1, viewerRect.height), rows, cycles, toolChanges, events });
+			const visibleLabelTargets = playbackActive || rotating ? [] : queryLabelCacheEntry(labelEntry, bounds, Math.max(labelEntry.mergeDistance, labelEntry.labelSize * 8));
 			const drawBounds = expandBounds(bounds, Math.max(unitsPerPixel * 48, labelEntry.mergeDistance));
 			const canvasRows = queryPathIndex(visible.rowIndex, drawBounds);
 			const canvasCycles = queryPathIndex(visible.cycleIndex, drawBounds);
@@ -2473,9 +2988,10 @@ function renderVisionHtml(document, mode, options, result) {
 
 			let canvas = document.getElementById(canvasId);
 			if (!canvas) {
-				viewerElement.innerHTML = '<canvas id="' + canvasId + '" class="vision-canvas"></canvas><div class="vision-overlay-host"></div>';
+				viewerElement.innerHTML = '<svg class="vision-iso-grid" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="none" aria-hidden="true"></svg><canvas id="' + canvasId + '" class="vision-canvas"></canvas><div class="vision-overlay-host"></div>';
 				canvas = document.getElementById(canvasId);
 			}
+			updateIsoGridLayer(viewerElement, plane, visible, bounds, gridSize);
 			const overlayHost = viewerElement.querySelector(".vision-overlay-host");
 			if (overlayHost._markup !== overlaySvg) {
 				clearPinnedTooltip();
@@ -2516,9 +3032,54 @@ function renderVisionHtml(document, mode, options, result) {
 			return entry;
 		}
 
+		// Builds a large isometric view's labels in short slices, drawing the path
+		// first. One view is kept: each angle and zoom needs its own layout.
+		function getIsoLabelEntry(context) {
+			const key = makeLabelCacheKey(context);
+			const generation = labelCacheRunId;
+			if (isoLabelJob && isoLabelJob.key === key && isoLabelJob.generation === generation) {
+				return isoLabelJob.entry || isoLabelJob.empty;
+			}
+			const job = { key, generation, entry: undefined, empty: { mergeDistance: 0, labelSize: 0, targets: [], spatialCells: new Map(), spatialCellSize: 1 } };
+			isoLabelJob = job;
+			const builder = buildLabelCacheEntrySteps(context, key);
+			const work = () => {
+				if (isoLabelJob !== job || job.generation !== labelCacheRunId) return;
+				if (!dragState) {
+					const stop = performance.now() + 8;
+					let step;
+					do { step = builder.next(); } while (!step.done && performance.now() < stop);
+					if (step.done) {
+						job.entry = step.value;
+						render();
+						return;
+					}
+				}
+				window.setTimeout(work, dragState ? 100 : 0);
+			};
+			window.setTimeout(work, 0);
+			return job.empty;
+		}
+
+		function scheduleIsoSettle() {
+			window.clearTimeout(isoSettleTimer);
+			isoSettleTimer = window.setTimeout(() => {
+				isoSettleTimer = undefined;
+				if (!dragState) render();
+			}, 350);
+		}
+
+		// Panning and zooming need the projected scene for the current angle.
+		function flushIsoSettle() {
+			if (isoSettleTimer === undefined) return;
+			window.clearTimeout(isoSettleTimer);
+			isoSettleTimer = undefined;
+			renderFrame();
+		}
+
 		function makeLabelCacheKey(context) {
 			return [
-				context.planeKey,
+				context.planeKey + (context.plane && context.plane.free ? ":" + context.plane.revision : ""),
 				context.visibilityKey,
 				context.showLabels ? "labels" : "markers",
 				context.showWcsNumbers ? "wcs-numbers" : "no-wcs-numbers",
@@ -2976,6 +3537,12 @@ function renderVisionHtml(document, mode, options, result) {
 
 		function* collapseLabelTargetSteps(targets, plane, humanFormat, mergeDistance, showLabels) {
 			const tolerance = Math.max(0, Number(mergeDistance) || 0);
+			// Dense views merge by screen position like the 2D planes do; keeping
+			// every depth apart would draw thousands of overlapping labels.
+			const matchDepth = targets.length <= 4000;
+			// Merged groups can chain along a whole path. In a dense isometric view,
+			// keep every label but drop markers that would overlap another one.
+			const markerCells = !matchDepth && tolerance > 0 && Number.isFinite(targets[0].point.depth) ? new Set() : undefined;
 			const groups = [];
 			const exactGroups = new Map();
 			const spatialCells = new Map();
@@ -2986,7 +3553,7 @@ function renderVisionHtml(document, mode, options, result) {
 				let group;
 
 				if (tolerance <= 0) {
-					const key = makePointKey(target.point);
+					const key = makePointKey(target.point) + (matchDepth && Number.isFinite(target.point.depth) ? "," + round(target.point.depth) : "");
 					group = exactGroups.get(key);
 
 					if (!group) {
@@ -2995,7 +3562,7 @@ function renderVisionHtml(document, mode, options, result) {
 						groups.push(group);
 					}
 				} else {
-					group = findNearbyLabelGroup(target, spatialCells, tolerance);
+					group = findNearbyLabelGroup(target, spatialCells, tolerance, matchDepth);
 
 					if (!group) {
 						group = [];
@@ -3011,13 +3578,21 @@ function renderVisionHtml(document, mode, options, result) {
 			const collapsed = [];
 			for (const group of groups) {
 				const entries = group.length > 1 ? makeCollapsedLabelTargets(group, plane, humanFormat, showLabels) : [group[0]];
-				for (const entry of entries) collapsed.push(entry);
+				for (const [index, entry] of entries.entries()) {
+					if (markerCells) {
+						const cell = makeMergeCell(entry.point, tolerance / 3);
+						const key = cell.x + "," + cell.y;
+						if (index > 0 && markerCells.has(key)) continue;
+						markerCells.add(key);
+					}
+					collapsed.push(entry);
+				}
 				if (++processed % 128 === 0) yield;
 			}
 			return collapsed;
 		}
 
-		function findNearbyLabelGroup(target, spatialCells, tolerance) {
+		function findNearbyLabelGroup(target, spatialCells, tolerance, matchDepth = true) {
 			const cell = makeMergeCell(target.point, tolerance);
 
 			for (let dx = -1; dx <= 1; dx++) {
@@ -3029,7 +3604,9 @@ function renderVisionHtml(document, mode, options, result) {
 					}
 
 					for (const entry of entries) {
-						if (getPointDistance(entry.target.point, target.point) <= tolerance) {
+						// Isometric points can share a screen position at different depths.
+						if (getPointDistance(entry.target.point, target.point) <= tolerance
+							&& (!matchDepth || Math.abs((entry.target.point.depth || 0) - (target.point.depth || 0)) <= tolerance)) {
 							return entry.group;
 						}
 					}
@@ -3161,7 +3738,7 @@ function renderVisionHtml(document, mode, options, result) {
 				parts.push("T[" + toolCount + "]");
 			}
 
-			for (const axis of [plane.h, plane.v, "c"]) {
+			for (const axis of getPlaneLabelAxes(plane)) {
 				const value = position && position[axis];
 
 				if (Number.isFinite(value)) {
@@ -3175,7 +3752,7 @@ function renderVisionHtml(document, mode, options, result) {
 		function makePlaneCoordinateLine(position, plane, humanFormat, trimTrailingZeros) {
 			const parts = [];
 
-			for (const axis of [plane.h, plane.v, "c"]) {
+			for (const axis of getPlaneLabelAxes(plane)) {
 				const value = position && position[axis];
 
 				if (Number.isFinite(value)) {
@@ -3543,10 +4120,15 @@ function renderVisionHtml(document, mode, options, result) {
 				"  outColor = vec4(vec3(0.588) * alpha, alpha);", "}"
 			].join("\\n");
 			const lineProgram = makeWebglProgram(gl, lineVertexSource, lineFragmentSource);
+			const orbitVertexSource = lineVertexSource
+				.replace("in vec2 aStart;", "in vec3 aStart;").replace("in vec2 aEnd;", "in vec3 aEnd; uniform vec3 uRight; uniform vec3 uUp;")
+				.replace("(aStart - uBounds.xy)", "(vec2(dot(aStart, uRight), -dot(aStart, uUp)) - uBounds.xy)")
+				.replace("(aEnd - uBounds.xy)", "(vec2(dot(aEnd, uRight), -dot(aEnd, uUp)) - uBounds.xy)");
+			const orbitProgram = makeWebglProgram(gl, orbitVertexSource, lineFragmentSource);
 			const arrowProgram = makeWebglProgram(gl, arrowVertexSource, sharedFragmentSource);
 			const gridProgram = makeWebglProgram(gl, gridVertexSource, gridFragmentSource);
 			return {
-				gl, lineProgram, arrowProgram, gridProgram, lineBuffer: gl.createBuffer(), dashPhaseBuffer: gl.createBuffer(), arrowBuffer: gl.createBuffer(),
+				gl, lineProgram, orbitProgram, orbitBuffer: gl.createBuffer(), arrowProgram, gridProgram, lineBuffer: gl.createBuffer(), dashPhaseBuffer: gl.createBuffer(), arrowBuffer: gl.createBuffer(),
 				lineCount: 0, arrowCount: 0, sceneToken: undefined, arrowKey: "", lost: false
 			};
 		}
@@ -4193,6 +4775,15 @@ function renderVisionHtml(document, mode, options, result) {
 			const text = compassSize * 0.16;
 			const stroke = 0.85;
 
+			if (plane.iso) {
+				return '<g class="compass" font-size="' + round(fontSize) + '">' + ["x", "y", "z"].map(axis => {
+					const dx = plane.right[axis] * arm;
+					const dy = -plane.up[axis] * arm;
+					return '<line x1="' + x + '" y1="' + y + '" x2="' + (x + dx) + '" y2="' + (y + dy) + '" stroke="var(--axis-' + axis + ')" stroke-width="1.5" vector-effect="non-scaling-stroke" />'
+						+ '<text text-anchor="middle" style="fill:var(--axis-' + axis + ')" x="' + (x + dx * 1.35) + '" y="' + (y + dy * 1.35 + text * 0.35) + '">+' + axis.toUpperCase() + '</text>';
+				}).join("") + '</g>';
+			}
+
 			return [
 				'<g class="compass" font-size="' + round(fontSize) + '">',
 				'<line x1="' + x + '" y1="' + y + '" x2="' + (x + arm) + '" y2="' + y + '" stroke="#d4d4d4" stroke-width="' + stroke + '" vector-effect="non-scaling-stroke" />',
@@ -4233,6 +4824,16 @@ function renderVisionHtml(document, mode, options, result) {
 					z: offset.z
 				}, plane);
 				if (!origin) continue;
+				if (plane.iso) {
+					const reach = bounds.width + bounds.height + Math.hypot(origin.x - bounds.minX, origin.y - bounds.minY);
+					for (const axis of ["x", "y", "z"]) {
+						const length = Math.hypot(plane.right[axis], plane.up[axis]);
+						const dx = plane.right[axis] / length * reach;
+						const dy = -plane.up[axis] / length * reach;
+						lines.push('<line class="zero-line" data-zero-frame="' + code + '" x1="' + (origin.x - dx) + '" y1="' + (origin.y - dy) + '" x2="' + (origin.x + dx) + '" y2="' + (origin.y + dy) + '" />');
+					}
+					continue;
+				}
 				if (bounds.minY <= origin.y && bounds.minY + bounds.height >= origin.y) {
 					lines.push('<line class="zero-line" data-zero-frame="' + code + '" x1="' + bounds.minX + '" y1="' + origin.y + '" x2="' + (bounds.minX + bounds.width) + '" y2="' + origin.y + '" />');
 				}
@@ -4306,7 +4907,43 @@ function renderVisionHtml(document, mode, options, result) {
 			return "hsl(" + Math.round(hue) + " " + boostedSaturation + "% " + boostedLightness + "%)";
 		}
 
+		for (const corner of isoCorners) {
+			document.getElementById("isoCorner_" + corner).addEventListener("click", () => {
+				isoCorner = corner;
+				clearPinnedTooltip();
+				hideTooltip();
+				updateIsoControl();
+				resetView();
+			});
+		}
+		document.getElementById("isoGridMode").addEventListener("change", event => {
+			isoGridMode = isoWcsCodes.includes(event.target.value) ? event.target.value : "box";
+			resetView();
+		});
+		for (const id of ["isoAbove", "isoBelow"]) {
+			document.getElementById(id).addEventListener("change", () => {
+				isoBelow = id === "isoBelow";
+				if (isoCorner === "free") {
+					isoAngles = { azimuth: isoAngles.azimuth, elevation: Math.abs(isoAngles.elevation) * (isoBelow ? -1 : 1) };
+					planes.iso_free = makeFreePlane();
+					projectedPlaneCache.delete("iso_free");
+				}
+				clearPinnedTooltip();
+				hideTooltip();
+				updateIsoControl();
+				resetView();
+			});
+		}
+		document.getElementById("isoFree").addEventListener("change", event => {
+			isoFreeRotate = event.target.checked;
+			saveViewport();
+		});
+		for (const key of isoGridPlanes) {
+			const input = document.getElementById("isoGrid_" + key);
+			input.addEventListener("change", () => { isoGrid[key] = input.checked; saveViewport(); render(); });
+		}
 		planeSelect.addEventListener("change", () => {
+			updateIsoControl();
 			resetView();
 			saveVisionSettings();
 		});
@@ -4547,21 +5184,35 @@ function renderVisionHtml(document, mode, options, result) {
 			targetViewer.addEventListener("click", togglePinnedTooltip);
 			targetViewer.addEventListener("wheel", event => {
 				event.preventDefault();
+				flushIsoSettle();
 				setZoom(zoom * (event.deltaY < 0 ? wheelZoomStep : 1 / wheelZoomStep), event, viewKey);
 			}, { passive: false });
 			targetViewer.addEventListener("pointerdown", event => {
-				const state = viewStateByKey.get(viewKey);
+				let state = viewStateByKey.get(viewKey);
 				if (!state || !state.bounds || event.button !== 0) return;
 				if (event.target && event.target.closest && event.target.closest(".point-label-hit[data-tooltip-merged='true']")) return;
 				const planeKey = viewKey === "secondary" ? getSecondaryPlaneKey() : getPrimaryPlaneKey();
 				const plane = planes[planeKey] || planes.xz;
+				const rotating = plane.iso && isoFreeRotate && !event.shiftKey;
+				const settlePending = isoSettleTimer !== undefined;
+				if (rotating) {
+					window.clearTimeout(isoSettleTimer);
+					isoSettleTimer = undefined;
+				} else flushIsoSettle();
+				state = viewStateByKey.get(viewKey);
 				targetViewer.setPointerCapture(event.pointerId);
 				hideTooltip();
 				targetViewer.classList.add("dragging");
 				dragState = { pointerId: event.pointerId, viewer: targetViewer, viewKey, plane, startX: event.clientX, startY: event.clientY, startWorldPan: Object.assign({}, worldPan), startProjectedPan: getProjectedPan(plane), bounds: state.bounds };
+				if (rotating) Object.assign(dragState, { rotation: beginIsoRotation(event), settlePending });
 			});
 			targetViewer.addEventListener("pointermove", event => {
 				if (!dragState || dragState.viewer !== targetViewer || dragState.pointerId !== event.pointerId) return;
+				if (dragState.rotation) {
+					rotateIso(dragState.rotation, event);
+					dragState.rotated = true;
+					return;
+				}
 				const rect = targetViewer.getBoundingClientRect();
 				const dx = event.clientX - dragState.startX;
 				const dy = event.clientY - dragState.startY;
@@ -4579,6 +5230,12 @@ function renderVisionHtml(document, mode, options, result) {
 				const finishedDrag = dragState;
 				dragState = undefined;
 				targetViewer.classList.remove("dragging");
+				if (finishedDrag.rotation) {
+					if (finishedDrag.rotated) saveViewport();
+					if (isoLargeProgram && finishedDrag.rotated) scheduleIsoSettle();
+					else if (finishedDrag.rotated || finishedDrag.settlePending) render();
+					return;
+				}
 				if (finishedDrag.pendingProjectedPan) {
 					setProjectedPan(finishedDrag.plane, finishedDrag.pendingProjectedPan, finishedDrag.startWorldPan);
 					setDualOverlayVisibility("");
@@ -4617,6 +5274,7 @@ function renderVisionHtml(document, mode, options, result) {
 			const planeKey = viewKey === "secondary" ? getSecondaryPlaneKey() : getPrimaryPlaneKey();
 			const plane = planes[planeKey] || planes.xz;
 			const rect = canvas.getBoundingClientRect();
+			if (plane.iso) setIsoGridViewBox(targetViewer, getPanPreviewBounds(viewState.bounds, plane, getProjectedPan(plane, previewWorldPan)));
 			const previewState = Object.assign({}, renderer.drawState, {
 				bounds: getPanPreviewBounds(viewState.bounds, plane, getProjectedPan(plane, previewWorldPan))
 			});
