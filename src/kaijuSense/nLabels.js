@@ -120,8 +120,8 @@ function registerKaijuSenseNLabels(context) {
 					incomingReference: hoverIncomingReferenceDecorationType,
 					targetLabel: hoverTargetLabelDecorationType
 				});
-				updateLabelReferenceDecorations(event.textEditor, {
-					labelReference: decorationType,
+				// Moving the caret doesn't change the labels, only the highlights.
+				updateSelectionHighlights(event.textEditor, {
 					incomingReference: incomingReferenceDecorationType,
 					targetLabel: targetLabelDecorationType
 				});
@@ -160,12 +160,17 @@ function updateVisibleLabelReferenceDecorations(decorationTypes) {
 
 function updateLabelReferenceDecorations(editor, decorationTypes) {
 	const enabled = editor.document.languageId === "gcode" && areLabelReferenceDecorationsEnabled(editor.document);
-	const labelDecorations = enabled ? buildLabelReferenceDecorations(editor.document) : [];
+
+	editor.setDecorations(decorationTypes.labelReference, enabled ? buildLabelReferenceDecorations(editor.document) : []);
+	updateSelectionHighlights(editor, decorationTypes);
+}
+
+function updateSelectionHighlights(editor, decorationTypes) {
+	const enabled = editor.document.languageId === "gcode" && areLabelReferenceDecorationsEnabled(editor.document);
 	const highlightDecorations = enabled
 		? buildSelectionHighlightDecorations(editor.document, editor.selections || [editor.selection])
 		: { incomingReferences: [], targetLabels: [] };
 
-	editor.setDecorations(decorationTypes.labelReference, labelDecorations);
 	editor.setDecorations(decorationTypes.incomingReference, highlightDecorations.incomingReferences);
 	editor.setDecorations(decorationTypes.targetLabel, highlightDecorations.targetLabels);
 }
@@ -177,8 +182,7 @@ function areLabelReferenceDecorationsEnabled(document) {
 }
 
 function buildLabelReferenceDecorations(document) {
-	const labels = buildLabelMap(document);
-	const references = buildReferenceMap(document);
+	const { labels, references } = getLabelIndex(document);
 	const decorations = [];
 
 	for (const [label, labelInfo] of labels) {
@@ -208,7 +212,7 @@ function getLabelReferenceAtPosition(document, position) {
 		return undefined;
 	}
 
-	const references = buildReferenceMap(document).get(labelInfo.label);
+	const references = getLabelIndex(document).references.get(labelInfo.label);
 
 	if (!references || references.length === 0) {
 		return undefined;
@@ -227,7 +231,7 @@ function getGotoReferenceAtPosition(document, position) {
 		return undefined;
 	}
 
-	const labels = buildLabelMap(document);
+	const { labels } = getLabelIndex(document);
 	const target = labels.get(reference.label);
 
 	if (!target) {
@@ -242,8 +246,7 @@ function getGotoReferenceAtPosition(document, position) {
 }
 
 function buildSelectionHighlightDecorations(document, selections, options = {}) {
-	const labels = buildLabelMap(document);
-	const references = buildReferenceMap(document);
+	const { labels, references } = getLabelIndex(document);
 	const incomingReferenceLines = new Map();
 	const targetLabelLines = new Map();
 	const includeHoverMessages = options.includeHoverMessages !== false;
@@ -321,6 +324,25 @@ function getVisibleEditorForDocument(document) {
 
 		return documentKey && editor.document && editor.document.uri && editor.document.uri.toString() === documentKey;
 	});
+}
+
+// One label and reference index per document version, so caret moves and
+// hovers don't re-read the program.
+const labelIndexes = new WeakMap();
+
+function getLabelIndex(document) {
+	let index = labelIndexes.get(document);
+
+	if (!index || index.version !== document.version) {
+		index = {
+			version: document.version,
+			labels: buildLabelMap(document),
+			references: buildReferenceMap(document)
+		};
+		labelIndexes.set(document, index);
+	}
+
+	return index;
 }
 
 function buildLabelMap(document) {

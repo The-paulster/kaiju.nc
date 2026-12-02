@@ -616,25 +616,26 @@ function addSemicolonToLine(line) {
 		return ";";
 	}
 
-	const commentStart = line.indexOf("(");
-	const splitAt = commentStart === -1 ? line.length : commentStart;
-	const codePart = line.slice(0, splitAt);
-	const commentPart = line.slice(splitAt);
-	const codeEnd = codePart.trimEnd();
+	// Blank comments out in place: the block ends after its last code character,
+	// which can follow a comment. An unclosed comment runs to the end.
+	const characters = line.split("");
+	const ranges = getCommentRanges(line);
+	const afterLastComment = ranges.length ? ranges[ranges.length - 1].end + 1 : 0;
+	const unclosed = line.indexOf("(", afterLastComment);
+	if (unclosed !== -1) ranges.push({ start: unclosed, end: line.length - 1 });
+	for (const range of ranges) characters.fill(" ", range.start, range.end + 1);
+	const code = characters.join("").trimEnd();
 
-	if (!codeEnd && commentPart) {
-		return ";" + commentPart;
+	if ((!code || code.trim() === ";") && ranges.length) {
+		const comments = line.slice(ranges[0].start);
+		return code && code.length > ranges[0].start ? line : ";" + comments;
 	}
 
-	if (codePart.trim() === ";" && commentPart) {
-		return ";" + commentPart;
-	}
-
-	if (codeEnd.endsWith(";")) {
+	if (code.endsWith(";")) {
 		return line;
 	}
 
-	return codeEnd + ";" + codePart.slice(codeEnd.length) + commentPart;
+	return line.slice(0, code.length) + ";" + line.slice(code.length);
 }
 
 function indentLoopBlocks(text, leadingWhitespaceMode, softTabSize) {

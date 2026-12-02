@@ -58,7 +58,7 @@ test("Chronoblade generated webview scripts compile", () => {
 	assert.match(html, /type: "editMachineTiming"/);
 	assert.match(html, /<output[^>]*>1234<\/output>/);
 	assert.doesNotMatch(html, /timingProfile|setChronobladeTiming|collectTimingOptions|hasTimingOverrides|<input id="(?:rapidRate|toolChangeSeconds|extraStationSeconds)"/);
-	assert.match(html, /formatVirtualTime\(row\.labelTotalTimeSeconds\)/);
+	assert.match(html, /renderVirtualSectionTime\(row\.labelTotalTimeSeconds, row\.labelUnknownTimeRows\)/);
 	assert.match(html, /formatVirtualAccumulatedTime\(entry\.accumulatedLabelTimeSeconds\)/);
 	assert.match(html, /<td colspan="7"><button class="section-toggle"/);
 });

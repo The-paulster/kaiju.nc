@@ -2,6 +2,15 @@
 
 All notable changes to the "KAIJU.NC" extension will be documented in this file.
 
+## [0.7.1]
+
+- **Alias** no longer restores the wrong variable when two header comments make the same name (`Stock diameter` and `Stock-diameter`). Both variables keep their numbers and a warning names both declarations.
+- **Auto semicolon** goes after the last word of the block, also when a comment sits in the middle: `G1 X10. (rough pass) Y20.` is no longer split into two blocks.
+- **Vision and Chronoblade stay with the program they were opened on.** Their actions no longer reach another file when that program isn't visible, and a report on a selection keeps the lines it was opened with when you move the caret. If the program has been closed, they say so.
+- **Chronoblade** no longer shows unknown time as a complete total: the Total card reads *Known time · 2 untimed*, section times are marked `+ ?`, and **Hide zero labels** keeps sections that have untimed operations.
+- **Alert** flags every unbalanced bracket and parenthesis. Extra closers such as `())` and `X[2.]]` were never reported, and neither was a missing `]` in nested brackets such as `X[1.+[2.]`.
+- Sense's N-label markers and highlights no longer re-read the whole program on every caret move.
+
 ## [0.7.0]
 
 ### Breaking and behaviour changes

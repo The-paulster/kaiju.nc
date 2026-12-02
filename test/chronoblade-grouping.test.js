@@ -84,6 +84,7 @@ test("Chronoblade group expansion retains each label occurrence and motion row",
 
 test("Chronoblade group row shows label names while keeping the count separate", () => {
 	loadHelper("renderVirtualGroupRow");
+	loadHelper("renderVirtualSectionTime");
 	context.expandedGroups = new Set();
 	context.escapeHtml = text => String(text).replace(/&/g, "&amp;").replace(/</g, "&lt;");
 	context.escapeAttribute = context.escapeHtml;

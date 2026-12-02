@@ -67,7 +67,8 @@ that assumption, which affects the interpretation of the result.
 
 The summary cards show **Total**, **Cutting**, **G0**, **Dwell**, **Tool**,
 **Distance**, **Cut distance**, and **Other**. Total is the sum of timing rows
-whose time is known; a row with unknown time cannot be included in it. The
+whose time is known; a row with unknown time cannot be included in it. The card
+then reads **Known time** with the number untimed, and section times show `+ ?`. The
 table identifies those incomplete contributions to the Total.
 
 Each report row shows its code, start and end position, distance, feed,
@@ -80,7 +81,7 @@ number. Changing the line display does not change the timing calculation.
 `N` labels divide the table into sections. A label's **Time** is the estimate
 for its own section; its **Total** is the accumulated estimate through that
 section. Clicking a label collapses or expands its rows without changing any
-totals. **Hide zero labels** removes zero-time sections from the display, and
+totals. **Hide zero labels** removes zero-time sections without untimed operations from the display, and
 **Trim zeros** shortens displayed decimal values while retaining G-code
 decimal points.
 

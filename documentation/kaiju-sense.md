@@ -76,6 +76,9 @@ trace-value history. Ctrl/Cmd-clicking a macro in the editor navigates to that
 same Alias-priority source line.
 Custom modal names are a Sense presentation preference: they apply only to the
 Sense status bar, while Meta remains the owner of modal detection and defaults.
+`nLabels.js` keeps one label/reference index per document version; caret moves
+only refresh highlights.
+
 Keep its subfeatures separate: N-label navigation is `nLabels.js`; ambiguous
 fork notifications are `fork.js`; macro hovers are `macro.js`; macro history is
 `macroHistory.js`; occurrence choice is `occurrence.js`; motion hovers are `hover.js`; cursor status is `statusBar.js`.

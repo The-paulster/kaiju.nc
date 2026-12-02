@@ -151,6 +151,8 @@ flowchart TD
 	machine --> text
 	chronoblade --> webviewSecurity[MetaWebviewSecurity.js]
 	vision --> webviewSecurity
+	chronoblade --> reportSource[MetaReportSource.js]
+	vision --> reportSource
 	orphan --> webviewSecurity
 	warpaint --> webviewSecurity
 	senseMacroHistory --> webviewSecurity
@@ -202,7 +204,7 @@ flowchart LR
 
 	entryModules["extension.js"]
 	featureModules["kaijuSense/<br/>kaijuAlert/<br/>kaijuReconstructor/<br/>kaijuChronoblade/<br/>kaijuVision/<br/>kaijuDecomposition/<br/>kaijuMachineMode/<br/>kaijuTrace/<br/>kaijuRangefinder/<br/>kaijuAlias/<br/>kaijuOrphanKiller/<br/>kaijuWarpaint/<br/>kaijuQuickToggles/<br/>kaijuCodex/"]
-	metaModules["MetaMotionEngine.js<br/>MetaExecutionTrace.js<br/>MetaMachineMode.js<br/>MetaGCodeDialect.js<br/>MetaCannedCycles/<br/>MetaMacroEngine.js<br/>MetaToolModel.js<br/>MetaHumanFormat.js<br/>MetaWebviewSecurity.js<br/>MetaModalDefs.json"]
+	metaModules["MetaMotionEngine.js<br/>MetaExecutionTrace.js<br/>MetaMachineMode.js<br/>MetaGCodeDialect.js<br/>MetaCannedCycles/<br/>MetaMacroEngine.js<br/>MetaToolModel.js<br/>MetaHumanFormat.js<br/>MetaWebviewSecurity.js<br/>MetaReportSource.js<br/>MetaModalDefs.json"]
 	utilityModules["MetaTextRanges.js"]
 
 	entry --> entryModules
@@ -233,5 +235,6 @@ flowchart LR
 - `MetaTextRanges.js` is the low-level comment/angle-bracket helper used across features.
 - `MetaWebviewSecurity.js` supplies the random CSP nonce and the `<script>`-safe
   JSON embedding every KAIJU webview uses; the webviews themselves stay in their features.
+- `MetaReportSource.js` binds Vision and Chronoblade to the program they were opened on.
 - `MetaMachineMode.js` owns shared profile state; `kaijuMachineMode/` owns its
   commands, notifications, and right-side status presentation.
