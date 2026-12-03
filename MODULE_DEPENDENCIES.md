@@ -149,6 +149,7 @@ flowchart TD
 	vision --> senseOccurrence
 	visionLink --> reportSource
 	visionLink --> senseOccurrence
+	visionLink --> programSections
 	vision --> machine
 	vision --> macro
 	vision --> text

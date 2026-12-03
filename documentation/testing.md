@@ -39,6 +39,8 @@ Some suites deserve a note:
 - `quick-toggles.test.js` also checks that the Codex page lists every toggle in the menu.
 - `vision-link.test.js` checks which run of its line each move is, what the caret
   marks, and stepping through overlapping moves by clicking, in the page and the panel.
+- `vision-filter.test.js` covers Vision's Isolate: the lines meant, what they
+  show, calls, and following edits, in the page and the panel.
 - `machine-picker.test.js` drives the current-machine commands as a user would:
   the picker, presets, the shop folder, export/import and copy/paste.
 - `fuzz-properties.test.js` runs 250 seeded random programs through every

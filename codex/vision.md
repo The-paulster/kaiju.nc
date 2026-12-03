@@ -146,6 +146,23 @@ drawn and listed, not the program's execution or saved offsets. During
 playback, ordinary labels, WCS numbers, and endpoint markers are hidden so the current
 position and completed path remain clear.
 
+## Isolate part of the program
+
+Select lines in the editor and click **Isolate** in Vision. Only their moves
+are drawn and listed, and the view fits to them. With nothing selected it shows the
+N block the caret is in. Clicking a move puts the caret on its line, so you can also
+click a move and then **Isolate** for its N block.
+
+All passes of a looped line are shown. With **Trace** motion data a line that calls a
+subprogram shows the moves made in it. For part of a subprogram in another file,
+select its lines there.
+
+The readout beside the zoom says what is shown, such as `Only N200` or
+`Only lines 47–61`. Click it to show everything again. It stays through Live
+refreshes, when the lines follow your edits, and through playback, until you run
+KAIJU Vision again. The **Tools** and **WCS** lists apply as well. The move count and
+total distance are always the whole report's.
+
 ## Colour legend
 
 The small legend beside the zoom readout identifies the ordinary rapid and

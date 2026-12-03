@@ -127,7 +127,7 @@ Calculated rows carry presentation-safe controller spelling. Use
 `result.motionDisplayWords`; do not reconstruct `G94/G95`, `G0`, or another
 word from canonical state such as `feedMode` or `motionCode`.
 
-Vision rows and `positionEvents` expose `cAxisMode` (undefined before an explicit
+Vision rows and `positionEvents` expose `lineNumber` (1-based), `cAxisMode` (undefined before an explicit
 mode command) and `cAxisRetained` (profile reset disabled). Their points already
 use the C0 lathe plane after cancellation, while start/end/position retain the
 programmed C state. Mode transitions are projection events with no travel/time.

@@ -33,20 +33,25 @@ const {
 const { AXIS_COLORS, CUT_COLOR, CYCLE_COLOR, RAPID_COLOR } = require("../MetaPalette");
 const { createReportSource } = require("../MetaReportSource");
 const { onDidChangeSelectedOccurrence, selectOccurrence } = require("../kaijuSense/occurrence");
-const { makeLinkTarget, numberLineRuns } = require("./link");
+const { getChosenLines, makeLinkTarget, nameLines, numberLineRuns } = require("./link");
 
 const visionSource = createReportSource();
+// The lines Isolate was used on.
+const filterSource = createReportSource();
 let visionPanel;
 let visionState;
 let visionContext;
 // The program version the panel shows.
 let shownVersion;
+// The editor the report last followed.
+let linkEditor;
 
 function registerKaijuVisionWebview(context) {
 	visionContext = context;
 	context.subscriptions.push(
 		vscode.workspace.onDidChangeTextDocument(event => {
 			visionSource.noteEdit(event);
+			filterSource.noteEdit(event);
 			if (isVisionSource(event.document)) sendLinkTarget(findVisibleEditor(event.document));
 		}),
 		vscode.window.onDidChangeTextEditorSelection(event => sendLinkTarget(event.textEditor)),
@@ -90,6 +95,7 @@ async function runKaijuVision() {
 
 async function showVisionPanel(editor, mode, options) {
 	visionSource.capture(editor);
+	filterSource.clear();
 	visionState = {
 		documentUriText: editor.document.uri.toString(),
 		mode,
@@ -110,7 +116,9 @@ async function showVisionPanel(editor, mode, options) {
 		visionPanel.onDidDispose(() => {
 			visionPanel = undefined;
 			visionState = undefined;
+			linkEditor = undefined;
 			visionSource.clear();
+			filterSource.clear();
 		});
 
 		visionPanel.webview.onDidReceiveMessage(async message => {
@@ -157,6 +165,15 @@ async function showVisionPanel(editor, mode, options) {
 			}
 			if (message.type === "openVisionMove") {
 				await openVisionMove(message);
+				return;
+			}
+			if (message.type === "getChosenLines") {
+				sendChosenLines();
+				return;
+			}
+			if (message.type === "setLineFilter") {
+				if (message.lines && linkEditor) captureLineFilter(linkEditor, message.lines);
+				else filterSource.clear();
 				return;
 			}
 			if (message.type === "setVisionAnalysis") {
@@ -443,7 +460,36 @@ function sendLinkTarget(editor) {
 	const current = visionPanel && getVisionSourceEditor();
 	if (!current || !editor || editor.document.languageId !== "gcode") return;
 	const stale = current.document.version !== shownVersion;
+	linkEditor = editor;
 	void visionPanel.webview.postMessage({ type: "linkTarget", stale, target: stale ? undefined : makeLinkTarget(editor, current.document) });
+}
+
+// Answers the report's Isolate. The report sends setLineFilter if it uses the
+// lines: only it knows whether they have moves to show.
+function sendChosenLines() {
+	const { document } = getVisionSourceEditor();
+	const chosen = linkEditor && !linkEditor.document.isClosed && getChosenLines(linkEditor);
+	const problem = !chosen ? "Select lines in the program, or put the caret in an N block."
+		: document.version !== shownVersion ? "The program was edited. Turn on Live, or run KAIJU Vision again."
+		: undefined;
+	void visionPanel.webview.postMessage({ type: "chosenLines", problem, lines: problem ? undefined : makeLineFilter(linkEditor.document, chosen, document) });
+}
+
+// Holds whole lines of an editor, so that they follow its edits.
+function captureLineFilter({ document, viewColumn }, { start, end }) {
+	filterSource.capture({ document, viewColumn, selection: new vscode.Selection(start, 0, end + 1, 0) });
+}
+
+// The lines Isolate was used on, where they are now.
+function getLineFilter(sourceDocument) {
+	const filtered = filterSource.get();
+	const range = filtered && filterSource.getSelectedRange(filtered.document);
+	return range && makeLineFilter(filtered.document, { start: range.start.line, end: range.end.line }, sourceDocument);
+}
+
+// { uri, start, end, name }, with `uri` set for another program's file, as in a link target.
+function makeLineFilter(document, { start, end }, sourceDocument) {
+	return { uri: document === sourceDocument ? "" : document.uri.toString(), start, end, name: nameLines(document, { start, end }) };
 }
 
 // Goes to the line of a move clicked in the report, at the run of it that made
@@ -513,6 +559,7 @@ async function renderVisionPanel(editor, mode, options) {
 		: undefined;
 	result.traceWarning = traceResult && traceResult.warning;
 	if (analysisOptions.executionTrace) numberLineRuns(result.rows, analysisOptions.executionTrace.executionEntries);
+	result.lineFilter = getLineFilter(editor.document);
 
 	visionPanel.title = "KAIJU Vision";
 	shownVersion = version;
@@ -760,6 +807,7 @@ function renderVisionHtml(document, mode, options, result) {
 		rows: result.rows,
 		positionEvents: result.positionEvents || [],
 		options,
+		lineFilter: result.lineFilter,
 		rangeText,
 		sourceName: document.fileName || document.uri.toString(),
 		summary,
@@ -1012,6 +1060,10 @@ function renderVisionHtml(document, mode, options, result) {
 		.visibility-options label {
 			min-height: 22px;
 		}
+
+		.filter-readout { padding: 0 6px; font-size: 12px; line-height: 18px; color: var(--vscode-editorWarning-foreground); background: transparent; border: 1px solid currentColor; }
+		.filter-readout:hover { background: var(--vscode-toolbar-hoverBackground, transparent); }
+		.filter-readout[hidden] { display: none; }
 
 		.grid-size {
 			display: inline-flex;
@@ -1451,6 +1503,7 @@ function renderVisionHtml(document, mode, options, result) {
 		</label>
 		<button id="offsetsToggle">Offsets</button>
 		<button id="macrosToggle">Macro</button>
+		<button id="isolate" type="button" title="Show only the lines selected in the editor, or the N block its caret is in">Isolate</button>
 		<button id="fit">Fit View</button>
 		<button id="zoomOut">Zoom -</button>
 		<button id="zoomIn">Zoom +</button>
@@ -1481,6 +1534,8 @@ function renderVisionHtml(document, mode, options, result) {
 		${summary.unknownRows ? `<span>${escapeHtml(summary.unknownRows)} row(s) have incomplete path data</span>` : ""}
 		<span class="legend"><span><span class="swatch" style="background: var(--rapid)"></span>${escapeHtml(rapidMotionLabel)}</span><span><span class="swatch" style="background: var(--cut)"></span>${escapeHtml(cuttingMotionLabel)}</span><span id="zoomLabel" class="zoom-readout" title="View zoom">100%</span></span>
 		<span id="linkReadout" class="zoom-readout" hidden></span>
+		<button id="filterReadout" class="filter-readout" type="button" title="Show all moves again" hidden></button>
+		<span id="filterProblem" class="note" role="status" hidden></span>
 		${hasWorkOffsetWarnings ? '<span class="trace-warning" title="Open Motion table to see which offset writes were skipped.">Work-offset warning</span>' : ""}
 		${result.traceWarning ? `<span class="trace-warning" title="${escapeAttribute(result.traceWarning)}">⚠ TRACE WARNING</span>` : ""}
 		<span id="liveWarning" class="trace-warning" hidden></span>
@@ -1658,6 +1713,8 @@ function renderVisionHtml(document, mode, options, result) {
 		let linkClick;
 		// The chosen run of each line of another file, which only the report numbers.
 		const externalLinkRuns = new Map();
+		// The only lines shown, as { uri, start, end, name }.
+		let lineFilter = data.lineFilter;
 		const linkIndexes = new WeakMap();
 
 		function saveViewport() {
@@ -1904,7 +1961,8 @@ function renderVisionHtml(document, mode, options, result) {
 		function getVisibilityState() {
 			return {
 				tools: new Set([...document.querySelectorAll("[data-visibility-tool]")].filter(input => input.checked).map(input => input.value)),
-				wcs: new Set([...document.querySelectorAll("[data-visibility-wcs]")].filter(input => input.checked).map(input => input.value))
+				wcs: new Set([...document.querySelectorAll("[data-visibility-wcs]")].filter(input => input.checked).map(input => input.value)),
+				lines: lineFilter
 			};
 		}
 
@@ -1913,11 +1971,49 @@ function renderVisionHtml(document, mode, options, result) {
 				return true;
 			}
 
+			if (visibility.lines && !isRowOnLines(row, visibility.lines)) return false;
 			return visibility.tools.has(getRowToolKey(row)) && visibility.wcs.has(getRowWcsKey(row));
 		}
 
+		// A call's line has all the moves made in it.
+		function isRowOnLines(row, lines) {
+			const isOn = line => line >= lines.start && line <= lines.end;
+			return getRowLinkLines(row).some(place => place.uri === lines.uri && isOn(place.line))
+				|| !lines.uri && (row.callLines || []).some(isOn);
+		}
+
 		function getVisibilityKey(visibility) {
-			return [...visibility.tools].sort().join("|") + "::" + [...visibility.wcs].sort().join("|");
+			const lines = visibility.lines ? "::" + [visibility.lines.start, visibility.lines.end, visibility.lines.uri].join(" ") : "";
+			return [...visibility.tools].sort().join("|") + "::" + [...visibility.wcs].sort().join("|") + lines;
+		}
+
+		// Shows only these lines, or all without any, and fits the view to them. Lines
+		// that would leave nothing to see change nothing.
+		function setLineFilter(lines, problem) {
+			if (!problem && lines) {
+				const rows = data.rows.filter(row => row.type !== "label" && isRowOnLines(row, lines));
+				const visibility = Object.assign(getVisibilityState(), { lines });
+				if (!rows.length) problem = "No moves on " + lines.name + " in this report.";
+				else if (!rows.some(row => isRowVisible(row, visibility))) problem = "The Tools or WCS list hides " + lines.name + ".";
+			}
+			showFilterProblem(problem);
+			if (problem) return;
+			lineFilter = lines;
+			vscode.postMessage({ type: "setLineFilter", lines });
+			updateFilterReadout();
+			resetView();
+		}
+
+		function showFilterProblem(problem) {
+			const note = document.getElementById("filterProblem");
+			note.hidden = !problem;
+			note.textContent = problem || "";
+		}
+
+		function updateFilterReadout() {
+			const readout = document.getElementById("filterReadout");
+			readout.hidden = !lineFilter;
+			readout.textContent = lineFilter ? "Only " + lineFilter.name + " ×" : "";
 		}
 
 		function getRowToolKey(row) {
@@ -2354,6 +2450,7 @@ function renderVisionHtml(document, mode, options, result) {
 				events: [],
 				positionEvents: (data.positionEvents || []).map(event => ({
 					executionIndex: event.executionIndex,
+					lineNumber: event.lineNumber,
 					cAxisMode: event.cAxisMode,
 					cAxisRetained: event.cAxisRetained,
 					tool: event.tool,
@@ -5407,6 +5504,8 @@ function renderVisionHtml(document, mode, options, result) {
 		gridSizeInput.addEventListener("change", () => { gridSizeInput.value = normalizeGridSize(gridSizeInput.value); render(); saveVisionSettings(); });
 		toolColorsInput.addEventListener("change", () => { render(); saveVisionSettings(); });
 		document.querySelectorAll("[data-visibility-tool], [data-visibility-wcs]").forEach(input => input.addEventListener("change", render));
+		document.getElementById("isolate").addEventListener("click", () => vscode.postMessage({ type: "getChosenLines" }));
+		document.getElementById("filterReadout").addEventListener("click", () => setLineFilter(undefined));
 		if (tableWrap) {
 			tableWrap.addEventListener("scroll", () => updateVirtualTable(false));
 		}
@@ -5757,7 +5856,11 @@ function renderVisionHtml(document, mode, options, result) {
 		window.addEventListener("resize", render);
 		window.addEventListener("message", event => {
 			const message = event.data;
-			if (message && message.type === "linkTarget") setLinkTarget(message.target, message.stale === true);
+			if (message && message.type === "linkTarget") {
+				showFilterProblem();
+				setLinkTarget(message.target, message.stale === true);
+			}
+			if (message && message.type === "chosenLines") setLineFilter(message.lines, message.problem);
 			if (!message || message.type !== "liveTraceWarning") return;
 			const warning = String(message.warning || "");
 			const liveWarning = document.getElementById("liveWarning");
@@ -5767,6 +5870,7 @@ function renderVisionHtml(document, mode, options, result) {
 			liveWarning.hidden = false;
 		});
 
+		updateFilterReadout();
 		if (data.playback && data.playback.autoStart) startPlayback();
 		else render();
 		vscode.postMessage({ type: "visionReady" });
