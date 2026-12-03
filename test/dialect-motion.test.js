@@ -352,10 +352,9 @@ test("Vision resets C to zero on M46 before subsequent turning moves", () => {
 });
 
 test("dialect-owned status groups do not duplicate word meanings", () => {
-	for (const key of ["distanceMode", "cannedCycleReturn", "plane", "spindleSpeedMode", "speedLimit"]) {
+	for (const key of ["distanceMode", "feedMode", "cannedCycleReturn", "plane", "spindleSpeedMode", "speedLimit"]) {
 		assert.deepEqual(modalDefinitions.find(group => group.key === key).codes, {});
 	}
-	assert.deepEqual(Object.keys(modalDefinitions.find(group => group.key === "feedMode").codes), ["93"]);
 });
 
 test("status presentation resolves profile-owned collisions through the dialect", () => {

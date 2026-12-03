@@ -32,6 +32,8 @@ All notable changes to the "KAIJU.NC" extension will be documented in this file.
 - **Lathes start in X-Z.** Before a `G17`, `G18` or `G19`, arcs on a lathe are now in X-Z. They used to be drawn as straight lines with an arc warning unless the program had a `G18`. On the machine page, **Arc plane** still sets another startup plane.
 - **`G96` follows `G20` and `G21`.** Constant surface speed is ft/min in an inch program and m/min otherwise; it used to be m/min unless you set ft/min, so an inch program's RPM could be far too high. To keep one unit, choose it under **CSS surface-speed units** on the machine page. Machines you've already saved keep the unit they have: check it there if you run inch programs.
 - `G96` RPM on a radius-programmed lathe is no longer twice what it should be.
+- **`G93` is calculated.** A block with inverse time feed takes 60/F seconds, however long its move: `G93 G1 X10. F2.` is 30 seconds. It used to be timed as feed per minute. A block without its own `F` has no time, and neither do a cycle's moves.
+- **Threads are feed moves.** `G32` on a lathe and `G33` on a mill used to be drawn and timed like the move before, often a rapid. `F` is the lead per revolution, whatever the feed mode. Both are on the machine page's **Controls** tab.
 - **Ctrl+Click a call** to open what it calls: `M98`, `G65` and `G66` go to the program, in the same file, its folder or the subprogram folder, and `M98 H21` to the N block.
 - **Quick Toggles has a Codex page**, with how Block Delete works.
 - `G10 L2` no longer cancels a `G52` or `G92` shift that is on.

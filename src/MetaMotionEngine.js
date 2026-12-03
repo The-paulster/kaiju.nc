@@ -368,6 +368,8 @@ function makeInitialState(options = {}) {
 		position,
 		positionCoordinateSystem,
 		motionCode: undefined,
+		// Whether the motion mode is threading (motion code 1).
+		threading: false,
 		arcPlane: getStartupPlane(options),
 		polarInterpolation: false,
 		cAxisMode: undefined,
@@ -556,12 +558,12 @@ function readModalCode(group, state, options) {
 	const codeOf = operation => getPreferredGCodeBinding(operation, options)?.code;
 	const mill = options.machineMode === "mill";
 	switch (group) {
-		case 1: return codeOf(MOTION_OPERATIONS_BY_CODE.get(state.motionCode));
+		case 1: return codeOf(state.threading ? G_CODE_OPERATIONS.MOTION_THREADING : MOTION_OPERATIONS_BY_CODE.get(state.motionCode));
 		case 2:
 			if (!mill) return codeOf(state.spindleMode === "css" ? G_CODE_OPERATIONS.SPINDLE_CSS : G_CODE_OPERATIONS.SPINDLE_FIXED_RPM);
 			return codeOf({ xy: G_CODE_OPERATIONS.PLANE_XY, xz: G_CODE_OPERATIONS.PLANE_XZ, yz: G_CODE_OPERATIONS.PLANE_YZ }[state.arcPlane]);
 		case 3: return codeOf(state.distanceMode === "incremental" ? G_CODE_OPERATIONS.DISTANCE_INCREMENTAL : G_CODE_OPERATIONS.DISTANCE_ABSOLUTE);
-		case 5: return codeOf(state.feedMode === "perRev" ? G_CODE_OPERATIONS.FEED_PER_REVOLUTION : G_CODE_OPERATIONS.FEED_PER_MINUTE);
+		case 5: return codeOf(FEED_MODE_OPERATIONS[state.feedMode]);
 		case 6: return { inch: 20, mm: 21 }[state.programUnits];
 		case 7: return state.cutterCompensation ? Number(state.cutterCompensation.slice(1)) : 40;
 		case 8: return mill ? state.toolLengthCode ?? 49 : undefined;
@@ -864,16 +866,20 @@ function isSkipMove(words, options) {
 	return hasGCodeOperation(words, G_CODE_OPERATIONS.MOTION_SKIP, options);
 }
 
-function getMotionWord(motionCode, options, words = []) {
-	const operation = isSkipMove(words, options) ? G_CODE_OPERATIONS.MOTION_SKIP : MOTION_OPERATIONS_BY_CODE.get(motionCode);
+function getMotionWord(motionCode, options, words = [], threading = false) {
+	const operation = isSkipMove(words, options) ? G_CODE_OPERATIONS.MOTION_SKIP
+		: threading ? G_CODE_OPERATIONS.MOTION_THREADING : MOTION_OPERATIONS_BY_CODE.get(motionCode);
 	return operation ? getGCodeWordForOperation(operation, options) : undefined;
 }
 
+const FEED_MODE_OPERATIONS = Object.freeze({
+	perMinute: G_CODE_OPERATIONS.FEED_PER_MINUTE,
+	perRev: G_CODE_OPERATIONS.FEED_PER_REVOLUTION,
+	inverseTime: G_CODE_OPERATIONS.FEED_INVERSE_TIME
+});
+
 function getFeedModeWord(feedMode, options) {
-	return getGCodeWordForOperation(
-		feedMode === "perRev" ? G_CODE_OPERATIONS.FEED_PER_REVOLUTION : G_CODE_OPERATIONS.FEED_PER_MINUTE,
-		options
-	);
+	return getGCodeWordForOperation(FEED_MODE_OPERATIONS[feedMode], options);
 }
 
 function applyModalState(words, motionCode, state, options = {}) {
@@ -885,6 +891,7 @@ function applyModalState(words, motionCode, state, options = {}) {
 	let cycleMatch;
 	let coordinateSetting;
 	const previousFrame = state.positionCoordinateSystem || state.coordinateSystem;
+	const previousFeedMode = state.feedMode;
 	let cancelCycle = Number.isFinite(motionCode);
 	let modalMotionCode = motionCode;
 
@@ -897,6 +904,7 @@ function applyModalState(words, motionCode, state, options = {}) {
 		}
 		if (getRuntimeCycle(match.operation)) cycleMatch = match;
 		if (definition.oneBlock) modalMotionCode = getMotionCode(words.filter(word => word !== match.word), options);
+		else if (Number.isFinite(definition.motionCode)) state.threading = match.operation === G_CODE_OPERATIONS.MOTION_THREADING;
 		// Modal transforms KAIJU recognises but doesn't apply yet.
 		if (definition.transform) {
 			const active = { ...(state.activeTransforms || {}) };
@@ -912,6 +920,7 @@ function applyModalState(words, motionCode, state, options = {}) {
 			case G_CODE_OPERATIONS.ARC_CENTER_INCREMENTAL: state.arcCenterMode = "incremental"; break;
 			case G_CODE_OPERATIONS.FEED_PER_MINUTE: state.feedMode = "perMinute"; break;
 			case G_CODE_OPERATIONS.FEED_PER_REVOLUTION: state.feedMode = "perRev"; break;
+			case G_CODE_OPERATIONS.FEED_INVERSE_TIME: state.feedMode = "inverseTime"; break;
 			case G_CODE_OPERATIONS.CYCLE_RETURN_INITIAL: state.cannedCycleRetractMode = "initial"; break;
 			case G_CODE_OPERATIONS.CYCLE_RETURN_R: state.cannedCycleRetractMode = "r"; break;
 			case G_CODE_OPERATIONS.PLANE_XY: state.arcPlane = "xy"; break;
@@ -947,6 +956,8 @@ function applyModalState(words, motionCode, state, options = {}) {
 		}
 	}
 
+	// An inverse time F is for its own block only, and isn't a feed rate.
+	if (state.feedMode === "inverseTime" || previousFeedMode === "inverseTime") state.feed = undefined;
 	if (fWord && Number.isFinite(fWord.value)) {
 		state.feed = fWord.value;
 	}
@@ -965,6 +976,7 @@ function applyModalState(words, motionCode, state, options = {}) {
 	} else if (cycleMatch) {
 		const entry = getCannedCycle(cycleMatch.operation);
 		rebaseVisionPositionForCoordinateSystem(state, state.coordinateSystem, options);
+		state.threading = false;
 		state.cannedCycle = entry.createState(entry, cycleMatch, words, state);
 	} else if (state.cannedCycle) {
 		state.cannedCycle = getCannedCycle(state.cannedCycle.id).updateState(state.cannedCycle, words, state);
@@ -1671,15 +1683,26 @@ function estimateMotion(words, motionCode, state, options) {
 		? options.rotaryFeedRule === "physical" ? integrateRotaryTravel(start, end, options) : getRotaryFeedDistance(start, end, options)
 		: NaN;
 	const geometry = makeMotionGeometry(motionCode, pathStart, pathEnd, path, state, options);
+	const skip = isSkipMove(words, options);
+	// A thread's F is its lead, whatever the feed mode.
+	const threading = motionCode === 1 && state.threading && !skip;
+	const feedMode = threading ? "perRev" : state.feedMode;
+	const feedState = threading ? { ...state, feedMode } : state;
 	let timing;
 	if (motionCode === 0) {
 		timing = estimateRapidTime(distance, withProgramUnitRapidRates(options, state), start, end, path.rotaryMotion);
+	} else if (feedMode === "inverseTime") {
+		timing = { ...estimatePathRpmRange(path, state, options), timeSeconds: state.feed > 0 ? 60 / state.feed : NaN };
 	} else if (path.rotaryMotion && motionCode === 1 && options.rotaryFeedRule === "physical") {
-		timing = estimatePhysicalRotaryTime(start, end, state, options);
+		timing = estimatePhysicalRotaryTime(start, end, feedState, options);
 	} else if (Number.isFinite(rotaryFeedDistance)) {
-		timing = estimateLinearPathTime({ points: [start, end] }, state, options, rotaryFeedDistance);
+		timing = estimateLinearPathTime({ points: [start, end] }, feedState, options, rotaryFeedDistance);
 	} else if (path.rotaryMotion) {
 		timing = { timeSeconds: NaN, minRpm: NaN, maxRpm: NaN };
+	} else if (threading) {
+		// The lead is along the axis that moves furthest.
+		const travel = ["x", "y", "z"].map(axis => Math.abs(toPhysicalAxisDistance(axis, pathEnd[axis] - pathStart[axis], options)));
+		timing = estimateLinearPathTime(path, feedState, options, Math.max(...travel.filter(Number.isFinite)));
 	} else {
 		timing = motionCode === 0 ? estimateRapidTime(distance, withProgramUnitRapidRates(options, state)) : estimatePathTime(path, state, options);
 	}
@@ -1696,8 +1719,7 @@ function estimateMotion(words, motionCode, state, options) {
 	if (cornerPlan && cornerPlan.reason) warnings.push(cornerPlan.reason);
 	const compensationNote = describeCutterCompensation(state, options);
 	if (compensationNote) warnings.push(compensationNote);
-	const motionWord = getMotionWord(motionCode, options, words);
-	const skip = isSkipMove(words, options);
+	const motionWord = getMotionWord(motionCode, options, words, threading);
 	if (skip) {
 		const touch = readTouch(words, start, makeProgrammedEnd(start, words, state.distanceMode, options, state.polarInterpolation), options);
 		warnings.push(touch ? touch.note : `${motionWord} stops where the probe touches. It's drawn and timed to its end.`);
@@ -1723,14 +1745,14 @@ function estimateMotion(words, motionCode, state, options) {
 	}
 
 	if (motionCode !== 0 && (!Number.isFinite(state.feed) || state.feed <= 0)) {
-		warnings.push("Feed is unknown or zero.");
+		warnings.push(feedMode === "inverseTime" ? `Feed is unknown or zero: ${getFeedModeWord(state.feedMode, options)} needs an F in each block.` : "Feed is unknown or zero.");
 	}
 
-	if (motionCode !== 0 && state.feedMode === "perRev" && state.spindleMode === "fixed" && (!Number.isFinite(state.rpm) || state.rpm <= 0)) {
+	if (motionCode !== 0 && feedMode === "perRev" && state.spindleMode === "fixed" && (!Number.isFinite(state.rpm) || state.rpm <= 0)) {
 		warnings.push("Fixed RPM is unknown or zero.");
 	}
 
-	if (motionCode !== 0 && state.feedMode === "perRev" && state.spindleMode === "css" && (!Number.isFinite(state.cssSurfaceSpeed) || state.cssSurfaceSpeed <= 0)) {
+	if (motionCode !== 0 && feedMode === "perRev" && state.spindleMode === "css" && (!Number.isFinite(state.cssSurfaceSpeed) || state.cssSurfaceSpeed <= 0)) {
 		warnings.push("CSS surface speed is unknown or zero.");
 	}
 
@@ -1745,6 +1767,7 @@ function estimateMotion(words, motionCode, state, options) {
 		motionCode,
 		motionWord,
 		...(skip ? { skip } : {}),
+		...(threading ? { threading } : {}),
 		...frames,
 		start: cornerStart ? clonePosition(pathStart) : displayStart,
 		pathCoordinateSystem: endCoordinateSystem,
@@ -1755,8 +1778,8 @@ function estimateMotion(words, motionCode, state, options) {
 		minRpm: timing.minRpm,
 		maxRpm: timing.maxRpm,
 		feed: state.feed,
-		feedMode: state.feedMode,
-		feedModeWord: getFeedModeWord(state.feedMode, options),
+		feedMode,
+		feedModeWord: feedMode === state.feedMode ? getFeedModeWord(feedMode, options) : undefined,
 		spindleMode: state.spindleMode,
 		spindleModeWord: getGCodeWordForOperation(
 			state.spindleMode === "css" ? G_CODE_OPERATIONS.SPINDLE_CSS : G_CODE_OPERATIONS.SPINDLE_FIXED_RPM,
@@ -1783,7 +1806,8 @@ function makeCornerEstimate(estimate, plan, start, state, options) {
 	const path = buildTrimmedPath(element, 0, element.length, shape, start, options);
 	const first = path.points[0];
 	const last = path.points[path.points.length - 1];
-	const timing = estimatePathTime(path, state, options);
+	// The block's inverse time F doesn't say how long its corner takes.
+	const timing = state.feedMode === "inverseTime" ? { timeSeconds: NaN } : estimatePathTime(path, state, options);
 	return {
 		...estimate,
 		...timing,
@@ -3064,6 +3088,11 @@ function getFeedRatePerMinute(feed, rpm, feedMode) {
 		return feed;
 	}
 
+	// An inverse time F is a block's time, not a rate.
+	if (feedMode === "inverseTime") {
+		return NaN;
+	}
+
 	if (!Number.isFinite(rpm) || rpm <= 0) {
 		return NaN;
 	}
@@ -3750,7 +3779,8 @@ function expandActiveCycle(words, state, options) {
 		// A dwell at the bottom of the hole: time, but no motion.
 		if (Number.isFinite(step.dwellSeconds)) return { dwellSeconds: step.dwellSeconds };
 		const stepWords = Object.entries(step.end).map(([axis, value]) => ({ letter: axis.toUpperCase(), value, raw: String(value) }));
-		const motionState = { ...state, cannedCycle: undefined };
+		// An inverse time F gives no rate to split between a cycle's own moves.
+		const motionState = { ...state, cannedCycle: undefined, ...(state.feedMode === "inverseTime" ? { feed: undefined } : {}) };
 		const estimate = estimateMotion(stepWords, step.motionCode, motionState, options);
 		state.position = motionState.position;
 		state.positionCoordinateSystem = motionState.positionCoordinateSystem;

@@ -130,6 +130,10 @@ the touch in its comment as `[@value]` in the masked block, so every pass reads 
 as a word (`@`); `readTouch` says where the move then stops, and `state.skipPosition`
 holds #5061 and up. Trace masks with the same `maskCodeLine`, so editing a touch
 reruns it.
+Threading (`motion.threading`, G32/G33) is motion code 1 with `state.threading` on until the
+next motion or cycle code: `F` per revolution in any feed mode. Inverse time feed
+(`feed.inverseTime`, G93) is `state.feedMode` `inverseTime`: the block's `F` gives its time,
+and `state.feed` doesn't outlive the block.
 Cutter and nose radius compensation (`G41`/`G42`, LinuxCNC `G41.1`/`G42.1`,
 cancelled by `G40`; the non-dialect group in `MetaModalDefs.json`) is kept in
 `state.cutterCompensation`. KAIJU never offsets the path; each move made while

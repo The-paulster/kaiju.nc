@@ -91,6 +91,7 @@ cycles are marked as less certain.
 - [ ] Source and check the 13 existing mill cycles (M)
 - [ ] FANUC lathe `G70`–`G76` (L), then Haas variants
 - [ ] Lathe drilling, `G80`–`G89` (M)
+- [ ] Lathe `G90`, `G92` and `G94` cycles in G-code system A (M)
 
 Before each group, write a short checklist of questions to look up in the
 machine's manual.

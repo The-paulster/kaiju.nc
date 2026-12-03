@@ -1,6 +1,5 @@
 [
   { "key": "motion", "order": 10, "letter": "G", "codes": {
-    "33": { "code": "G33", "millLabel": "Spindle-synchronised", "latheLabel": "Threading" },
     "70": { "code": "G70", "millLabel": "Finishing cycle", "latheLabel": "Finishing cycle", "modes": ["lathe"] },
     "71": { "code": "G71", "millLabel": "Roughing cycle", "latheLabel": "OD/ID roughing", "modes": ["lathe"] },
     "72": { "code": "G72", "millLabel": "Roughing cycle", "latheLabel": "Facing roughing", "modes": ["lathe"] },
@@ -15,9 +14,7 @@
     "91.1": { "code": "G91.1", "millLabel": "Incremental arc centre", "latheLabel": "Incremental arc centre" }
   } },
   { "key": "arcCenterMode", "order": 25, "letter": "G", "codes": {} },
-  { "key": "feedMode", "order": 40, "letter": "G", "codes": {
-    "93": { "code": "G93", "millLabel": "Inverse time", "latheLabel": "Inverse time" }
-  } },
+  { "key": "feedMode", "order": 40, "letter": "G", "codes": {} },
   { "key": "cannedCycleReturn", "order": 50, "letter": "G", "codes": {} },
   { "key": "units", "order": 60, "letter": "G", "codes": {
     "20": { "code": "G20", "millLabel": "Inch", "latheLabel": "Inch" },

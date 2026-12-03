@@ -86,6 +86,7 @@ function getCodeWordAt(document, position, options) {
 }
 
 const MOTION_TITLES = { 0: "Rapid move", 1: "Linear feed", 2: "Arc", 3: "Arc" };
+const FEED_UNITS = { perMinute: "per min", perRev: "per rev", inverseTime: "inverse time" };
 const DIRECTION_NAMES = { CW: "clockwise", CCW: "counter-clockwise" };
 
 function renderKaijuSenseHover(estimate, options, { stepper, note }) {
@@ -95,7 +96,7 @@ function renderKaijuSenseHover(estimate, options, { stepper, note }) {
 	const word = estimate.motionWord || `G${estimate.motionCode}`;
 
 	card.header(card.badge(word, estimate.motionCode === 0 ? "rapid" : "cut"), {
-		title: estimate.skip ? "Skip move (probing)" : estimate.referenceMove ? estimate.referenceMove.title : MOTION_TITLES[estimate.motionCode],
+		title: estimate.skip ? "Skip move (probing)" : estimate.threading ? "Threading" : estimate.referenceMove ? estimate.referenceMove.title : MOTION_TITLES[estimate.motionCode],
 		subtitle: estimate.referenceMove ? estimate.referenceMove.to && `to ${estimate.referenceMove.to}` : describeShape(estimate, geometry),
 		stepper,
 		note
@@ -209,7 +210,7 @@ function makeArcFacts(card, estimate, geometry, ramp, humanFormat) {
 
 function makeCuttingFacts(card, estimate, humanFormat) {
 	const feed = Number.isFinite(estimate.feed) && estimate.motionCode !== 0
-		? `${card.number(`F${formatNumber(estimate.feed, humanFormat)}`, "feed")} ${card.dim(estimate.feedMode === "perRev" ? "per rev" : "per min")}`
+		? `${card.number(`F${formatNumber(estimate.feed, humanFormat)}`, "feed")} ${card.dim(FEED_UNITS[estimate.feedMode])}`
 		: "";
 	return [
 		{ icon: "dashboard", label: "Feed", value: feed },
