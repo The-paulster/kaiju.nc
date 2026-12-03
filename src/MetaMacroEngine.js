@@ -682,7 +682,20 @@ function isVacantMacro(text, macroValues, macroAliases = new Map()) {
 	while (trimmed.startsWith("[") && trimmed.endsWith("]")) trimmed = trimmed.slice(1, -1).trim();
 	if (trimmed[0] !== "#") return false;
 	const macro = resolveMacroReference(trimmed, macroValues, macroAliases);
-	return macro !== undefined && (macro === "#0" || macroValues.get(macro) === null);
+	if (macro === "#0") return !macroValues.has("#0");
+	return macro !== undefined && macroValues.get(macro) === null;
+}
+
+// On a machine whose empty macros count as zero, #0 has the value 0 and no macro
+// is ever empty. Call this on the values a pass starts with.
+function applyEmptyMacroRule(macroValues, emptyMacros) {
+	if (emptyMacros === "zero") macroValues.set("#0", 0);
+	return macroValues;
+}
+
+// What an empty macro holds: null, or 0 where empty counts as zero.
+function getEmptyMacroValue(macroValues) {
+	return macroValues.has("#0") ? 0 : null;
 }
 
 // The value an assignment gives: null when it empties the macro.
@@ -706,7 +719,7 @@ function getLocalMacros(macroValues) {
 // are in a called macro program, instead of unknown.
 function replaceLocalMacros(macroValues, locals, empty, macroAliases) {
 	for (const macro of [...macroValues.keys()]) if (isLocalMacro(resolveMacroAlias(macro, macroAliases))) macroValues.delete(macro);
-	if (empty) for (let number = 1; number <= LOCAL_MACRO_COUNT; number++) macroValues.set(`#${number}`, null);
+	if (empty) for (let number = 1; number <= LOCAL_MACRO_COUNT; number++) macroValues.set(`#${number}`, getEmptyMacroValue(macroValues));
 	for (const [macro, value] of locals) setMacroValue(macroValues, macro, value, macroAliases);
 }
 
@@ -736,6 +749,8 @@ function escapeRegex(text) {
 
 module.exports = {
 	isVacantMacro,
+	applyEmptyMacroRule,
+	getEmptyMacroValue,
 	evaluateAssignedValue,
 	isLocalMacro,
 	getLocalMacros,

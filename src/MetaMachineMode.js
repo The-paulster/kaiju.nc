@@ -63,7 +63,7 @@ const GENERIC_MACHINE_PROFILE = Object.freeze({
 	subprogramNumbers: "program", m97LocalCall: false,
 	// What ";" means mid-line: the end of a block (FANUC, Haas) or the start
 	// of a comment (LinuxCNC, Mach).
-	semicolonMode: "endOfBlock",
+	semicolonMode: "endOfBlock", emptyMacros: "empty",
 	// The unit of the rapid rates: the program's own units per minute (as
 	// before), or fixed mm/min or in/min converted for G20/G21 programs.
 	rapidRateUnits: "program",
@@ -126,7 +126,7 @@ function normalizeMachineProfiles(value, { validateGCodeProfiles = true } = {}) 
 			rotaryFeedRule: ["degrees", "scaledDegrees", "physical", "linearOnly"], cssSurfaceSpeedUnit: ["mPerMin", "sfm"],
 			startupFeedMode: ["machine", "perMinute", "perRev"], startupPlane: ["xy", "xz", "yz"],
 			startupDistanceMode: ["absolute", "incremental"], startupSpindleMode: ["fixed", "css"],
-			semicolonMode: ["endOfBlock", "comment"], subprogramNumbers: ["program", "repeatsFirst"], rapidRateUnits: ["program", "mm", "inch"]
+			semicolonMode: ["endOfBlock", "comment"], emptyMacros: ["empty", "zero"], subprogramNumbers: ["program", "repeatsFirst"], rapidRateUnits: ["program", "mm", "inch"]
 		};
 		for (const [key, values] of Object.entries(choices)) {
 			profile[key] = raw[key] === undefined ? GENERIC_MACHINE_PROFILE[key] : raw[key];
@@ -469,6 +469,11 @@ function getSemicolonMode(document) {
 	return getMachineModeForDocument(document).motionOptions.semicolonMode === "comment" ? "comment" : "endOfBlock";
 }
 
+// "zero" when an empty macro counts as 0 on the current machine, else "empty".
+function getEmptyMacros(document) {
+	return getMachineModeForDocument(document).motionOptions.emptyMacros === "zero" ? "zero" : "empty";
+}
+
 function notifyMachineProfilesChanged() {
 	for (const document of vscode.workspace.textDocuments || []) {
 		if (document.languageId === "gcode") machineModeChangeEmitter.fire(document);
@@ -574,7 +579,7 @@ function getMachineModeForDocument(document) {
 			cAxisTravel: machineProfile.cAxisTravel, rotaryFeedRule: machineProfile.rotaryFeedRule, rotaryFeedScale: machineProfile.rotaryFeedScale,
 			maxSpindleRpm: machineProfile.maxSpindleRpm, cssSurfaceSpeedUnit: machineProfile.cssSurfaceSpeedUnit,
 			peckClearance: machineProfile.peckClearance, chipBreakRetract: machineProfile.chipBreakRetract,
-			semicolonMode: machineProfile.semicolonMode, rapidRateUnits: machineProfile.rapidRateUnits,
+			semicolonMode: machineProfile.semicolonMode, emptyMacros: machineProfile.emptyMacros, rapidRateUnits: machineProfile.rapidRateUnits,
 			startupPlane: machineProfile.startupPlane, startupDistanceMode: machineProfile.startupDistanceMode, startupSpindleMode: machineProfile.startupSpindleMode,
 			defaultFeedMode: machineProfile.startupFeedMode === "machine" ? profile.defaultFeedMode : machineProfile.startupFeedMode
 			} : {}),
@@ -719,6 +724,7 @@ module.exports = {
 	notifyMachineProfilesChanged,
 	getBlockDeleteEnabled,
 	getSemicolonMode,
+	getEmptyMacros,
 	MACHINE_MODE_PROFILES,
 	initializeMachineMode,
 	getMachineModeProfile,

@@ -20,7 +20,7 @@ const {
 	createProgramFinder,
 	areProgramFilesCurrent
 } = require("./MetaSubprograms");
-const { getBlockDeleteEnabled, getSemicolonMode, onDidChangeMachineMode } = require("./MetaMachineMode");
+const { getBlockDeleteEnabled, getSemicolonMode, getEmptyMacros, onDidChangeMachineMode } = require("./MetaMachineMode");
 const {
 	buildMacroAliasMap,
 	buildInitialMacroDefaults,
@@ -38,6 +38,8 @@ const {
 	resolveMacroAlias,
 	setMacroValue,
 	isVacantMacro,
+	applyEmptyMacroRule,
+	getEmptyMacroValue,
 	isLocalMacro,
 	getLocalMacros,
 	replaceLocalMacros,
@@ -199,7 +201,7 @@ function startPassiveRun(document, key, pending) {
 // Everything besides the document that a passive run's results depend on.
 function getRunSignature(document) {
 	const { maxExecutionSteps, comparisonTolerance } = getExecutionTraceOptions(document);
-	const parts = [maxExecutionSteps, comparisonTolerance, getBlockDeleteEnabled(document), getSemicolonMode(document), getCallSettings(document)];
+	const parts = [maxExecutionSteps, comparisonTolerance, getBlockDeleteEnabled(document), getSemicolonMode(document), getEmptyMacros(document), getCallSettings(document)];
 	for (const observer of traceObservers.values()) {
 		let signature = "";
 		try {
@@ -338,6 +340,7 @@ function getDetailedExecutionTrace(document, options = {}) {
 		inputs.maxExecutionSteps ?? getExecutionTraceOptions(document).maxExecutionSteps,
 		getBlockDeleteEnabled(document),
 		getSemicolonMode(document),
+		getEmptyMacros(document),
 		getCallSettings(document)
 	]);
 	const cached = detailedTrace;
@@ -396,7 +399,7 @@ function startExecutionTrace(document, options = {}) {
 		historyPlans: new Map(),
 		stateKeyNames: [],
 		macroAliases,
-		macroValues: new Map(inputs.macroDefaults),
+		macroValues: applyEmptyMacroRule(new Map(inputs.macroDefaults), getEmptyMacros(document)),
 		initialOverrides: new Set(),
 		firstExecutableLine: findFirstExecutableGMLine(document, maskedLines),
 		conditionalStructures: buildConditionalStructures(document, maskedLines),
@@ -426,8 +429,8 @@ function startExecutionTrace(document, options = {}) {
 			setMacroValue(context.macroValues, macro, Number(value), macroAliases);
 		}
 	}
-	const path = options.recordPath === true ? makeExecutionPath(inputs.macroDefaults, document.lineCount) : undefined;
-	const initialMacroValues = traceOptions.includePlaybackData ? Object.fromEntries(context.macroValues) : undefined;
+	const path = options.recordPath === true ? makeExecutionPath(applyEmptyMacroRule(new Map(inputs.macroDefaults), getEmptyMacros(document)), document.lineCount) : undefined;
+	const initialMacroValues = traceOptions.includePlaybackData ? Object.fromEntries([...context.macroValues].filter(([macro]) => macro !== "#0")) : undefined;
 	let lineNumber = 0;
 	let steps = 0;
 	let stopReason = "complete";
@@ -598,8 +601,8 @@ function recordJump(jumps, lineNumber, targetLine) {
 // many leading steps ran in plain source order. Immutable once the run ends.
 const PATH_VARIANTS = 8;
 
-function makeExecutionPath(macroDefaults, mainLineCount) {
-	return { mainLineCount, steps: [], localChanges: new Map(), variants: new Map(), straightSteps: 0, initialMacroValues: new Map(macroDefaults), index: undefined };
+function makeExecutionPath(initialMacroValues, mainLineCount) {
+	return { mainLineCount, steps: [], localChanges: new Map(), variants: new Map(), straightSteps: 0, initialMacroValues, index: undefined };
 }
 
 function recordPathStep(path, lineNumber, codeLine, effectiveCodeLine) {
@@ -1628,7 +1631,7 @@ function readArgument(text, lineNumber, context) {
 	const { value, error } = explainNumericExpression(text, context.macroValues, context.macroAliases);
 	if (!error) return value;
 	addProblem(context, lineNumber, `Couldn't evaluate the argument ${text}: ${describeNumericExpressionError(error)}. It is left out.`);
-	return null;
+	return getEmptyMacroValue(context.macroValues);
 }
 
 function enterProgram(called, startLine, call, context) {

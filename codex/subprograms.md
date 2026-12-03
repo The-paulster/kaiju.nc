@@ -44,7 +44,7 @@ same arguments each time.
 - The macro program has **its own `#1`–`#33`**. The caller gets its own back after
   `M99`. Other macros are shared.
 - An argument you leave out is **empty**, so `IF [#24 EQ #0]` is true for a missing
-  `X` but false for `X0`. `X#24` with an empty `#24` is ignored.
+  `X` but false for `X0`. `X#24` with an empty `#24` is ignored. A [machine setting](#machine-settings) can change this.
 - Everything after `G65` is an argument, including `T`, `M`, `S` and `F`. Codes before
   it, such as `G91 G65 P9010`, run first.
 
@@ -94,6 +94,7 @@ On the machine page's **Machine** tab:
 | Setting | What it does |
 | --- | --- |
 | **Subprogram numbers** | `M98 P31000` runs `O31000`, or on older FANUC controls `O1000` three times. It only matters for a `P` of five digits or more. With an `L`, `L` is the count. |
+| **Empty macros** | Whether an empty macro is [the same as 0](conditionals.md#macro-math-kaiju-evaluates). Normally it isn't. |
 | **M97** | `M97 P21` calls `N21` in the same program. On in the Haas presets, off elsewhere. |
 
 The calls' own codes, normally `M98` and `G65`, are the **Subprogram call** and

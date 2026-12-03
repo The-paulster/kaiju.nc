@@ -24,6 +24,10 @@ const alertsOf = document => {
 	return found;
 };
 
+test.afterEach(() => {
+	configurationValues.delete("kaijuNC.machineProfiles.customProfiles");
+	configurationValues.delete("kaijuNC.machineProfiles.defaultProfile");
+});
 test.beforeEach(() => machine.initializeMachineMode({ workspaceState: { get: (key, fallback) => fallback, async update() {} } }));
 
 test("a macro call's arguments become local macros", () => {
@@ -179,4 +183,34 @@ test("arguments from a call in the same file count as defined", () => {
 	const undefinedIn = source => inspectOrphanMacros(makeDocument(source), { ignoredMacros: "" }).undefinedUses.map(item => item.macro);
 	assert.deepEqual(undefinedIn("O1\nG65 P9 X1.\nM30\nO9\nIF[#24EQ#0]GOTO1\nG1 X#24 Y#25\nN1M99"), ["#25"]);
 	assert.deepEqual(undefinedIn("O1\nG65 P8 X1.\nM30\nO9\nG1 X#24\nM99"), ["#24"]);
+});
+
+test("a machine can count empty macros as zero", () => {
+	const { shortName, ...base } = machine.GENERIC_MACHINE_PROFILE;
+	const normalize = changes => machine.normalizeMachineProfiles([{ ...base, id: "shop", label: "Shop", ...changes }])[0].emptyMacros;
+	assert.equal(normalize({ emptyMacros: undefined }), "empty");
+	assert.throws(() => normalize({ emptyMacros: "maybe" }));
+	const results = source => {
+		const document = makeDocument(source);
+		const detailed = getDetailedExecutionTrace(document, { includePlaybackData: true });
+		const passive = buildExecutionTrace(document, { recordPath: true });
+		const step = passive.executionPath.steps.length - 2;
+		return {
+			taken: ["#24EQ#0", "#24EQ0", "#24NE#0"].map(condition => trace(`O1\nG65 P9\nM30\nO9\nIF[${condition}]GOTO9\nM99\nN9M99`).executionEntries.some(entry => entry.lineNumber === 6)),
+			traced: analyzeVisionRange(document, undefined, { machineMode: "mill", executionTrace: detailed }).rows.filter(row => row.lineNumber === 5 && row.end).map(row => row.end.x),
+			written: analyzeVisionRange(document, undefined, machine.getMachineModeForDocument(document).motionOptions).rows.filter(row => row.lineNumber === 5 && row.end).map(row => row.end.x),
+			hover: estimateMotionAtLine(document, 4, { code: 1 }, { machineMode: "mill", emptyMacros: machine.getEmptyMacros(document) }, { path: passive.executionPath, step, readStep: getPathStep })?.end.x,
+			initial: detailed.initialMacroValues
+		};
+	};
+	const source = "G90 G0 X5. Y5.\nG1 F100.\n#100=#0\n#101=#100\nG1 X#101 Y9.\nM30";
+	assert.deepEqual(results(source), { taken: [true, false, false], traced: [5], written: [5], hover: 5, initial: {} });
+	configurationValues.set("kaijuNC.machineProfiles.customProfiles", [{ ...base, id: "shop", label: "Shop", emptyMacros: "zero" }]);
+	configurationValues.set("kaijuNC.machineProfiles.defaultProfile", "shop");
+	assert.deepEqual(results(source), { taken: [true, true, false], traced: [0], written: [0], hover: 0, initial: {} });
+	assert.deepEqual(valuesAt("O1\nG65 P9\nM30\nO9\n#100=#24\nM99", 5)[0], { "#24": 0, "#100": 0 });
+	const document = makeDocument("O1\nG0 Z50.\nG65 P9\nT1 M6\nM30\nO9\nG0 Z#26\nM99");
+	const check = createMotionCheck(document, { machineMode: "mill", toolChangeZ: 20, emptyMacros: "zero" }, { toolChanges: true });
+	buildExecutionTrace(document, { visitLine: check.visitLine });
+	assert.deepEqual(check.finish().lowToolChanges.map(item => item.z), [0]);
 });

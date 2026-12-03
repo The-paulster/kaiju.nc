@@ -21,6 +21,7 @@ const {
 	findMacroAssignments,
 	setMacroValue,
 	isVacantMacro,
+	applyEmptyMacroRule,
 	evaluateAssignedValue,
 	isLocalMacro,
 	getLocalMacros,
@@ -175,7 +176,7 @@ function getWalkBefore(document, targetLineNumber, options, kind, execution) {
 // walk (whose snapshots survive edits) gives the same state. Not when macros
 // start with values, which the source walk doesn't know.
 function usesSourceWalk({ path, step }) {
-	return step <= path.straightSteps && path.initialMacroValues.size === 0;
+	return step <= path.straightSteps && [...path.initialMacroValues.keys()].every(macro => macro === "#0");
 }
 
 // A path never changes, so its walk snapshots live as long as it does.
@@ -263,7 +264,7 @@ function makeLineWalk(options, kind) {
 		options: walkOptions,
 		state: makeInitialState(walkOptions),
 		statusState: kind === "status" ? makeInitialStatusModalState(walkOptions) : undefined,
-		macroValues: new Map()
+		macroValues: applyEmptyMacroRule(new Map(), options.emptyMacros)
 	};
 }
 
@@ -803,7 +804,7 @@ function analyzeArcAtLine(document, targetLineNumber, options = {}) {
 	if (getMotionProfileError(options)) return undefined;
 	options = { ...options };
 	const state = makeInitialState(options);
-	const macroValues = new Map();
+	const macroValues = applyEmptyMacroRule(new Map(), options.emptyMacros);
 	const macroAliases = buildMacroAliasMap(document);
 
 	for (let lineNumber = 0; lineNumber <= targetLineNumber; lineNumber++) {
@@ -856,7 +857,7 @@ function createMotionCheck(document, options = {}, checks = { arcs: true, feed: 
 	const state = makeInitialState(options);
 	const toolChanges = checks.toolChanges && Number.isFinite(options.toolChangeZ) ? createToolChangeZCheck(state, options) : undefined;
 	const macroAliases = buildMacroAliasMap(document);
-	const macroValues = buildInitialMacroDefaults(document, macroAliases);
+	const macroValues = applyEmptyMacroRule(new Map(buildInitialMacroDefaults(document, macroAliases)), options.emptyMacros);
 	// Per open macro call: the caller's local macros and the call's arguments.
 	const localStack = [];
 	let feedWordSeen = false;
@@ -2728,7 +2729,7 @@ function analyzeChronobladeRange(document, range, options) {
 		summary: { ...summarizeChronobladeRows([]), totalTimeSeconds: NaN } };
 	options = { ...options };
 	const state = makeInitialState(options);
-	const macroValues = new Map();
+	const macroValues = applyEmptyMacroRule(new Map(), options.emptyMacros);
 	const macroAliases = buildMacroAliasMap(document);
 	const toolRanges = getToolRanges(document);
 	const rows = [];
@@ -2987,7 +2988,7 @@ function analyzeVisionRange(document, range, options) {
 	// Projection state is local to this inspection pass; never alter caller options.
 	options = { ...options };
 	const state = makeInitialState(options);
-	const macroValues = new Map();
+	const macroValues = applyEmptyMacroRule(new Map(), options.emptyMacros);
 	const macroAliases = buildMacroAliasMap(document);
 	const toolRanges = getToolRanges(document);
 	const rows = [];
