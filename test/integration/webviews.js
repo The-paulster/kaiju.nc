@@ -264,6 +264,7 @@ async function checkProfileUI(browser, request, artifacts) {
       for (const [axis, value] of [['X', '10'], ['Y', '-20'], ['Z', '320']]) {
         await frame.locator('#workShift' + axis).fill(value);
       }
+      await frame.locator('#reference-2-z').fill('-20');
       await click(frame.locator('#save'));
       await retry(async () => assert.match(await frame.locator('#notice').innerText(), /Machines saved/), 'Save the shared work reference shift');
       // The keybinding table lives on the machine page.

@@ -212,6 +212,10 @@ override; Reset to defaults removes it and returns to the selected machine.
 Existing saved Vision offsets remain readable and migrate on the next save.
 Changing work frames alone changes coordinates without creating a motion.
 
+**Reference positions (G30)** in **Offsets** (`referencePositions`, such as
+`{ "2": { "z": -20 } }`) are machine coordinates for P2 to P4, with blank axes left out.
+They stay in a machine file exported without offsets. `MetaMotionEngine` reads them.
+
 **Shared work reference shift** in **Offsets** accepts signed X/Y/Z values for
 machines where every tool uses a common touch-off reference. It adds to all
 G54–G59 origins, including saved program overrides and programmed offset writes.
@@ -237,7 +241,8 @@ Each profile has independent **Mill bindings** and **Lathe bindings**. A row
 names a stable KAIJU function; its binding cell accepts `G98`, or `G50 S` when
 the operation requires and reads a companion `S` word. A blank cell means the
 function is unbound. Assigning a G word clears the previous function bound to
-that word in the same machine table. C-axis mode on/off rows instead accept
+that word in the same machine table; only position set and the spindle limit can share
+one (lathe `G50`). C-axis mode on/off rows instead accept
 M words, with `M45`/`M46` bound in both built-in lathe profiles. Mill rows
 leave these operations unbound. This prevents a source block from
 acquiring two controller meanings.

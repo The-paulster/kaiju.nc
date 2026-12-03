@@ -134,16 +134,59 @@ Besides motion, planes and work offsets, the tables bind a few more functions:
 | Function | FANUC / ISO default | What KAIJU does |
 | --- | --- | --- |
 | Reference return | `G28` | Rapid via the intermediate point to machine zero (G53 zero) |
+| 2nd, 3rd or 4th reference return | `G30` | Rapid via the intermediate point to a [reference position of the machine](#reference-positions) |
+| Return from reference | `G29` | Rapid to the last `G28`/`G30` intermediate point, then to its own position |
+| Reference position check | `G27` | Rapid to its position. KAIJU doesn't check that it's the reference position |
 | Skip move (probing) | `G31` | A feed move for its own block, drawn to its end or to the [touch in its comment](subprograms.md#saying-where-the-probe-touches) |
 | Local coordinate shift | `G52` | Shifts every work frame; `G52 X0.` cancels |
-| Position set | `G92` (mill only) | Makes the current position read as the programmed value |
+| Position set | `G92` on mills, `G50` on lathes | Makes the current position [read as the programmed value](#setting-the-position) |
 | Coordinate rotation, scaling, mirror, polar coordinates | `G68`/`G69`, `G51`/`G50`, `G51.1`/`G50.1`, `G16`/`G15` (mill only) | Recognised: no phantom move; later moves are drawn without the transform and say so |
 | Subprogram, macro and modal macro calls | `M98`, `G65`, `G66`, `G66.1` | [Followed in Trace](subprograms.md); in As written reports, marked and timed as unknown |
 | Arc centres absolute / incremental | unbound (`G90.1`/`G91.1` on controls that have them) | Under absolute, `I`/`J`/`K` name the arc centre itself rather than its offset from the start (mills only) |
 
-Lathe tables leave position set and the transforms unbound, because on FANUC
-lathes `G50` is the spindle limit and position set, and `G92` is the threading
-cycle (G-code system A). An unbound code is treated as not on this machine.
+Lathe tables leave the transforms unbound: on FANUC lathes `G50` is the spindle
+limit and position set, and `G92` is the threading cycle (G-code system A). Those
+two functions are the only ones that can have the same code; in G-code systems B and
+C, type `G92` and `G92 S`. An unbound code is treated as not on this machine.
+
+## Reference positions
+
+`G30 P2`, `P3` and `P4` go to positions set by parameters on the control. `G30`
+without `P` is `P2`. Enter them in machine coordinates on the machine page: **Offsets**
+→ **Reference positions (G30)**.
+
+Leave an axis empty if you don't know it. KAIJU then doesn't draw that move, and the
+axis is unknown until the program moves it again: the moves in between aren't drawn or
+timed, and say why.
+
+`G28`, `G29` and `G30` move only the axes in their block. On a lathe, `U` and `W` count.
+
+**How sure we are:** from Mitsubishi's programming manuals: 700/70 Series (machining
+centre) and M700V/M70V (lathe), sections 14.7 to 14.9. **Not yet checked in a manual:**
+that the intermediate point moves with the work offset, and that an incremental `G29` is
+measured from it. `G28` is taken as machine zero, which a control's parameter can change.
+
+## Setting the position
+
+`G50 X200. Z150.` on a lathe, or `G92` on a mill, makes the tool's current position read
+X200 Z150. All of `G54` to `G59` move with it, and the tool stays where it is. On a
+lathe, `G50 U2.` adds 2 to the X it reads.
+
+| Block | On a lathe |
+| --- | --- |
+| `G50 S2000` | Spindle limit |
+| `G50 X200. Z150.` | Position set |
+| `G50 X200. Z150. S2000` | Both |
+
+If KAIJU doesn't know where the tool is yet, as at the start of a program, the position
+is set but no work offset moves.
+
+**If each tool has its own `G50`:** older programs do this to allow for tool lengths,
+which KAIJU doesn't know. Each tool's path is then drawn shifted by the difference.
+
+**How sure we are:** from Mitsubishi's M700V/M70V lathe programming manual, sections 10.3
+and 14.6, where `G50` sets both and all six work offsets shift. **Not yet checked in a
+manual:** `U` and `W`, and one block that does both.
 
 ## A semicolon in the middle of a line
 

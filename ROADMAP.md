@@ -32,9 +32,10 @@ Stages are in intended order. Sizes: **S** small, **M** medium, **L** large.
 
 ## 2. Reference returns and axis reset
 
-- [ ] `G30`, then `G27`/`G29` (S–M)
-- [ ] Lathe `G50` axis reset (S–M). Mill `G92` already works; lathe `G50` is only
-  read as a spindle limit.
+- [x] `G30`, then `G27`/`G29` (S–M). `G27` is drawn but not checked.
+- [x] Lathe `G50` axis reset (S–M)
+- [ ] Check in a FANUC manual: `G50 U W`, `G50 X Z S` in one block, and the `G28`/`G30`
+  intermediate point after a work offset change (S)
 
 ## 3. Sense
 

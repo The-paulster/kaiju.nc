@@ -124,3 +124,14 @@ test("the quick toggle flips the setting and says when the machine has no Z", as
 		assert.ok(manifest.contributes.menus["kaijuNC.quickTogglesMenu"].some(entry => entry.command === command));
 	}
 });
+
+test("a tool change at a reference position the machine has set is checked", () => {
+	const source = "G90 G54 G0 Z5.\nG91 G30 Z0\nM6\nM30";
+	const offsets = { G54: { x: 0, y: 0, z: -300, c: 0 } };
+	useMill({ toolChangeZ: 100, workOffsets: offsets });
+	assert.deepEqual(lines(source), [], "not set: Z isn't known");
+	useMill({ toolChangeZ: 100, workOffsets: offsets, referencePositions: { 2: { z: -250 } } });
+	assert.deepEqual(lines(source), [2], "work Z50");
+	useMill({ toolChangeZ: 100, workOffsets: offsets, referencePositions: { 2: { z: -20 } } });
+	assert.deepEqual(lines(source), []);
+});

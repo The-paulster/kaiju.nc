@@ -74,7 +74,7 @@ selects another station, using Z before that block moves. `T0` and offset
 changes such as `T0100` aren't tool changes.
 
 Nothing is reported when KAIJU can't tell where Z is: before the first Z move,
-after a skipped `G65` call or `G30`, or at `G28`/`G53` when the work offset has
+after a skipped `G65` call or a `G30` to a position the machine page doesn't have, or at `G28`/`G53` when the work offset has
 no Z on the machine page. Once the program moves Z again, checking resumes.
 
 Switch it from the right-click menu, **KAIJU Quick Toggles > Tool Change Z

@@ -1,6 +1,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 require("./helpers");
+const { compileMachineCodes } = require("../src/MetaGCodeDialect");
 const { getBindingTableData, bindingTableClient } = require("../src/kaijuMachineMode/bindingTable");
 
 // A small DOM double: panes capture listeners, bodies capture rendered rows.
@@ -135,4 +136,17 @@ test("the G10 P map and write rule are edited under the coordinate-setting row",
 	assert.match(dom.get("controlsPane").querySelector("[data-binding-notice]").textContent, /distinct P values/);
 	assert.deepEqual(codeProfiles[0].bindings.mill["coordinate.setting"].workOffsetWrite.targets, { 1: "G54", 2: "G59" }, "a bad map changes nothing");
 	assert.ok(events.dirty >= 2);
+});
+
+test("the spindle limit and position set can have one code; another function takes it from both", () => {
+	const { dom, codeProfiles, change } = setupTable({ id: "lathe", label: "Lathe", machineMode: "latheDiameter", gCodeDialectId: "fanucIso" });
+	assert.match(dom.get("controlsBody").innerHTML, /Position set[\s\S]*?value="G50"/);
+	change("controls", "coordinate.positionSet", "lathe", "G92");
+	change("controls", "spindle.rpmLimit", "lathe", "G92 S");
+	const codes = codeProfiles[0].bindings.lathe;
+	const both = table => [table["coordinate.positionSet"], table["spindle.rpmLimit"]].map(binding => binding && binding.code);
+	assert.deepEqual(both(codes), [92, 92]);
+	assert.deepEqual(both(compileMachineCodes("fanucIso", { lathe: codes }, "Lathe").profile.bindings.lathe), [92, 92]);
+	change("controls", "motion.dwell", "lathe", "G92");
+	assert.deepEqual(both(codes), [null, null]);
 });

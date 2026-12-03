@@ -85,18 +85,20 @@ test("as written, M98 and G65 calls aren't followed: no phantom move, unknown ti
 test("profiles bind the transforms only on mills; shared operations on both", () => {
 	const profile = dialect.getGCodeDialectProfile("fanucIso");
 	const ops = dialect.G_CODE_OPERATIONS;
-	for (const [operation, code] of [[ops.ROTATION_ON, 68], [ops.ROTATION_OFF, 69], [ops.SCALING_ON, 51], [ops.SCALING_OFF, 50], [ops.MIRROR_ON, 51.1], [ops.MIRROR_OFF, 50.1], [ops.POLAR_COORDINATES_ON, 16], [ops.POLAR_COORDINATES_OFF, 15], [ops.POSITION_SET, 92]]) {
+	for (const [operation, code] of [[ops.ROTATION_ON, 68], [ops.ROTATION_OFF, 69], [ops.SCALING_ON, 51], [ops.SCALING_OFF, 50], [ops.MIRROR_ON, 51.1], [ops.MIRROR_OFF, 50.1], [ops.POLAR_COORDINATES_ON, 16], [ops.POLAR_COORDINATES_OFF, 15]]) {
 		assert.equal(profile.bindings.mill[operation].code, code, operation);
 		assert.equal(profile.bindings.lathe[operation], null, `${operation} stays unbound on lathes`);
 	}
-	for (const [operation, code, letter] of [[ops.LOCAL_COORDINATE_SHIFT, 52, "G"], [ops.REFERENCE_RETURN, 28, "G"], [ops.SUBPROGRAM_CALL, 98, "M"], [ops.MACRO_CALL, 65, "G"]]) {
+	for (const [operation, code, letter] of [[ops.LOCAL_COORDINATE_SHIFT, 52, "G"], [ops.REFERENCE_CHECK, 27, "G"], [ops.REFERENCE_RETURN, 28, "G"], [ops.RETURN_FROM_REFERENCE, 29, "G"], [ops.REFERENCE_RETURN_OTHER, 30, "G"], [ops.SUBPROGRAM_CALL, 98, "M"], [ops.MACRO_CALL, 65, "G"]]) {
 		for (const mode of ["mill", "lathe"]) {
 			assert.equal(profile.bindings[mode][operation].code, code, `${mode} ${operation}`);
 			assert.equal(profile.bindings[mode][operation].letter, letter);
 		}
 	}
-	// Lathe G50 S remains the spindle limit.
+	// Lathe G50 is both the spindle limit and the position set, G92 on mills.
 	assert.equal(profile.bindings.lathe[ops.SPINDLE_RPM_LIMIT].code, 50);
+	assert.equal(profile.bindings.lathe[ops.POSITION_SET].code, 50);
+	assert.equal(profile.bindings.mill[ops.POSITION_SET].code, 92);
 });
 
 async function notes(source, mode = "mill") {

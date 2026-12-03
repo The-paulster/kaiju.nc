@@ -95,8 +95,8 @@ machine profile's `toolChangeZ` (active work frame, program units). Null, the
 default, checks nothing. A mill changes on M6, judged after that block's own
 move; a lathe changes on a T word for another station, judged before it
 (`T0`, offset changes and macro-call T arguments don't count). Z the engine
-can't rely on gives no finding: not set yet, unresolved, after a call Trace skipped or
-G30, or reached by G28/G53 when the active frame has no Z offset. Quick Toggles
+can't rely on gives no finding: not set yet, unresolved, after a call Trace skipped or a
+G30 to a reference position that isn't set, or reached by G28/G53 when the active frame has no Z offset. Quick Toggles
 exposes **Tool Change Z Alerts: On/Off**.
 
 The default-on `duplicateAddresses.enabled` caution marks the repeat when an

@@ -1248,6 +1248,38 @@
                   },
                   "additionalProperties": false
                 },
+                "referencePositions": {
+                  "type": "object",
+                  "default": {},
+                  "description": "Where G30 P2, P3 and P4 end, in machine coordinates (G53). A missing or null axis isn't known.",
+                  "patternProperties": {
+                    "^[2-4]$": {
+                      "type": "object",
+                      "properties": {
+                        "x": {
+                          "type": [
+                            "number",
+                            "null"
+                          ]
+                        },
+                        "y": {
+                          "type": [
+                            "number",
+                            "null"
+                          ]
+                        },
+                        "z": {
+                          "type": [
+                            "number",
+                            "null"
+                          ]
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  },
+                  "additionalProperties": false
+                },
                 "workReferenceShift": {
                   "type": "object",
                   "default": {
