@@ -36,4 +36,4 @@ them out.
 
 N Map never executes or parses control flow. A jump it should show, or a count
 it needs, belongs in `MetaExecutionTrace`. A literal `GOTO` whose target is
-missing is marked in red; Trace reports it as a problem and reads on.
+missing is marked in red, and stops Trace if it is taken.

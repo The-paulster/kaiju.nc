@@ -159,6 +159,21 @@ test("unresolved GOTO targets are checked with or without a separating space", (
 	);
 });
 
+test("a computed GOTO that blocks the run is flagged once, where it happens", () => {
+	const blocked = source => getDiagnostics(makeDocument(source)).filter(warning => /GOTO/.test(warning.message))
+		.map(warning => [warning.code, warning.severity, warning.range.start.line, warning.range.start.character, warning.range.end.character, warning.message]);
+	assert.deepEqual(blocked("#1=2\nIF[#1EQ2] GOTO[#1*100] (NEXT)\nN100\nM30"),
+		[["blockedGoto", 0, 1, 10, 22, "Blocked GOTO. Could not find target N200. Trace stops here."]]);
+	assert.deepEqual(blocked("GOTO#500\nN100\nM30"),
+		[["blockedGoto", 1, 0, 0, 8, "Blocked GOTO. Could not find target N0. Trace stops here. KAIJU used 0 for #500, which this program doesn't set."]]);
+	assert.deepEqual(blocked("GOTO200\nM30").map(item => item[0]), [undefined], "a literal target has the check as written");
+	assert.deepEqual(blocked("#1=2\nIF[#1EQ3] GOTO[#1*100]\nM30"), [], "not taken");
+	assert.deepEqual(blocked("#1=2\nGOTO[#1*50]\nN100\nM30"), []);
+	configurationValues.set("kaijuNC.syntax.unresolvedGotos.enabled", false);
+	try { assert.deepEqual(blocked("#1=2\nGOTO[#1*100]\nM30"), []); }
+	finally { configurationValues.delete("kaijuNC.syntax.unresolvedGotos.enabled"); }
+});
+
 test("spaceless GOTO targets accept matching N labels", () => {
 	const warnings = getDiagnostics(makeDocument("GOTO110\nN110"));
 

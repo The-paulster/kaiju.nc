@@ -1363,7 +1363,8 @@ function readProgramFlow(document) {
 
 function resolveGoto(target, lineNumber, context) {
 	if (/^\d+$/.test(target)) {
-		return { target, targetLine: resolveTargetLabel(target, lineNumber, context) };
+		const targetLine = resolveTargetLabel(target, lineNumber, context);
+		return { target, targetLine, invalid: targetLine === undefined };
 	}
 	const token = readNumericValueToken(target);
 	let value;
@@ -1372,7 +1373,7 @@ function resolveGoto(target, lineNumber, context) {
 		value = evaluateNumericExpression(target, context.macroValues, context.macroAliases);
 	}
 	if (!Number.isSafeInteger(value) || value < 0) {
-		addProblem(context, lineNumber, `GOTO ${target} must resolve to a non-negative whole sequence number.`);
+		addProblem(context, lineNumber, `GOTO ${target} must resolve to a non-negative whole sequence number.`, "blockedGoto");
 		return { invalid: true };
 	}
 	const sequence = String(value);
@@ -1383,7 +1384,7 @@ function resolveGoto(target, lineNumber, context) {
 function resolveTargetLabel(target, lineNumber, context) {
 	const targetLine = context.labels.get(String(Number(target)));
 	if (targetLine === undefined) {
-		addProblem(context, lineNumber, `Could not find target N${target}.`);
+		addProblem(context, lineNumber, `Could not find target N${target}.`, "blockedGoto");
 	}
 	return targetLine;
 }
@@ -1453,8 +1454,9 @@ function attachTraceOutputLines(trace, decompositionLines) {
 	return trace;
 }
 
-function addProblem(context, lineNumber, message) {
-	const entry = { lineNumber: Math.max(0, lineNumber), message };
+// A "blockedGoto" problem is the taken GOTO that stopped the run.
+function addProblem(context, lineNumber, message, kind) {
+	const entry = { lineNumber: Math.max(0, lineNumber), message, ...(kind ? { kind } : {}) };
 	if (!context.problems.some(problem => problem.lineNumber === entry.lineNumber && problem.message === entry.message)) context.problems.push(entry);
 }
 

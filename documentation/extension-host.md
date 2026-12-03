@@ -28,7 +28,7 @@ a feature doesn't lengthen the menu.
 | **KAIJU Edit** | Features that change or select program text |
 | **KAIJU Inspect** | Reports and views other than Vision and Chronoblade |
 | **KAIJU Machine** | Choosing, editing and sharing machines |
-| **KAIJU More** | Codex, Settings, and File Settings when switched on |
+| **KAIJU Help & Settings** | Codex, Settings, and File Settings when switched on |
 | **KAIJU Quick Toggles** | On/Off switches for existing settings |
 
 ## Boundary
