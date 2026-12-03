@@ -87,7 +87,7 @@ setting (`kaijuNC.machineProfiles.defaultProfile`) gives each folder its own
 current machine.
 
 **If KAIJU doesn't know something your machine does**, or gets it wrong, please
-[tell us about it](https://github.com/The-paulster/kaiju.nc/issues/new?template=machine.yml).
+[tell us what you need it to do](https://github.com/The-paulster/kaiju.nc/issues/new?template=machine.yml).
 The control's model, a short sample program and the manual's section help most. Issues are
 public, so take out anything you shouldn't share.
 

@@ -5,7 +5,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Thank you! Fill in what you can; only the control and what happens are needed.
+        Thank you! Fill in what you can; only the control and what you need are required.
 
         **Issues are public.** Please take out customer names, part numbers and anything else you shouldn't share.
   - type: input
@@ -28,7 +28,8 @@ body:
   - type: textarea
     id: behaviour
     attributes:
-      label: What does the machine do, and what does KAIJU do?
+      label: What do you need KAIJU to do?
+      description: What the machine does, and what KAIJU does instead.
     validations:
       required: true
   - type: textarea
@@ -42,12 +43,6 @@ body:
     attributes:
       label: What the manual says
       description: The manual's name or number and the section, with the few lines that matter. Please don't upload whole manuals.
-  - type: textarea
-    id: machine
-    attributes:
-      label: Your KAIJU machine (optional)
-      description: 'Run "KAIJU: Copy the Current Machine as Text" from the Command Palette and paste it here. It has no user names or file paths.'
-      render: json
   - type: input
     id: version
     attributes:
