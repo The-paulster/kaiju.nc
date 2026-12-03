@@ -151,6 +151,8 @@ Besides motion, planes and work offsets, the tables bind a few more functions:
 | Extended work offsets | `G54.1`, `G154` | Shown on the bottom bar. KAIJU doesn't know where they are |
 | Path modes | `G61`, `G61.1`, `G62`, `G63`, `G64` | Shown on the bottom bar |
 | Spindle and coolant | `M03`, `M04`, `M05`, `M19`, `M07`, `M08`, `M09` | Shown on the bottom bar |
+| Cylindrical interpolation | `G7.1` (lathe only) | [Moves on the surface of a cylinder](mill-turn.md#cylindrical-interpolation) until `G7.1 C0` |
+| Live tool CW, CCW, stop | `M13`/`M14` on DMG MORI lathes, otherwise unbound | [`S` is the live tool's RPM](mill-turn.md#live-tool) while it's on |
 | Arc centres absolute / incremental | unbound (`G90.1`/`G91.1` on controls that have them) | Under absolute, `I`/`J`/`K` name the arc centre itself rather than its offset from the start (mills only) |
 
 Lathe tables leave the transforms unbound: on FANUC lathes `G50` is the spindle
@@ -224,7 +226,9 @@ retain signed multi-turn values. Absolute C travel can use the programmed
 signed change, shortest equivalent route, or positive/negative equivalent route.
 For example, C350 to C10 travels -340 degrees with direct travel and +20 degrees
 with shortest travel. H and G91 C preserve explicit signed sweeps. Polar
-interpolation uses its own coordinate interpretation.
+interpolation uses its own coordinate interpretation, and in
+[cylindrical interpolation](mill-turn.md#cylindrical-interpolation) C isn't wrapped and
+goes the way it's programmed.
 
 The optional disengagement reset sets interpreted C to zero at the G-code
 profile's mode-off word. It changes retained position without adding tool travel.

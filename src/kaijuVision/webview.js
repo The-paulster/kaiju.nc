@@ -23,6 +23,7 @@ const { onDidChangeMachineMode, getDocumentWorkOffsets, saveDocumentWorkOffsets 
 const { MACRO_REGEX, buildAliasEntries, buildMacroAliasMap, normalizeMacro, resolveMacroAlias } = require("../MetaMacroEngine");
 const { maskProtectedRanges } = require("../MetaTextRanges");
 const {
+	UNROLLED_VISION_PLANE,
 	VISION_COORDINATE_FRAME_CODES,
 	getVisionOptions,
 	normalizeVisionInitialPosition,
@@ -798,6 +799,8 @@ function renderVisionHtml(document, mode, options, result) {
 		: "Cutting";
 	const macroVariables = getVisionMacroVariables(document);
 	const programAxes = getVisionProgramAxes(document);
+	const hasCylinderMoves = result.rows.some(row => (row.points || []).some(point => Number.isFinite(point.s)));
+	if (options.plane === UNROLLED_VISION_PLANE && !hasCylinderMoves) options = { ...options, plane: getVisionOptions(document).plane };
 	const savedMacroInputs = visionContext && visionContext.workspaceState
 		? Object.assign({}, visionContext.workspaceState.get("kaijuVision.macroInputsByDocument", {})[getVisionDocumentKey(document)] || {})
 		: {};
@@ -1492,6 +1495,7 @@ function renderVisionHtml(document, mode, options, result) {
 				<option value="yz"${options.plane === "yz" ? " selected" : ""}>Y-Z</option>
 				<option value="zy"${options.plane === "zy" ? " selected" : ""}>Z-Y</option>
 				<option value="iso"${options.plane === "iso" ? " selected" : ""}>3D</option>
+				${hasCylinderMoves ? `<option value="unrolled"${options.plane === UNROLLED_VISION_PLANE ? " selected" : ""}>Unrolled cylinder</option>` : ""}
 			</select>
 		</label>
 		<button id="viewToggle">View</button>
@@ -1787,6 +1791,8 @@ function renderVisionHtml(document, mode, options, result) {
 			yz: makePlane("Y-Z", getOrderedOrientation(data.options.zyOrientation, "yRightZUp", "y", "z"), "y", "z"),
 			zy: makePlane("Z-Y", getOrderedOrientation(data.options.zyOrientation, "zRightYUp", "z", "y"), "z", "y")
 		};
+		// The cylinder's surface laid flat: s is the distance around it.
+		planes.unrolled = { label: "Unrolled cylinder", h: "z", v: "s", hSign: planes.zx.hSign, vSign: 1, hLabel: "Z", vLabel: "C" };
 		const isoLathe = data.options.machineMode !== "mill";
 		for (const corner of isoCorners) {
 			planes["iso_" + corner] = makeIsoPlane(corner, isoLathe);
@@ -1799,10 +1805,11 @@ function renderVisionHtml(document, mode, options, result) {
 			worldPan[savedPlane.h] = Number(savedViewport.pan.x) / savedPlane.hSign;
 			worldPan[savedPlane.v] = -Number(savedViewport.pan.y) / savedPlane.vSign;
 		}
+		if (savedViewport && savedViewport.pan && savedViewport.plane === "unrolled") worldPan.s = -(Number(savedViewport.pan.y) || 0);
 
 		function getSharedAxisModeForPlane(planeKey) {
 			if (planeKey === "yx" || planeKey === "yz") return "yHorizontal";
-			if (planeKey === "zx" || planeKey === "zy") return "zHorizontal";
+			if (planeKey === "zx" || planeKey === "zy" || planeKey === "unrolled") return "zHorizontal";
 			return "xHorizontal";
 		}
 
@@ -2317,7 +2324,8 @@ function renderVisionHtml(document, mode, options, result) {
 		}
 
 		function getPlaneLabelAxes(plane) {
-			return plane.iso ? ["x", "y", "z", "c"] : [plane.h, plane.v, "c"];
+			if (plane.iso) return ["x", "y", "z", "c"];
+			return [plane.h, plane.v, "c"].filter(axis => axis !== "s");
 		}
 
 		// Extents of the cutting moves plus nearby rapids. A far home move is still
@@ -3201,7 +3209,7 @@ function renderVisionHtml(document, mode, options, result) {
 				if (left < lengths[index]) {
 					const ratio = left / lengths[index];
 					const mix = axis => (points[index][axis] || 0) + ((points[index + 1][axis] || 0) - (points[index][axis] || 0)) * ratio;
-					path.push({ x: mix("x"), y: mix("y"), z: mix("z") });
+					path.push({ x: mix("x"), y: mix("y"), z: mix("z"), ...(Number.isFinite(points[index].s) ? { s: mix("s") } : {}) });
 					break;
 				}
 				left -= lengths[index];
@@ -3353,7 +3361,9 @@ function renderVisionHtml(document, mode, options, result) {
 			const canvasRows = queryPathIndex(visible.rowIndex, drawBounds);
 			const canvasCycles = queryPathIndex(visible.cycleIndex, drawBounds);
 			const currentPlaybackDot = getCurrentPlaybackDot(projected);
-			if (viewKey === "primary") updatePlaybackPositionReadout(getCurrentPlaybackPosition(projected));
+			// The unrolled cylinder leaves out every other move.
+			const positions = plane.v === "s" && playback && playback.active ? getProjectedPlaneData("iso_pn", planes.iso_pn) : projected;
+			if (viewKey === "primary") updatePlaybackPositionReadout(getCurrentPlaybackPosition(positions));
 			const labelsAndMarkers = layoutPointLabels(visibleLabelTargets, { labelSize: labelEntry.labelSize, labelOffset: labelEntry.labelOffset, labelHitboxPadding: labelEntry.labelHitboxPadding }).map(target => renderPointLabel(target, labelFontSize, endpointLabelOutline)).join("");
 			const zeroAxes = showZeroLines ? renderZeroAxes(bounds, plane) : "";
 			const resetConnectors = renderPositionResetConnectors(visible.positionEvents, bounds, playbackActive ? playback.cursor : undefined);
@@ -3879,6 +3889,7 @@ function renderVisionHtml(document, mode, options, result) {
 			lines.push('<div class="tooltip-line">' + svgEscape(getNodeWcsLabel(row, isStart)) + '</div>');
 			const codeLine = showTraceLine ? row.traceLine : row && row.sourceLine;
 			if (codeLine) lines.push('<div class="tooltip-line">' + svgEscape(codeLine.trim()) + '</div>');
+			if (row && row.machiningMode) lines.push('<div class="tooltip-line">' + svgEscape(row.machiningMode) + '</div>');
 
 			for (const axis of ["x", "y", "z", "c"]) {
 				const value = position && position[axis];
@@ -4808,13 +4819,14 @@ function renderVisionHtml(document, mode, options, result) {
 			if (index) return index;
 			const candidates = [...(projected.positionEvents || []), ...projected.rows, ...projected.cycles, ...projected.toolChanges, ...projected.events]
 				.filter(row => Number.isFinite(row.executionIndex)).sort((a, b) => a.executionIndex - b.executionIndex);
-			let point, position, cAxisMode, cAxisRetained;
+			let point, position, cAxisMode, cAxisRetained, machiningMode;
 			const positions = candidates.map(row => {
 				point = row.projectedEnd || row.projectedPoint || (row.projectedPoints && row.projectedPoints[row.projectedPoints.length - 1]) || point;
 				position = row.end || row.position || row.point || position;
 				if (row.cAxisMode !== undefined) cAxisMode = row.cAxisMode;
 				if (row.cAxisRetained !== undefined) cAxisRetained = row.cAxisRetained;
-				return { executionIndex: row.executionIndex, point, position, cAxisMode, cAxisRetained };
+				if (row.machiningMode !== undefined) machiningMode = row.machiningMode;
+				return { executionIndex: row.executionIndex, point, position, cAxisMode, cAxisRetained, machiningMode };
 			});
 			index = { positions, motions: new Map([...projected.rows, ...projected.cycles].map(row => [row.executionIndex, row])) };
 			playbackProjectionIndexes.set(projected, index);
@@ -4845,10 +4857,12 @@ function renderVisionHtml(document, mode, options, result) {
 		function getCurrentPlaybackPosition(projected) {
 			if (!playback || !playback.active) return undefined;
 			const location = getPlaybackLocation(projected);
-			if (location && location.position && playback.progress && playback.progress.step.row) {
-				return { ...getPlaybackProgressPosition(playback.progress), cAxisMode: location.cAxisMode, cAxisRetained: location.cAxisRetained };
+			if (!location || !location.position) return location && location.position;
+			const { cAxisMode, cAxisRetained, machiningMode } = location;
+			if (playback.progress && playback.progress.step.row) {
+				return { ...getPlaybackProgressPosition(playback.progress), cAxisMode, cAxisRetained, machiningMode: playback.progress.step.row.machiningMode };
 			}
-			return location && location.position && { ...location.position, cAxisMode: location.cAxisMode, cAxisRetained: location.cAxisRetained };
+			return { ...location.position, cAxisMode, cAxisRetained, machiningMode };
 		}
 
 		// A straight move is read from its ends. An arc, or a move between work frames,
@@ -4881,7 +4895,7 @@ function renderVisionHtml(document, mode, options, result) {
 				const mode = axis === "c" && position.cAxisMode === false
 					? position.cAxisRetained ? " (Lathe mode; retained)" : " (Lathe mode)" : "";
 				return '<span class="playback-position-axis axis-' + axis + '"><span class="axis-letter">' + axis.toUpperCase() + '</span> ' + svgEscape(text + mode) + '</span>';
-			}).join("");
+			}).join("") + (position.machiningMode ? '<span class="playback-position-axis">' + svgEscape(position.machiningMode) + '</span>' : "");
 			playbackPositionReadout.classList.add("open");
 		}
 
@@ -5518,7 +5532,8 @@ function renderVisionHtml(document, mode, options, result) {
 				const origin = project({
 					x: data.options.xAxisMode === "diameter" ? offset.x / 2 : offset.x,
 					y: offset.y,
-					z: offset.z
+					z: offset.z,
+					s: 0
 				}, plane);
 				if (!origin) continue;
 				if (plane.iso) {

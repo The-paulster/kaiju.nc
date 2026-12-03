@@ -41,6 +41,9 @@ Cycle names and authored words come from the selected dialect bindings. Lathe G7
   it's active, and the motion mode again after its cancel code.
 - When active, lathe polar interpolation appears in the cursor modal strip as
   `G12.1 (Polar interpolation on)` until its dialect-owned cancel command.
+- The mode a lathe is cutting in comes first on the bar (key `machiningMode`, no operation)
+  when Meta names one. Cylindrical interpolation and the live tool have their own entries
+  while they're on.
 - Profile-bound `M45` appears as `M45 (C-axis mode on)` until `M46` cancels
   that mode. Polar interpolation and C-axis engagement have separate entries.
 - A G or M word without a motion hover gets its definition: its name on this machine and,
