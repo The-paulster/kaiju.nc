@@ -53,6 +53,21 @@ function maskProtectedRanges(line) {
 	return characters.join("");
 }
 
+// The value a comment ends in, as (TOUCH {5.}) or (TOUCH [@5.]), from the last
+// comment that has one: { text, start, end, commentEnd }, or undefined.
+function findCommentValue(line) {
+	const text = String(line || "");
+	if (text.indexOf("{") === -1 && text.indexOf("[@") === -1) return undefined;
+	for (const range of getCommentRanges(text).reverse()) {
+		const match = /(?:(\{)([^{}]*)\}|(\[@)(.*)\])\s*$/.exec(text.slice(range.start + 1, range.end));
+		if (!match) continue;
+		const value = match[2] ?? match[4];
+		const start = range.start + 1 + match.index + (match[1] || match[3]).length;
+		return { text: value, start, end: start + value.length, commentEnd: range.end };
+	}
+	return undefined;
+}
+
 // The index of the first ";" outside comments and angle-bracket text, or -1.
 function findBlockSemicolon(line) {
 	const masked = maskProtectedRanges(line);
@@ -78,6 +93,7 @@ function maskDeletedBlock(codeLine) {
 }
 
 module.exports = {
+	findCommentValue,
 	maskDeletedBlock,
 	findBlockSemicolon,
 	maskSemicolonComment,

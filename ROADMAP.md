@@ -73,8 +73,10 @@ Stages are in intended order. Sizes: **S** small, **M** medium, **L** large.
 - [x] Subprogram folder per machine (S): searched after the file and its folder, for
   stand-ins for macros in the control
 - [x] `G31` skip move (S): a feed move for its own block, drawn to its end
+- [x] Where the probe touches (S): `(TOUCH [@-3.2])` or `(TOUCH {-3.2})` in the `G31`
+  block stops the move and sets `#5061`…
 - [ ] Starter stand-ins for probing cycles (S), once the probe's manual is here
-- [ ] Skip position `#5061`… (S), once the probes are here. Empty for now.
+- [ ] Check `#5061`… on the machine (S), once the probes are here
 - [ ] Check in a FANUC manual whether `F` in a `G31` block is kept (S)
 
 ## 6. Canned cycles

@@ -20,7 +20,7 @@ rather than replicate its capabilities.
 | `MetaProgramSections.js` | N sections and tool groups (`getProgramSections`), including which N lines matter in a fully numbered program | Sense (Sticky Scroll symbols), N Map |
 | `MetaToolModel.js` | Tool identity/ranges, the tool a block calls (`findToolCall`) and stable tool colors | Sense, Rangefinder, Warpaint, Motion Engine, Program Sections |
 | `MetaMachineCommands.js` | A machine's own command codes (`nonMotionCodes`): list format and conflicts, which blocks and words are a command, each command's words, and the optional turret position after one code. Never what a command does | Machine Mode, Motion Engine, Tool Model, Alert |
-| `MetaTextRanges.js` | Comment and angle-bracket protected ranges plus offset-preserving masking; `maskDeletedBlock` for the block delete switch; `findBlockSemicolon` and `maskSemicolonComment` for machines where `;` starts a comment | Features that scan code text; Macro Engine; Motion Engine; Alert |
+| `MetaTextRanges.js` | Comment and angle-bracket protected ranges plus offset-preserving masking; `maskDeletedBlock` for the block delete switch; `findBlockSemicolon` and `maskSemicolonComment` for machines where `;` starts a comment; `findCommentValue`, the value a comment ends in | Features that scan code text; Macro Engine; Motion Engine; Alert |
 | `MetaMachineMode.js` | Named machine-profile validation, defaults, per-program machine and mill/lathe persistence, Settings fallback, and change notifications | Machine Mode, Alert, Sense, Vision, Chronoblade, Reconstructor |
 | `MetaGCodeDialect.js` | Versioned canonical G-code operations, validated controller bindings, companion-word requirements, built-in profiles, and the live custom-profile registry | Machine Mode, Motion Engine |
 | `MetaHumanFormat.js` | Formatting already-calculated values for UI, and the one reader of the `kaijuNC.display` decimal-place settings (`getHumanFormatOptions`) | Motion Engine, Sense, Vision, Chronoblade, Settings page |
@@ -118,6 +118,11 @@ rows for calls and cycles, and Alert add information notes (not for
 calls, which Trace follows; with execution entries a followed call gives Vision
 `subprogramEnter`/`subprogramLeave` marker rows instead). Active transforms
 are kept in `state.activeTransforms` and reported on every move while on.
+A skip move (`motion.skip`, G31) is a feed move for its own block. `maskCodeLine` keeps
+the touch in its comment as `[@value]` in the masked block, so every pass reads it
+as a word (`@`); `readTouch` says where the move then stops, and `state.skipPosition`
+holds #5061 and up. Trace masks with the same `maskCodeLine`, so editing a touch
+reruns it.
 Cutter and nose radius compensation (`G41`/`G42`, LinuxCNC `G41.1`/`G42.1`,
 cancelled by `G40`; the non-dialect group in `MetaModalDefs.json`) is kept in
 `state.cutterCompensation`. KAIJU never offsets the path; each move made while

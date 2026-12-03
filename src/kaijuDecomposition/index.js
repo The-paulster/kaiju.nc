@@ -5,7 +5,8 @@ const vscode = require("vscode");
 const {
 	getCommentRanges,
 	getAngleBracketRanges,
-	maskProtectedRanges
+	maskProtectedRanges,
+	findCommentValue
 } = require("../MetaTextRanges");
 const {
 	getExpressionMacroReferences,
@@ -143,8 +144,10 @@ async function decomposeDocument(document, runtimeOptions = {}) {
 		}
 
 		if (!isControl && isOutputLine(codeLine)) {
-			const decomposedLine = await decomposeLine(effectiveLine, lineNumber, context);
+			const { code, comment } = splitTouch(effectiveLine, entry.traceLine);
+			let decomposedLine = await decomposeLine(code, lineNumber, context);
 			if (decomposedLine !== undefined && decomposedLine.trim()) {
+				if (comment) decomposedLine = `${decomposedLine.trimEnd()} ${comment}`;
 				decomposedLineEntries.push({ sourceLineNumber: lineNumber, outputLineIndex: outputLines.length });
 				outputLines.push(decomposedLine);
 			}
@@ -433,6 +436,19 @@ function removeAssignments(text) {
 
 function removeStandaloneLabel(text) {
 	return text.replace(/^\s*N\d+\s*/i, "");
+}
+
+// A skip move's touch, which the executed text keeps as [@value], goes back into a
+// comment with its value.
+function splitTouch(effectiveLine, traceLine) {
+	const start = effectiveLine.indexOf("[@");
+	const token = start === -1 ? undefined : readBracketToken(effectiveLine, start);
+	if (!token) return { code: effectiveLine };
+	const found = findCommentValue(traceLine);
+	return {
+		code: effectiveLine.slice(0, start) + " ".repeat(token.end - start) + effectiveLine.slice(token.end),
+		comment: found && `(TOUCH [@${found.text.trim()}])`
+	};
 }
 
 function isOutputLine(codeLine) {

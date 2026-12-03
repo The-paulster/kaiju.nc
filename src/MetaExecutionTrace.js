@@ -8,7 +8,8 @@ const {
 	getCommentRanges,
 	maskDeletedBlock,
 	maskProtectedRanges,
-	findBlockSemicolon
+	findBlockSemicolon,
+	findCommentValue
 } = require("./MetaTextRanges");
 const {
 	getCallSettings,
@@ -22,7 +23,7 @@ const {
 	areProgramFilesCurrent
 } = require("./MetaSubprograms");
 const { getBlockDeleteEnabled, getSemicolonMode, getEmptyMacros, getMotionOptions, onDidChangeMachineMode } = require("./MetaMachineMode");
-const { isMoveBlock, createSystemMacroReader, refreshSystemMacros } = require("./MetaMotionEngine");
+const { isMoveBlock, maskCodeLine, createSystemMacroReader, refreshSystemMacros } = require("./MetaMotionEngine");
 const {
 	buildMacroAliasMap,
 	buildInitialMacroDefaults,
@@ -222,7 +223,7 @@ function getRunSignature(document) {
 function readTraceInputs(document) {
 	const macroAliases = buildMacroAliasMap(document);
 	return {
-		sourceMaskedLines: getMaskedLines(document),
+		sourceMaskedLines: maskTraceLines(readDocumentLines(document), document),
 		macroAliases,
 		macroDefaults: buildInitialMacroDefaults(document, macroAliases)
 	};
@@ -688,7 +689,7 @@ function recordExecutionEntry(sourceLine, codeLine, effectiveCodeLine, lineNumbe
 		...(lineNumber >= context.mainLineCount ? { external: getExternalPlace(lineNumber, context) } : {}),
 		...(call ? { call } : {}),
 		sourceLine,
-		traceLine: renderTraceLine(sourceLine, context),
+		traceLine: renderTraceLine(effectiveCodeLine.includes("[@") ? renderTouch(sourceLine, context) : sourceLine, context),
 		macroValues: values
 	};
 	if (context.options.includePlaybackData) {
@@ -743,6 +744,14 @@ function getExplicitDecimalPrecision(expression) {
 	}
 
 	return Math.min(6, precision);
+}
+
+// A skip move's touch, (TOUCH [@#26]), with its value.
+function renderTouch(line, context) {
+	const found = findCommentValue(line);
+	const match = found && /^(\s*[XYZ]?\s*)(.*#.*)$/i.exec(found.text);
+	const value = match ? evaluateNumericExpression(`[${match[2]}]`, context.macroValues, context.macroAliases) : NaN;
+	return Number.isFinite(value) ? line.slice(0, found.start) + appendTraceNumber(match[1], value) + line.slice(found.end) : line;
 }
 
 function renderTraceLine(line, context) {
@@ -997,9 +1006,19 @@ function applyAssignments(codeLine, lineNumber, context) {
 	return assignments;
 }
 
+function readDocumentLines(document) {
+	return Array.from({ length: document.lineCount }, (_, lineNumber) => document.lineAt(lineNumber).text);
+}
+
 function getMaskedLines(document) {
-	const lines = Array.from({ length: document.lineCount }, (_, lineNumber) => document.lineAt(lineNumber).text);
-	return maskProgramLines(lines, getSemicolonMode(document) === "comment");
+	return maskProgramLines(readDocumentLines(document), getSemicolonMode(document) === "comment");
+}
+
+// As the motion engine masks them, so what a comment says of a block's motion (a
+// skip move's touch) is part of the block. Deleted blocks are the pass's own.
+function maskTraceLines(lines, document) {
+	const options = { ...getMotionOptions(document), blockDelete: false };
+	return lines.map(line => maskCodeLine(line, options));
 }
 
 function findFirstExecutableGMLine(document, maskedLines = getMaskedLines(document)) {
@@ -1586,7 +1605,7 @@ function readSourceLine(lineNumber, context) {
 // Adds another file's lines after those the trace already has.
 function addProgramFile(file, context) {
 	const startLine = context.maskedLines.length;
-	const source = maskProgramLines(file.lines, context.semicolonComments);
+	const source = maskTraceLines(file.lines, context.document);
 	const masked = getBlockDeleteEnabled(context.document) ? source.map(maskDeletedBlock) : source;
 	context.sourceMaskedLines = [...context.sourceMaskedLines, ...source];
 	context.maskedLines = [...context.maskedLines, ...masked];
