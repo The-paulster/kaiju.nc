@@ -24,6 +24,7 @@ KAIJU.NC isn’t intended as a replacement for CAM. Instead by exposing loops, m
 - Decomposition — program flow inspection
 - Sense — contextual data and tooltips
 - Macro Hunter — macro value tracking
+- N Map — N blocks and the jumps between them
 - Alias — named macro variables
 - Orphan Killer — unresolved and unused macros
 - Alert — diagnostics and error detection

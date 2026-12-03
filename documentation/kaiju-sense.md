@@ -85,9 +85,12 @@ It also consumes shared derived axis rapid rates, C travel/feed rules, spindle
 caps, CSS units, and startup modes. Default modal labels use the selected
 G-code profile's spelling; explicit program modes override startup defaults.
 
-`outline.js` gives VS Code the program's tools and N codes as document symbols
+`stickySections.js` gives VS Code the program's tools and N codes as document symbols
 when `kaijuNC.sense.stickySections.enabled` (default off, window-scoped) is on.
-VS Code pins them in Sticky Scroll and lists them in Outline and Go to Symbol.
+VS Code pins them in Sticky Scroll. They're kept out of the Explorer's Outline by
+the `[gcode]` defaults for `outline.showModules` and `outline.showKeys` in
+`package.json`, so keep those two symbol kinds. VS Code also shows symbols in
+breadcrumbs and Go to Symbol.
 The provider is registered only while the setting is on. An N line just before a
 tool call is that tool's child although its range starts above the tool's, so
 Sticky Scroll shows the tool, then the N code.

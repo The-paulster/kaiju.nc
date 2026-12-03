@@ -6,7 +6,7 @@ const { installFakeHost } = require("./fake-vscode-host");
 const host = installFakeHost();
 const { buildExecutionTrace, readProgramFlow } = require("../src/MetaExecutionTrace");
 const { getProgramSections } = require("../src/MetaProgramSections");
-const { provideDocumentSymbols, registerKaijuSenseOutline } = require("../src/kaijuSense/outline");
+const { provideDocumentSymbols, registerKaijuSenseStickySections } = require("../src/kaijuSense/stickySections");
 
 const outline = source => provideDocumentSymbols(makeDocument(source)).map(function show(symbol) {
 	return { name: symbol.name, lines: [symbol.range.start.line, symbol.range.end.line], ...(symbol.children.length ? { children: symbol.children.map(show) } : {}) };
@@ -61,8 +61,18 @@ test("a program numbering every line keeps only the N lines that mean something"
 	assert.equal(getProgramSections(makeDocument(lines.slice(0, 10).join("\n"))).hiddenLabels, 0, "a short program shows them all");
 });
 
+test("sticky symbols stay out of the Explorer's Outline", () => {
+	const kinds = new Set();
+	const visit = symbol => { kinds.add(symbol.kind); symbol.children.forEach(visit); };
+	provideDocumentSymbols(makeDocument("N1\nT1 M6\nN2\nM30")).forEach(visit);
+	const { SymbolKind } = require("vscode");
+	assert.deepEqual([...kinds].sort((left, right) => left - right), [SymbolKind.Module, SymbolKind.Key]);
+	const defaults = require("../package.json").contributes.configurationDefaults["[gcode]"];
+	assert.deepEqual([defaults["outline.showModules"], defaults["outline.showKeys"]], [false, false]);
+});
+
 test("sticky sections are off until switched on, and switch off again", async () => {
-	registerKaijuSenseOutline({ subscriptions: [] });
+	registerKaijuSenseStickySections({ subscriptions: [] });
 	const providers = host.registered.symbolProviders;
 	assert.equal(providers.length, 0);
 	const config = require("vscode").workspace.getConfiguration("kaijuNC.sense");

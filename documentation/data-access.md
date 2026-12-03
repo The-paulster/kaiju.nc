@@ -140,8 +140,8 @@ Catalog metadata comes from `MetaCannedCycles`; features must not execute its be
   execution, budgetMs)` returns true. Only use a path from a trace of the current version;
 - `trace.jumps`, a Map of source line to a Map of target line to count, for every
   jump taken, and `trace.stopLine`, where the run ended;
-- `readProgramFlow(document)` for the N labels, `GOTO`s and `WHILE` loops as
-  written (`computed` targets have no `targetLine`);
+- `readProgramFlow(document)` for the N labels, `GOTO`s, `WHILE` loops and program-end
+  or alarm lines as written (`computed` targets have no `targetLine`);
 - `addTraceObserver` to follow the passive run's executed lines;
 - `includeExecutionEntries` for occurrence order;
 - `includePlaybackData` for playback deltas;

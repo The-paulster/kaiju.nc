@@ -18,6 +18,15 @@ flowchart TD
 	extension --> decomposition[kaijuDecomposition/index.js]
 	extension --> machineFeature[kaijuMachineMode/index.js]
 	extension --> traceFeature[kaijuTrace/index.js]
+	extension --> nMap[kaijuNMap/index.js]
+	nMap --> trace
+	nMap --> reportSource[MetaReportSource.js]
+	nMap --> nMapModel[kaijuNMap/model.js]
+	nMap --> nMapPage[kaijuNMap/page.js]
+	nMapModel --> trace
+	nMapModel --> programSections
+	nMapModel --> tool
+	nMapPage --> webviewSecurity
 	extension --> rangefinder[kaijuRangefinder/index.js]
 	extension --> warpaint[kaijuWarpaint/index.js]
 	extension --> quickToggles[kaijuQuickToggles/index.js]
@@ -55,9 +64,9 @@ flowchart TD
 	sense --> senseFork[kaijuSense/fork.js]
 	sense --> senseMacroHistory[kaijuSense/macroHistory.js]
 	sense --> senseOccurrence
-	sense --> senseOutline[kaijuSense/outline.js]
-	senseOutline --> programSections[MetaProgramSections.js]
-	senseOutline --> senseOptions
+	sense --> senseStickySections[kaijuSense/stickySections.js]
+	senseStickySections --> programSections[MetaProgramSections.js]
+	senseStickySections --> senseOptions
 	programSections --> trace
 	programSections --> tool
 	programSections --> text
@@ -248,7 +257,7 @@ flowchart LR
 	meta --> utility[Shared parsing helpers]
 
 	entryModules["extension.js"]
-	featureModules["kaijuSense/<br/>kaijuAlert/<br/>kaijuReconstructor/<br/>kaijuChronoblade/<br/>kaijuVision/<br/>kaijuDecomposition/<br/>kaijuMachineMode/<br/>kaijuTrace/<br/>kaijuRangefinder/<br/>kaijuAlias/<br/>kaijuOrphanKiller/<br/>kaijuWarpaint/<br/>kaijuQuickToggles/<br/>kaijuCodex/"]
+	featureModules["kaijuSense/<br/>kaijuAlert/<br/>kaijuReconstructor/<br/>kaijuChronoblade/<br/>kaijuVision/<br/>kaijuDecomposition/<br/>kaijuMachineMode/<br/>kaijuTrace/<br/>kaijuNMap/<br/>kaijuRangefinder/<br/>kaijuAlias/<br/>kaijuOrphanKiller/<br/>kaijuWarpaint/<br/>kaijuQuickToggles/<br/>kaijuCodex/"]
 	metaModules["MetaMotionEngine.js<br/>MetaExecutionTrace.js<br/>MetaMachineMode.js<br/>MetaGCodeDialect.js<br/>MetaCannedCycles/<br/>MetaMacroEngine.js<br/>MetaToolModel.js<br/>MetaProgramSections.js<br/>MetaHumanFormat.js<br/>MetaWebviewSecurity.js<br/>MetaReportSource.js<br/>MetaModalDefs.json"]
 	utilityModules["MetaTextRanges.js"]
 
@@ -280,6 +289,6 @@ flowchart LR
 - `MetaTextRanges.js` is the low-level comment/angle-bracket helper used across features.
 - `MetaWebviewSecurity.js` supplies the random CSP nonce and the `<script>`-safe
   JSON embedding every KAIJU webview uses; the webviews themselves stay in their features.
-- `MetaReportSource.js` binds Vision and Chronoblade to the program they were opened on.
+- `MetaReportSource.js` binds Vision, Chronoblade and N Map to the program they were opened on.
 - `MetaMachineMode.js` owns shared profile state; `kaijuMachineMode/` owns its
   commands, notifications, and right-side status presentation.

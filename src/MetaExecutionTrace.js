@@ -1322,7 +1322,7 @@ function buildLabelMap(document, maskedLines = getMaskedLines(document)) {
 	return labels;
 }
 
-// The program's N labels, GOTOs and WHILE loops as written, read the way an
+// The program's N labels, GOTOs, WHILE loops and end/alarm lines as written, read the way an
 // execution reads them. `labels` has every N line, repeated numbers included;
 // `gotos` give the line a fixed target resolves to (undefined when missing).
 function readProgramFlow(document) {
@@ -1332,10 +1332,13 @@ function readProgramFlow(document) {
 	const labels = [];
 	const gotos = [];
 	const loops = [];
+	const ends = [];
 	for (let lineNumber = 0; lineNumber < maskedLines.length; lineNumber++) {
 		const codeLine = maskedLines[lineNumber];
 		const label = codeLine.match(/^\s*N(\d+)/i);
 		if (label) labels.push({ lineNumber, number: String(Number(label[1])), text: `N${label[1]}` });
+		if (isMacroAlarmLine(codeLine)) ends.push({ lineNumber, kind: "alarm" });
+		else if (isProgramEndLine(codeLine)) ends.push({ lineNumber, kind: "programEnd" });
 		const { ifGoto, gotoTarget, whileStart } = getLineSyntax({}, lineNumber, codeLine);
 		if (gotoTarget !== undefined) {
 			const computed = !/^\d+$/.test(gotoTarget);
@@ -1355,7 +1358,7 @@ function readProgramFlow(document) {
 			});
 		}
 	}
-	return { codeLines: maskedLines, labels, gotos, loops };
+	return { codeLines: maskedLines, labels, gotos, loops, ends };
 }
 
 function resolveGoto(target, lineNumber, context) {

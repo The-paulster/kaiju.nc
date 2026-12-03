@@ -379,7 +379,9 @@
       },
       "[gcode]": {
         "editor.colorDecorators": false,
-        "editor.defaultColorDecorators": "never"
+        "editor.defaultColorDecorators": "never",
+        "outline.showModules": false,
+        "outline.showKeys": false
       },
       "files.associations": {
         "*.nc": "gcode",
@@ -782,7 +784,7 @@
           "kaijuNC.sense.stickySections.enabled": {
             "type": "boolean",
             "default": false,
-            "description": "Keep the current tool and N code pinned above the program while scrolling, using VS Code's Sticky Scroll (Editor > Sticky Scroll must be on). Also lists them in Outline and Go to Symbol in Editor (Ctrl+Shift+O).",
+            "description": "Keep the current tool and N code pinned above the program while scrolling, using VS Code's Sticky Scroll (Editor > Sticky Scroll must be on).",
             "scope": "window"
           },
           "kaijuNC.sense.statusBarVerbose": {
@@ -1568,6 +1570,10 @@
         "title": "KAIJU Orphan Killer"
       },
       {
+        "command": "kaijuNC.nMap",
+        "title": "KAIJU N Map"
+      },
+      {
         "command": "kaijuNC.chronoblade",
         "title": "KAIJU Chronoblade"
       },
@@ -1933,6 +1939,11 @@
           "command": "kaijuNC.orphanKiller",
           "when": "editorLangId == gcode",
           "group": "navigation@3"
+        },
+        {
+          "command": "kaijuNC.nMap",
+          "when": "editorLangId == gcode",
+          "group": "navigation@4"
         }
       ],
       "kaijuNC.moreMenu": [

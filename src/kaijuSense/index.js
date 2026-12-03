@@ -7,7 +7,7 @@ const { registerKaijuSenseHover } = require("./hover");
 const { registerKaijuSenseStatusBar } = require("./statusBar");
 const { registerKaijuSenseFork } = require("./fork");
 const { registerKaijuSenseMacroHistory } = require("./macroHistory");
-const { registerKaijuSenseOutline } = require("./outline");
+const { registerKaijuSenseStickySections } = require("./stickySections");
 const { registerKaijuSenseOccurrence } = require("./occurrence");
 
 function registerKaijuSense(context) {
@@ -18,7 +18,7 @@ function registerKaijuSense(context) {
 	registerKaijuSenseStatusBar(context);
 	registerKaijuSenseFork(context);
 	registerKaijuSenseMacroHistory(context);
-	registerKaijuSenseOutline(context);
+	registerKaijuSenseStickySections(context);
 	registerKaijuSenseOccurrence(context);
 }
 

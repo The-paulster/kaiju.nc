@@ -11,6 +11,7 @@ const { registerKaijuVisionWebview } = require("./kaijuVision/webview");
 const { registerKaijuDecomposition } = require("./kaijuDecomposition");
 const { registerKaijuMachineMode } = require("./kaijuMachineMode");
 const { registerExecutionTrace } = require("./MetaExecutionTrace");
+const { registerKaijuNMap } = require("./kaijuNMap");
 const { registerKaijuTrace } = require("./kaijuTrace");
 const { registerKaijuRangefinder } = require("./kaijuRangefinder");
 const { registerKaijuWarpaint } = require("./kaijuWarpaint");
@@ -34,6 +35,7 @@ function activate(context) {
 	registerKaijuDecomposition(context);
 	registerExecutionTrace(context);
 	registerKaijuTrace(context);
+	registerKaijuNMap(context);
 	registerKaijuRangefinder(context);
 	registerKaijuWarpaint(context);
 	registerKaijuQuickToggles(context);

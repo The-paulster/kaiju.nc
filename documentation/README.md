@@ -29,6 +29,7 @@ flowchart TB
 | [Alias](kaiju-alias.md) | Alias editing and mode state | Macro engine, text ranges |
 | [Chronoblade](kaiju-chronoblade.md) | Cycle-time report | Motion engine, execution trace, Decomposition line mapping, machine mode |
 | [Decomposition](kaiju-decomposition.md) | Readable execution trace | Macro engine, formatter, text ranges |
+| [N Map](kaiju-n-map.md) | Map of N blocks, jumps and loops, with run counts | Execution trace, Program Sections, report source |
 | [Orphan Killer](kaiju-orphan-killer.md) | Macro definition/reference report | Shared macro inspection |
 | [Quick Toggles](kaiju-quick-toggles.md) | Context-menu switches for existing settings | Alert settings, machine settings |
 | [Rangefinder](kaiju-rangefinder.md) | Tool/N-label selection | Tool model, text ranges |

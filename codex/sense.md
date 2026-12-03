@@ -69,8 +69,6 @@ Turn on **Sticky tool and N code** in KAIJU Settings
 (`kaijuNC.sense.stickySections.enabled`, off by default) to keep the tool and N
 code you're in pinned above the program while you scroll. It uses VS Code's
 Sticky Scroll, so **Editor > Sticky Scroll** must be on too, as it is by default.
-The same list fills Outline, and **Ctrl+Shift+O** (Cmd+Shift+O on macOS) jumps to
-any of them.
 
 An N line just before a tool change belongs to the new tool. In a program that
 numbers every line, only N lines that are a `GOTO` target, start a tool, stand

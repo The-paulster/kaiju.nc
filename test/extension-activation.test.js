@@ -45,7 +45,7 @@ test("the right-click menu stays short, and every submenu it opens has items", (
 	assert.ok(top.every(item => !item.submenu || submenus.some(entry => entry.id === item.submenu)));
 	assert.equal(top.at(-1).submenu, "kaijuNC.quickTogglesMenu");
 	const reachable = new Set([...top, ...submenus.flatMap(entry => menus[entry.id])].map(item => item.command));
-	for (const command of ["formatDocument", "aliasMacros", "rangefinder", "macroHistory", "decompose", "orphanKiller", "vision", "chronoblade", "codex", "settings", "machineProfiles.manage"]) {
+	for (const command of ["formatDocument", "aliasMacros", "rangefinder", "macroHistory", "decompose", "orphanKiller", "nMap", "vision", "chronoblade", "codex", "settings", "machineProfiles.manage"]) {
 		assert.ok(reachable.has(`kaijuNC.${command}`), command);
 	}
 });
