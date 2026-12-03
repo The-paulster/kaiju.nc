@@ -74,6 +74,9 @@ Leading-zero spellings such as M05 and M5 identify the same event; duplicate ent
 rejected. Profiles created before these fields existed load with semicolons
 off and an empty custom-timing list. The page does not show the source path.
 
+**Lowest tool change Z** (`toolChangeZ`, Machine tab) is a signed work Z in
+program units, or null (empty) for no check. Alert consumes it.
+
 **Rapid rate units** (`rapidRateUnits`, Timing tab) is `program` (the
 default: the program's units per minute), `mm` or `inch`; fixed units are
 converted for `G20`/`G21` programs.

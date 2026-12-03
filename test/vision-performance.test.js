@@ -207,12 +207,23 @@ test('Vision WebGL path packets retain a motion index for playback trails', () =
   assert.equal(values[10], 1);
   assert.equal(values[22], 1);
   assert.equal(values[11], 0);
-  assert.equal(values[23], 5, 'the second segment continues the rapid dash phase');
+  assert.equal(values[23], 0, 'the dash phase is measured from the scene origin along the line');
+
+  // An approach and its retract over the same line dash in step.
+  const out = [], back = [];
+  api.appendWebglPolyline(out, { projectedPoints: [{ x: -3, y: 7 }, { x: 9, y: 2 }] }, '#ff8800', 1.1, true, {});
+  api.appendWebglPolyline(back, { projectedPoints: [{ x: 9, y: 2 }, { x: -3, y: 7 }] }, '#ff8800', 1.1, true, {});
+  assert.deepEqual(back, out);
+  // So does a shorter rapid lying on the same line.
+  const part = [];
+  api.appendWebglPolyline(part, { projectedPoints: [{ x: 9, y: 2 }, { x: 3, y: 4.5 }] }, '#ff8800', 1.1, true, {});
+  const along = (packet, x, y) => packet[11] + ((x - packet[0]) * (packet[2] - packet[0]) + (y - packet[1]) * (packet[3] - packet[1])) / Math.hypot(packet[2] - packet[0], packet[3] - packet[1]);
+  assert.ok(Math.abs(along(part, 9, 2) - along(out, 9, 2)) < 1e-9);
 
   const relative = [];
   api.appendWebglPolyline(relative, {
     projectedPoints: [{ x: 1000000.125, y: 2000000.25 }, { x: 1000001.125, y: 2000000.25 }]
-  }, '#ff8800', 1.1, false, {}, undefined, { x: 1000000, y: 2000000 });
+  }, '#ff8800', 1.1, false, {}, { x: 1000000, y: 2000000 });
   assert.deepEqual(relative.slice(0, 4), [0.125, 0.25, 1.125, 0.25], 'GPU coordinates stay camera-relative before Float32 packing');
 });
 

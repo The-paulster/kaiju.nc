@@ -64,6 +64,7 @@ test("pictures draw for their settings and follow the values", () => {
 	assert.match(pictures.statusBar({ "kaijuNC.sense.statusBarVerbose": false }), />G00</);
 	assert.match(pictures.statusBar({}), /G00 \(Rapid\)/);
 	assert.match(pictures.arcTolerance({ "kaijuNC.alerts.illegalArcs.tolerance": 0.002 }), /up to 0\.002/);
+	assert.match(settingsPictures({ "kaijuNC.alerts.illegalArcs.tolerance": 0.05 }).arcTolerance({ "kaijuNC.alerts.illegalArcs.tolerance": "" }), /up to 0\.05/, "a blank value shows the setting default");
 	for (const name of Object.keys(pictures)) assert.ok(Object.values(GUIDE).some(entry => entry.picture === name), `${name} is used`);
 });
 
@@ -137,4 +138,30 @@ test("the current machine and Generic Machine's bindings are chosen by name from
 	assert.match(page.main.innerHTML, /<select id="control-kaijuNC-machineProfiles-defaultProfile"[^>]*><option value="generic" selected>Generic Machine<\/option>/);
 	assert.match(page.main.innerHTML, /<details class="details"><summary>VS Code description<\/summary><p>/, "the formal description is folded away");
 	assert.match(page.main.innerHTML, /<h3>Your machines<span class="key">machineProfiles\.customProfiles<\/span><\/h3>/);
+});
+
+test("code reads setting defaults from package.json instead of repeating them", () => {
+	const fs = require("node:fs"), path = require("node:path");
+	const root = path.join(__dirname, "../src");
+	const repeats = fs.readdirSync(root, { recursive: true }).filter(name => name.endsWith(".js")).flatMap(name => {
+		const text = fs.readFileSync(path.join(root, name), "utf8");
+		const configs = [...text.matchAll(/(?:const|let)\s+(\w+)\s*=\s*vscode\.workspace\.getConfiguration\("([^"]+)"/g)];
+		return [...text.matchAll(/(\w+)\.get\("([^"]+)",\s*(true|false|-?[\d.]+|"[^"]*"|\[\]|\{\})\)/g)].flatMap(call => {
+			const config = configs.filter(entry => entry[1] === call[1] && entry.index < call.index).pop();
+			return config ? [`${name}: ${config[2]}.${call[2]}`] : [];
+		});
+	});
+	const { getSettingDefault } = require("../src/MetaSettingDefaults");
+	assert.deepEqual(repeats.filter(entry => { try { getSettingDefault(entry.split(": ")[1]); return true; } catch { return false; } }), []);
+});
+
+test("the G0 and G1 syntax colours are the shared toolpath colours", () => {
+	const { RAPID_COLOR, CUT_COLOR } = require("../src/MetaPalette");
+	const colours = new Map();
+	JSON.stringify(require("../package.json"), (key, value) => {
+		if (value && value.scope && value.settings) colours.set(value.scope, value.settings.foreground);
+		return value;
+	});
+	assert.equal(colours.get("keyword.motion.rapid.gcode"), RAPID_COLOR);
+	assert.equal(colours.get("keyword.motion.cut.gcode"), CUT_COLOR);
 });

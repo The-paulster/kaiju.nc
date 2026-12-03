@@ -9,8 +9,9 @@ const { getMachineProfiles, setCurrentMachine } = require("../MetaMachineMode");
 const { getGCodeDialectProfiles } = require("../MetaGCodeDialect");
 const { GROUPS, GUIDE, groupFor } = require("./guide");
 const { settingsPictures } = require("./pictures");
+const palette = require("../MetaPalette");
 const { formatDocumentText, getFormattingOptions } = require("../kaijuReconstructor/formatter");
-const { formatHumanNumber } = require("../MetaHumanFormat");
+const { formatHumanNumber, getHumanFormatOptions } = require("../MetaHumanFormat");
 const packageJson = require("../../package.json");
 
 const FORMAT_SAMPLE = "G0 X10 Z2\nG1 Z-2.5 F.2\nT1 M6\nG43 H1 Z50\nG81 X5 Y5 Z-10 R2 F100 K3";
@@ -113,8 +114,7 @@ function getLiveExamples(document) {
 	} catch (error) {
 		examples.format = { title: "Live example", before: FORMAT_SAMPLE, after: `Couldn't format the sample: ${error.message}` };
 	}
-	const display = vscode.workspace.getConfiguration("kaijuNC.display", document && document.uri);
-	const humanFormat = { minimumDecimalPlaces: display.get("minimumDecimalPlaces", 3), maximumDecimalPlaces: display.get("maximumDecimalPlaces", 3) };
+	const humanFormat = getHumanFormatOptions(document);
 	examples.display = {
 		title: "Live example: how KAIJU shows numbers with your settings",
 		before: NUMBER_SAMPLES.join("   "),
@@ -197,6 +197,7 @@ async function showSettingsPage(focusKey) {
 function renderSettingsHtml(data, focusKey) {
 	const nonce = makeWebviewNonce();
 	const initial = escapeScriptJson({ data, focusKey });
+	const settingDefaults = escapeScriptJson(Object.fromEntries(getSettingSchemas().map(({ key, schema }) => [key, schema.default])));
 	return `<!DOCTYPE html>
 <html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'nonce-${nonce}'; img-src data:; script-src 'nonce-${nonce}';">
@@ -262,7 +263,7 @@ pre.setting-example { margin:8px 0 0; padding:6px 9px; border-radius:4px; backgr
 <div class="layout"><nav id="nav" aria-label="Setting groups"></nav><main id="main"></main></div>
 <script nonce="${nonce}" type="application/json" id="pageData">${initial}</script>
 <script nonce="${nonce}">
-const pictures = (${settingsPictures.toString()})();
+const pictures = (${settingsPictures.toString()})(${settingDefaults}, ${escapeScriptJson(palette)});
 (${settingsClient.toString()})(pictures);
 </script></body></html>`;
 }

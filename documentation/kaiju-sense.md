@@ -54,11 +54,21 @@ writes tooltip HTML.
   (dim, warning, info, increased, decreased) are VS Code theme colours.
   `kaijuNC.sense.syntaxColoredHoverValues` turns the syntax colours off and keeps
   the layout.
+- Angles come from `geometry.angles` in the Motion Engine's estimate: `plane` (the
+  angle from each axis of the working plane, or none unless both move), `ramp` (out
+  of that plane) and `turning` (a lathe's Z-X plane). Sense words them as Angle,
+  Taper and Ramp, and names polar interpolation's second axis C.
 - VS Code sanitises hover HTML. Only a `<span>` may have a style, in the order
-  `color:…;background-color:…;border-radius:…;`; anything else loses its whole
-  style. `test/sense-tooltips.test.js` checks every tooltip against those rules.
+  `color:…;background-color:…;display:inline-block;border-radius:…;`; anything else
+  loses its whole style. `test/sense-tooltips.test.js` checks every tooltip against those rules.
 - VS Code caps a hover at about 250 px. Warnings come first and facts are packed
   two to a row, so a full arc fits.
+- The header of a line that runs more than once has a stepper, `‹ 1/12 ›`. Its
+  links run only the two internal commands registered in `occurrence.js`, the only
+  ones the hover is trusted with: one chooses an occurrence, the other opens Macro
+  Hunter on the line. A hover is static, so after a choice the command moves the
+  caret to the hovered word and shows the hover again; VS Code refreshes the status
+  tooltip itself. A choice carries the document version and does nothing after an edit.
 - Program text (comments, macro names, source lines) goes through `escapeHtml`,
   or `makeCodeFence` to be coloured by the editor's grammar.
 
@@ -93,8 +103,11 @@ or assigned value at the selected occurrence first. Compared with the preceding
 occurrence, increased values are green and decreased values are red.
 Macro hovers present the first Alias-style source when available, otherwise the
 first static assignment, and the resolved value at the hovered line. For looped
-execution, they instead show occurrence count and a first-five/last-five
-trace-value history. Ctrl/Cmd-clicking a macro in the editor navigates to that
+execution, that is the value at the chosen occurrence, above each occurrence's
+number boxed with its value: all up to ten, otherwise the five around the chosen
+one and the last five. Values between the five Trace records at each end come from
+`MetaMotionEngine.getMacroValueAtLine`. Values aren't numbered when some occurrences
+left the macro without one. Ctrl/Cmd-clicking a macro in the editor navigates to that
 same Alias-priority source line.
 Custom modal names are a Sense presentation preference: they apply only to the
 Sense status bar, while Meta remains the owner of modal detection and defaults.
@@ -107,10 +120,11 @@ fork notifications are `fork.js`; macro hovers are `macro.js`; macro history is
 appearance is `hoverCard.js`.
 
 Cursor status and motion hovers follow Trace's executed path. `occurrence.js`
-picks the occurrence: the first, or the one selected for that line in Macro
-Hunter (remembered per line until the document is edited). It passes
-`{ path, step, readStep }` to the Motion Engine, and returns the occurrence
-note shown in the hover and status tooltip. Lines Trace didn't reach, every line
+picks the occurrence: the first, or the one chosen for that line in a tooltip or
+Macro Hunter (remembered per line until the document is edited). An open Macro
+Hunter follows a choice made in a tooltip. It passes `{ path, step, readStep }` to
+the Motion Engine, and returns the occurrence, the count and the note shown in the
+hover and status tooltip. Lines Trace didn't reach, every line
 while Trace isn't ready, and moves the chosen occurrence skips are read in
 source order and say so. Walks behind long loops run in slices through
 `advancePathWalk`.

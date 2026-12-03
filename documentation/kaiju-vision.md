@@ -101,7 +101,10 @@ releases it. Ordinary one-entry nodes retain their hover-only detail.
 Vision saves its main display controls, offsets, and macro-value entries per
 source program in workspace state; its macro drawer only lists macros present
 in that program. Its optional Live control refreshes the open report after its
-source program's passive Trace completes successfully. If the newest Trace is
+source program's passive Trace completes successfully. Turning Live on also
+refreshes the report at once, so edits made while it was off appear without
+another edit (an unchanged program is not traced again, so no Trace event would
+arrive). If the newest Trace is
 unsafe or cannot be read, Vision retains the last usable report and shows a
 hoverable Live warning explaining that the report is not current.
 
@@ -229,18 +232,27 @@ position is resolved.
 
 C appears in that readout only when the source program commands a C word.
 
-## Isometric view
+## 3D view
 
-**Isometric** in the Plane control draws the same Motion Engine points through
-an orthographic camera at one of eight corners: the square picks the corner and
-**Above / Below** picks the side. Either choice fits the view. Mills stand Z up
-on an X-Y floor; lathes keep X up with Z running right and do not apply the 2D
-axis-direction settings. Choosing Isometric is saved per program; the corner,
-side, rotation and grid choices are webview presentation state. Isometric is
-never a configured or Auto default, and Dual View keeps its axis-aligned planes.
+**3D** in the Plane control (value `iso`) draws the same Motion Engine points
+through an orthographic camera. The view picker is a small box with a dot on
+each of its eight corners: a dot on the upper face views from above that
+corner, a dot on the lower face from below, both as a true isometric that fits
+the view. The three edges at the picker's bottom-left corner are coloured and
+labelled with the axis each runs along, in the compass's axis colours. Mills
+stand Z up on an X-Y floor; lathes keep X up with Z running right and do not
+apply the 2D axis-direction settings. Choosing 3D is saved per program; the
+corner, camera and grid choices are webview presentation state. 3D is never a
+configured or Auto default, and Dual View keeps its axis-aligned planes.
 
-**Free rotate** makes dragging rotate the view; Shift-drag pans and clicking a
-corner returns to true isometric. While dragging, WebGL rotates one uploaded
+The camera follows SolidWorks-style mouse controls. Middle-drag rotates about
+the screen's own axes, with the model following the mouse: horizontal drags
+turn it about the screen's vertical, vertical drags about its horizontal, so the
+part can tumble past any pole. The pivot is the view centre. Ctrl+middle-drag
+and left-drag pan; Shift+middle-drag zooms about the point where the drag
+started (drag up to zoom in), and the wheel zooms about the cursor. In the 2D
+planes the middle button pans, and Shift+middle-drag zooms. Clicking a corner
+dot returns to true isometric. While rotating, WebGL rotates one uploaded
 copy of the 3D path, and labels, endpoints, arrows and the playback dot are
 hidden until release. Without WebGL every frame is reprojected.
 
@@ -300,9 +312,13 @@ dash position is measured from each fragment's screen coordinate rather than an
 interpolated path-distance varying. It keeps
 projected segment, colour, and playback-occurrence buffers on the GPU, so pan
 updates change only the viewport transform while labels are committed when the
-drag ends. Rapid-path dash phases are reduced from double-precision path
-distances when the zoom scale changes, keeping their screen-space pattern
-stable without rebuilding geometry during pan. The grid is a WebGL background
+drag ends. Each rapid segment is packed in one canonical direction (left to
+right, else top to bottom) with its dash phase measured from the scene origin
+along that direction, so moves over the same line, such as an approach and its
+retract, dash in step instead of filling each other's gaps. The phases are
+reduced from those double-precision distances when the zoom scale changes,
+keeping their screen-space pattern stable without rebuilding geometry during
+pan. The grid is a WebGL background
 pass: it remains visible while panning and preserves the configured program-unit
 interval at every zoom level. The
 `kaijuNC.vision.renderer`

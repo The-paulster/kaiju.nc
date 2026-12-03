@@ -3,10 +3,15 @@
 // current setting values, so changing a value changes the picture at once.
 // Colours follow the VS Code theme; KAIJU's toolpath colours match Vision.
 
-function settingsPictures() {
+// defaults: package.json setting defaults by full key, used while a value is
+// blank or invalid; a picture's own fallback applies only without one.
+function settingsPictures(defaults = {}, palette = {}) {
 	const value = (values, key, fallback) => {
-		const number = Number(values["kaijuNC." + key]);
-		return Number.isFinite(number) ? number : fallback;
+		const raw = values["kaijuNC." + key];
+		const number = raw === "" || raw === null || raw === undefined ? NaN : Number(raw);
+		if (Number.isFinite(number)) return number;
+		const configured = Number(defaults["kaijuNC." + key]);
+		return Number.isFinite(configured) ? configured : fallback;
 	};
 	const svg = (width, height, body, label) => "<svg viewBox=\"0 0 " + width + " " + height + "\" width=\"" + width + "\" height=\"" + height
 		+ "\" role=\"img\" aria-label=\"" + label + "\" xmlns=\"http://www.w3.org/2000/svg\" font-family=\"var(--vscode-editor-font-family, monospace)\">" + body + "</svg>";
@@ -19,9 +24,9 @@ function settingsPictures() {
 		const font = Math.max(6, value(values, "vision.labelFontSize", 11));
 		const head = 7 * arrow;
 		return svg(280, 120,
-			"<line x1=\"28\" y1=\"92\" x2=\"120\" y2=\"30\" stroke=\"#ff8800\" stroke-width=\"" + line + "\" stroke-dasharray=\"6 5\"/>"
-			+ "<path d=\"M120 30 L250 30\" stroke=\"#ffd500\" stroke-width=\"" + line + "\" fill=\"none\"/>"
-			+ "<path d=\"M" + (190 - head) + " " + (30 - head * 0.6) + " L190 30 L" + (190 - head) + " " + (30 + head * 0.6) + "\" fill=\"none\" stroke=\"#ffd500\" stroke-width=\"" + line + "\"/>"
+			"<line x1=\"28\" y1=\"92\" x2=\"120\" y2=\"30\" stroke=\"" + palette.RAPID_COLOR + "\" stroke-width=\"" + line + "\" stroke-dasharray=\"6 5\"/>"
+			+ "<path d=\"M120 30 L250 30\" stroke=\"" + palette.CUT_COLOR + "\" stroke-width=\"" + line + "\" fill=\"none\"/>"
+			+ "<path d=\"M" + (190 - head) + " " + (30 - head * 0.6) + " L190 30 L" + (190 - head) + " " + (30 + head * 0.6) + "\" fill=\"none\" stroke=\"" + palette.CUT_COLOR + "\" stroke-width=\"" + line + "\"/>"
 			+ "<circle cx=\"28\" cy=\"92\" r=\"" + start + "\" fill=\"#6A9955\"/>"
 			+ "<circle cx=\"120\" cy=\"30\" r=\"" + end + "\" fill=\"currentColor\"/>"
 			+ "<circle cx=\"250\" cy=\"30\" r=\"" + end + "\" fill=\"currentColor\"/>"
@@ -54,7 +59,7 @@ function settingsPictures() {
 		const colours = values["kaijuNC.sense.statusBarSyntaxColors"] !== false;
 		const machineColour = values["kaijuNC.display.statusBarModeColors"] !== false;
 		const left = (verbose ? ["G00 (Rapid)", "G90 (Absolute)", "G54"] : ["G00", "G90", "G54"]);
-		const codeColours = ["#ff8800", "#c586c0", "#4ec9b0"];
+		const codeColours = [palette.RAPID_COLOR, "#c586c0", "#4ec9b0"];
 		let x = 8;
 		let body = "<rect width=\"420\" height=\"26\" fill=\"var(--vscode-statusBar-background, #007acc)\"/>";
 		left.forEach((text, index) => {
@@ -80,10 +85,10 @@ function settingsPictures() {
 	}
 
 	function arcTolerance(values) {
-		const tolerance = value(values, "alerts.illegalArcs.tolerance", 0.001);
+		const tolerance = value(values, "alerts.illegalArcs.tolerance");
 		return svg(300, 130,
 			"<line x1=\"40\" y1=\"100\" x2=\"260\" y2=\"100\" stroke=\"currentColor\" stroke-dasharray=\"4 4\" opacity=\".6\"/>"
-			+ "<path d=\"M40 100 A110 110 0 0 1 260 100\" fill=\"none\" stroke=\"#ffd500\" stroke-width=\"2.5\"/>"
+			+ "<path d=\"M40 100 A110 110 0 0 1 260 100\" fill=\"none\" stroke=\"" + palette.CUT_COLOR + "\" stroke-width=\"2.5\"/>"
 			+ "<line x1=\"150\" y1=\"100\" x2=\"150\" y2=\"-10\" stroke=\"currentColor\" opacity=\".35\"/>"
 			+ "<circle cx=\"40\" cy=\"100\" r=\"4\" fill=\"currentColor\"/><circle cx=\"260\" cy=\"100\" r=\"4\" fill=\"currentColor\"/>"
 			+ "<text x=\"150\" y=\"118\" font-size=\"11\" text-anchor=\"middle\" fill=\"currentColor\">chord</text>"

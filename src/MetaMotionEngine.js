@@ -2,6 +2,7 @@
 // primitives. UI modules may read snapshots from here, but editor rendering and
 // product UI belong in the KAIJU feature modules. Status-bar modal definitions
 // are split between MetaGCodeDialect and the non-dialect MetaModalDefs table.
+const { getSettingDefault } = require("./MetaSettingDefaults");
 const {
 	getCommentRanges,
 	maskDeletedBlock,
@@ -13,8 +14,10 @@ const {
 	buildMacroAliasMap,
 	buildInitialMacroDefaults,
 	evaluateNumericExpression,
+	normalizeMacro,
 	readMacroToken,
 	readNumericValueToken,
+	resolveMacroAlias,
 	findMacroAssignments,
 	setMacroValue
 } = require("./MetaMacroEngine");
@@ -96,6 +99,14 @@ function getModalStateAtLine(document, targetLineNumber, options = {}, execution
 		cAxisMode: state.cAxisMode,
 		modalGroups: getStatusModalEntries(statusState)
 	};
+}
+
+// A macro's value after the line, from the same walk as the modal state.
+function getMacroValueAtLine(document, lineNumber, macro, options = {}, execution) {
+	if (getMotionProfileError(options)) return NaN;
+	const { macroValues, macroAliases } = getWalkBefore(document, lineNumber + 1, options, "status", execution && { ...execution, step: execution.step + 1 });
+	const value = macroValues.get(resolveMacroAlias(normalizeMacro(macro), macroAliases));
+	return Number.isFinite(value) ? value : NaN;
 }
 
 // Cursor-following reads (status bar, hover) walk the program from the top.
@@ -794,17 +805,20 @@ function analyzeArcsInDocument(document, options = {}) {
 // `corners` lists `,R`/`,C` corners that aren't applied, and why.
 // `arcs` is by line (an invalid run of a looped line wins). `missingFeeds` has
 // the first feed move of each stretch with no feed, or F0, once per line.
+// `lowToolChanges` has each line that changes tool below `options.toolChangeZ`.
 // A program that ends in M99 without M30/M02 is a subprogram or an endless
 // loop, which inherits its feed from the caller, so it gets no feed findings.
 function createMotionCheck(document, options = {}, checks = { arcs: true, feed: true, corners: true }) {
 	const arcs = new Map();
 	const corners = new Map();
 	const findings = new Map();
+	const lowToolChanges = new Map();
 	const lines = new Map();
 	const visited = new Uint8Array(document.lineCount);
-	if (getMotionProfileError(options)) return { visitLine() {}, finish: () => ({ arcs, missingFeeds: [], corners: [] }) };
+	if (getMotionProfileError(options)) return { visitLine() {}, finish: () => ({ arcs, missingFeeds: [], corners: [], lowToolChanges: [] }) };
 	options = { ...options };
 	const state = makeInitialState(options);
+	const toolChanges = checks.toolChanges && Number.isFinite(options.toolChangeZ) ? createToolChangeZCheck(state, options) : undefined;
 	const macroAliases = buildMacroAliasMap(document);
 	const macroValues = buildInitialMacroDefaults(document, macroAliases);
 	let feedWordSeen = false;
@@ -846,7 +860,12 @@ function createMotionCheck(document, options = {}, checks = { arcs: true, feed: 
 			}
 		}
 
+		const lowBefore = toolChanges && toolChanges.beforeMotion(words);
 		applyPositionUpdate(words, state, options);
+		const low = toolChanges && (toolChanges.afterMotion(words) || lowBefore);
+		if (low && !lowToolChanges.has(lineNumber)) {
+			lowToolChanges.set(lineNumber, { lineNumber, z: low.z, word: toSourceRange(lineNumber, effectiveCodeLine, low.word) });
+		}
 	}
 
 	function noteCorner(resolved) {
@@ -912,7 +931,7 @@ function createMotionCheck(document, options = {}, checks = { arcs: true, feed: 
 	function finish() {
 		// A corner with nothing after it.
 		if (checks.corners) noteCorner(resolvePendingCorner(undefined, state, options));
-		return { arcs, corners: [...corners.values()], missingFeeds: findings.size && !inheritsFeedFromCaller() ? [...findings.values()] : [] };
+		return { arcs, corners: [...corners.values()], lowToolChanges: [...lowToolChanges.values()], missingFeeds: findings.size && !inheritsFeedFromCaller() ? [...findings.values()] : [] };
 	}
 
 	function inheritsFeedFromCaller() {
@@ -928,6 +947,76 @@ function createMotionCheck(document, options = {}, checks = { arcs: true, feed: 
 	}
 
 	return { visitLine, finish };
+}
+
+// Z at each tool change, in the active work frame. A mill changes on M6, after
+// the block's own move; a lathe indexes on a T word that selects another
+// station, before it. Z that can't be relied on is never reported: not set yet,
+// unresolved, left by a call or a G30, or reached in machine coordinates (G53,
+// G28) with no Z offset to place it in the work frame.
+function createToolChangeZCheck(state, options) {
+	const startOffsets = options.workOffsets || {};
+	const shiftZ = options.workReferenceShift && options.workReferenceShift.z;
+	let zKnown = Number.isFinite(state.position.z);
+	let zFromMachine = false;
+	let station;
+
+	function lowAt(word) {
+		const frame = state.coordinateSystem;
+		if (!zKnown || (zFromMachine && !shiftZ && !(startOffsets[frame] && startOffsets[frame].z))) return undefined;
+		const placed = { ...state, position: clonePosition(state.position) };
+		rebaseVisionPositionForCoordinateSystem(placed, frame, options);
+		const z = placed.position.z;
+		return Number.isFinite(z) && z < options.toolChangeZ - 0.000001
+			? { z, word: { start: word.start, end: word.end } } : undefined;
+	}
+
+	// T in a macro call is an argument, not a tool.
+	const isCall = words => words.some(word => word.letter === "G" && [65, 66, 66.1].includes(word.value)) || hasMCode(words, 98);
+
+	function beforeMotion(words) {
+		const word = options.machineMode !== "mill" && lastWord(words, "T");
+		if (!word || isCall(words)) return undefined;
+		const value = Number.isFinite(word.value) ? Math.abs(Math.trunc(word.value)) : undefined;
+		const next = value >= 100 ? Math.trunc(value / 100) : value;
+		// T0 selects no station; T0100 and T0111 only change the offset.
+		if (next === 0 || (next !== undefined && next === station)) return undefined;
+		station = next;
+		return lowAt(word);
+	}
+
+	function afterMotion(words) {
+		trackZ(words);
+		const word = options.machineMode === "mill" && words.find(item => item.letter === "M" && item.value === 6);
+		return word ? lowAt(word) : undefined;
+	}
+
+	function trackZ(words) {
+		// The called program, or the second reference point, isn't known here.
+		if (isCall(words) || words.some(word => word.letter === "G" && word.value === 30)) {
+			zKnown = false;
+			return;
+		}
+		if (isCoordinateSettingLine(words, options) || isDwellLine(words, options)) return;
+		const z = lastWord(words, "Z");
+		const w = lastWord(words, "W");
+		if (!z && !w) return;
+		if ((z && !Number.isFinite(z.value)) || (w && !Number.isFinite(w.value))) {
+			zKnown = false;
+			return;
+		}
+		if (hasGCodeOperation(words, G_CODE_OPERATIONS.REFERENCE_RETURN, options)) {
+			zKnown = zFromMachine = true;
+			return;
+		}
+		if (hasActiveCannedCycleOperation(words, state, getCannedCycleCode(words, options), options)
+			|| !hasMotionAxisWords(words, options, state)) return;
+		if (!z || state.distanceMode === "incremental") return;
+		zKnown = true;
+		zFromMachine = hasGCodeOperation(words, G_CODE_OPERATIONS.MACHINE_COORDINATE, options);
+	}
+
+	return { beforeMotion, afterMotion };
 }
 
 // The block's own G2/G3, or the modal one when a block with axis words
@@ -978,7 +1067,7 @@ function analyzeArcWords(words, motionCode, state, options) {
 		// A modal continuation has no G2/G3 word: underline the whole block.
 		motionRange: motionWord ? { start: motionWord.start, end: motionWord.end }
 			: words.length ? { start: words[0].start, end: words[words.length - 1].end } : undefined,
-		validation: validateArcGeometry(toArcOffsetWords(words, start, state, options), start, end, state.arcPlane, options, state.polarInterpolation)
+		validation: validateArcGeometry(toArcOffsetWords(words, start, state, options), start, end, state.arcPlane, withProgramUnitArcTolerance(options, state), state.polarInterpolation)
 	};
 }
 
@@ -1147,7 +1236,8 @@ function estimateMotion(words, motionCode, state, options) {
 	}
 
 	const arcWords = motionCode === 2 || motionCode === 3 ? toArcOffsetWords(words, start, state, options) : words;
-	let path = buildPathPoints(motionCode, start, end, arcWords, state.arcPlane, options, state.polarInterpolation);
+	const arcOptions = withProgramUnitArcTolerance(options, state, DEFAULT_ARC_RADIUS_TOLERANCE);
+	let path = buildPathPoints(motionCode, start, end, arcWords, state.arcPlane, arcOptions, state.polarInterpolation);
 	const corner = cornerPlan && cornerPlan.corner;
 	const trimmed = Boolean(corner || cornerStart);
 	if (trimmed) {
@@ -1160,7 +1250,7 @@ function estimateMotion(words, motionCode, state, options) {
 	const rotaryFeedDistance = path.rotaryMotion && motionCode === 1
 		? options.rotaryFeedRule === "physical" ? integrateRotaryTravel(start, end, options) : getRotaryFeedDistance(start, end, options)
 		: NaN;
-	const geometry = makeMotionGeometry(motionCode, pathStart, pathEnd, path, options);
+	const geometry = makeMotionGeometry(motionCode, pathStart, pathEnd, path, state, options);
 	let timing;
 	if (motionCode === 0) {
 		timing = estimateRapidTime(distance, withProgramUnitRapidRates(options, state), start, end, path.rotaryMotion);
@@ -1191,7 +1281,7 @@ function estimateMotion(words, motionCode, state, options) {
 	} else if (motionCode === 2 || motionCode === 3) {
 		// The same validator and default tolerance as Alert's illegal-arc check,
 		// so an arc the control would reject never looks fine in the report.
-		const validation = validateArcGeometry(arcWords, start, end, state.arcPlane, { ...options, arcTolerance: options.arcTolerance ?? DEFAULT_ARC_RADIUS_TOLERANCE }, state.polarInterpolation);
+		const validation = validateArcGeometry(arcWords, start, end, state.arcPlane, arcOptions, state.polarInterpolation);
 		if (validation && validation.valid === false) {
 			warnings.push(validation.code === "conflictingDefinition"
 				? `Illegal arc: ${validation.message} KAIJU draws the I/J/K centre.`
@@ -1278,7 +1368,7 @@ function makeCornerEstimate(estimate, plan, start, state, options) {
 		end: clonePosition(last),
 		distance: sumPathDistance(path, options),
 		feedDistance: NaN,
-		geometry: makeMotionGeometry(motionCode, first, last, path, options),
+		geometry: makeMotionGeometry(motionCode, first, last, path, state, options),
 		pathPoints: path.points,
 		usedArcFallback: false,
 		warnings: estimate.warnings.filter(warning => /^(Feed|Fixed RPM|CSS surface|No RPM)/.test(warning))
@@ -1419,9 +1509,9 @@ function makeCornerElement(words, motionCode, state, options) {
 		return length > 1e-9 ? { element: makeLineElement(p0, p1, u, v) } : { why: "doesn't move in the active plane" };
 	}
 	const arcWords = toArcOffsetWords(words, start, state, options);
-	const arcOptions = { ...options, arcTolerance: options.arcTolerance ?? DEFAULT_ARC_RADIUS_TOLERANCE };
+	const arcOptions = withProgramUnitArcTolerance(options, state, DEFAULT_ARC_RADIUS_TOLERANCE);
 	const validation = validateArcGeometry(arcWords, start, end, state.arcPlane, arcOptions);
-	const path = buildArcPathPoints(motionCode, { ...start, c: undefined }, { ...end, c: undefined }, arcWords, state.arcPlane, options);
+	const path = buildArcPathPoints(motionCode, { ...start, c: undefined }, { ...end, c: undefined }, arcWords, state.arcPlane, arcOptions);
 	if (path.usedArcFallback || validation.valid !== true) return { why: "is an arc that can't be built as programmed" };
 	const center = toPhysicalPoint(path.center, options);
 	return { element: makeArcElement([center[u], center[v]], path.radius, path.startAngle, path.sweepRadians, path.sweepMotionCode === 3 ? 1 : -1, u, v) };
@@ -1667,7 +1757,8 @@ function buildPathPoints(motionCode, start, end, words, arcPlane, options, polar
 			points.push({ x: interpolateAxis(left.x, right.x, t), y: interpolateAxis(left.y, right.y, t),
 				z: interpolateAxis(left.z, right.z, t), c: (start.c || 0) + sweep * fraction });
 		}
-		return { points, kind: "rotary", rotaryMotion: sweep !== 0, usedArcFallback: Boolean(base && base.usedArcFallback) };
+		// With C held still it's the base arc or line, and keeps its shape.
+		return { ...(sweep === 0 && base), points, kind: "rotary", rotaryMotion: sweep !== 0, usedArcFallback: Boolean(base && base.usedArcFallback) };
 	}
 	if (motionCode === 0 || motionCode === 1) {
 		return buildLinearPathPoints(start, end, options);
@@ -1803,9 +1894,9 @@ function buildPlanarArcPath(motionCode, start, end, primaryAxis, secondaryAxis, 
 	);
 }
 
-// Same default as Alert's kaijuNC.alerts.illegalArcs.tolerance, so an arc Alert
-// accepts is never drawn as a straight line.
-const DEFAULT_ARC_RADIUS_TOLERANCE = 0.001;
+// Alert's setting default, so an arc Alert accepts by default is never drawn as
+// a straight line.
+const DEFAULT_ARC_RADIUS_TOLERANCE = getSettingDefault("kaijuNC.alerts.illegalArcs.tolerance");
 
 function buildRadiusArcPath(motionCode, start, end, primaryAxis, secondaryAxis, radiusWordValue, options, polarInterpolation = false) {
 	let radius = Math.abs(radiusWordValue);
@@ -1917,22 +2008,23 @@ function buildPlanarArcPathFromCenter(motionCode, sweepMotionCode, start, end, p
 	};
 }
 
-function makeMotionGeometry(motionCode, start, end, path, options) {
+function makeMotionGeometry(motionCode, start, end, path, state, options) {
 	const delta = getProgramDelta(start, end);
-	const physicalDelta = getPhysicalDelta(start, end, options);
-	if (path && path.kind === "rotary") return { kind: "rotary", delta, sweepDegrees: (end.c || 0) - (start.c || 0) };
+	if (path && path.rotaryMotion) return { kind: "rotary", delta, sweepDegrees: (end.c || 0) - (start.c || 0) };
 
+	const angles = getMoveAngles(start, end, path, state, options);
 	if (motionCode === 0 || motionCode === 1 || !path || path.usedArcFallback) {
 		return {
 			kind: motionCode === 0 || motionCode === 1 ? "linear" : "fallback",
 			delta,
-			angleFromXDegrees: getAngleFromX(physicalDelta)
+			angles
 		};
 	}
 
 	return {
 		kind: "arc",
 		delta,
+		angles,
 		plane: path.plane,
 		center: path.center,
 		radius: path.radius,
@@ -1950,15 +2042,15 @@ function getProgramDelta(start, end) {
 	};
 }
 
+// Travel as cut, so X is a radius. An axis that was never set doesn't move.
 function getPhysicalDelta(start, end, options) {
-	const startPoint = toPhysicalPoint(start, options);
-	const endPoint = toPhysicalPoint(end, options);
+	const startPoint = toPhysicalPoint({ ...start, c: undefined }, options);
+	const endPoint = toPhysicalPoint({ ...end, c: undefined }, options);
+	const travel = axis => Number.isFinite(startPoint[axis]) || Number.isFinite(endPoint[axis])
+		? axisDelta(startPoint[axis], endPoint[axis])
+		: 0;
 
-	return {
-		x: axisDelta(startPoint.x, endPoint.x),
-		y: axisDelta(startPoint.y, endPoint.y),
-		z: axisDelta(startPoint.z, endPoint.z)
-	};
+	return { x: travel("x"), y: travel("y"), z: travel("z") };
 }
 
 function axisDelta(startValue, endValue) {
@@ -1969,22 +2061,30 @@ function axisDelta(startValue, endValue) {
 	return endValue - startValue;
 }
 
-function getAngleFromX(delta) {
-	if (!Number.isFinite(delta.x)) {
-		return NaN;
-	}
+// How a move is angled as cut: `plane` is the angle from each axis of the working
+// plane when both move (not for an arc), and `ramp` the angle out of that plane when
+// the tool axis moves too. On a lathe the plane is Z-X (`turning`), unless the tool
+// moves as on a mill: in polar interpolation, or along Y.
+function getMoveAngles(start, end, path, state, options) {
+	const travel = getPhysicalDelta(start, end, options);
+	if (![travel.x, travel.y, travel.z].every(Number.isFinite)) return undefined;
+	const moves = axis => Math.abs(travel[axis]) > 1e-9;
+	const isArc = path && path.plane && !path.usedArcFallback;
+	const turning = options.machineMode !== "mill" && !isArc && !state.polarInterpolation && !moves("y");
+	const arcPlane = isArc ? path.plane.toLowerCase() : state.arcPlane;
+	const { primaryAxis, secondaryAxis } = getArcPlaneAxes(arcPlane);
+	const [u, v] = turning ? ["z", "x"] : [primaryAxis, secondaryAxis];
+	const toolAxis = ["x", "y", "z"].find(axis => axis !== u && axis !== v);
+	const angleOf = (axis, along, across) => ({ axis, travel: travel[axis], degrees: radiansToDegrees(Math.atan2(across, along)) });
+	const planeTravel = isArc ? path.arcLength : Math.hypot(travel[u], travel[v]);
 
-	const nonXTravel = Math.hypot(
-		Number.isFinite(delta.y) ? delta.y : 0,
-		Number.isFinite(delta.z) ? delta.z : 0
-	);
-	const length = Math.hypot(delta.x, nonXTravel);
-
-	if (!Number.isFinite(length) || length <= 0) {
-		return NaN;
-	}
-
-	return radiansToDegrees(Math.atan2(nonXTravel, Math.abs(delta.x)));
+	return {
+		turning,
+		plane: !isArc && moves(u) && moves(v)
+			? [angleOf(u, Math.abs(travel[u]), Math.abs(travel[v])), angleOf(v, Math.abs(travel[v]), Math.abs(travel[u]))]
+			: undefined,
+		ramp: moves(toolAxis) && planeTravel > 1e-9 ? angleOf(toolAxis, planeTravel, Math.abs(travel[toolAxis])) : undefined
+	};
 }
 
 function radiansToDegrees(radians) {
@@ -2388,6 +2488,14 @@ function withProgramUnitRapidRates(options, state) {
 		rapidRate: scale(options.rapidRate),
 		rapidRates: { ...rates, x: scale(rates.x), y: scale(rates.y), z: scale(rates.z) }
 	};
+}
+
+// The arc tolerance is in millimetres; arc geometry is in the program's units.
+// A program that never says G20 or G21 is taken as millimetres.
+function withProgramUnitArcTolerance(options, state, fallback) {
+	const tolerance = options.arcTolerance ?? fallback;
+	if (tolerance === undefined || tolerance === null) return options;
+	return { ...options, arcTolerance: state.programUnits === "inch" ? tolerance / MM_PER_INCH : tolerance };
 }
 
 function estimateRapidTime(distance, options, start, end, rotaryMotion = false) {
@@ -3876,6 +3984,7 @@ function formatTime(seconds) {
 }
 
 module.exports = {
+	DEFAULT_ARC_RADIUS_TOLERANCE,
 	parseWords,
 	describeNotSimulatedBlock,
 	getCycleRepeatWordRanges,
@@ -3889,6 +3998,7 @@ module.exports = {
 	createMotionCheck,
 	// Read-only modal snapshot for the KAIJU Sense status bar.
 	getModalStateAtLine,
+	getMacroValueAtLine,
 	formatModalStateStatus,
 	getStatusModalGroups,
 	analyzeChronobladeRange,

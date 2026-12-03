@@ -1,6 +1,7 @@
 // Role: own machine/profile commands, notifications, and right-side status-bar
 // presentation. Shared profile state and persistence live in MetaMachineMode.
 const vscode = require("vscode");
+const { getSettingDefault } = require("../MetaSettingDefaults");
 const { getAliasModeState } = require("../kaijuAlias");
 const { getAliasOptions } = require("../kaijuAlias/options");
 const { getGCodeDialectProfiles } = require("../MetaGCodeDialect");
@@ -119,7 +120,7 @@ function updateMachineModeStatusBar(statusBar) {
 	}
 
 	const displayConfig = vscode.workspace.getConfiguration("kaijuNC.display", document.uri);
-	const useModeColors = displayConfig.get("statusBarModeColors", true);
+	const useModeColors = displayConfig.get("statusBarModeColors", getSettingDefault("kaijuNC.display.statusBarModeColors"));
 	const view = describeMachineStatus(document);
 	statusBar.machineItem.text = view.text;
 	statusBar.machineItem.tooltip = view.tooltip;

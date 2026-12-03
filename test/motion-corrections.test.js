@@ -27,7 +27,7 @@ test("an R arc a hair short of a semicircle (rounded CAM output) is drawn as a s
 });
 
 test("an arc that can't be built says so instead of silently becoming a line", () => {
-	const arc = motionRows("G90 G17 G0 X0. Y0. Z0.\nG2 X10.01 Y0. R5. F100.").find(row => row.lineNumber === 2);
+	const arc = motionRows("G90 G17 G0 X0. Y0. Z0.\nG2 X10.1 Y0. R5. F100.").find(row => row.lineNumber === 2);
 	assert.equal(arc.points.length, 2);
 	assert.match(arc.warnings.join(" "), /can't be drawn as programmed.*straight line/);
 });

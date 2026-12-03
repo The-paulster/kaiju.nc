@@ -13,14 +13,16 @@ rather than replicate its capabilities.
 | Component | Owns | Consumers |
 | --- | --- | --- |
 | `MetaMacroInspection.js` | Static macro definitions/references and header defaults, undefined uses, unused definitions, alias grouping, ignored ranges and source occurrences | Orphan Killer, Alert |
-| `MetaMotionEngine.js` | Modal state, motion geometry, execution-order arc, feed and corner checks (`createMotionCheck`), cycle/time and distance summaries, shared report rows including Chronoblade custom timing events, and status-modal read model | Alert, Sense, Vision, Chronoblade |
+| `MetaMotionEngine.js` | Modal state, motion geometry, execution-order arc, feed, corner and tool-change-Z checks (`createMotionCheck`), cycle/time and distance summaries, shared report rows including Chronoblade custom timing events, and status-modal read model | Alert, Sense, Vision, Chronoblade |
 | `MetaExecutionTrace.js` | Sole control-flow execution pass, including literal and computed GOTO targets, WHILE, inline IF, and nested IF THEN / ELSE / ENDIF branches; debounced, sliced and reusable passive runs with observers, the shared detailed trace, occurrence stream, macro history, initial-value overrides, assumed-zero inputs, safety state, and execution-to-formatted-line mapping | Trace, Decomposition, Sense, Vision, Chronoblade, Alert |
 | `MetaMacroEngine.js` | Macro aliases, assignment tokenization, header defaults, expression evaluation, normalization, and value resolution | Alias, Trace, Sense, Decomposition, Orphan Killer, Tool Model, Motion Engine |
 | `MetaToolModel.js` | Tool identity/ranges and stable tool colors | Sense, Rangefinder, Warpaint, Motion Engine |
 | `MetaTextRanges.js` | Comment and angle-bracket protected ranges plus offset-preserving masking; `maskDeletedBlock` for the block delete switch; `findBlockSemicolon` and `maskSemicolonComment` for machines where `;` starts a comment | Features that scan code text; Macro Engine; Motion Engine; Alert |
 | `MetaMachineMode.js` | Named machine-profile validation, defaults, per-program machine and mill/lathe persistence, Settings fallback, and change notifications | Machine Mode, Alert, Sense, Vision, Chronoblade, Reconstructor |
 | `MetaGCodeDialect.js` | Versioned canonical G-code operations, validated controller bindings, companion-word requirements, built-in profiles, and the live custom-profile registry | Machine Mode, Motion Engine |
-| `MetaHumanFormat.js` | Formatting already-calculated values for UI | Motion Engine and reports |
+| `MetaHumanFormat.js` | Formatting already-calculated values for UI, and the one reader of the `kaijuNC.display` decimal-place settings (`getHumanFormatOptions`) | Motion Engine, Sense, Vision, Chronoblade, Settings page |
+| `MetaSettingDefaults.js` | Setting defaults, read from `package.json` (`getSettingDefault`); code never repeats a default as a literal | Every configuration reader |
+| `MetaPalette.js` | Rapid, cut, cycle and axis colours; the G0/G1 syntax colours in `package.json` are tested against it | Vision, Chronoblade, Sense status bar, Settings pictures |
 | `MetaWebviewSecurity.js` | Random Content-Security-Policy nonces (`makeWebviewNonce`) and JSON that is safe inside a `<script>` element (`escapeScriptJson`) | Every KAIJU webview: Chronoblade, Vision, Orphan Killer, Warpaint, the G-code profile editor, Macro History, KAIJU Settings |
 | `MetaReportSource.js` | Binds a report panel to the program and selected lines it was opened on (`createReportSource`); never falls back to the active editor | Vision, Chronoblade |
 | `MetaModalDefs.json` | Status-group ordering and non-dialect modal definitions | Motion Engine |
@@ -73,7 +75,7 @@ corner. Both moves must be G1/G2/G3 in one plane and work frame. Lathe straight
 moves use X-Z without G18. Sizes are physical (radius) lengths. `,C` beside an
 arc is refused. A refused corner is drawn sharp with a warning.
 
-`createMotionCheck` holds Alert's arc, missing-feed and unapplied-corner checks
+`createMotionCheck` holds Alert's arc, missing-feed, unapplied-corner and tool-change-Z checks
 and follows the passive trace's executed lines, supplied by `MetaExecutionTrace.addTraceObserver`. Callers mask
 protected text first and retain its source offsets; macro evaluation requires
 the relevant execution context. See the data-access contract for returned fields.
@@ -121,7 +123,8 @@ where a machine binds them, unbound in the built-in tables) is kept in
 turns the block's I/J/K into offsets from the start point before the shared
 arc builder and validator run, so both see the same centre.
 Each arc move is also checked with `validateArcGeometry`, the validator behind
-Alert's illegal-arc check, at the same default tolerance (0.001): an arc the
+Alert's illegal-arc check, at the same default tolerance
+(the setting's package.json default): an arc the
 control would reject carries an "Illegal arc: …" warning even when it can still
 be drawn, such as centre offsets whose start and end radii differ.
 

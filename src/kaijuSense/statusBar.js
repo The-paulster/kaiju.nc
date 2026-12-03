@@ -1,6 +1,7 @@
 // Role: render the left-side KAIJU Sense cursor-state status bar. Keep motion
 // interpretation in ../MetaMotionEngine.js and keep hover content in hover.js.
 const vscode = require("vscode");
+const { CUT_COLOR, RAPID_COLOR } = require("../MetaPalette");
 const {
 	advancePathWalk,
 	getModalStateAtLine,
@@ -13,7 +14,7 @@ const { onDidChangeMachineMode } = require("../MetaMachineMode");
 const { onDidChangeExecutionTrace, getExecutionTrace } = require("../MetaExecutionTrace");
 const { createHoverCard, escapeHtml, getHoverStyle } = require("./hoverCard");
 const { getSenseOptions } = require("./options");
-const { getSenseExecution, onDidChangeSelectedOccurrence } = require("./occurrence");
+const { getOccurrencePlace, getSenseExecution, onDidChangeSelectedOccurrence } = require("./occurrence");
 
 const WALK_SLICE_MS = 12;
 const TOOLTIP = "KAIJU Sense modal state at cursor";
@@ -86,7 +87,7 @@ function updateKaijuSenseStatusBar(statusBar, context, retry) {
 	}
 
 	const line = editor.selection.active.line;
-	const { execution, note } = getSenseExecution(editor.document, line);
+	const { execution, occurrence, count, note } = getSenseExecution(editor.document, line);
 	// A line reached only after a long loop: keep the last text until it's ready.
 	if (!advancePathWalk(editor.document, options, "status", execution, WALK_SLICE_MS)) {
 		statusBar.pendingWalk = setTimeout(retry, 0);
@@ -101,7 +102,11 @@ function updateKaijuSenseStatusBar(statusBar, context, retry) {
 		return;
 	}
 
-	statusBar.tooltip = makeModalTooltip(namedState, line, options, note, Boolean(execution));
+	statusBar.tooltip = makeModalTooltip(namedState, options, line, note, {
+		place: getOccurrencePlace(editor.document, line),
+		occurrence,
+		count
+	});
 	statusBar.plainItem.tooltip = statusBar.tooltip;
 
 	// Left-side cursor indicator: this follows program modal state at the caret,
@@ -116,12 +121,12 @@ function updateKaijuSenseStatusBar(statusBar, context, retry) {
 }
 
 // Every active code with its meaning, also when the bar shows codes only.
-function makeModalTooltip(state, line, options, note, executed) {
+function makeModalTooltip(state, options, line, note, stepper) {
 	const card = createHoverCard(getHoverStyle(options.syntaxColoredHoverValues));
 	card.header(`<b>Modal state</b>`, {
 		subtitle: `at the cursor, line ${line + 1}`,
-		note,
-		noteIcon: executed ? "history" : "info"
+		stepper,
+		note
 	});
 	card.rule();
 	const cells = state.modalGroups.map(entry => [
@@ -202,11 +207,11 @@ function hideColoredKaijuSenseStatusBar(statusBar) {
 
 function getModalStatusColor(entry) {
 	if (entry.key === "motion" && entry.code === "G00") {
-		return "#ff8800";
+		return RAPID_COLOR;
 	}
 
 	if (entry.key === "motion") {
-		return "#ffd500";
+		return CUT_COLOR;
 	}
 
 	if (entry.code && entry.code.startsWith("M")) {

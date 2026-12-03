@@ -68,6 +68,45 @@ test('isometric nodes that only coincide on screen are not merged', () => {
   assert.equal(api.findNearbyLabelGroup({ point: { x: 0, y: 0, depth: 50 } }, cells, 1, false), group);
 });
 
+test('3D camera turns SolidWorks-style: the model follows the mouse and the camera stays orthonormal', () => {
+  const api = load(['makeIsoPlane', 'makeIsoCamera', 'makeFreePlane', 'beginIsoRotation', 'rotateIso', 'project'], {
+    isoRevision: 0, planes: {}, projectedPlaneCache: new Map(), updateIsoControl() {}, previewIsoRotation: () => true, render() {}
+  });
+  const dot = (a, b) => a.x * b.x + a.y * b.y + a.z * b.z;
+  for (const lathe of [false, true]) for (const below of [false, true]) {
+    Object.assign(api, { isoLathe: lathe, isoBelow: below, isoCorner: 'pn', isoCamera: undefined });
+    for (const corner of ['pn', 'pn_below']) api.planes['iso_' + corner] = api.makeIsoPlane('pn', lathe, corner.endsWith('below'));
+    const start = api.planes['iso_pn' + (below ? '_below' : '')];
+    const near = { x: start.toward.x * 10, y: start.toward.y * 10, z: start.toward.z * 10 };
+    const before = api.project(near, start);
+    const state = api.beginIsoRotation({ clientX: 0, clientY: 0 });
+    api.rotateIso(state, { clientX: 20, clientY: 0 });
+    assert.ok(api.project(near, api.planes.iso_free).x > before.x, 'drag right: near side moves right');
+    const mid = api.project(near, api.planes.iso_free);
+    api.rotateIso(state, { clientX: 20, clientY: 20 });
+    assert.ok(api.project(near, api.planes.iso_free).y > mid.y, 'drag down: near side moves down');
+    assert.equal(api.isoCorner, 'free');
+    // Tumble well past the pole; the camera never degenerates or mirrors.
+    for (let step = 1; step <= 400; step++) api.rotateIso(state, { clientX: 20 + step * 3, clientY: 20 + step * 5 });
+    const { right: r, up: u, toward: t } = api.isoCamera;
+    for (const [a, b] of [[r, u], [u, t], [t, r]]) near0(dot(a, b));
+    for (const v of [r, u, t]) near0(dot(v, v) - 1);
+    near0(r.y * u.z - r.z * u.y - t.x);
+    near0(r.z * u.x - r.x * u.z - t.y);
+    near0(r.x * u.y - r.y * u.x - t.z);
+  }
+  function near0(value) { assert.ok(Math.abs(value) < 1e-9, `${value} != 0`); }
+});
+
+test('a saved 3D camera is restored only when it is usable', () => {
+  const api = load(['makeIsoCamera', 'readSavedIsoCamera']);
+  assert.equal(api.readSavedIsoCamera(undefined), undefined);
+  assert.equal(api.readSavedIsoCamera({ right: { x: 1, y: 0, z: 0 }, up: { x: 'a', y: 0, z: 1 } }), undefined);
+  assert.equal(api.readSavedIsoCamera({ right: { x: 1, y: 0, z: 0 }, up: { x: 2, y: 0, z: 0 } }), undefined, 'parallel axes');
+  const camera = api.readSavedIsoCamera({ right: { x: 2, y: 0, z: 0 }, up: { x: 0.1, y: 0, z: 3 } });
+  assert.deepEqual([camera.toward.x, camera.toward.y, camera.toward.z], [0, -1, 0]);
+});
+
 test('Isometric can be selected but is not a configured default', () => {
   const { getVisionOptions } = require('../src/kaijuVision/options');
   const doc = makeDocument('G0 X0');

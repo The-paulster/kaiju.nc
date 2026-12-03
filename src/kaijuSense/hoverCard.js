@@ -3,10 +3,12 @@
 // Meta and wording in the tooltip's own module.
 //
 // VS Code keeps only a little HTML in a hover. On a <span> the style must be
-// exactly `color:…;background-color:…;border-radius:…;`, in that order, or it is
-// dropped; tables have no CSS, so cells are spaced with &nbsp;.
+// exactly `color:…;background-color:…;display:inline-block;border-radius:…;`, less
+// any part but in that order, or it is dropped; tables have no CSS, so cells are
+// spaced with &nbsp;.
 const vscode = require("vscode");
 const packageJson = require("../../package.json");
+const { HUNTER_COMMAND, SELECT_COMMAND } = require("./occurrence");
 
 // Each tooltip colour is an editor syntax colour, so X looks the same in both.
 const SYNTAX_SCOPES = Object.freeze({
@@ -28,6 +30,7 @@ const SYNTAX_SCOPES = Object.freeze({
 
 const THEME_COLORS = Object.freeze({
 	dim: "var(--vscode-descriptionForeground)",
+	disabled: "var(--vscode-disabledForeground)",
 	warning: "var(--vscode-editorWarning-foreground)",
 	info: "var(--vscode-editorInfo-foreground)",
 	increased: "var(--vscode-charts-green)",
@@ -56,6 +59,7 @@ function getHoverStyle(colored) {
 // or #rrggbb.
 function createHoverCard({ getColor }) {
 	const blocks = [];
+	const commands = new Set();
 
 	const paint = (html, key) => {
 		const color = THEME_COLORS[key] || getColor(key);
@@ -76,23 +80,65 @@ function createHoverCard({ getColor }) {
 			: "var(--vscode-textCodeBlock-background)";
 		return `<span style="${color ? `color:${color};` : ""}background-color:${background};border-radius:3px;">&nbsp;${escapeHtml(text)}&nbsp;</span>`;
 	};
-	const number = (text, key) => paint(`<samp>${escapeHtml(text)}</samp>`, key);
+	// Centred in `width` digits: a digit is as wide as two of the text's own spaces.
+	const number = (text, key, width = 0) => {
+		const space = "&nbsp;".repeat(Math.max(0, width - text.length));
+		return `${space}${paint(`<samp>${escapeHtml(text)}</samp>`, key)}${space}`;
+	};
+	// VS Code decodes the arguments twice, so a "%" (as in a file name) is escaped.
+	const link = (html, command, argument, title) => {
+		commands.add(command);
+		const query = encodeURIComponent(JSON.stringify([argument]).replace(/%/g, "\\u0025"));
+		return `<a href="command:${command}?${query}" title="${escapeHtml(title)}">${html}</a>`;
+	};
+
+	const softBox = (html, display = "") => `<span style="background-color:var(--vscode-toolbar-hoverBackground);${display}border-radius:4px;">${html}</span>`;
+	// Lines in one soft box.
+	const box = lines => softBox(lines.map(html => `&nbsp;${html}&nbsp;`).join("<br>"), "display:inline-block;");
+	// In the numbers' font, so that it's centred on a number beside it. That font's
+	// spaces are all a digit wide, hence the small ones.
+	const button = html => {
+		const space = `${"<small>".repeat(3)}&nbsp;${"</small>".repeat(3)}`;
+		return `<samp>${softBox(`${space}${html}${space}`)}</samp>`;
+	};
+
+	// The same width at every occurrence, so the arrows stay under the mouse.
+	const renderStepper = ({ place, occurrence, count }) => {
+		const arrow = (name, index, title) => index >= 0 && index < count
+			? card.occurrenceLink(button(card.icon(name)), place, index, title)
+			: button(card.icon(name, "disabled"));
+		const position = number(`${occurrence + 1}/${count}`, undefined, `${count}/${count}`.length);
+		const description = `Occurrence ${occurrence + 1} of ${count}. Open in Macro Hunter`;
+		return [
+			arrow("chevron-left", occurrence - 1, "Previous occurrence"),
+			link(position, HUNTER_COMMAND, place, description),
+			arrow("chevron-right", occurrence + 1, "Next occurrence")
+		].join("&nbsp;");
+	};
 
 	const card = {
 		paint,
 		badge,
 		chip,
 		number,
+		box,
 		dim: html => paint(html, "dim"),
 		icon: (name, key) => paint(`<span class="codicon codicon-${name}"></span>`, key),
+		label: (icon, text) => `${card.icon(icon, "dim")}&nbsp;&nbsp;${card.dim(escapeHtml(text))}&nbsp;&nbsp;`,
 
-		// A badge, then what it is, how it is and a note about the reading.
-		header(badgeHtml, { title, subtitle, note, noteIcon = "info" } = {}) {
+		// Chooses occurrence `index` of the place { uri, version, line, character }.
+		// Without a character the tooltip refreshes by itself.
+		occurrenceLink: (html, place, index, title) => link(html, SELECT_COMMAND, { ...place, occurrence: index }, title),
+
+		// A badge, then what it is, how it is, which occurrence it is of a line
+		// that runs more than once ({ place, occurrence, count }), and a note.
+		header(badgeHtml, { title, subtitle, stepper, note } = {}) {
 			const parts = [
 				badgeHtml,
 				title && `<b>${escapeHtml(title)}</b>`,
 				subtitle && card.dim(escapeHtml(subtitle)),
-				note && `${card.icon(noteIcon, "info")}&nbsp;${card.paint(escapeHtml(note), "info")}`
+				stepper && stepper.count > 1 && renderStepper(stepper),
+				note && `${card.icon("info", "info")}&nbsp;${card.paint(escapeHtml(note), "info")}`
 			].filter(Boolean).join("&nbsp; ");
 			const product = `&nbsp;&nbsp;&nbsp;&nbsp;${card.dim("<small>KAIJU&nbsp;Sense</small>")}`;
 			blocks.push(`<table width="100%"><tr>${renderCell(parts)}${renderCell({ html: product, align: "right" })}</tr></table>`);
@@ -125,7 +171,7 @@ function createHoverCard({ getColor }) {
 				else rows.push([fact]);
 			}
 			return card.table(rows.map(row => row.flatMap((fact, index) => [
-				`${index ? "&nbsp;&nbsp;&nbsp;&nbsp;" : ""}${card.icon(fact.icon, "dim")}&nbsp;&nbsp;${card.dim(escapeHtml(fact.label))}&nbsp;&nbsp;`,
+				`${index ? "&nbsp;&nbsp;&nbsp;&nbsp;" : ""}${card.label(fact.icon, fact.label)}`,
 				{ html: fact.value, colspan: row.length === 1 ? 3 : undefined }
 			])));
 		},
@@ -142,6 +188,7 @@ function createHoverCard({ getColor }) {
 		markdown() {
 			const md = new vscode.MarkdownString();
 			md.supportHtml = true;
+			if (commands.size) md.isTrusted = { enabledCommands: [...commands] };
 			md.appendMarkdown(blocks.join("\n"));
 			return md;
 		}

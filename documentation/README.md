@@ -30,7 +30,7 @@ flowchart TB
 | [Chronoblade](kaiju-chronoblade.md) | Cycle-time report | Motion engine, execution trace, Decomposition line mapping, machine mode |
 | [Decomposition](kaiju-decomposition.md) | Readable execution trace | Macro engine, formatter, text ranges |
 | [Orphan Killer](kaiju-orphan-killer.md) | Macro definition/reference report | Shared macro inspection |
-| [Quick Toggles](kaiju-quick-toggles.md) | Context-menu switches for existing settings | Warpaint and Alert settings |
+| [Quick Toggles](kaiju-quick-toggles.md) | Context-menu switches for existing settings | Alert settings, machine settings |
 | [Rangefinder](kaiju-rangefinder.md) | Tool/N-label selection | Tool model, text ranges |
 | [Reconstructor](kaiju-reconstructor.md) | Document formatting | Its command and options files, machine semicolon and % delimiter defaults |
 | [Sense](kaiju-sense.md) | Live editor hovers, decorations, cursor status | Motion, macro, tool, and text helpers |

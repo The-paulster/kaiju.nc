@@ -1,7 +1,9 @@
 // Shared static macro definition/reference inspection for reports and cautions.
 const { getCommentRanges, getAngleBracketRanges, isInsideRange } = require("./MetaTextRanges");
 const { buildAliasEntries, buildInitialMacroDefaults } = require("./MetaMacroEngine");
-const DEFAULT_IGNORED_MACROS = "1001-";
+const { getSettingDefault } = require("./MetaSettingDefaults");
+
+const DEFAULT_IGNORED_MACROS = getSettingDefault("kaijuNC.orphanKiller.ignoredMacros");
 
 function inspectOrphanMacros(document, options = {}) {
 	const definitions = new Map();

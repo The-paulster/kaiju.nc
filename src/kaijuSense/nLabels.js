@@ -2,6 +2,7 @@
 // label/GOTO hovers, Ctrl+Click target navigation, and related highlights.
 // Keep fork-resolution alerts in fork.js.
 const vscode = require("vscode");
+const { getSettingDefault } = require("../MetaSettingDefaults");
 const { maskProtectedRanges } = require("../MetaTextRanges");
 const { createHoverCard, escapeHtml, getHoverStyle, makeCodeFence } = require("./hoverCard");
 const { areHoverValuesColored } = require("./options");
@@ -180,7 +181,7 @@ function updateSelectionHighlights(editor, decorationTypes) {
 function areLabelReferenceDecorationsEnabled(document) {
 	const config = vscode.workspace.getConfiguration("kaijuNC.sense", document.uri);
 
-	return config.get("labelReferences.enabled", true);
+	return config.get("labelReferences.enabled", getSettingDefault("kaijuNC.sense.labelReferences.enabled"));
 }
 
 function buildLabelReferenceDecorations(document) {
