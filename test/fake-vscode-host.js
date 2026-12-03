@@ -42,7 +42,7 @@ function installFakeHost() {
 	const disposable = () => ({ dispose() {} });
 
 	const host = {
-		registered: { commands: new Map(), hoverProviders: [], definitionProviders: [], formattingProviders: [] },
+		registered: { commands: new Map(), hoverProviders: [], definitionProviders: [], symbolProviders: [], formattingProviders: [] },
 		statusBarItems: [],
 		decorations: new Map(),
 		messages: [],
@@ -76,6 +76,8 @@ function installFakeHost() {
 		Selection,
 		Hover: class Hover { constructor(contents, range) { this.contents = Array.isArray(contents) ? contents : [contents]; this.range = range; } },
 		Location: class Location { constructor(uri, range) { this.uri = uri; this.range = range; } },
+		DocumentSymbol: class DocumentSymbol { constructor(name, detail, kind, range, selectionRange) { Object.assign(this, { name, detail, kind, range, selectionRange, children: [] }); } },
+		SymbolKind: { Module: 1, Key: 19 },
 		TextEdit: { replace: (range, newText) => ({ range, newText }) },
 		ViewColumn: { Active: -1, Beside: -2, One: 1 },
 		StatusBarAlignment: { Left: 1, Right: 2 },
@@ -107,6 +109,10 @@ function installFakeHost() {
 		languages: {
 			registerHoverProvider: (selector, provider) => { host.registered.hoverProviders.push(provider); return disposable(); },
 			registerDefinitionProvider: (selector, provider) => { host.registered.definitionProviders.push(provider); return disposable(); },
+			registerDocumentSymbolProvider: (selector, provider) => {
+				host.registered.symbolProviders.push(provider);
+				return { dispose: () => host.registered.symbolProviders.splice(host.registered.symbolProviders.indexOf(provider), 1) };
+			},
 			registerDocumentFormattingEditProvider: (selector, provider) => { host.registered.formattingProviders.push(provider); return disposable(); },
 			createDiagnosticCollection: () => {
 				const entries = new Map();

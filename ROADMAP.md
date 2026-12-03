@@ -10,7 +10,7 @@ Stages are in intended order. Sizes: **S** small, **M** medium, **L** large.
 - [ ] Codex page for Quick Toggles (S)
 - [ ] GitHub/store page invitation to help make KAIJU work with other machines (S).
   Ask for the control model, a sample program and manual references.
-- [ ] Sticky Scroll showing the current tool and N code (S)
+- [x] Sticky Scroll showing the current tool and N code (S)
   - Optional, and off by default.
   - It needs a symbol list, so the same switch also fills VS Code's Outline and
     Ctrl+Shift+O.

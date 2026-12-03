@@ -138,6 +138,10 @@ Catalog metadata comes from `MetaCannedCycles`; features must not execute its be
   `{ path: trace.executionPath, step, readStep: getPathStep }` as `execution` to
   the cursor reads, after `advancePathWalk(document, options, "status" | "motion",
   execution, budgetMs)` returns true. Only use a path from a trace of the current version;
+- `trace.jumps`, a Map of source line to a Map of target line to count, for every
+  jump taken, and `trace.stopLine`, where the run ended;
+- `readProgramFlow(document)` for the N labels, `GOTO`s and `WHILE` loops as
+  written (`computed` targets have no `targetLine`);
 - `addTraceObserver` to follow the passive run's executed lines;
 - `includeExecutionEntries` for occurrence order;
 - `includePlaybackData` for playback deltas;
@@ -156,6 +160,8 @@ presentation.
 
 ## Tool and display models
 
+- Use `getProgramSections(document, keepLines)` from `MetaProgramSections` for N
+  sections and tool groups; don't rescan for N labels to outline a program.
 - Use `getToolRanges(document)` and `TOOL_COLORS` from `MetaToolModel`; tool
   expressions already use the shared macro engine.
 - Use `MetaHumanFormat` only after calculation. Formatting must never feed back
