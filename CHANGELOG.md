@@ -5,6 +5,7 @@ All notable changes to the "KAIJU.NC" extension will be documented in this file.
 ## [Unreleased]
 
 - **A shorter right-click menu.** Vision and Chronoblade stay at the top and Quick Toggles at the bottom. Reconstructor, Alias and Rangefinder are now under **KAIJU Edit**; Macro Hunter, Decomposition and Orphan Killer under **KAIJU Inspect**; machines under **KAIJU Machine**; and Codex, Settings and File Settings under **KAIJU More**. Shortcuts are unchanged.
+- **Sticky tool and N code** (off by default): keeps the tool and N code you're in pinned above the program while you scroll, through VS Code's Sticky Scroll, and lists them in Outline and Ctrl+Shift+O. Turn on `kaijuNC.sense.stickySections.enabled`. An N line just before a tool change belongs to the new tool.
 - **Macro Hunter** has a **Change** column: how much each macro changed since the line executed just before. The green and red values still compare with the line's previous occurrence.
 - **New warning: tool change too low.** Set **Lowest tool change Z** on the machine page (Machine tab) and Alert cautions on any tool change run below it. Switch it with **Quick Toggles > Tool Change Z Alerts** (`kaijuNC.alerts.toolChangeZ.enabled`). Nothing is checked until the machine has a Z.
 - **Sense tooltips are easier to read.** Motion, macro, N-label, GOTO and bottom-bar tooltips now have a coloured badge, separate blocks and aligned columns. X, Y, Z, C, F, S and R have the colours they have in the editor, including ones you've customised, and adapt to light and high-contrast themes.

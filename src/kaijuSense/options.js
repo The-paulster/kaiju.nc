@@ -38,6 +38,11 @@ function areHoverValuesColored(document) {
 	return vscode.workspace.getConfiguration("kaijuNC.sense", document.uri).get("syntaxColoredHoverValues", getSettingDefault("kaijuNC.sense.syntaxColoredHoverValues"));
 }
 
+// Window-scoped: VS Code has one symbol provider for every program.
+function areStickySectionsEnabled() {
+	return vscode.workspace.getConfiguration("kaijuNC.sense").get("stickySections.enabled", getSettingDefault("kaijuNC.sense.stickySections.enabled"));
+}
+
 function getModalNames(value) {
 	if (!value || typeof value !== "object" || Array.isArray(value)) {
 		return {};
@@ -75,6 +80,7 @@ function clampNumber(value, min, max) {
 
 module.exports = {
 	areHoverValuesColored,
+	areStickySectionsEnabled,
 	getSenseOptions,
 	getModalNames,
 	normalizeModalCode

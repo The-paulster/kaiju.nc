@@ -156,6 +156,11 @@ const GUIDE = {
 	"kaijuNC.chronoblade.hideZeroTimeLabels": { title: "Hide zero-time labels", summary: "Hides report labels whose time is zero." },
 	"kaijuNC.chronoblade.significantFiguresOnly": { title: "Significant figures only", summary: "Shows times without trailing zeros." },
 	"kaijuNC.sense.enabled": { title: "Sense", core: true, summary: "Hovers over moves and macros, N-label links and the modal status on the left of the bottom bar." },
+	"kaijuNC.sense.stickySections.enabled": {
+		title: "Sticky tool and N code", core: true,
+		summary: "Keeps the tool and N code you're in pinned at the top of the editor while you scroll, which helps in long CAM programs. It uses VS Code's own Sticky Scroll, so that must be on too (it is by default). The same list fills Outline and Ctrl+Shift+O.",
+		example: "T0202 (FINISH TURN)\nN200 (PROFILE)   ← stay in view while the moves scroll under them"
+	},
 	"kaijuNC.sense.statusBarVerbose": { title: "Explain modal codes", summary: "Shows \"G00 (Rapid)\" instead of just \"G00\" in the bottom bar.", picture: "statusBar" },
 	"kaijuNC.sense.syntaxColoredHoverValues": { title: "Colour tooltips", summary: "Colours X, Y, Z, F, S and codes in Sense tooltips like the editor does. Off keeps the same layout in plain text." },
 	"kaijuNC.sense.statusBarSyntaxColors": { title: "Colour modal codes", summary: "Colours the modal codes in the bottom bar like the editor does.", picture: "statusBar" },

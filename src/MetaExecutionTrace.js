@@ -398,6 +398,7 @@ function startExecutionTrace(document, options = {}) {
 	let stopReason = "complete";
 	let arrivedByJump = false;
 	let pausedAtStep = -1;
+	const jumps = new Map();
 	const lineCount = document.lineCount;
 
 	// Runs until done (true), or until the time budget is used (false).
@@ -475,6 +476,7 @@ function startExecutionTrace(document, options = {}) {
 				}
 
 				arrivedByJump = control.nextLine !== undefined;
+				if (arrivedByJump) recordJump(jumps, lineNumber, control.nextLine);
 				lineNumber = control.nextLine === undefined ? lineNumber + 1 : control.nextLine;
 			}
 		} catch (error) {
@@ -494,6 +496,8 @@ function startExecutionTrace(document, options = {}) {
 			blockDelete,
 			steps,
 			stopReason,
+			stopLine: Math.min(lineNumber, lineCount - 1),
+			jumps,
 			status: stopReason === "complete" ? (context.assumptions.size ? "assumed" : "ready") : stopReason,
 			lineMacroHistories: context.lineMacroHistories,
 			...(traceOptions.includePlaybackData ? { initialMacroValues } : {}),
@@ -504,6 +508,14 @@ function startExecutionTrace(document, options = {}) {
 	}
 
 	return { advance, finish };
+}
+
+// Counts every jump taken (GOTO, WHILE exit, END, a skipped branch): a Map of
+// source line to a Map of target line to count.
+function recordJump(jumps, lineNumber, targetLine) {
+	let targets = jumps.get(lineNumber);
+	if (!targets) jumps.set(lineNumber, targets = new Map());
+	targets.set(targetLine, (targets.get(targetLine) || 0) + 1);
 }
 
 // The executed lines in order, small enough to keep for a million steps. Each
@@ -1310,6 +1322,42 @@ function buildLabelMap(document, maskedLines = getMaskedLines(document)) {
 	return labels;
 }
 
+// The program's N labels, GOTOs and WHILE loops as written, read the way an
+// execution reads them. `labels` has every N line, repeated numbers included;
+// `gotos` give the line a fixed target resolves to (undefined when missing).
+function readProgramFlow(document) {
+	const blockDelete = getBlockDeleteEnabled(document);
+	const maskedLines = blockDelete ? getMaskedLines(document).map(maskDeletedBlock) : getMaskedLines(document);
+	const targets = buildLabelMap(document, maskedLines);
+	const labels = [];
+	const gotos = [];
+	const loops = [];
+	for (let lineNumber = 0; lineNumber < maskedLines.length; lineNumber++) {
+		const codeLine = maskedLines[lineNumber];
+		const label = codeLine.match(/^\s*N(\d+)/i);
+		if (label) labels.push({ lineNumber, number: String(Number(label[1])), text: `N${label[1]}` });
+		const { ifGoto, gotoTarget, whileStart } = getLineSyntax({}, lineNumber, codeLine);
+		if (gotoTarget !== undefined) {
+			const computed = !/^\d+$/.test(gotoTarget);
+			gotos.push({
+				lineNumber,
+				target: computed ? gotoTarget : String(Number(gotoTarget)),
+				computed,
+				condition: ifGoto && ifGoto.condition,
+				targetLine: computed ? undefined : targets.get(String(Number(gotoTarget)))
+			});
+		} else if (whileStart) {
+			loops.push({
+				lineNumber,
+				condition: whileStart.condition,
+				doNumber: whileStart.doNumber,
+				endLine: findMatchingEnd(document, lineNumber, whileStart.doNumber, maskedLines)
+			});
+		}
+	}
+	return { codeLines: maskedLines, labels, gotos, loops };
+}
+
 function resolveGoto(target, lineNumber, context) {
 	if (/^\d+$/.test(target)) {
 		return { target, targetLine: resolveTargetLabel(target, lineNumber, context) };
@@ -1420,6 +1468,7 @@ function clampNumber(value, fallback, min) {
 module.exports = {
 	getPathStep,
 	getLineOccurrence,
+	readProgramFlow,
 	registerExecutionTrace,
 	scheduleExecutionTrace,
 	getExecutionTrace,

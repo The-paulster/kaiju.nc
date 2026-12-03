@@ -55,6 +55,12 @@ flowchart TD
 	sense --> senseFork[kaijuSense/fork.js]
 	sense --> senseMacroHistory[kaijuSense/macroHistory.js]
 	sense --> senseOccurrence
+	sense --> senseOutline[kaijuSense/outline.js]
+	senseOutline --> programSections[MetaProgramSections.js]
+	senseOutline --> senseOptions
+	programSections --> trace
+	programSections --> tool
+	programSections --> text
 	senseMacro --> text[MetaTextRanges.js]
 	senseMacro --> macro[MetaMacroEngine.js]
 	senseTool --> tool[MetaToolModel.js]
@@ -243,7 +249,7 @@ flowchart LR
 
 	entryModules["extension.js"]
 	featureModules["kaijuSense/<br/>kaijuAlert/<br/>kaijuReconstructor/<br/>kaijuChronoblade/<br/>kaijuVision/<br/>kaijuDecomposition/<br/>kaijuMachineMode/<br/>kaijuTrace/<br/>kaijuRangefinder/<br/>kaijuAlias/<br/>kaijuOrphanKiller/<br/>kaijuWarpaint/<br/>kaijuQuickToggles/<br/>kaijuCodex/"]
-	metaModules["MetaMotionEngine.js<br/>MetaExecutionTrace.js<br/>MetaMachineMode.js<br/>MetaGCodeDialect.js<br/>MetaCannedCycles/<br/>MetaMacroEngine.js<br/>MetaToolModel.js<br/>MetaHumanFormat.js<br/>MetaWebviewSecurity.js<br/>MetaReportSource.js<br/>MetaModalDefs.json"]
+	metaModules["MetaMotionEngine.js<br/>MetaExecutionTrace.js<br/>MetaMachineMode.js<br/>MetaGCodeDialect.js<br/>MetaCannedCycles/<br/>MetaMacroEngine.js<br/>MetaToolModel.js<br/>MetaProgramSections.js<br/>MetaHumanFormat.js<br/>MetaWebviewSecurity.js<br/>MetaReportSource.js<br/>MetaModalDefs.json"]
 	utilityModules["MetaTextRanges.js"]
 
 	entry --> entryModules

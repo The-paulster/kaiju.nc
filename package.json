@@ -779,6 +779,12 @@
             "description": "Show inline reference markers after N labels targeted by GOTO statements.",
             "scope": "resource"
           },
+          "kaijuNC.sense.stickySections.enabled": {
+            "type": "boolean",
+            "default": false,
+            "description": "Keep the current tool and N code pinned above the program while scrolling, using VS Code's Sticky Scroll (Editor > Sticky Scroll must be on). Also lists them in Outline and Go to Symbol in Editor (Ctrl+Shift+O).",
+            "scope": "window"
+          },
           "kaijuNC.sense.statusBarVerbose": {
             "type": "boolean",
             "default": true,
