@@ -43,8 +43,11 @@ Cycle names and authored words come from the selected dialect bindings. Lathe G7
   `G12.1 (Polar interpolation on)` until its dialect-owned cancel command.
 - Profile-bound `M45` appears as `M45 (C-axis mode on)` until `M46` cancels
   that mode. Polar interpolation and C-axis engagement have separate entries.
-- Motion hover entry words are found and resolved through `MetaMotionEngine`
-  (`parseWords`, `getMotionCodeForGCode`); Sense does not use a literal
+- A G or M word without a motion hover gets its definition: its name on this machine and,
+  when its operation has a `codexTopic`, a link that runs `kaijuNC.codex`. M codes with no
+  row in the bindings come from `MetaGCodeDialect.FIXED_CODES`.
+- Hovered words are found and resolved through `MetaMotionEngine` (`readCodeWords`, so a
+  call's arguments aren't taken for codes, and `getMotionCodeForGCode`); Sense does not use a literal
   `G0`-through-`G3` recognizer.
 
 ## Tooltips
@@ -71,8 +74,8 @@ writes tooltip HTML.
 - VS Code caps a hover at about 250 px. Warnings come first and facts are packed
   two to a row, so a full arc fits.
 - The header of a line that runs more than once has a stepper, `‹ 1/12 ›`. Its
-  links run only the two internal commands registered in `occurrence.js`, the only
-  ones the hover is trusted with: one chooses an occurrence, the other opens Macro
+  links run only the two internal commands registered in `occurrence.js`, and a
+  definition's link only `kaijuNC.codex`; a hover is trusted with no others: one chooses an occurrence, the other opens Macro
   Hunter on the line. A hover is static, so after a choice the command moves the
   caret to the hovered word and shows the hover again; VS Code refreshes the status
   tooltip itself. A choice carries the document version and does nothing after an edit.

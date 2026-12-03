@@ -723,6 +723,24 @@ function readMotionWords(codeLine, macroValues, macroAliases, options) {
 	return withoutMachineCommandBlock(withoutCallArguments(parseWords(codeLine, macroValues, macroAliases), options), options);
 }
 
+// A block's G and M words, for saying what each means on this machine: the word, the
+// operations it has in this block, and whether it's one of the machine's own commands.
+// Words that are a call's or a command's arguments aren't codes.
+function readCodeWords(codeLine, options) {
+	if (getMotionProfileError(options)) return [];
+	const isCode = word => (word.letter === "G" || word.letter === "M") && Number.isFinite(word.value);
+	const words = parseWords(codeLine);
+	const commands = new Set(getMachineCommandWords(words, options));
+	const read = readMotionWords(codeLine, undefined, undefined, options).filter(isCode);
+	const at = new Map(read.map(word => [word.start, word]));
+	return words.filter(word => isCode(word) && (commands.has(word) || at.has(word.start)))
+		.map(word => ({
+			word,
+			machineCommand: commands.has(word),
+			operations: resolveGCodeOperations(words, options).filter(match => match.word === word).map(match => match.operation)
+		}));
+}
+
 const MACRO_CALL_OPERATIONS = new Set([G_CODE_OPERATIONS.MACRO_CALL, G_CODE_OPERATIONS.MODAL_MACRO_CALL, G_CODE_OPERATIONS.BLOCK_MACRO_CALL]);
 
 // Words after G65 or G66 are arguments: an F there sets no feed, a T no tool.
@@ -4634,6 +4652,7 @@ module.exports = {
 	advancePathWalk,
 	noteDocumentEdit,
 	getMotionCodeForGCode,
+	readCodeWords,
 	getMotionCode,
 	analyzeArcAtLine,
 	analyzeArcsInDocument,

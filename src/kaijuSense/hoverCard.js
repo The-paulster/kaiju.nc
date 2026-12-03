@@ -10,6 +10,8 @@ const vscode = require("vscode");
 const packageJson = require("../../package.json");
 const { HUNTER_COMMAND, SELECT_COMMAND } = require("./occurrence");
 
+const CODEX_COMMAND = "kaijuNC.codex";
+
 // Each tooltip colour is an editor syntax colour, so X looks the same in both.
 const SYNTAX_SCOPES = Object.freeze({
 	rapid: "keyword.motion.rapid.gcode",
@@ -129,6 +131,8 @@ function createHoverCard({ getColor }) {
 		// Chooses occurrence `index` of the place { uri, version, line, character }.
 		// Without a character the tooltip refreshes by itself.
 		occurrenceLink: (html, place, index, title) => link(html, SELECT_COMMAND, { ...place, occurrence: index }, title),
+
+		codexLink: (html, topic) => link(html, CODEX_COMMAND, topic, "Open the Codex page"),
 
 		// A badge, then what it is, how it is, which occurrence it is of a line
 		// that runs more than once ({ place, occurrence, count }), and a note.

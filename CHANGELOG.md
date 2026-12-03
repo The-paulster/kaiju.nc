@@ -40,6 +40,7 @@ All notable changes to the "KAIJU.NC" extension will be documented in this file.
   - After `G80` the bar shows the motion mode the next move uses, instead of `G80`.
   - Codes that were named wrongly are gone or renamed: lathe `G07`, `G08`, `G68` and `G69`, `G90.1` and `G91.1` where the machine doesn't have them, and `G61`/`G64` on mills. `G41.1` and `G42.1` count as compensation only on a machine you've bound them on (LinuxCNC).
 - **Name a machine's codes.** A **Name** beside each code on the machine page's **Controls** and **Cycles** tabs is what the bottom bar calls it on that machine. `kaijuNC.sense.modalNames` still works for codes the machine has no name for.
+- **Hover a code for its definition.** Any `G` or `M` code that isn't a move shows what it is on this machine, by your own name if it has one, and links to its Codex page if there is one.
 - **Ctrl+Click a call** to open what it calls: `M98`, `G65` and `G66` go to the program, in the same file, its folder or the subprogram folder, and `M98 H21` to the N block.
 - **Quick Toggles has a Codex page**, with how Block Delete works.
 - `G10 L2` no longer cancels a `G52` or `G92` shift that is on.

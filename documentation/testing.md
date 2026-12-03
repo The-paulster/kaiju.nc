@@ -40,6 +40,7 @@ Some suites deserve a note:
   `skip-moves.test.js` covers G31, and touches in its comment, in every motion consumer.
 - `sense-bar.test.js` checks the bar's codes against the bindings and against the system
   variables (`#4001`…) the engine gives, line by line on every example.
+- `code-definitions.test.js` covers hover definitions and their Codex links.
 - `feed-modes.test.js` covers inverse time feed (G93) and threading (G32/G33).
 - `reference-returns.test.js` covers G27 to G30 and the machine's reference positions, and
   G50/G92 position setting; its cases follow the Mitsubishi manuals' descriptions.

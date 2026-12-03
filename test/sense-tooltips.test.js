@@ -45,7 +45,7 @@ const ALLOWED_STYLE = /^(color:(#[0-9a-fA-F]+|var\(--vscode(-[a-zA-Z0-9]+)+\));)
 const ALLOWED_CLASS = /^codicon codicon-[a-z-]+$/;
 const ALLOWED_TAGS = new Set(["table", "tr", "td", "span", "b", "small", "samp", "hr", "br", "a"]);
 const ALLOWED_ATTRIBUTES = new Set(["align", "colspan", "width", "style", "class", "href", "title"]);
-const COMMANDS = ["kaijuNC.sense.selectOccurrence", "kaijuNC.sense.openMacroHunter"];
+const COMMANDS = ["kaijuNC.sense.selectOccurrence", "kaijuNC.sense.openMacroHunter", "kaijuNC.codex"];
 
 // VS Code decodes a command's arguments twice.
 const getLinks = md => [...md.value.matchAll(/<a href="command:([^?"]*)\?([^"]*)" title="([^"]*)">/g)]
@@ -105,6 +105,8 @@ test("every tooltip uses only what VS Code renders, in colour and without", asyn
 		const document = await open(MILL, "mill", 14);
 		const targets = [["G00 X0", "G00"], ["G01 X10", "G01"], ["G03 X20", "G03"], ["G03 X100", "G03"], ["G53 G00", "G00"], ["G01 X[", "G01"], ["G01 X[", "#110"], ["G01 X[", "#100"], ["IF [#110", "GOTO"], ["N300", "N300"]];
 		for (const [line, text] of targets) assertRenders(await hoverAt(document, lineOf(document, line), text));
+		assertRenders(await hoverAt(await open("G90 G81 X1. Z-5. R1.\nM30"), 0, "G81"));
+		await host.showEditor(document, 14);
 		const modal = host.statusBarItems.find(item => item.visible && item.tooltip && /Modal state/.test(item.tooltip.value));
 		assertRenders(modal.tooltip);
 		const { buildSelectionHighlightDecorations } = require("../src/kaijuSense/nLabels");

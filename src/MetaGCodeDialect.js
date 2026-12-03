@@ -96,7 +96,7 @@ const G_CODE_OPERATION_DEFINITIONS = Object.freeze({
 	// A straight feed move whose F is the lead, per revolution in any feed mode.
 	[G_CODE_OPERATIONS.MOTION_THREADING]: operationDefinition({ motionCode: 1, statusGroup: "motion", label: "Threading" }),
 	// A feed move for its own block only, which a probe can stop early.
-	[G_CODE_OPERATIONS.MOTION_SKIP]: operationDefinition({ motionCode: 1, oneBlock: true, label: "Skip move (probing)", support: "Drawn to its touch or end" }),
+	[G_CODE_OPERATIONS.MOTION_SKIP]: operationDefinition({ motionCode: 1, oneBlock: true, label: "Skip move (probing)", support: "Drawn to its touch or end", codexTopic: "subprograms" }),
 	[G_CODE_OPERATIONS.DISTANCE_ABSOLUTE]: operationDefinition({ statusGroup: "distanceMode", label: "Absolute" }),
 	[G_CODE_OPERATIONS.DISTANCE_INCREMENTAL]: operationDefinition({ statusGroup: "distanceMode", label: "Incremental" }),
 	// G90.1/G91.1 on LinuxCNC and Mach: whether I/J/K name the arc centre itself
@@ -108,12 +108,12 @@ const G_CODE_OPERATION_DEFINITIONS = Object.freeze({
 	[G_CODE_OPERATIONS.FEED_PER_MINUTE]: operationDefinition({ statusGroup: "feedMode", label: "Feed/min" }),
 	[G_CODE_OPERATIONS.FEED_PER_REVOLUTION]: operationDefinition({ statusGroup: "feedMode", label: "Feed/rev" }),
 	[G_CODE_OPERATIONS.FEED_INVERSE_TIME]: operationDefinition({ statusGroup: "feedMode", label: "Inverse time feed" }),
-	[G_CODE_OPERATIONS.CYCLE_RETURN_INITIAL]: operationDefinition({ statusGroup: "cannedCycleReturn", label: "Initial-plane return" }),
-	[G_CODE_OPERATIONS.CYCLE_RETURN_R]: operationDefinition({ statusGroup: "cannedCycleReturn", label: "R-plane return" }),
+	[G_CODE_OPERATIONS.CYCLE_RETURN_INITIAL]: operationDefinition({ statusGroup: "cannedCycleReturn", label: "Initial-plane return", codexTopic: "cannedCycles" }),
+	[G_CODE_OPERATIONS.CYCLE_RETURN_R]: operationDefinition({ statusGroup: "cannedCycleReturn", label: "R-plane return", codexTopic: "cannedCycles" }),
 	[G_CODE_OPERATIONS.PLANE_XY]: operationDefinition({ statusGroup: "plane", label: "X-Y plane" }),
 	[G_CODE_OPERATIONS.PLANE_XZ]: operationDefinition({ statusGroup: "plane", label: "X-Z plane" }),
 	[G_CODE_OPERATIONS.PLANE_YZ]: operationDefinition({ statusGroup: "plane", label: "Y-Z plane" }),
-	[G_CODE_OPERATIONS.CYCLE_CANCEL]: operationDefinition({ statusGroup: "cycle", statusOff: true, label: "Cycle cancel" }),
+	[G_CODE_OPERATIONS.CYCLE_CANCEL]: operationDefinition({ statusGroup: "cycle", statusOff: true, label: "Cycle cancel", codexTopic: "cannedCycles" }),
 	[G_CODE_OPERATIONS.SPINDLE_CSS]: operationDefinition({ statusGroup: "spindleSpeedMode", label: "CSS" }),
 	[G_CODE_OPERATIONS.SPINDLE_FIXED_RPM]: operationDefinition({ statusGroup: "spindleSpeedMode", label: "Fixed RPM" }),
 	[G_CODE_OPERATIONS.SPINDLE_RPM_LIMIT]: operationDefinition({ statusGroup: "speedLimit", label: "Spindle limit", sharesCodeWith: G_CODE_OPERATIONS.POSITION_SET }),
@@ -150,16 +150,16 @@ const G_CODE_OPERATION_DEFINITIONS = Object.freeze({
 	[G_CODE_OPERATIONS.PATH_CUTTING]: operationDefinition({ statusGroup: "pathControl", label: "Cutting mode" }),
 	[G_CODE_OPERATIONS.DWELL]: operationDefinition({ label: "Dwell" }),
 	[G_CODE_OPERATIONS.MACHINE_COORDINATE]: operationDefinition({ label: "Machine coordinates (this block)" }),
-	[G_CODE_OPERATIONS.REFERENCE_RETURN]: operationDefinition({ label: "Reference return (via intermediate point)" }),
-	[G_CODE_OPERATIONS.REFERENCE_RETURN_OTHER]: operationDefinition({ label: "2nd, 3rd or 4th reference return (via intermediate point)" }),
-	[G_CODE_OPERATIONS.RETURN_FROM_REFERENCE]: operationDefinition({ label: "Return from reference (via intermediate point)" }),
-	[G_CODE_OPERATIONS.REFERENCE_CHECK]: operationDefinition({ label: "Reference position check", support: "Drawn, not checked" }),
+	[G_CODE_OPERATIONS.REFERENCE_RETURN]: operationDefinition({ label: "Reference return (via intermediate point)", codexTopic: "machineMode" }),
+	[G_CODE_OPERATIONS.REFERENCE_RETURN_OTHER]: operationDefinition({ label: "2nd, 3rd or 4th reference return (via intermediate point)", codexTopic: "machineMode" }),
+	[G_CODE_OPERATIONS.RETURN_FROM_REFERENCE]: operationDefinition({ label: "Return from reference (via intermediate point)", codexTopic: "machineMode" }),
+	[G_CODE_OPERATIONS.REFERENCE_CHECK]: operationDefinition({ label: "Reference position check", support: "Drawn, not checked", codexTopic: "machineMode" }),
 	// Non-motion blocks. G52/G92 shift the work frames; the transforms and calls
 	// are recognised but not simulated yet, and moves made while a transform is
 	// on are reported as drawn without it.
 	[G_CODE_OPERATIONS.LOCAL_COORDINATE_SHIFT]: operationDefinition({ label: "Local coordinate shift", nonMotion: true }),
 	// Only a block with an axis word: the same code with S alone is the spindle limit.
-	[G_CODE_OPERATIONS.POSITION_SET]: operationDefinition({ label: "Position set (coordinate system setting)", nonMotion: true, needsAxisWord: "XYZABCUVWH", sharesCodeWith: G_CODE_OPERATIONS.SPINDLE_RPM_LIMIT }),
+	[G_CODE_OPERATIONS.POSITION_SET]: operationDefinition({ label: "Position set (coordinate system setting)", nonMotion: true, needsAxisWord: "XYZABCUVWH", sharesCodeWith: G_CODE_OPERATIONS.SPINDLE_RPM_LIMIT, codexTopic: "machineMode" }),
 	[G_CODE_OPERATIONS.ROTATION_ON]: operationDefinition({ statusGroup: "rotation", label: "Coordinate rotation on", nonMotion: true, transform: "rotation", transformOn: true, support: "Recognised" }),
 	[G_CODE_OPERATIONS.ROTATION_OFF]: operationDefinition({ statusGroup: "rotation", statusOff: true, label: "Coordinate rotation off", nonMotion: true, transform: "rotation", transformOn: false, support: "Recognised" }),
 	[G_CODE_OPERATIONS.SCALING_ON]: operationDefinition({ statusGroup: "scaling", label: "Scaling on", nonMotion: true, transform: "scaling", transformOn: true, support: "Recognised" }),
@@ -168,12 +168,12 @@ const G_CODE_OPERATION_DEFINITIONS = Object.freeze({
 	[G_CODE_OPERATIONS.MIRROR_OFF]: operationDefinition({ statusGroup: "mirror", statusOff: true, label: "Mirror image off", nonMotion: true, transform: "mirror", transformOn: false, support: "Recognised" }),
 	[G_CODE_OPERATIONS.POLAR_COORDINATES_ON]: operationDefinition({ statusGroup: "polarCoordinates", label: "Polar coordinates on", nonMotion: true, transform: "polarCoordinates", transformOn: true, support: "Recognised" }),
 	[G_CODE_OPERATIONS.POLAR_COORDINATES_OFF]: operationDefinition({ statusGroup: "polarCoordinates", statusOff: true, label: "Polar coordinates off", nonMotion: true, transform: "polarCoordinates", transformOn: false, support: "Recognised" }),
-	[G_CODE_OPERATIONS.SUBPROGRAM_CALL]: operationDefinition({ wordLetter: "M", label: "Subprogram call", nonMotion: true, notSimulated: "call", support: "Followed in Trace" }),
-	[G_CODE_OPERATIONS.MACRO_CALL]: operationDefinition({ label: "Macro call", nonMotion: true, notSimulated: "call", support: "Followed in Trace" }),
-	[G_CODE_OPERATIONS.MODAL_MACRO_CALL]: operationDefinition({ statusGroup: "modalMacro", label: "Modal macro call (after each move)", nonMotion: true, notSimulated: "call", support: "Followed in Trace" }),
-	[G_CODE_OPERATIONS.BLOCK_MACRO_CALL]: operationDefinition({ statusGroup: "modalMacro", label: "Modal macro call (each block)", nonMotion: true, notSimulated: "call", support: "Followed in Trace" }),
-	[G_CODE_OPERATIONS.MODAL_MACRO_CANCEL]: operationDefinition({ statusGroup: "modalMacro", statusOff: true, label: "Modal macro call off", support: "Followed in Trace" }),
-	[G_CODE_OPERATIONS.COORDINATE_SETTING]: operationDefinition({ label: "Coordinate setting" }),
+	[G_CODE_OPERATIONS.SUBPROGRAM_CALL]: operationDefinition({ wordLetter: "M", label: "Subprogram call", nonMotion: true, notSimulated: "call", support: "Followed in Trace", codexTopic: "subprograms" }),
+	[G_CODE_OPERATIONS.MACRO_CALL]: operationDefinition({ label: "Macro call", nonMotion: true, notSimulated: "call", support: "Followed in Trace", codexTopic: "subprograms" }),
+	[G_CODE_OPERATIONS.MODAL_MACRO_CALL]: operationDefinition({ statusGroup: "modalMacro", label: "Modal macro call (after each move)", nonMotion: true, notSimulated: "call", support: "Followed in Trace", codexTopic: "subprograms" }),
+	[G_CODE_OPERATIONS.BLOCK_MACRO_CALL]: operationDefinition({ statusGroup: "modalMacro", label: "Modal macro call (each block)", nonMotion: true, notSimulated: "call", support: "Followed in Trace", codexTopic: "subprograms" }),
+	[G_CODE_OPERATIONS.MODAL_MACRO_CANCEL]: operationDefinition({ statusGroup: "modalMacro", statusOff: true, label: "Modal macro call off", support: "Followed in Trace", codexTopic: "subprograms" }),
+	[G_CODE_OPERATIONS.COORDINATE_SETTING]: operationDefinition({ label: "Coordinate setting", codexTopic: "machineMode" }),
 	[G_CODE_OPERATIONS.WORK_COORDINATE_1]: operationDefinition({ statusGroup: "coordinateSystem", label: "Work coordinate system 1", coordinateSystem: "G54" }),
 	[G_CODE_OPERATIONS.WORK_COORDINATE_2]: operationDefinition({ statusGroup: "coordinateSystem", label: "Work coordinate system 2", coordinateSystem: "G55" }),
 	[G_CODE_OPERATIONS.WORK_COORDINATE_3]: operationDefinition({ statusGroup: "coordinateSystem", label: "Work coordinate system 3", coordinateSystem: "G56" }),
@@ -537,6 +537,17 @@ function getPreferredGCodeBinding(operation, options = {}) {
 	return candidate ? Object.freeze({ operation, ...candidate }) : undefined;
 }
 
+// M codes KAIJU reads the same on every machine, for display: they have no row in
+// the binding tables.
+const FIXED_CODES = Object.freeze({
+	M0: Object.freeze({ label: "Program stop" }),
+	M1: Object.freeze({ label: "Optional stop" }),
+	M2: Object.freeze({ label: "Program end" }),
+	M6: Object.freeze({ label: "Tool change" }),
+	M30: Object.freeze({ label: "Program end and rewind" }),
+	M99: Object.freeze({ label: "Subprogram return", codexTopic: "subprograms" })
+});
+
 const CODE_NAME_LENGTH = 60;
 
 // A machine's own names for its codes, by operation. A name that can't be used is
@@ -706,6 +717,7 @@ function validateProfiles(profiles) {
 }
 
 module.exports = {
+	FIXED_CODES,
 	CODE_NAME_LENGTH,
 	normalizeCodeNames,
 	STANDARD_WORK_OFFSET_TARGETS,
