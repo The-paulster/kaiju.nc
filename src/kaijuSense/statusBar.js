@@ -2,6 +2,7 @@
 // interpretation in ../MetaMotionEngine.js and keep hover content in hover.js.
 const vscode = require("vscode");
 const { CUT_COLOR, RAPID_COLOR } = require("../MetaPalette");
+const { G_CODE_OPERATIONS } = require("../MetaGCodeDialect");
 const {
 	advancePathWalk,
 	getModalStateAtLine,
@@ -206,7 +207,7 @@ function hideColoredKaijuSenseStatusBar(statusBar) {
 }
 
 function getModalStatusColor(entry) {
-	if (entry.key === "motion" && entry.code === "G00") {
+	if (entry.key === "motion" && entry.operation === G_CODE_OPERATIONS.MOTION_RAPID) {
 		return RAPID_COLOR;
 	}
 

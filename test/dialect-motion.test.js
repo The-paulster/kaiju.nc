@@ -351,9 +351,12 @@ test("Vision resets C to zero on M46 before subsequent turning moves", () => {
 	assert.equal(sourceResult.positionEvents[0].point.x, 200);
 });
 
-test("dialect-owned status groups do not duplicate word meanings", () => {
-	for (const key of ["distanceMode", "feedMode", "cannedCycleReturn", "plane", "spindleSpeedMode", "speedLimit"]) {
-		assert.deepEqual(modalDefinitions.find(group => group.key === key).codes, {});
+test("status groups only have an order: every code's meaning is the dialect's", () => {
+	for (const group of modalDefinitions) assert.deepEqual(Object.keys(group), ["key", "order"]);
+	const groups = new Set(modalDefinitions.map(group => group.key));
+	for (const [operation, { statusGroup, label }] of Object.entries(dialect.G_CODE_OPERATION_DEFINITIONS)) {
+		assert.ok(label, operation);
+		if (statusGroup) assert.ok(groups.has(statusGroup), operation);
 	}
 });
 

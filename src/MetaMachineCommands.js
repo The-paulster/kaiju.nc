@@ -3,15 +3,13 @@
 // format and which words of a block are a command. Nothing here knows what a
 // command does.
 const { evaluateNumericExpression, readMacroToken, readNumericValueToken } = require("./MetaMacroEngine");
-const { G_CODE_OPERATION_DEFINITIONS } = require("./MetaGCodeDialect");
-const STATUS_MODAL_GROUPS = require("./MetaModalDefs.json");
+const { getOperationLabel } = require("./MetaGCodeDialect");
 
 const MAX_LIST_LENGTH = 1000;
 const NO_CODES = Object.freeze([]);
-// Fixed meanings outside the binding tables and MetaModalDefs.json.
+// Fixed meanings outside the binding tables.
 const CORE_G_CODES = new Set([0, 1, 2, 3, 4, 10, 28, 30, 44, 46, 52, 53, 65, 66, 66.1, 67, 92]);
 const CORE_M_CODES = new Set([0, 1, 2, 6, 30, 97, 98, 99]);
-const CORE_MODAL_CODES = new Set(STATUS_MODAL_GROUPS.flatMap(group => Object.keys(group.codes).map(code => `${group.letter}${Number(code)}`)));
 
 // "g0325, M25" -> ["G325", "M25"]. Throws on anything that isn't a G or M code.
 function parseMachineCommandCodes(value) {
@@ -36,11 +34,11 @@ function checkMachineCommandCodes(value, { gCodeProfile, machineMode } = {}) {
 		for (const mode of gCodeProfile ? modes : []) {
 			for (const [operation, binding] of Object.entries(gCodeProfile.bindings[mode])) {
 				if (!binding || (binding.letter || "G") !== letter || Number(binding.code) !== number) continue;
-				const label = G_CODE_OPERATION_DEFINITIONS[operation]?.label || operation;
+				const label = getOperationLabel(operation, { machineMode: mode });
 				throw new Error(`${code} can't be listed under codes that aren't moves: it is bound to "${label}" (${mode}) on Controls or Cycles.`);
 			}
 		}
-		if ((letter === "G" ? CORE_G_CODES : CORE_M_CODES).has(number) || CORE_MODAL_CODES.has(code)) {
+		if ((letter === "G" ? CORE_G_CODES : CORE_M_CODES).has(number)) {
 			throw new Error(`${code} can't be listed under codes that aren't moves: KAIJU already gives it a fixed meaning.`);
 		}
 	}

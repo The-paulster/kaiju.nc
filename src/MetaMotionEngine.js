@@ -1,7 +1,7 @@
 // Role: interpret G-code motion/modal state and provide shared motion analysis
 // primitives. UI modules may read snapshots from here, but editor rendering and
 // product UI belong in the KAIJU feature modules. Status-bar modal definitions
-// are split between MetaGCodeDialect and the non-dialect MetaModalDefs table.
+// are MetaGCodeDialect's, shown in MetaModalDefs' order.
 const { getSettingDefault } = require("./MetaSettingDefaults");
 const {
 	getCommentRanges,
@@ -53,7 +53,8 @@ const {
 	resolveGCodeOperations,
 	hasGCodeOperation,
 	getPreferredGCodeBinding,
-	getGCodeWordForOperation
+	getGCodeWordForOperation,
+	getOperationLabel
 } = require("./MetaGCodeDialect");
 const { getMachineCommandWords, withoutMachineCommandBlock, describeMachineCommands } = require("./MetaMachineCommands");
 const STATUS_MODAL_GROUPS = require("./MetaModalDefs.json");
@@ -108,8 +109,8 @@ function estimateMotionAtLine(document, targetLineNumber, hoveredMotion, options
 
 // Status-bar read model only. This intentionally reuses the same G-code modal
 // parsing as motion analysis, but it does not estimate geometry, time, or update
-// position. Dialect-owned movement/modal groups come from MetaGCodeDialect;
-// unrelated status-only groups remain in MetaModalDefs.json.
+// position. Codes, groups and labels come from MetaGCodeDialect, and the groups'
+// order from MetaModalDefs.json.
 function getModalStateAtLine(document, targetLineNumber, options = {}, execution) {
 	if (getMotionProfileError(options)) return { modalGroups: [], profileError: getMotionProfileError(options) };
 	const lastLineNumber = Math.min(Math.max(targetLineNumber, 0), document.lineCount - 1);
@@ -434,12 +435,7 @@ function makeInitialStatusModalState(options = {}) {
 function setDefaultDialectStatusEntry(statusState, operation, options) {
 	const candidate = getPreferredGCodeBinding(operation, options);
 	if (!candidate) return;
-	setDialectStatusModalEntry(statusState, {
-		operation,
-		word: { letter: "G", value: candidate.code },
-		argumentWord: undefined,
-		argument: undefined
-	});
+	setStatusModalEntry(statusState, { operation, word: { letter: candidate.letter, value: candidate.code } }, [], options);
 }
 
 function trackMacroAssignments(codeLine, macroValues, macroAliases) {
@@ -564,9 +560,9 @@ function readModalCode(group, state, options) {
 			return codeOf({ xy: G_CODE_OPERATIONS.PLANE_XY, xz: G_CODE_OPERATIONS.PLANE_XZ, yz: G_CODE_OPERATIONS.PLANE_YZ }[state.arcPlane]);
 		case 3: return codeOf(state.distanceMode === "incremental" ? G_CODE_OPERATIONS.DISTANCE_INCREMENTAL : G_CODE_OPERATIONS.DISTANCE_ABSOLUTE);
 		case 5: return codeOf(FEED_MODE_OPERATIONS[state.feedMode]);
-		case 6: return { inch: 20, mm: 21 }[state.programUnits];
-		case 7: return state.cutterCompensation ? Number(state.cutterCompensation.slice(1)) : 40;
-		case 8: return mill ? state.toolLengthCode ?? 49 : undefined;
+		case 6: return codeOf({ inch: G_CODE_OPERATIONS.UNITS_INCH, mm: G_CODE_OPERATIONS.UNITS_METRIC }[state.programUnits]);
+		case 7: return state.cutterCompensation ? Number(state.cutterCompensation.slice(1)) : codeOf(G_CODE_OPERATIONS.COMPENSATION_OFF);
+		case 8: return mill ? state.toolLengthCode ?? codeOf(G_CODE_OPERATIONS.TOOL_LENGTH_OFF) : undefined;
 		case 9: return mill ? state.cannedCycle ? state.cannedCycle.code : codeOf(G_CODE_OPERATIONS.CYCLE_CANCEL) : undefined;
 		case 10: return mill ? codeOf(state.cannedCycleRetractMode === "r" ? G_CODE_OPERATIONS.CYCLE_RETURN_R : G_CODE_OPERATIONS.CYCLE_RETURN_INITIAL) : undefined;
 		case 12:
@@ -595,10 +591,6 @@ function noteModalWords(words, state) {
 		if (!Number.isFinite(word.value)) continue;
 		const key = MODAL_WORD_KEYS[word.letter];
 		if (key) state[key] = word.value;
-		else if (word.letter === "G") {
-			if (TOOL_LENGTH_CODES.has(word.value)) state.toolLengthCode = word.value;
-			else if (word.value === 54.1 || word.value === 154) state.extendedWorkOffset = true;
-		}
 	}
 }
 
@@ -626,8 +618,6 @@ const UNKNOWN_FRAME = "unknown";
 function setAxisFrame(state, axis, frame) {
 	if (state.axisFrames[axis] !== frame) state.axisFrames = { ...state.axisFrames, [axis]: frame };
 }
-
-const TOOL_LENGTH_CODES = new Set([43, 43.1, 43.2, 43.4, 43.5, 44, 49]);
 
 // Follows the modal state and position of executed blocks, for the system
 // variables MetaExecutionTrace's conditions and assignments read.
@@ -883,7 +873,6 @@ function getFeedModeWord(feedMode, options) {
 }
 
 function applyModalState(words, motionCode, state, options = {}) {
-	updateCutterCompensation(words, state);
 	noteModalWords(words, state);
 	const sWord = lastWord(words, "S");
 	const fWord = lastWord(words, "F");
@@ -902,6 +891,10 @@ function applyModalState(words, motionCode, state, options = {}) {
 			state.coordinateSystem = definition.coordinateSystem;
 			state.extendedWorkOffset = false;
 		}
+		if (definition.extendedWorkOffset) state.extendedWorkOffset = true;
+		if (definition.programUnits) state.programUnits = definition.programUnits;
+		if (definition.compensation) state.cutterCompensation = definition.compensation === "on" ? formatMatchedWord(match) : undefined;
+		if (definition.toolLength) state.toolLengthCode = match.code;
 		if (getRuntimeCycle(match.operation)) cycleMatch = match;
 		if (definition.oneBlock) modalMotionCode = getMotionCode(words.filter(word => word !== match.word), options);
 		else if (Number.isFinite(definition.motionCode)) state.threading = match.operation === G_CODE_OPERATIONS.MOTION_THREADING;
@@ -1501,39 +1494,31 @@ function analyzeArcWords(words, motionCode, state, options) {
 	};
 }
 
+// The bottom bar's entries, by status group. A code that turns its group off has
+// no entry: what's left is what's on.
 function applyStatusModalState(words, statusState, options = {}) {
-	for (const group of STATUS_MODAL_GROUPS) {
-		for (const word of words) {
-			if (word.letter !== group.letter || !Number.isFinite(word.value)) {
-				continue;
-			}
-			if (resolveGCodeOperations(words, options).some(match => match.word === word)) continue;
-			setStatusModalEntry(statusState, group.key, getStatusModalCode(word.value), word, words, options);
-		}
-	}
-
 	for (const match of resolveGCodeOperations(words, options)) {
-		if (match.operation === G_CODE_OPERATIONS.POLAR_INTERPOLATION_DISABLE || match.operation === G_CODE_OPERATIONS.C_AXIS_DISABLE) {
-			statusState.delete(match.operation === G_CODE_OPERATIONS.C_AXIS_DISABLE ? "cAxisMode" : "polarInterpolation");
-			continue;
-		}
-		setDialectStatusModalEntry(statusState, match);
+		const definition = G_CODE_OPERATION_DEFINITIONS[match.operation];
+		// A motion code also cancels a cycle; G80 alone leaves the motion mode as it was.
+		if (Number.isFinite(definition.motionCode) && !definition.oneBlock) statusState.delete("cycle");
+		if (definition.statusOff) statusState.delete(definition.statusGroup);
+		else setStatusModalEntry(statusState, match, words, options);
 	}
 }
 
-function setDialectStatusModalEntry(statusState, match) {
+function setStatusModalEntry(statusState, match, words, options) {
 	const definition = G_CODE_OPERATION_DEFINITIONS[match.operation];
-	const group = definition && STATUS_MODAL_GROUPS.find(candidate => candidate.key === definition.statusGroup);
-	if (!definition || !definition.statusGroup || !group) return;
+	const group = STATUS_MODAL_GROUPS.find(candidate => candidate.key === definition.statusGroup);
+	if (!group) return;
 
-	const argument = match.argumentWord && Number.isFinite(match.argument)
-		? ` ${match.argumentWord}${formatCodeNumber(match.argument)}`
-		: "";
+	const argument = match.argumentWord ? { letter: match.argumentWord, value: match.argument }
+		: definition.statusWord ? lastWord(words, definition.statusWord) : undefined;
 	statusState.set(group.key, {
 		key: group.key,
 		order: group.order,
-		code: `${formatDialectWord(match.word.value, match.word.letter)}${argument}`,
-		label: definition.label
+		operation: match.operation,
+		code: `${formatDialectWord(match.word.value, match.word.letter)}${argument && Number.isFinite(argument.value) ? ` ${argument.letter}${formatCodeNumber(argument.value)}` : ""}`,
+		label: getOperationLabel(match.operation, options)
 	});
 }
 
@@ -1542,76 +1527,17 @@ function formatDialectWord(value, letter = "G") {
 	return `${letter}${Number.isInteger(Number(value)) && Number(value) >= 0 && Number(value) < 10 ? code.padStart(2, "0") : code}`;
 }
 
-function getStatusModalCode(value) {
-	return Number.isInteger(value) ? String(Math.trunc(value)) : String(Number(value));
-}
-
-function setStatusModalEntry(statusState, groupKey, code, word, words = [], options = {}) {
-	const group = STATUS_MODAL_GROUPS.find(candidate => candidate.key === groupKey);
-	const definition = group && group.codes[code];
-
-	if (!group || !definition || !isStatusDefinitionEnabled(definition, options)) {
-		return;
-	}
-
-	const label = getStatusDefinitionLabel(definition, options);
-	const entry = definition.formatter
-		? makeFormattedStatusModalEntry(definition.formatter, word, words, group, definition, label)
-		: makeStatusModalEntry(group, definition, label);
-
-	if (entry) {
-		statusState.set(group.key, entry);
-	}
-}
-
-function isStatusDefinitionEnabled(definition, options) {
-	if (!Array.isArray(definition.modes) || !definition.modes.length) {
-		return true;
-	}
-
-	return definition.modes.includes(options.machineMode === "mill" ? "mill" : "lathe");
-}
-
-function getStatusDefinitionLabel(definition, options) {
-	return options.machineMode === "mill"
-		? definition.millLabel || definition.label || definition.latheLabel || ""
-		: definition.latheLabel || definition.label || definition.millLabel || "";
-}
-
-function makeFormattedStatusModalEntry(formatter, word, words, group, definition, label) {
-	if (formatter === "extendedWorkOffset") {
-		return makeExtendedWorkOffsetStatusEntry(word, words, group, definition, label);
-	}
-
-	return undefined;
-}
-
-function makeStatusModalEntry(group, definition, label) {
-	return {
-		key: group.key,
-		order: group.order,
-		code: definition.code,
-		label
-	};
-}
-
-function makeExtendedWorkOffsetStatusEntry(word, words, group, definition, label) {
-	const pWord = lastWord(words, "P");
-
-	return {
-		key: group.key,
-		order: group.order,
-		code: `G54.1${pWord && Number.isFinite(pWord.value) ? ` P${formatCodeNumber(pWord.value)}` : ""}`,
-		label
-	};
-}
-
 function formatCodeNumber(value) {
 	return Number(value).toString();
 }
 
+// An active cycle is shown in place of the motion mode under it.
 function getStatusModalEntries(statusState) {
-	return [...statusState.values()].sort((a, b) => a.order - b.order);
+	const cycle = statusState.get("cycle");
+	return [...statusState.values()]
+		.filter(entry => entry !== cycle && !(cycle && entry.key === "motion"))
+		.concat(cycle ? { ...cycle, key: "motion" } : [])
+		.sort((a, b) => a.order - b.order);
 }
 
 function formatModalStateStatus(modalState, verbose) {
@@ -1622,15 +1548,6 @@ function formatModalStateStatus(modalState, verbose) {
 	return entries
 		.map(entry => verbose ? `${entry.code} (${entry.label})` : entry.code)
 		.join(" ");
-}
-
-function getStatusModalGroups() {
-	return STATUS_MODAL_GROUPS.map(group => ({
-		key: group.key,
-		order: group.order,
-		letter: group.letter,
-		codes: Object.keys(group.codes).map(Number)
-	}));
 }
 
 function lastWord(words, letter) {
@@ -2247,10 +2164,6 @@ function makeProgrammedEnd(start, words, distanceMode = "absolute", options = {}
 		if (h && Number.isFinite(h.value)) end.c = (end.c || 0) + h.value;
 	}
 	return end;
-}
-
-function hasGCode(words, targetCode) {
-	return words.some(word => word.letter === "G" && Number.isFinite(word.value) && Math.trunc(word.value) === targetCode);
 }
 
 function buildPathPoints(motionCode, start, end, words, arcPlane, options, polarInterpolation = false) {
@@ -3582,7 +3495,7 @@ function analyzeVisionRange(document, range, options) {
 		// A command block's own words do nothing else, but M00 or M30 on it still stops.
 		const stopWords = words === blockWords ? words : blockWords.filter(word => word.letter === "M");
 		const notSimulated = getNotSimulatedOperation(words, options);
-		if ((workOffsetEvent || notSimulated || isProgramStopLine(stopWords) || isCompensationLine(words) || isSpeedChangeLine(words)) && !hasMotionAxisWords(words, options, state) && isLineInRange(lineNumber, targetRange)) {
+		if ((workOffsetEvent || notSimulated || isProgramStopLine(stopWords) || findCompensation(words, options) || isSpeedChangeLine(words)) && !hasMotionAxisWords(words, options, state) && isLineInRange(lineNumber, targetRange)) {
 			const event = makeVisionEventMarkerRow(lineNumber, stopWords, state.position, startCoordinateSystem, options);
 			if (workOffsetEvent) {
 				Object.assign(event, workOffsetEvent, { markerKind: "workOffset", tool: toolRange?.tool || "" });
@@ -3966,19 +3879,6 @@ const TRANSFORM_LABELS = Object.freeze({
 	polarCoordinates: "Polar coordinates"
 });
 
-// G41/G42 (and LinuxCNC's dynamic G41.1/G42.1) turn compensation on, G40 off.
-// These are the non-dialect group in MetaModalDefs.json.
-function updateCutterCompensation(words, state) {
-	for (const word of words) {
-		if (word.letter !== "G" || !Number.isFinite(word.value)) continue;
-		// G20/G21 are the non-dialect units group in MetaModalDefs.json.
-		if (word.value === 20) state.programUnits = "inch";
-		else if (word.value === 21) state.programUnits = "mm";
-		if (Math.abs(word.value - 40) < 0.000001) state.cutterCompensation = undefined;
-		else if ([41, 42, 41.1, 42.1].some(code => Math.abs(word.value - code) < 0.000001)) state.cutterCompensation = `G${word.raw}`;
-	}
-}
-
 // KAIJU draws the programmed path; the control offsets the tool by its radius.
 function describeCutterCompensation(state, options) {
 	if (!state.cutterCompensation) return undefined;
@@ -4118,12 +4018,17 @@ function isOptionalStopLine(words) {
 	return hasMCode(words, 0) || hasMCode(words, 1);
 }
 
-function isCompensationLine(words) {
-	return hasAnyGCode(words, [40, 41, 42, 43, 44, 46, 49]);
+// The block's cutter, nose radius or tool length compensation, a cancel first.
+function findCompensation(words, options) {
+	const found = resolveGCodeOperations(words, options)
+		.map(match => ({ match, change: getCompensationChange(match) }))
+		.filter(({ change }) => change);
+	return found.find(({ change }) => change === "off") || found[0];
 }
 
-function isCompensationCancelLine(words) {
-	return hasAnyGCode(words, [40, 49]);
+function getCompensationChange({ operation }) {
+	const { compensation, toolLength } = G_CODE_OPERATION_DEFINITIONS[operation];
+	return compensation || toolLength;
 }
 
 function isSpeedChangeLine(words) {
@@ -4335,7 +4240,7 @@ function makeVisionMotionRow(lineNumber, words, motionCode, estimate, options, t
 	const startCoordinateSystem = estimate.startCoordinateSystem || estimate.coordinateSystem || "";
 	const start = readablePosition(clonePosition(estimate.start));
 	const end = readablePosition(clonePosition(estimate.end));
-	const marker = makeVisionEndpointMarker(words);
+	const marker = makeVisionEndpointMarker(words, options);
 
 	return {
 		type: "motion",
@@ -4417,7 +4322,7 @@ function makeVisionCycleRow(lineNumber, state, words, options, toolRange) {
 }
 
 function makeVisionEventMarkerRow(lineNumber, words, position, coordinateSystem, options) {
-	const marker = makeVisionEndpointMarker(words);
+	const marker = makeVisionEndpointMarker(words, options);
 
 	return {
 		type: "event",
@@ -4460,7 +4365,7 @@ function makeVisionToolChangeRow(lineNumber, toolRange, previousToolRange, posit
 	};
 }
 
-function makeVisionEndpointMarker(words) {
+function makeVisionEndpointMarker(words, options) {
 	if (isProgramEndLine(words)) {
 		return { className: "endpoint endpoint-program-end", kind: "programEnd", label: getProgramStopLabel(words) };
 	}
@@ -4473,29 +4378,15 @@ function makeVisionEndpointMarker(words) {
 		return { className: "endpoint endpoint-speed-change", kind: "speedChange", label: getSpeedChangeLabel(words) };
 	}
 
-	if (isCompensationCancelLine(words)) {
-		return { className: "endpoint endpoint-compensation-cancel", kind: "compensationCancel", label: getCompensationLabel(words) };
-	}
-
-	if (isCompensationLine(words)) {
-		return { className: "endpoint endpoint-compensation", kind: "compensation", label: getCompensationLabel(words) };
+	const compensation = findCompensation(words, options);
+	if (compensation) {
+		const label = `G${formatCodeNumber(compensation.match.code)}`;
+		return compensation.change === "off"
+			? { className: "endpoint endpoint-compensation-cancel", kind: "compensationCancel", label }
+			: { className: "endpoint endpoint-compensation", kind: "compensation", label };
 	}
 
 	return { className: "endpoint", kind: "endpoint", label: "" };
-}
-
-function hasAnyGCode(words, codes) {
-	return codes.some(code => hasGCode(words, code));
-}
-
-function getCompensationLabel(words) {
-	for (const code of [40, 41, 42, 43, 44, 46, 49]) {
-		if (hasGCode(words, code)) {
-			return `G${code}`;
-		}
-	}
-
-	return "Compensation";
 }
 
 function getSpeedChangeLabel(words) {
@@ -4755,7 +4646,6 @@ module.exports = {
 	getModalStateAtLine,
 	getMacroValueAtLine,
 	formatModalStateStatus,
-	getStatusModalGroups,
 	analyzeChronobladeRange,
 	analyzeVisionRange,
 	getWorkFrameDisplayOffset,

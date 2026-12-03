@@ -76,6 +76,7 @@ flowchart TD
 	senseHover --> text
 	senseHover --> motion[MetaMotionEngine.js]
 	senseStatus --> motion
+	senseStatus --> dialect
 	senseStatus --> machine
 	senseStatus --> trace
 	senseStatus --> senseOccurrence[kaijuSense/occurrence.js]

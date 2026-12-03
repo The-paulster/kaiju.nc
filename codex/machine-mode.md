@@ -144,6 +144,12 @@ Besides motion, planes and work offsets, the tables bind a few more functions:
 | Position set | `G92` on mills, `G50` on lathes | Makes the current position [read as the programmed value](#setting-the-position) |
 | Coordinate rotation, scaling, mirror, polar coordinates | `G68`/`G69`, `G51`/`G50`, `G51.1`/`G50.1`, `G16`/`G15` (mill only) | Recognised: no phantom move; later moves are drawn without the transform and say so |
 | Subprogram, macro and modal macro calls | `M98`, `G65`, `G66`, `G66.1` | [Followed in Trace](subprograms.md); in As written reports, marked and timed as unknown |
+| Units | `G20`/`G21` | Sets the unit of `G96 S` and of rapid rates in mm/min or in/min |
+| Cutter or nose radius compensation | `G40`, `G41`, `G42`, and `G46` (automatic) on lathes | Later moves are drawn as programmed and say so. LinuxCNC's `G41.1`/`G42.1` have rows of their own, unbound |
+| Tool length, tool centre point | `G43`, `G44`, `G43.1`, `G43.2`, `G43.4`, `G43.5`, `G49` | Shown on the bottom bar. The path drawn is the programmed one |
+| Extended work offsets | `G54.1`, `G154` | Shown on the bottom bar. KAIJU doesn't know where they are |
+| Path modes | `G61`, `G61.1`, `G62`, `G63`, `G64` | Shown on the bottom bar |
+| Spindle and coolant | `M03`, `M04`, `M05`, `M19`, `M07`, `M08`, `M09` | Shown on the bottom bar |
 | Arc centres absolute / incremental | unbound (`G90.1`/`G91.1` on controls that have them) | Under absolute, `I`/`J`/`K` name the arc centre itself rather than its offset from the start (mills only) |
 
 Lathe tables leave the transforms unbound: on FANUC lathes `G50` is the spindle

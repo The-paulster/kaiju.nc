@@ -89,7 +89,9 @@ alone or have a comment are used.
 
 ## Cursor modal status
 
-The **left-side** status-bar readout follows the caret and shows modal codes active at that source line, for the same occurrence as the motion hover. Its tooltip lists every active code with its meaning, and has the same arrows and count when the line runs more than once. In verbose mode it includes descriptions, for example `G00 (Rapid)` and `M08 (Coolant on)`; compact mode shows codes only. The readout can include the active profile's additional modal states, such as lathe polar interpolation. The machine-profile indicator on the right side of the status bar shows the selected or inferred machine configuration.
+The **left-side** status-bar readout follows the caret and shows modal codes active at that source line, for the same occurrence as the motion hover. Its tooltip lists every active code with its meaning, and has the same arrows and count when the line runs more than once. In verbose mode it includes descriptions, for example `G00 (Rapid)` and `M08 (Flood coolant)`; compact mode shows codes only. The machine-profile indicator on the right side of the status bar shows the selected or inferred machine configuration.
+
+Every code follows the machine's own bindings (**Controls** and **Cycles** on the machine page); a code the machine doesn't have isn't shown. Rotation, scaling, mirror image, polar coordinates, polar interpolation, C-axis mode and modal macro calls are shown while they're on. A canned cycle is shown while it's active; after `G80` the motion mode before it is shown again.
 
 The labels in this readout can be customized without changing G-code interpretation. For example, this Settings JSON changes the displayed name of `G00`:
 

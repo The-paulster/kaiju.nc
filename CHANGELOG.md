@@ -34,6 +34,11 @@ All notable changes to the "KAIJU.NC" extension will be documented in this file.
 - `G96` RPM on a radius-programmed lathe is no longer twice what it should be.
 - **`G93` is calculated.** A block with inverse time feed takes 60/F seconds, however long its move: `G93 G1 X10. F2.` is 30 seconds. It used to be timed as feed per minute. A block without its own `F` has no time, and neither do a cycle's moves.
 - **Threads are feed moves.** `G32` on a lathe and `G33` on a mill used to be drawn and timed like the move before, often a rapid. `F` is the lead per revolution, whatever the feed mode. Both are on the machine page's **Controls** tab.
+- **The bottom bar follows the machine's bindings.** Units, compensation, tool length, work offset, path mode, spindle and coolant codes were fixed; they're now rows on the machine page's **Controls** tab, so they can be changed like the others, and the rest of KAIJU acts on the codes you set. Alert's **Unbound G-codes** no longer reports `G20`, `G40`, `G43` and the like.
+  - Rotation, scaling, mirror image, polar coordinates and modal macro calls are shown while they're on. `G44`, `G43.4`, `G43.5`, `G62`, `G63`, `G154` and lathe `G46` are shown.
+  - `G54.1 P1` takes the place of `G54`, and goes away at the next work offset. It used to stay.
+  - After `G80` the bar shows the motion mode the next move uses, instead of `G80`.
+  - Codes that were named wrongly are gone or renamed: lathe `G07`, `G08`, `G68` and `G69`, `G90.1` and `G91.1` where the machine doesn't have them, and `G61`/`G64` on mills. `G41.1` and `G42.1` count as compensation only on a machine you've bound them on (LinuxCNC).
 - **Ctrl+Click a call** to open what it calls: `M98`, `G65` and `G66` go to the program, in the same file, its folder or the subprogram folder, and `M98 H21` to the N block.
 - **Quick Toggles has a Codex page**, with how Block Delete works.
 - `G10 L2` no longer cancels a `G52` or `G92` shift that is on.
