@@ -112,7 +112,7 @@ function renderKaijuSenseHover(estimate, options, { stepper, note }) {
 	const word = estimate.motionWord || `G${estimate.motionCode}`;
 
 	card.header(card.badge(word, estimate.motionCode === 0 ? "rapid" : "cut"), {
-		title: MOTION_TITLES[estimate.motionCode],
+		title: estimate.skip ? "Skip move (probing)" : MOTION_TITLES[estimate.motionCode],
 		subtitle: describeShape(estimate, geometry),
 		stepper,
 		note

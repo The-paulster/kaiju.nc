@@ -78,6 +78,11 @@ off and an empty custom-timing list. The page does not show the source path.
 (`m97LocalCall`, default off) say how calls are written; `MetaSubprograms` reads them.
 `getMotionOptions(document)` gives the current machine's options for `MetaMotionEngine`.
 
+**Subprogram folder** (`subprogramFolder`, Machine tab, empty by default) is where
+`MetaSubprograms` looks last for a called program. It belongs to one computer: machine
+files never hold it, one in a file isn't used, and updating a machine from a file keeps
+it. **Browse…** asks the host for a folder.
+
 **Empty macros** (`emptyMacros`, Machine tab) is `empty` (an empty macro isn't 0, the
 default) or `zero`. Trace reads it with `getEmptyMacros(document)`; motion consumers
 read it from the motion options.

@@ -7,7 +7,7 @@ KAIJU Trace follows `M98`, `G65` and `G66` calls: it runs the called program, co
 Hunter and Alert all use that run.
 
 KAIJU only reads the other files. It can't see programs stored in the control, so
-keep copies beside the main program.
+keep copies beside the main program or in a [subprogram folder](#where-kaiju-looks).
 
 ## What can be called
 
@@ -63,7 +63,8 @@ More `I`, `J` and `K` words carry on from `#7`: the second `I` is `#7`, `J` `#8`
 
 **If the program can't be found**, KAIJU skips the call with a warning and goes on,
 because macro programs are often stored in the control (probing cycles, for
-example). Put a copy beside your program to have it followed.
+example). Put a copy beside your program, or in the
+[subprogram folder](#where-kaiju-looks), to have it followed.
 
 **How sure we are:** the arguments, local macros and empty values are from
 Mitsubishi's 700/70 Series programming manual, sections 13.5.2 to 13.5.5. **Not yet
@@ -131,8 +132,48 @@ includes the tool length on some controls.
    `1000.nc`, is tried first. If it says another `O` number, KAIJU looks for a file
    that says `O1000`: every open file, and the first 64 KB of up to 300 others.
 
+3. **The subprogram folder**, if the machine page has one, searched the same way. A
+   relative path starts at the workspace folder. Each machine has its own, and
+   shared machine files leave it out.
+
 Subfolders aren't searched. A file you have open is read as it is in the editor,
-also before you save it.
+also before you save it. If the subprogram folder can't be read, the message says so.
+
+## Probing
+
+KAIJU can't touch a part, so it skips a probing cycle that's in the control. To
+have it followed, write a **stand-in**: a macro with the same number that moves
+the same way and sets the results to what you expect.
+
+```gcode
+O9810 (STAND-IN: PROTECTED MOVE)
+G1 X#24 Y#25 Z#26 F3000.
+M99
+```
+
+```gcode
+O9814 (STAND-IN: BORE)
+#135=#5001 (X CENTRE)
+#136=#5002 (Y CENTRE)
+#138=#7 (SIZE)
+M99
+```
+
+- Put stand-ins in a **subprogram folder**, away from the programs you send to the
+  machine. Loaded into the control, a stand-in could replace the real cycle.
+- Which macros a cycle sets differs between probes. **The numbers above are only an
+  example**: take them from your probe's manual.
+- To try a part that's out of size, change the number in the stand-in.
+
+**`G31`** (skip move) is a feed move for its own block: the mode after it is what it
+was before. KAIJU draws and times it **to its end**, because it can't know where the
+probe touches. The skip position, `#5061` and up, is empty and marked as assumed. To
+try a value, add a header comment such as `(#5061 [@12.500])`.
+
+**How sure we are:** that `G31` is a straight feed move, only lasts its block and goes
+to its end without a skip signal is from Mitsubishi's 700/70 Series programming
+manual, section 15.2. That manual also says `F` in a `G31` block isn't kept for
+later moves; KAIJU keeps it, as for `G1`. **Not yet checked in a FANUC manual.**
 
 ## When an M98 can't be followed
 
@@ -149,6 +190,7 @@ On the machine page's **Machine** tab:
 | **Subprogram numbers** | `M98 P31000` runs `O31000`, or on older FANUC controls `O1000` three times. It only matters for a `P` of five digits or more. With an `L`, `L` is the count. |
 | **Empty macros** | Whether an empty macro is [the same as 0](conditionals.md#macro-math-kaiju-evaluates). Normally it isn't. |
 | **M97** | `M97 P21` calls `N21` in the same program. On in the Haas presets, off elsewhere. |
+| **Subprogram folder** | Where to look for a program that isn't in the [file or its folder](#where-kaiju-looks). |
 
 The calls' own codes, normally `M98`, `G65`, `G66`, `G66.1` and `G67`, are the
 **Subprogram call**, **Macro call** and **Modal macro call** rows on the **Controls**

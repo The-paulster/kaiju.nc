@@ -719,7 +719,10 @@ function getMotionCode(words, options = {}) {
 
 	for (const match of resolveGCodeOperations(words, options)) {
 		const definition = G_CODE_OPERATION_DEFINITIONS[match.operation];
-		if (definition && Number.isFinite(definition.motionCode)) motionCode = definition.motionCode;
+		if (!definition || !Number.isFinite(definition.motionCode)) continue;
+		// A skip move (G31) takes its block, whatever else is in it.
+		if (definition.oneBlock) return definition.motionCode;
+		motionCode = definition.motionCode;
 	}
 
 	return motionCode;
@@ -742,8 +745,12 @@ function getMotionDisplayWords(options = {}) {
 	};
 }
 
-function getMotionWord(motionCode, options) {
-	const operation = MOTION_OPERATIONS_BY_CODE.get(motionCode);
+function isSkipMove(words, options) {
+	return hasGCodeOperation(words, G_CODE_OPERATIONS.MOTION_SKIP, options);
+}
+
+function getMotionWord(motionCode, options, words = []) {
+	const operation = isSkipMove(words, options) ? G_CODE_OPERATIONS.MOTION_SKIP : MOTION_OPERATIONS_BY_CODE.get(motionCode);
 	return operation ? getGCodeWordForOperation(operation, options) : undefined;
 }
 
@@ -764,6 +771,7 @@ function applyModalState(words, motionCode, state, options = {}) {
 	let coordinateSetting;
 	const previousFrame = state.positionCoordinateSystem || state.coordinateSystem;
 	let cancelCycle = Number.isFinite(motionCode);
+	let modalMotionCode = motionCode;
 
 	const matches = resolveGCodeOperations(words, options);
 	for (const match of matches) {
@@ -773,6 +781,7 @@ function applyModalState(words, motionCode, state, options = {}) {
 			state.extendedWorkOffset = false;
 		}
 		if (getRuntimeCycle(match.operation)) cycleMatch = match;
+		if (definition.oneBlock) modalMotionCode = getMotionCode(words.filter(word => word !== match.word), options);
 		// Modal transforms KAIJU recognises but doesn't apply yet.
 		if (definition.transform) {
 			const active = { ...(state.activeTransforms || {}) };
@@ -827,8 +836,8 @@ function applyModalState(words, motionCode, state, options = {}) {
 		state.feed = fWord.value;
 	}
 
-	if (REPORT_MOTION_CODES.has(motionCode)) {
-		state.motionCode = motionCode;
+	if (REPORT_MOTION_CODES.has(modalMotionCode)) {
+		state.motionCode = modalMotionCode;
 	}
 
 	if (coordinateSetting) return applyWorkOffsetWrite(words, coordinateSetting, previousFrame, state, options);
@@ -1296,6 +1305,8 @@ function isFeedMoveBlock(words, motionCode, state, options) {
 	// Only asks; expandReferenceReturn would move the tool as a side effect.
 	if (isDwellLine(words, options) || hasGCodeOperation(words, G_CODE_OPERATIONS.REFERENCE_RETURN, options)) return false;
 	if (hasActiveCannedCycleOperation(words, state, getCannedCycleCode(words, options), options)) return true;
+	// Some controls take a skip move's feed from a parameter.
+	if (isSkipMove(words, options)) return false;
 	const activeMotionCode = Number.isFinite(motionCode) ? motionCode : state.motionCode;
 	return activeMotionCode !== 0 && REPORT_MOTION_CODES.has(activeMotionCode) && hasMotionAxisWords(words, options, state);
 }
@@ -1538,6 +1549,9 @@ function estimateMotion(words, motionCode, state, options) {
 	if (cornerPlan && cornerPlan.reason) warnings.push(cornerPlan.reason);
 	const compensationNote = describeCutterCompensation(state, options);
 	if (compensationNote) warnings.push(compensationNote);
+	const motionWord = getMotionWord(motionCode, options, words);
+	const skip = isSkipMove(words, options);
+	if (skip) warnings.push(`${motionWord} stops where the probe touches. It's drawn and timed to its end.`);
 	if (path.usedArcFallback && (motionCode === 2 || motionCode === 3)) {
 		warnings.push("This arc can't be drawn as programmed (its radius or centre doesn't fit the end point), so it's shown as a straight line. The control would alarm.");
 	} else if (motionCode === 2 || motionCode === 3) {
@@ -1579,7 +1593,8 @@ function estimateMotion(words, motionCode, state, options) {
 
 	const estimate = {
 		motionCode,
-		motionWord: getMotionWord(motionCode, options),
+		motionWord,
+		...(skip ? { skip } : {}),
 		...frames,
 		start: cornerStart ? clonePosition(pathStart) : displayStart,
 		pathCoordinateSystem: endCoordinateSystem,

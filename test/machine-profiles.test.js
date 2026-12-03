@@ -1,5 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const path = require("node:path");
 const vm = require("node:vm");
 const { makeDocument, configurationValues, vscode } = require("./helpers");
 const machine = require("../src/MetaMachineMode");
@@ -479,4 +480,43 @@ test("saving without the current machine makes Generic current instead of unavai
 	assert.match(messages[0].notice, /Generic Machine is now current/);
 	assert.equal(machine.getCurrentMachineId(document), "generic");
 	assert.equal(machine.getMachineModeForDocument(document).profileError, undefined);
+});
+
+test("Browse fills in the subprogram folder of the machine it was asked for", async () => {
+	setup();
+	const page = runPage({ profiles: [machine.GENERIC_MACHINE_PROFILE, profile("one", { subprogramFolder: "macros" }), profile("two")], dialects: [{ id: "dmgMori", label: "DMG MORI" }], currentId: "one", defaultId: "one" });
+	const node = id => page.elements.get(id);
+	assert.equal(node("subprogramFolder").value, "macros");
+	node("browseFolder").onclick();
+	assert.deepEqual({ ...page.messages.pop() }, { type: "browseFolder", id: "one", folder: "macros" });
+	page.listeners.message({ data: { type: "folder", id: "one", folder: "C:/probing" } });
+	assert.equal(node("subprogramFolder").value, "C:/probing");
+	page.listeners.message({ data: { type: "folder", id: "generic", folder: "C:/other" } });
+	node("save").onclick();
+	assert.deepEqual([...page.messages.pop().profiles.map(entry => entry.subprogramFolder)], ["C:/probing", ""]);
+	const generic = runPage({ profiles: [machine.GENERIC_MACHINE_PROFILE], dialects: [], currentId: "generic", defaultId: "generic" });
+	assert.equal(generic.elements.get("browseFolder").disabled, true);
+});
+
+test("the folder dialog starts at the folder in use, and cancelling changes nothing", async () => {
+	const context = setup();
+	const document = { ...makeDocument("G0 X0", { fsPath: "C:/jobs/browse.nc" }), languageId: "gcode" };
+	let manage, handler, picked; const messages = [], asked = [];
+	const { registerCommand } = vscode.commands, { createWebviewPanel, showOpenDialog } = vscode.window, columns = vscode.ViewColumn;
+	vscode.commands.registerCommand = (id, run) => { manage = run; return { dispose() {} }; };
+	vscode.window.createWebviewPanel = () => ({ webview: { html: "", onDidReceiveMessage: run => { handler = run; }, postMessage: async message => messages.push(message) }, onDidDispose() {}, reveal() {} });
+	vscode.window.showOpenDialog = async options => { asked.push(options); return picked; };
+	vscode.ViewColumn = { Beside: 2 };
+	try {
+		registerMachineProfileEditor(context);
+		manage({ document });
+		await handler({ type: "browseFolder", id: "one", folder: "" });
+		assert.deepEqual(messages, []);
+		picked = [vscode.Uri.file("C:/probing")];
+		await handler({ type: "browseFolder", id: "one", folder: path.resolve("macros") });
+	} finally {
+		Object.assign(vscode.commands, { registerCommand }); Object.assign(vscode.window, { createWebviewPanel, showOpenDialog }); vscode.ViewColumn = columns;
+	}
+	assert.deepEqual(messages, [{ type: "folder", id: "one", folder: picked[0].fsPath }]);
+	assert.deepEqual(asked.map(options => [options.canSelectFolders, options.canSelectFiles, options.defaultUri.fsPath]), [[true, false, path.dirname(document.uri.fsPath)], [true, false, vscode.Uri.file(path.resolve("macros")).fsPath]]);
 });

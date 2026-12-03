@@ -28,7 +28,8 @@ function getCallSettings(document) {
 		blockCode: getCode(G_CODE_OPERATIONS.BLOCK_MACRO_CALL),
 		cancelCode: getCode(G_CODE_OPERATIONS.MODAL_MACRO_CANCEL),
 		longNumbers: machineSettings ? machineSettings.subprogramNumbers : "program",
-		m97: Boolean(machineSettings && machineSettings.m97LocalCall)
+		m97: Boolean(machineSettings && machineSettings.m97LocalCall),
+		folder: machineSettings ? machineSettings.subprogramFolder : ""
 	};
 }
 
@@ -204,44 +205,85 @@ function removeProgramNumber(codeLine) {
 	return codeLine.replace(PROGRAM_NUMBER, match => " ".repeat(match.length));
 }
 
-// Finds called programs in the document's folder: open files first, as they
-// are in the editor. `find(number)` gives { path, uri, name, lines, stamp }, or
-// undefined. `found` records every lookup, so a trace can tell later whether a
-// file it used, or missed, has changed.
+// Finds called programs in the document's folder, then in the machine's
+// subprogram folder: open files first, as they are in the editor. `find(number)`
+// gives { path, uri, name, lines, stamp }, or undefined. `found` records every
+// lookup, so a trace can tell later whether a file it used, or missed, has changed.
 function createProgramFinder(document) {
 	const found = new Map();
+	const folders = getProgramFolders(document);
 	return {
 		found,
 		find(number) {
-			const file = findProgramFile(document, number);
+			const file = findProgramFile(document, number, folders);
 			found.set(number, file ? `${file.path}|${file.stamp}` : "");
 			return file;
+		},
+		// Why a program wasn't found, to follow "Could not find program O1000 ".
+		describeSearch() {
+			if (!folders.extra) return "in this file or its folder.";
+			return `in this file, its folder or the subprogram folder.${listFiles(folders.extra) ? "" : ` The subprogram folder (${folders.extra}) could not be read.`}`;
 		}
 	};
 }
 
+// { own, extra }: the document's folder, and the machine's subprogram folder when
+// it has another one. A relative path is from the workspace folder.
+function getProgramFolders(document) {
+	const uri = document.uri;
+	const own = uri && uri.scheme === "file" && uri.fsPath ? path.dirname(uri.fsPath) : undefined;
+	const { folder } = getCallSettings(document);
+	if (!folder) return { own };
+	const workspace = vscode.workspace.getWorkspaceFolder && uri ? vscode.workspace.getWorkspaceFolder(uri) : undefined;
+	const base = workspace ? workspace.uri.fsPath : own;
+	if (!base && !path.isAbsolute(folder)) return { own };
+	const extra = path.resolve(base || "", folder);
+	return own && isSamePath(own, extra) ? { own } : { own, extra };
+}
+
+function isSamePath(left, right) {
+	return process.platform === "win32" ? left.toLowerCase() === right.toLowerCase() : left === right;
+}
+
 // Whether the lookups recorded in `found` would still give the same files.
 function areProgramFilesCurrent(document, found) {
-	for (const [number, stamp] of found || []) {
-		const file = findProgramFile(document, number);
+	if (!found || !found.size) return true;
+	const folders = getProgramFolders(document);
+	for (const [number, stamp] of found) {
+		const file = findProgramFile(document, number, folders);
 		if ((file ? `${file.path}|${file.stamp}` : "") !== stamp) return false;
 	}
 	return true;
 }
 
-function findProgramFile(document, number) {
-	const uri = document.uri;
-	if (!uri || uri.scheme !== "file" || !uri.fsPath) return undefined;
-	const folder = path.dirname(uri.fsPath);
-	const extension = path.extname(uri.fsPath).toLowerCase();
-	let names;
+function findProgramFile(document, number, { own, extra }) {
+	return (own && findInFolder(own, document, number)) || (extra && findInFolder(extra, document, number)) || undefined;
+}
+
+// A network drive that is away takes many seconds to say so: it isn't asked again
+// for a while.
+const SLOW_FOLDER_MS = 1000;
+const SLOW_FOLDER_WAIT_MS = 60 * 1000;
+const slowFolders = new Map();
+
+// The names of a folder's files, or undefined when it can't be read.
+function listFiles(folder) {
+	const started = Date.now();
+	if (slowFolders.get(folder) > started) return undefined;
 	try {
-		names = fs.readdirSync(folder, { withFileTypes: true }).filter(entry => !entry.isDirectory()).map(entry => entry.name);
+		return fs.readdirSync(folder, { withFileTypes: true }).filter(entry => !entry.isDirectory()).map(entry => entry.name);
 	} catch {
+		if (Date.now() - started > SLOW_FOLDER_MS) slowFolders.set(folder, Date.now() + SLOW_FOLDER_WAIT_MS);
 		return undefined;
 	}
-	const own = path.basename(uri.fsPath).toLowerCase();
-	const candidates = names.filter(name => name.toLowerCase() !== own && (PROGRAM_EXTENSIONS.has(path.extname(name).toLowerCase()) || path.extname(name).toLowerCase() === extension))
+}
+
+function findInFolder(folder, document, number) {
+	const names = listFiles(folder);
+	if (!names) return undefined;
+	const documentPath = document.uri && document.uri.fsPath || "";
+	const extension = path.extname(documentPath).toLowerCase();
+	const candidates = names.filter(name => !isSamePath(path.join(folder, name), documentPath) && (PROGRAM_EXTENSIONS.has(path.extname(name).toLowerCase()) || path.extname(name).toLowerCase() === extension))
 		.sort((left, right) => (path.extname(right).toLowerCase() === extension) - (path.extname(left).toLowerCase() === extension) || (left < right ? -1 : 1));
 	const isNamed = name => {
 		const match = path.basename(name, path.extname(name)).match(/^O?(\d+)$/i);
@@ -301,7 +343,7 @@ function readNumbers(lines) {
 }
 
 function findOpenDocument(filePath) {
-	return (vscode.workspace.textDocuments || []).find(item => item.uri && item.uri.scheme === "file" && item.uri.fsPath === filePath);
+	return (vscode.workspace.textDocuments || []).find(item => item.uri && item.uri.scheme === "file" && isSamePath(item.uri.fsPath, filePath));
 }
 
 // By path, while the file is unchanged.
