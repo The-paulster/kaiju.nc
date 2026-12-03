@@ -176,7 +176,7 @@ async function getChronobladeTrace(document) {
 	if (decomposition) attachTraceOutputLines(trace, decomposition.decompositionLines);
 	return {
 		trace,
-		warning: !isUsableChronobladeTrace(trace) ? `Trace is ${trace.status}; showing as-written timing.` : trace.status === "assumed" ? "Trace used assumed-zero macro values." : ""
+		warning: !isUsableChronobladeTrace(trace) ? `Trace is ${trace.status}; showing as-written timing.` : trace.status === "assumed" ? `Trace used assumed${trace.assumedEmpty.size ? "" : "-zero"} macro values.` : ""
 	};
 }
 

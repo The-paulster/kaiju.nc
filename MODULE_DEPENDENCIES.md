@@ -191,6 +191,7 @@ flowchart TD
 	trace --> macro
 	trace --> machine
 	trace --> subprograms[MetaSubprograms.js]
+	trace --> motion
 	subprograms --> dialect
 	subprograms --> machine
 	subprograms --> macro

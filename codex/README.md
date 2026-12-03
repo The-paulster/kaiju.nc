@@ -37,5 +37,5 @@ Click a program to open it in the editor. Each example includes comments explain
 
 ## Advanced
 
-- [Subprograms and macro calls — how M98 and G65 are followed](subprograms.md)
+- [Subprograms and macro calls — how M98, G65 and G66 are followed, and system variables](subprograms.md)
 - [Conditionals and branches — understand executed IF / THEN / ELSE paths](conditionals.md)

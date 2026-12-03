@@ -15,6 +15,7 @@ const {
 	getExecutionTrace,
 	onDidChangeExecutionTrace,
 	scheduleExecutionTrace,
+	getAssumedMacros,
 	attachTraceOutputLines
 } = require("../MetaExecutionTrace");
 const { decomposeDocument } = require("../kaijuDecomposition");
@@ -532,9 +533,10 @@ async function getVisionTrace(document, includePlaybackData = false) {
 		: undefined;
 	const warningItems = [];
 	if (trace.status === "assumed") {
-		warningItems.push("Trace used assumed-zero macro values.");
-		const assumedMacros = [...trace.assumptions.keys()];
-		if (assumedMacros.length) warningItems.push(`Assumed zero: ${assumedMacros.join(", ")}.`);
+		const { zero, empty } = getAssumedMacros(trace);
+		warningItems.push(empty.length ? "Trace used assumed macro values." : "Trace used assumed-zero macro values.");
+		if (zero.length) warningItems.push(`Assumed zero: ${zero.join(", ")}.`);
+		if (empty.length) warningItems.push(`Unknown system variables, read as empty: ${empty.join(", ")}.`);
 		warningItems.push("Set values in Macro values to inspect a specific result.");
 	}
 	if (decomposition && decomposition.warnings.length) {

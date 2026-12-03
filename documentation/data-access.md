@@ -155,6 +155,7 @@ Catalog metadata comes from `MetaCannedCycles`; features must not execute its be
   execution, budgetMs)` returns true. Only use a path from a trace of the current version;
 - `trace.jumps`, a Map of source line to a Map of target line to count, for every
   jump taken, and `trace.stopLine`, where the run ended;
+- `getAssumedMacros(trace)` for the macros it assumed, `{ zero, empty }`;
 - `trace.problems` of kind `skippedCall`, macro calls the run went past; the trace is
   still usable;
 - `trace.calls`, a Map of calling line to a Map of target (its line, or
@@ -166,7 +167,7 @@ Catalog metadata comes from `MetaCannedCycles`; features must not execute its be
   (`computed` targets have no `targetLine`);
 - `addTraceObserver` to follow the passive run's executed lines. `visitLine`'s third
   argument is set on the first line after a macro call or its return changes the
-  local macros; an observer that tracks macros must apply it;
+  local macros, or a G66 sets its arguments; an observer that tracks macros must apply it;
 - `includeExecutionEntries` for occurrence order;
 - `includePlaybackData` for playback deltas;
 - `entry.call` (`{ kind: "call" | "repeat" | "return", name, pass, repeats }`, or

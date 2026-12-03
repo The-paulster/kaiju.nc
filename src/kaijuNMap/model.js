@@ -1,7 +1,7 @@
 // Role: turn a program's sections and its Trace into the N map's blocks, rows
 // and arrows. Sections belong to ../MetaProgramSections.js and every run and
 // jump count to ../MetaExecutionTrace.js; nothing is executed here.
-const { getLineOccurrence } = require("../MetaExecutionTrace");
+const { getLineOccurrence, getAssumedMacros } = require("../MetaExecutionTrace");
 const { getProgramSections } = require("../MetaProgramSections");
 const { TOOL_COLORS } = require("../MetaToolModel");
 
@@ -40,7 +40,8 @@ function buildNMap(document, trace) {
 		hiddenLabels,
 		traced: Boolean(trace),
 		cutShort: cutShort ? { line: trace.stopLine, message: getStopMessage(trace) } : undefined,
-		assumed: trace ? [...trace.assumptions.keys()] : []
+		assumed: trace ? getAssumedMacros(trace).zero : [],
+		assumedEmpty: trace ? getAssumedMacros(trace).empty : []
 	};
 }
 

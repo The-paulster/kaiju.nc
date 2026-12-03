@@ -4,7 +4,8 @@ const vscode = require("vscode");
 const {
 	getExecutionTrace,
 	onDidChangeExecutionTrace,
-	scheduleExecutionTrace
+	scheduleExecutionTrace,
+	getAssumedMacros
 } = require("../MetaExecutionTrace");
 
 function registerKaijuTraceStatusBar(context) {
@@ -61,7 +62,7 @@ function getTraceLabel(trace) {
 		return "KAIJU Trace: ready, calls skipped";
 	}
 	if (trace.status === "assumed") {
-		return `KAIJU Trace: ${trace.assumptions.size} assumed zero`;
+		return `KAIJU Trace: ${trace.assumptions.size} assumed${trace.assumedEmpty.size ? "" : " zero"}`;
 	}
 	if (trace.status === "capped") {
 		return "KAIJU Trace: step cap";
@@ -75,9 +76,9 @@ function getTraceLabel(trace) {
 function makeTraceTooltip(trace) {
 	const lines = [`KAIJU Trace completed ${trace.steps} execution steps.`];
 	if (trace.assumptions.size) {
-		lines.push("", "Assumed-zero macros:");
-		for (const [macro, occurrences] of trace.assumptions) {
-			lines.push(`${macro}: ${formatLineNumbers(occurrences)}`);
+		const { zero, empty } = getAssumedMacros(trace);
+		for (const [title, macros] of [["Assumed-zero macros:", zero], ["System variables KAIJU doesn't know, read as empty:", empty]]) {
+			if (macros.length) lines.push("", title, ...macros.map(macro => `${macro}: ${formatLineNumbers(trace.assumptions.get(macro))}`));
 		}
 		lines.push("", "Tip: To set an assumed default for a macro variable, add a header comment such as (#100 [@3.000]) before the first executable G/M block.");
 	}

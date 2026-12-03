@@ -13,9 +13,9 @@ rather than replicate its capabilities.
 | Component | Owns | Consumers |
 | --- | --- | --- |
 | `MetaMacroInspection.js` | Static macro definitions/references and header defaults, undefined uses, unused definitions, alias grouping, ignored ranges and source occurrences | Orphan Killer, Alert |
-| `MetaMotionEngine.js` | Modal state, motion geometry, execution-order arc, feed, corner and tool-change-Z checks (`createMotionCheck`), cycle/time and distance summaries, shared report rows including Chronoblade custom timing events, and status-modal read model | Alert, Sense, Vision, Chronoblade |
+| `MetaMotionEngine.js` | Modal state, motion geometry, execution-order arc, feed, corner and tool-change-Z checks (`createMotionCheck`), which blocks move (`isMoveBlock`), system-variable values (`createSystemMacroReader`), cycle/time and distance summaries, shared report rows including Chronoblade custom timing events, and status-modal read model | Alert, Sense, Vision, Chronoblade, Execution Trace |
 | `MetaExecutionTrace.js` | Sole control-flow execution pass including subprogram and macro calls, jump and call counts, and the program's flow as written (`readProgramFlow`), including literal and computed GOTO targets, WHILE, inline IF, and nested IF THEN / ELSE / ENDIF branches; debounced, sliced and reusable passive runs with observers, the shared detailed trace, occurrence stream, macro history, initial-value overrides, assumed-zero inputs, safety state, and execution-to-formatted-line mapping | Trace, Decomposition, Sense, Vision, Chronoblade, Alert |
-| `MetaSubprograms.js` | Reading calls and returns (M98, M97, M99, G65 and its arguments), the programs in a file, and finding a called program's file. Runs nothing | Execution Trace, Macro Inspection |
+| `MetaSubprograms.js` | Reading calls and returns (M98, M97, M99, G65, G66, G67 and arguments), the programs in a file, and finding a called program's file. Runs nothing | Execution Trace, Macro Inspection |
 | `MetaMacroEngine.js` | Macro aliases, assignment tokenization, header defaults, expression evaluation, normalization, and value resolution | Alias, Trace, Sense, Decomposition, Orphan Killer, Tool Model, Motion Engine |
 | `MetaProgramSections.js` | N sections and tool groups (`getProgramSections`), including which N lines matter in a fully numbered program | Sense (Sticky Scroll symbols), N Map |
 | `MetaToolModel.js` | Tool identity/ranges, the tool a block calls (`findToolCall`) and stable tool colors | Sense, Rangefinder, Warpaint, Motion Engine, Program Sections |
@@ -149,6 +149,8 @@ it is unknown. Empty reads as zero in arithmetic; `isVacantMacro` tells them apa
 for EQ/NE, `evaluateAssignedValue` keeps an assignment of an empty macro empty, and
 `parseWords` leaves out an address whose value is one empty macro. Don't test a
 value with `Number.isFinite` alone where empty should differ from unknown.
+System variables are `isSystemMacro`; `trackMacros` in `MetaMotionEngine` sets the ones
+a block reads from the state before it, for every pass that isn't given Trace's values.
 `getLocalMacros` and `replaceLocalMacros` switch #1-#33 for macro calls. The machine's
 `emptyMacros` (`empty`, the default, or `zero`) is applied to the values each pass
 starts with (`applyEmptyMacroRule`): under `zero`, `#0` has the value 0 and no macro

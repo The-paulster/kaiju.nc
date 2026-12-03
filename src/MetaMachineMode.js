@@ -499,6 +499,20 @@ function getEmptyMacros(document) {
 	return getMachineModeForDocument(document).motionOptions.emptyMacros === "zero" ? "zero" : "empty";
 }
 
+// The current machine's options for MetaMotionEngine.
+function getMotionOptions(document) {
+	const { profile, machineSettings, gCodeDialectId, xAxisMode, motionOptions } = getMachineModeForDocument(document);
+	return {
+		machineMode: profile.id,
+		gCodeDialectId,
+		defaultFeedMode: profile.defaultFeedMode,
+		xAxisMode,
+		cAxisCoordinates: machineSettings && machineSettings.cAxisCoordinates,
+		cAxisResetOnDisable: machineSettings && machineSettings.cAxisResetOnDisable,
+		...motionOptions
+	};
+}
+
 function notifyMachineProfilesChanged() {
 	for (const document of vscode.workspace.textDocuments || []) {
 		if (document.languageId === "gcode") machineModeChangeEmitter.fire(document);
@@ -754,6 +768,7 @@ module.exports = {
 	getBlockDeleteEnabled,
 	getSemicolonMode,
 	getEmptyMacros,
+	getMotionOptions,
 	MACHINE_MODE_PROFILES,
 	initializeMachineMode,
 	getMachineModeProfile,

@@ -277,9 +277,10 @@ function makeBlockedWarnings(document, trace) {
 	if (makeUnresolvedGotoTargetWarnings(document).some(warning => warning.range.start.line === lineNumber)) return [];
 	const isGoto = problem.kind === "blockedGoto";
 	const assumed = [...trace.assumptions].filter(([, lines]) => lines.has(lineNumber)).map(([macro]) => macro);
+	const [empty, zero] = [assumed.filter(macro => trace.assumedEmpty.has(macro)), assumed.filter(macro => !trace.assumedEmpty.has(macro))];
 	const diagnostic = new vscode.Diagnostic(
 		getCodeRange(document, lineNumber, isGoto ? /GOTO[^;]*/i : /[^\s;][^;]*/),
-		`Blocked ${isGoto ? "GOTO" : "call"}. ${problem.message} Trace stops here.${assumed.length ? ` KAIJU used 0 for ${assumed.join(", ")}, which this program doesn't set.` : ""}`,
+		`Blocked ${isGoto ? "GOTO" : "call"}. ${problem.message} Trace stops here.${zero.length ? ` KAIJU used 0 for ${zero.join(", ")}, which this program doesn't set.` : ""}${empty.length ? ` KAIJU doesn't know ${empty.join(", ")}, so it read as empty.` : ""}`,
 		assumed.length ? vscode.DiagnosticSeverity.Warning : vscode.DiagnosticSeverity.Error
 	);
 	diagnostic.source = DIAGNOSTIC_SOURCE;
@@ -357,7 +358,8 @@ function makeOrphanMacroWarnings(document) {
 	});
 }
 
-const FOLLOWED_CALLS = new Set([G_CODE_OPERATIONS.SUBPROGRAM_CALL, G_CODE_OPERATIONS.MACRO_CALL]);
+const FOLLOWED_CALLS = new Set([G_CODE_OPERATIONS.SUBPROGRAM_CALL, G_CODE_OPERATIONS.MACRO_CALL,
+	G_CODE_OPERATIONS.MODAL_MACRO_CALL, G_CODE_OPERATIONS.BLOCK_MACRO_CALL]);
 
 // Information, not a problem: the block is valid, KAIJU just doesn't simulate it.
 function makeNotSimulatedNotes(line, lineNumber, options) {

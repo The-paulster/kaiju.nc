@@ -131,7 +131,7 @@ Besides motion, planes and work offsets, the tables bind a few more functions:
 | Local coordinate shift | `G52` | Shifts every work frame; `G52 X0.` cancels |
 | Position set | `G92` (mill only) | Makes the current position read as the programmed value |
 | Coordinate rotation, scaling, mirror, polar coordinates | `G68`/`G69`, `G51`/`G50`, `G51.1`/`G50.1`, `G16`/`G15` (mill only) | Recognised: no phantom move; later moves are drawn without the transform and say so |
-| Subprogram call, macro call | `M98`, `G65` | [Followed in Trace](subprograms.md); in As written reports, marked and timed as unknown |
+| Subprogram, macro and modal macro calls | `M98`, `G65`, `G66`, `G66.1` | [Followed in Trace](subprograms.md); in As written reports, marked and timed as unknown |
 | Arc centres absolute / incremental | unbound (`G90.1`/`G91.1` on controls that have them) | Under absolute, `I`/`J`/`K` name the arc centre itself rather than its offset from the start (mills only) |
 
 Lathe tables leave position set and the transforms unbound, because on FANUC
