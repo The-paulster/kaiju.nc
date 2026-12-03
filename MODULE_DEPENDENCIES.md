@@ -150,6 +150,10 @@ flowchart TD
 	visionLink --> reportSource
 	visionLink --> senseOccurrence
 	visionLink --> programSections
+	vision --> visionPlayback[kaijuVision/playback.js]
+	visionPlayback --> visionLink
+	visionPlayback --> machine
+	visionPlayback --> motion
 	vision --> machine
 	vision --> macro
 	vision --> text

@@ -243,9 +243,20 @@ or recent update. This supports comparison of a pass counter with the
 position reached on each loop iteration. The
 playback table's motion rows can also be clicked to jump to that event.
 
-Playback starts paused at its first event. **Space** starts or pauses automatic
-stepping when the code panel has focus; the other controls provide manual
-navigation. **Stop** exits playback and restores the ordinary report. Playback
+Playback opens paused at its first event, so you can scroll and step through it.
+**Play**, or **Space** when the code panel has focus, runs it in real time: the dot
+travels along each move and draws the path behind it, waiting through tool changes
+and dwells. The list beside Play sets the speed, from half to 100 times. **Steps**
+plays one event every third of a second instead. Macro lines and other events that
+take no time are passed over in real time; the back and forward buttons still stop
+on each.
+
+The times are Chronoblade's, shown as time so far and total, such as `0:47 / 3:38`.
+A move or event without a known time takes one step at any speed, and the total ends
+in `+ ?`; point at it to see how many there are. With **Isolate** on, only those
+lines are played and timed. A move runs at one speed from end to end.
+
+**Stop** exits playback and restores the ordinary report. Playback
 uses the prepared Trace snapshot; edits made while it is open do not rewrite
 that session.
 

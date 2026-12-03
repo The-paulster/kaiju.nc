@@ -102,8 +102,8 @@ machine's manual.
 - [x] Section filter (M): **Isolate** for the lines selected in the editor, or
   the caret's N block. Works in Source and Trace modes. (N blocks nested under each
   tool were tried; the list doesn't scale.)
-- [ ] Real-time playback using Chronoblade times, with speed control (M). Moves
-  with unknown time need a fallback.
+- [x] Real-time playback using Chronoblade times, with speed control (M). Moves
+  with unknown time take one step.
 
 ## 8. Circle/helix helper
 

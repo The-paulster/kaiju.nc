@@ -220,7 +220,24 @@ above the viewer. Stop exits playback and rebuilds ordinary Vision.
 Clicking a playback context line focuses and reveals that authored source line
 in the G-code editor, even while Trace output is displayed.
 Playback must only consume prepared execution data; it must never evaluate
-G-code while stepping or scrubbing. A current-position canvas dot stays at the
+G-code while stepping, playing or scrubbing.
+
+Play runs in real time; Steps is the old stepping. `playback.js` prepares the timed
+steps when a session opens: Chronoblade's rows for the same Trace, with the machine's
+tool-change, station and timed M-code seconds, so totals agree with its report. Each
+timed move is paired, in order, with a Vision move of its execution entry, so a cycle's
+moves play one by one. Entries without a step take no time; a step whose time is
+unknown takes 0.35 seconds at any speed.
+
+While playing, `playback.cursor` is the entry being run and `playback.progress` how far
+it has got; seeking or stepping clears `progress`, which means the entry is done.
+The retained path leaves out the entry being run, and the overlay draws its moves up to
+the dot. The dot and readout follow the move at an even speed; a frame may pass several
+steps. A missing frame counts as at most a quarter of a second, so a hidden tab
+doesn't jump ahead. Isolate keeps only the steps on its lines. The speed is kept in the
+page's saved state.
+
+A current-position canvas dot stays at the
 last resolved tool position, using orange for rapid, yellow for cutting motion,
 lime for tool changes, pink for macro maths, light blue for M commands, red for
 spindle changes, green for G41/G42/G43/G44/G46 compensation and purple for
@@ -383,7 +400,7 @@ Playback consumes indexed execution positions and updates macro values
 incrementally when stepping forward, retaining checkpoints for backward seeks
 and scrubbing. It skips hidden labels and macro-panel HTML work. Non-motion
 events reuse the path image while updating the current-position dot and readout.
-The playback stepping interval remains 350 ms.
+The Steps interval remains 350 ms.
 
 Retained path chunks preserve the sampled geometry, stroke grouping, dashes
 and opacity. Their cache has a 16 MiB estimated allocation budget; each viewport
