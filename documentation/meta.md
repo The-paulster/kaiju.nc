@@ -14,7 +14,7 @@ rather than replicate its capabilities.
 | --- | --- | --- |
 | `MetaMacroInspection.js` | Static macro definitions/references and header defaults, undefined uses, unused definitions, alias grouping, ignored ranges and source occurrences | Orphan Killer, Alert |
 | `MetaMotionEngine.js` | Modal state, motion geometry, execution-order arc, feed, corner and tool-change-Z checks (`createMotionCheck`), cycle/time and distance summaries, shared report rows including Chronoblade custom timing events, and status-modal read model | Alert, Sense, Vision, Chronoblade |
-| `MetaExecutionTrace.js` | Sole control-flow execution pass, including literal and computed GOTO targets, WHILE, inline IF, and nested IF THEN / ELSE / ENDIF branches; debounced, sliced and reusable passive runs with observers, the shared detailed trace, occurrence stream, macro history, initial-value overrides, assumed-zero inputs, safety state, and execution-to-formatted-line mapping | Trace, Decomposition, Sense, Vision, Chronoblade, Alert |
+| `MetaExecutionTrace.js` | Sole control-flow execution pass, jump counts, and the program's flow as written (`readProgramFlow`), including literal and computed GOTO targets, WHILE, inline IF, and nested IF THEN / ELSE / ENDIF branches; debounced, sliced and reusable passive runs with observers, the shared detailed trace, occurrence stream, macro history, initial-value overrides, assumed-zero inputs, safety state, and execution-to-formatted-line mapping | Trace, Decomposition, Sense, Vision, Chronoblade, Alert |
 | `MetaMacroEngine.js` | Macro aliases, assignment tokenization, header defaults, expression evaluation, normalization, and value resolution | Alias, Trace, Sense, Decomposition, Orphan Killer, Tool Model, Motion Engine |
 | `MetaProgramSections.js` | N sections and tool groups (`getProgramSections`), including which N lines matter in a fully numbered program | Sense (Sticky Scroll symbols), N Map |
 | `MetaToolModel.js` | Tool identity/ranges and stable tool colors | Sense, Rangefinder, Warpaint, Motion Engine, Program Sections |
@@ -25,7 +25,7 @@ rather than replicate its capabilities.
 | `MetaSettingDefaults.js` | Setting defaults, read from `package.json` (`getSettingDefault`); code never repeats a default as a literal | Every configuration reader |
 | `MetaPalette.js` | Rapid, cut, cycle and axis colours; the G0/G1 syntax colours in `package.json` are tested against it | Vision, Chronoblade, Sense status bar, Settings pictures |
 | `MetaWebviewSecurity.js` | Random Content-Security-Policy nonces (`makeWebviewNonce`) and JSON that is safe inside a `<script>` element (`escapeScriptJson`) | Every KAIJU webview: Chronoblade, Vision, Orphan Killer, Warpaint, the G-code profile editor, Macro History, KAIJU Settings |
-| `MetaReportSource.js` | Binds a report panel to the program and selected lines it was opened on (`createReportSource`); never falls back to the active editor | Vision, Chronoblade |
+| `MetaReportSource.js` | Binds a report panel to the program and selected lines it was opened on (`createReportSource`); never falls back to the active editor | Vision, Chronoblade, N Map |
 | `MetaModalDefs.json` | Status-group ordering and non-dialect modal definitions | Motion Engine |
 
 ## Canned cycle ownership

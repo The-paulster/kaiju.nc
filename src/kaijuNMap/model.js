@@ -1,0 +1,174 @@
+// Role: turn a program's sections and its Trace into the N map's blocks, rows
+// and arrows. Sections belong to ../MetaProgramSections.js and every run and
+// jump count to ../MetaExecutionTrace.js; nothing is executed here.
+const { getLineOccurrence } = require("../MetaExecutionTrace");
+const { getProgramSections } = require("../MetaProgramSections");
+const { TOOL_COLORS } = require("../MetaToolModel");
+
+// Runs that ended before the program did, so later code wasn't reached and
+// counts in the loop it stopped in are only a minimum.
+const CUT_SHORT = new Set(["capped", "repeating", "error"]);
+
+// `trace` is a finished passive trace of this version, or undefined: then the
+// map shows the program as written, without counts.
+function buildNMap(document, trace) {
+	const jumps = trace ? trace.jumps : new Map();
+	const { sections, toolGroups, flow, hiddenLabels } = getProgramSections(document, [...jumps.values()].flatMap(targets => [...targets.keys()]));
+	const blocks = makeBlocks(sections, toolGroups, flow);
+	const blockAt = makeBlockFinder(blocks);
+	const runsOf = line => (trace && getLineOccurrence(trace, line)?.count) || 0;
+	const cutShort = Boolean(trace) && CUT_SHORT.has(trace.stopReason);
+
+	for (const goto of flow.gotos) addGotoRow(goto, blockAt, jumps);
+	const loopEnds = new Map();
+	for (const loop of flow.loops) {
+		addLoopRow(loop, blockAt, jumps, runsOf);
+		if (loop.endLine !== undefined) loopEnds.set(loop.endLine, loop);
+	}
+	addOtherJumpRows(document, flow, loopEnds, blockAt, jumps);
+
+	blocks.forEach((block, index) => {
+		block.rows.sort((left, right) => left.line - right.line);
+		if (trace) addCounts(block, blocks[index - 1], { blockAt, jumps, runsOf, cutShort, loopEnds });
+	});
+	if (cutShort) markOpenCounts(blocks, jumps, trace.stopLine);
+	return {
+		blocks,
+		hiddenLabels,
+		traced: Boolean(trace),
+		cutShort: cutShort ? { line: trace.stopLine, message: getStopMessage(trace) } : undefined,
+		assumed: trace ? [...trace.assumptions.keys()] : []
+	};
+}
+
+function makeBlocks(sections, toolGroups, flow) {
+	const blocks = sections.map(section => ({ id: section.lineNumber, line: section.lineNumber, endLine: section.endLine, name: section.text, comment: section.comment, rows: [] }));
+	const first = sections.length ? sections[0].lineNumber : 0;
+	const hasCodeBefore = flow.codeLines.slice(0, first).some(line => line.replace(/^\s*(?:%|O\d+)\s*;?\s*$/i, "").trim());
+	if (hasCodeBefore) blocks.unshift({ id: 0, line: 0, endLine: first - 1, name: "Start", comment: "", rows: [] });
+	for (const block of blocks) {
+		const calls = toolGroups.filter(group => group.lineNumber >= block.line && group.lineNumber <= block.endLine);
+		const active = calls[0] || toolGroups.findLast(group => group.startLine <= block.line);
+		block.tools = calls.map(group => [group.tool, group.comment].filter(Boolean).join(" "));
+		block.color = active ? TOOL_COLORS[active.colorIndex] : undefined;
+		block.ends = [...new Set(flow.ends.filter(end => end.lineNumber >= block.line && end.lineNumber <= block.endLine).map(end => end.kind))];
+	}
+	return blocks;
+}
+
+function makeBlockFinder(blocks) {
+	return line => {
+		let low = 0;
+		let high = blocks.length - 1;
+		while (low <= high) {
+			const middle = (low + high) >> 1;
+			if (blocks[middle].line > line) high = middle - 1;
+			else if (blocks[middle].endLine < line) low = middle + 1;
+			else return blocks[middle];
+		}
+		return undefined;
+	};
+}
+
+function addGotoRow(goto, blockAt, jumps) {
+	const block = blockAt(goto.lineNumber);
+	if (!block) return;
+	const taken = jumps.get(goto.lineNumber) || new Map();
+	const lines = goto.computed ? [...taken.keys()] : goto.targetLine === undefined ? [] : [goto.targetLine];
+	const edges = lines.filter(line => blockAt(line)).map(line => ({ to: blockAt(line).id, count: taken.get(line) || 0 }));
+	block.rows.push({
+		kind: "goto",
+		line: goto.lineNumber,
+		target: goto.computed ? "" : `N${goto.target}`,
+		computed: goto.computed ? goto.target : undefined,
+		names: goto.computed ? lines.map(line => blockAt(line)?.name).filter(Boolean) : undefined,
+		missing: !goto.computed && goto.targetLine === undefined,
+		condition: formatCondition(goto.condition),
+		count: sum(taken.values()),
+		edges
+	});
+}
+
+// A pass is each time the loop's body was entered.
+function addLoopRow(loop, blockAt, jumps, runsOf) {
+	const block = blockAt(loop.lineNumber);
+	if (!block) return;
+	const exits = jumps.get(loop.lineNumber) || new Map();
+	block.rows.push({
+		kind: "while",
+		line: loop.lineNumber,
+		condition: formatCondition(loop.condition),
+		count: Math.max(0, runsOf(loop.lineNumber) - sum(exits.values())),
+		edges: makeFlowEdges(exits, block, blockAt)
+	});
+}
+
+// END going back to a WHILE in another block, or a skipped IF branch that
+// crosses blocks.
+function addOtherJumpRows(document, flow, loopEnds, blockAt, jumps) {
+	const known = new Set([...flow.gotos, ...flow.loops].map(item => item.lineNumber));
+	for (const [line, targets] of jumps) {
+		const block = known.has(line) ? undefined : blockAt(line);
+		const edges = block ? makeFlowEdges(targets, block, blockAt) : [];
+		if (edges.length) block.rows.push({ kind: loopEnds.has(line) ? "end" : "skip", line, text: flow.codeLines[line].trim(), count: sum(edges.map(edge => edge.count)), edges });
+	}
+}
+
+// Arrows for jumps other than GOTO: those inside the block, or on to the line
+// right after it, are ordinary flow.
+function makeFlowEdges(targets, block, blockAt) {
+	return [...targets].filter(([line]) => {
+		const target = blockAt(line);
+		return target && target !== block && line !== block.endLine + 1;
+	}).map(([line, count]) => ({ to: blockAt(line).id, count }));
+}
+
+function addCounts(block, previous, { blockAt, jumps, runsOf, cutShort, loopEnds }) {
+	let back = 0;
+	let arrivedByArrow = 0;
+	let loopPasses = 0;
+	for (const [line, targets] of jumps) {
+		const count = targets.get(block.line);
+		if (!count) continue;
+		const from = blockAt(line);
+		const isGoto = from && from.rows.some(row => row.line === line && row.kind === "goto");
+		// `N10 WHILE…` reading its condition again isn't another run of N10.
+		if (from === block && loopEnds.has(line)) loopPasses += count;
+		else if (isGoto || from !== previous) {
+			arrivedByArrow += count;
+			if (line >= block.line) back += count;
+		}
+	}
+	block.runs = runsOf(block.line) - loopPasses;
+	const entries = block.runs - back;
+	if (!cutShort && back && entries > 1) block.perEntry = { entries, each: block.runs / entries };
+	if (previous) previous.next = { to: block.id, count: Math.max(0, block.runs - arrivedByArrow) };
+}
+
+// The counts of every block in a loop the run stopped inside could still grow.
+function markOpenCounts(blocks, jumps, stopLine) {
+	const loops = [];
+	for (const [line, targets] of jumps) for (const target of targets.keys()) if (target <= stopLine && stopLine <= line) loops.push([target, line]);
+	for (const block of blocks) {
+		block.open = block.runs > 0 && loops.some(([start, end]) => block.line <= end && block.endLine >= start);
+		for (const row of block.rows) row.open = row.count > 0 && loops.some(([start, end]) => row.line >= start && row.line <= end);
+	}
+}
+
+function getStopMessage(trace) {
+	const problem = trace.problems.find(item => item.lineNumber === trace.stopLine) || trace.problems[trace.problems.length - 1];
+	return problem ? problem.message : "Trace stopped here.";
+}
+
+function formatCondition(condition) {
+	if (!condition) return "";
+	return condition.trim().replace(/^\[([\s\S]*)\]$/, "$1").replace(/\s*\b(EQ|NE|GT|GE|LT|LE|AND|OR|XOR)\b\s*|(?<=[\d\].])(EQ|NE|GT|GE|LT|LE|AND|OR|XOR)(?=[-#\d[.])/gi, (match, spaced, compact) => ` ${(spaced || compact).toUpperCase()} `).trim();
+}
+
+function sum(values) {
+	let total = 0;
+	for (const value of values) total += value;
+	return total;
+}
+
+module.exports = { buildNMap, formatCondition };

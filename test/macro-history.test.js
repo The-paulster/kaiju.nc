@@ -125,7 +125,7 @@ test("the Change column compares with the line executed just before", () => {
 	});
 	const changes = (source, lineNumber) => {
 		receive({ type: "state", documentUri: "page.nc", version: 1, selectedOccurrence: 0, ...buildMacroHistoryPayload(makeDocument(source, { uri: "page.nc" }), lineNumber) });
-		return Object.fromEntries([...elements.content.innerHTML.matchAll(/data-macro="(.*?)".*?<\/td><td.*?<\/td><td class="value-column"><code>(.*?)<\/code>/g)].map(match => [match[1], match[2]]));
+		return Object.fromEntries([...elements.content.innerHTML.matchAll(/data-macro="(.*?)".*?<\/td><td.*?<\/td><td class="value-column change">(.*?)<\/td>/g)].map(match => [match[1], match[2]]));
 	};
 	const source = "#1=5\n#2=#1\n#1=#1-7.5\n#1=#1+0.1\nG0 X#1\nM30";
 	assert.deepEqual(changes(source, 0), { "#1": "new" });

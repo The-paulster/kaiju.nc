@@ -21,6 +21,7 @@ const TOPICS = Object.freeze({
 	decomposition: "decomposition.md",
 	machineMode: "machine-mode.md",
 	macroHunter: "macro-hunter.md",
+	nMap: "n-map.md",
 	reconstructor: "reconstructor.md",
 	rangefinder: "rangefinder.md",
 	sense: "sense.md",

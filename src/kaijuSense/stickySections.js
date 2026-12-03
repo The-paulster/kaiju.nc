@@ -1,13 +1,14 @@
 // Role: give VS Code the program's tools and N codes as document symbols, which
-// pins them in Sticky Scroll and lists them in Outline and Ctrl+Shift+O. The
-// sections themselves come from ../MetaProgramSections.js.
+// pins them in Sticky Scroll. Their two symbol kinds are hidden from the
+// Explorer's Outline by package.json's [gcode] defaults. The sections
+// themselves come from ../MetaProgramSections.js.
 const vscode = require("vscode");
 const { getProgramSections } = require("../MetaProgramSections");
 const { areStickySectionsEnabled } = require("./options");
 
 const SETTING = "kaijuNC.sense.stickySections.enabled";
 
-function registerKaijuSenseOutline(context) {
+function registerKaijuSenseStickySections(context) {
 	let provider;
 	// With no provider VS Code behaves exactly as it would without KAIJU.
 	const update = () => {
@@ -64,4 +65,4 @@ function makeSymbol(document, { name, detail, kind, lineNumber, startLine, endLi
 	return new vscode.DocumentSymbol(name, detail, kind, new vscode.Range(startLine, 0, last, document.lineAt(last).text.length), wholeLine(lineNumber));
 }
 
-module.exports = { registerKaijuSenseOutline, provideDocumentSymbols };
+module.exports = { registerKaijuSenseStickySections, provideDocumentSymbols };
