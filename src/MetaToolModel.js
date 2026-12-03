@@ -65,9 +65,12 @@ function getToolRanges(document) {
 	});
 }
 
+const MACRO_CALL = /G\s*0*6(?:5|6(?:\.1)?)(?![\d.])/i;
+
 function findToolCall(codeLine, macroValues, macroAliases) {
 	const match = /\bT\s*/i.exec(codeLine);
-	if (!match) return "";
+	// T in a macro call is an argument.
+	if (!match || MACRO_CALL.test(codeLine.slice(0, match.index))) return "";
 	const token = readNumericValueToken(codeLine, match.index + match[0].length);
 	if (!token) return "";
 	// Preserve the existing four-digit literal tool convention.

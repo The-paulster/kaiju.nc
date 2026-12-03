@@ -38,6 +38,8 @@ balanced nested comments are left to the multiple-parenthesis check.
   starts a new trace (`getTraceCheckSignature`). The same observer reports the
   GOTO or call that blocked the trace (`blockedGoto`, `blockedCall`), unless the
   static check already flags that line; a block in another file is reported on its call.
+  With `notSimulated.enabled` it also warns once per macro program Trace skipped
+  (`skippedCall`); calls have no static not-simulated note.
   It is a warning rather than an error when the line reads an assumed zero.
   Lines that don't execute (an untaken branch, after M30, after a trace stop)
   are not checked. Unknown macros stay unresolved, but the
@@ -89,7 +91,7 @@ machine profile's `toolChangeZ` (active work frame, program units). Null, the
 default, checks nothing. A mill changes on M6, judged after that block's own
 move; a lathe changes on a T word for another station, judged before it
 (`T0`, offset changes and macro-call T arguments don't count). Z the engine
-can't rely on gives no finding: not set yet, unresolved, after M98/G65/G66 or
+can't rely on gives no finding: not set yet, unresolved, after a call Trace skipped or
 G30, or reached by G28/G53 when the active frame has no Z offset. Quick Toggles
 exposes **Tool Change Z Alerts: On/Off**.
 

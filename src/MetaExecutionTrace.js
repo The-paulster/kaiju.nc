@@ -37,6 +37,10 @@ const {
 	normalizeMacro,
 	resolveMacroAlias,
 	setMacroValue,
+	isVacantMacro,
+	isLocalMacro,
+	getLocalMacros,
+	replaceLocalMacros,
 	memoizeByText
 } = require("./MetaMacroEngine");
 
@@ -230,7 +234,9 @@ function sameTraceInputs(left, right) {
 
 // Let a consumer follow the passive trace's executed lines instead of running
 // its own trace. `factory(document)` is called per run and returns
-// { visitLine(lineNumber, effectiveCodeLine), finish(trace) }, or undefined.
+// { visitLine(lineNumber, effectiveCodeLine, localChange), finish(trace) }, or
+// undefined. `localChange` is set on the first line after the local macros change
+// with a macro call: { kind: "enter" | "repeat" | "leave", values, args }.
 // A run is spread over several turns and may be abandoned before `finish`.
 // `getSignature(document)` names the settings the observer depends on; while it
 // and the code are unchanged, the previous run (and its findings) are kept.
@@ -256,8 +262,8 @@ function startTraceObservers(document) {
 		if (observer) active.add(observer);
 	}
 	return {
-		visitLine: active.size ? (lineNumber, codeLine) => {
-			for (const observer of active) guard(observer, () => observer.visitLine(lineNumber, codeLine));
+		visitLine: active.size ? (lineNumber, codeLine, localChange) => {
+			for (const observer of active) guard(observer, () => observer.visitLine(lineNumber, codeLine, localChange));
 		} : undefined,
 		finish: trace => {
 			for (const observer of active) guard(observer, () => observer.finish(trace));
@@ -383,6 +389,8 @@ function startExecutionTrace(document, options = {}) {
 		programFinder: createProgramFinder(document),
 		calls: [],
 		callCounts: new Map(),
+		// Macros read as zero because the program hasn't set them, so far.
+		assumedMacros: new Set(),
 		semicolonComments: getSemicolonMode(document) === "comment",
 		lineSyntax: new Array(document.lineCount),
 		historyPlans: new Map(),
@@ -427,6 +435,7 @@ function startExecutionTrace(document, options = {}) {
 	let pausedAtStep = -1;
 	const jumps = new Map();
 	let program = getProgramAt(0, context);
+	let localChange;
 
 	// Runs until done (true), or until the time budget is used (false).
 	function advance(budgetMs = Infinity) {
@@ -467,6 +476,7 @@ function startExecutionTrace(document, options = {}) {
 					: applyAssignments(codeLine, lineNumber, context);
 				let effectiveCodeLine = control.effectiveCodeLine === undefined ? codeLine : control.effectiveCodeLine;
 				if (context.calls.length && lineNumber === program.startLine) effectiveCodeLine = removeProgramNumber(effectiveCodeLine);
+				const wholeCodeLine = effectiveCodeLine;
 				const call = readCall(effectiveCodeLine, context.callSettings);
 				if (call && !control.flowError) effectiveCodeLine = call.rest;
 				// An expression the control would alarm on (division by zero) stops
@@ -479,14 +489,18 @@ function startExecutionTrace(document, options = {}) {
 				// Before a return forgets the call.
 				const mainLine = getMainLine(lineNumber, context);
 				const move = call && !control.flowError && !macroAlarm && !programEnd
-					? call.kind === "call" ? callSubprogram(call, lineNumber, program, context) : returnFromSubprogram(call, lineNumber, program, context)
+					? call.kind === "return" ? returnFromSubprogram(call, lineNumber, program, context)
+						: call.args ? callMacro(call, lineNumber, context) : callSubprogram(call, lineNumber, program, context)
 					: undefined;
 				const nextLine = move ? move.nextLine : control.nextLine;
+				// The block of a call that is skipped still says what KAIJU lacks.
+				if (move && move.skipped) effectiveCodeLine = wholeCodeLine;
 
 				recordLineMacroValues(codeLine, lineNumber, context, assignments);
 				if (path) recordPathStep(path, lineNumber, codeLine, effectiveCodeLine);
 				// Streams executed lines to a consumer that needs no stored entries.
-				if (options.visitLine) options.visitLine(mainLine, effectiveCodeLine);
+				if (options.visitLine) options.visitLine(mainLine, effectiveCodeLine, localChange);
+				localChange = move && move.localChange;
 				const deletedBlock = codeLine !== context.sourceMaskedLines[lineNumber] && !codeLine.replace(/;/g, "").trim();
 				if (traceOptions.includeExecutionEntries && !deletedBlock) {
 					recordExecutionEntry(
@@ -502,6 +516,12 @@ function startExecutionTrace(document, options = {}) {
 						move && move.detail,
 						mainLine
 					);
+				}
+				// After the block has been recorded with the macros it read.
+				if (localChange) {
+					changeLocalMacros(localChange, context);
+					if (path) path.localChanges.set(path.steps.length, localChange);
+					if (traceOptions.includePlaybackData && !deletedBlock) context.executionEntries.at(-1).macroChanges = makeMacroChanges(macroValuesBeforeLine, context.macroValues);
 				}
 
 				if (control.repeating) {
@@ -579,7 +599,7 @@ function recordJump(jumps, lineNumber, targetLine) {
 const PATH_VARIANTS = 8;
 
 function makeExecutionPath(macroDefaults, mainLineCount) {
-	return { mainLineCount, steps: [], variants: new Map(), straightSteps: 0, initialMacroValues: new Map(macroDefaults), index: undefined };
+	return { mainLineCount, steps: [], localChanges: new Map(), variants: new Map(), straightSteps: 0, initialMacroValues: new Map(macroDefaults), index: undefined };
 }
 
 function recordPathStep(path, lineNumber, codeLine, effectiveCodeLine) {
@@ -633,7 +653,7 @@ function recordExecutionEntry(sourceLine, codeLine, effectiveCodeLine, lineNumbe
 	])) {
 		const resolved = resolveMacroAlias(macro, context.macroAliases);
 		const value = context.macroValues.get(resolved);
-		if (Number.isFinite(value)) {
+		if (value === null || Number.isFinite(value)) {
 			values[macro] = value;
 			values[resolved] = value;
 		}
@@ -664,13 +684,13 @@ function recordExecutionEntry(sourceLine, codeLine, effectiveCodeLine, lineNumbe
 function makeMacroChanges(before, after) {
 	const macros = new Set([...before.keys(), ...after.keys()]);
 	const changes = [];
+	// An empty macro shows no value, like one that isn't set.
+	const read = (values, macro) => Number.isFinite(values.get(macro)) ? values.get(macro) : undefined;
 
 	for (const macro of macros) {
-		const previous = before.get(macro);
-		const current = after.get(macro);
-		if (previous !== current) {
-			changes.push({ macro, previous: Number.isFinite(previous) ? previous : undefined, current: Number.isFinite(current) ? current : undefined });
-		}
+		const previous = read(before, macro);
+		const current = read(after, macro);
+		if (previous !== current) changes.push({ macro, previous, current });
 	}
 
 	return changes;
@@ -726,6 +746,12 @@ function renderTraceCodeSegment(segment, context) {
 
 	while (cursor < segment.length) {
 		const macro = readMacroToken(segment, cursor);
+		if (macro && isVacantMacro(macro.text, context.macroValues, context.macroAliases) && /[A-Za-z]\s*[-+]?$/.test(result)) {
+			// An address with an empty macro is ignored.
+			result = result.replace(/[A-Za-z]\s*[-+]?$/, "");
+			cursor = macro.end;
+			continue;
+		}
 		if (macro) {
 			const value = evaluateNumericExpression(macro.text, context.macroValues, context.macroAliases);
 			result += Number.isFinite(value) ? formatTraceNumber(value) : macro.text;
@@ -935,6 +961,7 @@ function applyAssignments(codeLine, lineNumber, context) {
 		}
 		const value = evaluateExpression(assignment.value, lineNumber, context);
 		setMacroValue(context.macroValues, assignment.macro.startsWith("#[") ? resolved : assignment.macro, value, context.macroAliases);
+		context.assumedMacros.delete(resolved);
 		assignments.push({ macro: assignment.macro, value: assignment.value, resolvedValue: value, resolvedMacro: resolved });
 	}
 	return assignments;
@@ -995,11 +1022,25 @@ function evaluateConditionExpression(conditionText, context) {
 			? { value: false, error: describeNumericExpressionError(result.error) }
 			: { value: result.value !== 0 };
 	}
+	if (comparison.operator === "EQ" || comparison.operator === "NE") {
+		// Only these two tell an empty macro from zero. A macro KAIJU had to assume
+		// could be either, so it matches both.
+		const [leftEmpty, rightEmpty] = [comparison.left, comparison.right].map(text => isVacantMacro(text, context.macroValues, context.macroAliases));
+		if (leftEmpty || rightEmpty) {
+			const equal = (leftEmpty || isAssumedMacro(comparison.left, context)) && (rightEmpty || isAssumedMacro(comparison.right, context));
+			return { value: equal === (comparison.operator === "EQ") };
+		}
+	}
 	const left = explainNumericExpression(comparison.left, context.macroValues, context.macroAliases);
 	const right = explainNumericExpression(comparison.right, context.macroValues, context.macroAliases);
 	const failure = left.error || right.error;
 	if (failure) return { value: false, error: describeNumericExpressionError(failure) };
 	return { value: compareValues(left.value, right.value, comparison.operator, context.options.comparisonTolerance) };
+}
+
+function isAssumedMacro(text, context) {
+	const macro = resolveMacroReference(stripBalancedOuterBrackets(text), context.macroValues, context.macroAliases);
+	return macro !== undefined && context.assumedMacros.has(macro);
 }
 
 const CONDITION_COMPARISONS = new Set(["EQ", "NE", "GT", "GE", "LT", "LE"]);
@@ -1071,9 +1112,8 @@ const stripBalancedOuterBrackets = memoizeByText(text => {
 // Assignment values. A value KAIJU can't evaluate leaves the macro vacant and
 // records why; division by zero also stops execution, as the control alarms.
 function evaluateExpression(expression, lineNumber, context) {
-	// #i = #0 deliberately empties #i. FANUC arithmetic reads an empty macro
-	// as zero, so store zero rather than leaving an unknown input.
-	if (/^\s*#0\s*$/.test(expression)) return 0;
+	// #i = #0, or another empty macro, empties #i rather than making it zero.
+	if (isVacantMacro(expression, context.macroValues, context.macroAliases)) return null;
 	assumeUnknownMacros(expression, lineNumber, context);
 	const result = explainNumericExpression(expression, context.macroValues, context.macroAliases);
 	if (!result.error) return result.value;
@@ -1093,8 +1133,10 @@ function assumeUnknownMacros(expression, lineNumber, context) {
 		// #0 is vacant by definition, never an unknown input.
 		if (macro === "#0") return;
 		const resolved = resolveMacroAlias(macro, context.macroAliases);
-		if (Number.isFinite(context.macroValues.get(macro)) || Number.isFinite(context.macroValues.get(resolved))) return;
+		const value = context.macroValues.has(resolved) ? context.macroValues.get(resolved) : context.macroValues.get(macro);
+		if (value === null || Number.isFinite(value)) return;
 		setMacroValue(context.macroValues, macro, 0, context.macroAliases);
+		context.assumedMacros.add(resolved);
 		if (!context.assumptions.has(resolved)) context.assumptions.set(resolved, new Set());
 		context.assumptions.get(resolved).add(getMainLine(lineNumber, context));
 	});
@@ -1105,7 +1147,7 @@ function captureExpressionMacroValues(expression, context) {
 	for (const macro of getExpressionMacroReferences(expression, context.macroValues, context.macroAliases)) {
 		const resolved = resolveMacroAlias(macro, context.macroAliases);
 		const value = context.macroValues.get(resolved);
-		if (Number.isFinite(value)) {
+		if (value === null || Number.isFinite(value)) {
 			values[macro] = value;
 			values[resolved] = value;
 		}
@@ -1116,7 +1158,7 @@ function captureExpressionMacroValues(expression, context) {
 function recordLineMacroValues(codeLine, lineNumber, context, assignments = []) {
 	for (const { resolved, key } of getLineHistoryTargets(codeLine, lineNumber, context, assignments)) {
 		const value = context.macroValues.get(resolved);
-		if (!Number.isFinite(value)) {
+		if (value !== null && !Number.isFinite(value)) {
 			continue;
 		}
 		const history = context.lineMacroHistories.get(key) || { count: 0, values: [] };
@@ -1429,7 +1471,8 @@ function readProgramFlow(document) {
 	function readCallTarget(call, lineNumber) {
 		const { program, sequence } = call;
 		const fixed = [program, sequence].every(text => text === undefined || /^\d+$/.test(text));
-		const { number } = splitLongNumber(fixed && program !== undefined ? Number(program) : 0, callSettings);
+		const value = fixed && program !== undefined ? Number(program) : 0;
+		const { number } = call.args ? { number: value } : splitLongNumber(value, callSettings);
 		const called = program === undefined ? programs.findLast(item => item.startLine <= lineNumber) : programs.find(item => item.number === number);
 		return {
 			lineNumber,
@@ -1541,11 +1584,57 @@ function callSubprogram(call, lineNumber, program, context) {
 	const startLine = values.sequence === undefined ? called.startLine : findLabel(values.sequence, called, context);
 	if (startLine === undefined) return blocked(`Could not find N${values.sequence}${long.number === undefined ? "" : ` in O${long.number}`}.`);
 	if (repeats === 0) return {};
-	if (context.calls.length >= MAX_CALL_DEPTH) return blocked(`Calls are nested more than ${MAX_CALL_DEPTH} deep.`);
+	if (context.calls.length >= MAX_CALL_DEPTH) return blocked(CALLS_TOO_DEEP);
 
 	const name = [long.number === undefined ? "" : `O${long.number}`, values.sequence === undefined ? "" : `N${values.sequence}`].filter(Boolean).join(" ");
+	return enterProgram(called, startLine, { name, lineNumber, repeats }, context);
+}
+
+const CALLS_TOO_DEEP = `Calls are nested more than ${MAX_CALL_DEPTH} deep.`;
+
+// G65: as callSubprogram, with local macros of its own. Macro programs are often
+// in the control, so one that isn't found is skipped, and the run goes on.
+function callMacro(call, lineNumber, context) {
+	const skipped = reason => {
+		const message = `Skipped this macro call: ${reason} Anything it moves or sets is missing.`;
+		addProblem(context, lineNumber, message, "skippedCall");
+		return { skipped: true, detail: { kind: "skipped", message } };
+	};
+	if (call.program === undefined) return skipped("it has no program number (P).");
+	const number = readCallNumber(call.program, lineNumber, context);
+	if (number === undefined) return skipped(`its P (${call.program}) must be a whole number.`);
+	const repeats = call.repeats === undefined ? 1 : readCallNumber(call.repeats, lineNumber, context);
+	if (repeats === undefined) return skipped(`its L (${call.repeats}) must be a whole number.`);
+	const called = findCalledProgram(number, context);
+	if (!called) return skipped(`could not find program O${number} in this file or its folder.`);
+	if (repeats === 0) return {};
+	if (context.calls.length >= MAX_CALL_DEPTH) {
+		addProblem(context, lineNumber, CALLS_TOO_DEEP, "blockedCall");
+		return { invalid: true };
+	}
+
+	const values = new Map();
+	for (const [macro, text] of call.args) values.set(macro, readArgument(text, lineNumber, context));
+	const callerLocals = getLocalMacros(context.macroValues);
+	const locals = { values, args: call.args, callerLocals, key: makeMacroKey(callerLocals), callerAssumed: [...context.assumedMacros].filter(isLocalMacro) };
+	const move = enterProgram(called, called.startLine, { name: `O${number}`, lineNumber, repeats, locals }, context);
+	return { ...move, localChange: { kind: "enter", values, args: call.args } };
+}
+
+// An argument's value. An empty macro leaves the argument out.
+function readArgument(text, lineNumber, context) {
+	if (isVacantMacro(text, context.macroValues, context.macroAliases)) return null;
+	assumeUnknownMacros(text, lineNumber, context);
+	const { value, error } = explainNumericExpression(text, context.macroValues, context.macroAliases);
+	if (!error) return value;
+	addProblem(context, lineNumber, `Couldn't evaluate the argument ${text}: ${describeNumericExpressionError(error)}. It is left out.`);
+	return null;
+}
+
+function enterProgram(called, startLine, call, context) {
+	const { name, repeats } = call;
 	context.calls.push({
-		name, lineNumber, startLine, repeats, pass: 1,
+		...call, startLine, pass: 1,
 		target: startLine < context.mainLineCount ? startLine : `${name} (${called.file.name})`,
 		loopStack: context.loopStack, conditionalStack: context.conditionalStack
 	});
@@ -1554,6 +1643,13 @@ function callSubprogram(call, lineNumber, program, context) {
 	context.loopStack = [];
 	context.conditionalStack = [];
 	return { nextLine: startLine, program: called, detail: { kind: "call", name, repeats } };
+}
+
+// Gives the called macro program its arguments, or the caller its own back.
+function changeLocalMacros({ kind, values, assumed }, context) {
+	replaceLocalMacros(context.macroValues, values, kind !== "leave", context.macroAliases);
+	for (const macro of [...context.assumedMacros]) if (isLocalMacro(macro)) context.assumedMacros.delete(macro);
+	for (const macro of assumed || []) context.assumedMacros.add(macro);
 }
 
 // Each pass of a call made in the document: a Map of call line to a Map of target
@@ -1575,7 +1671,12 @@ function returnFromSubprogram(call, lineNumber, program, context) {
 		countCall(context);
 		context.loopStack = [];
 		context.conditionalStack = [];
-		return { nextLine: frame.startLine, program: getProgramAt(frame.startLine, context), detail: { kind: "repeat", name: frame.name, pass: frame.pass, repeats: frame.repeats } };
+		return {
+			nextLine: frame.startLine, program: getProgramAt(frame.startLine, context),
+			detail: { kind: "repeat", name: frame.name, pass: frame.pass, repeats: frame.repeats },
+			// Each pass starts with the same arguments.
+			localChange: frame.locals && { kind: "repeat", values: frame.locals.values, args: frame.locals.args }
+		};
 	}
 	const target = call.sequence === undefined ? undefined : readCallNumber(call.sequence, lineNumber, context);
 	const destination = frame ? getProgramAt(frame.lineNumber, context) : program;
@@ -1590,7 +1691,10 @@ function returnFromSubprogram(call, lineNumber, program, context) {
 	context.calls.pop();
 	context.loopStack = frame.loopStack;
 	context.conditionalStack = frame.conditionalStack;
-	return { nextLine: targetLine ?? frame.lineNumber + 1, program: destination, detail: { kind: "return", name: frame.name } };
+	return {
+		nextLine: targetLine ?? frame.lineNumber + 1, program: destination, detail: { kind: "return", name: frame.name },
+		localChange: frame.locals && { kind: "leave", values: frame.locals.callerLocals, assumed: frame.locals.callerAssumed }
+	};
 }
 
 function resolveGoto(target, lineNumber, context) {
@@ -1660,12 +1764,19 @@ function makeExecutionStateKey(context) {
 	if (names.length !== macroValues.size || !names.every(name => macroValues.has(name))) {
 		names = context.stateKeyNames = [...macroValues.keys()].sort();
 	}
-	let key = context.calls.map(call => `${call.lineNumber}:${call.pass}/`).join("");
-	for (const name of names) {
-		const value = macroValues.get(name);
-		if (Number.isFinite(value)) key += `${name}=${value}|`;
-	}
+	let key = context.calls.map(call => `${call.lineNumber}:${call.pass}/${call.locals ? call.locals.key : ""}`).join("");
+	for (const name of names) key += formatMacroKey(name, macroValues.get(name));
 	return key;
+}
+
+function makeMacroKey(macroValues) {
+	let key = "";
+	for (const [name, value] of macroValues) key += formatMacroKey(name, value);
+	return key;
+}
+
+function formatMacroKey(name, value) {
+	return Number.isFinite(value) ? `${name}=${value}|` : value === null ? `${name}=|` : "";
 }
 
 function attachTraceOutputLines(trace, decompositionLines) {
@@ -1686,8 +1797,9 @@ function attachTraceOutputLines(trace, decompositionLines) {
 	return trace;
 }
 
-// A "blockedGoto" or "blockedCall" problem is the jump that stopped the run. One
-// in another file is reported on the call that led there.
+// A "blockedGoto" or "blockedCall" problem is the jump that stopped the run; a
+// "skippedCall" one is a macro call it went past. One in another file is reported
+// on the call that led there.
 function addProblem(context, lineNumber, message, kind) {
 	if (lineNumber >= context.mainLineCount) {
 		const place = getExternalPlace(lineNumber, context);

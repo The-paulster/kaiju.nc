@@ -165,11 +165,11 @@ async function readMacroValues(document, lineNumber, macro, occurrences, token) 
 
 function addMacroValues(card, reading) {
 	const { history, value, reason, numbered, stepper, walked } = reading;
-	const bigNumber = number => `<b>${card.number(formatMacroNumber(number))}</b>`;
+	const bigNumber = number => `<b>${card.number(formatMacroValue(number))}</b>`;
 
 	if (!history) {
 		const note = card.paint(escapeHtml(reason), "info");
-		card.facts([{ icon: "pass", label: "Resolved", value: Number.isFinite(value) ? `${bigNumber(value)}&nbsp;&nbsp;${note}` : note }]);
+		card.facts([{ icon: "pass", label: "Resolved", value: value === null || Number.isFinite(value) ? `${bigNumber(value)}&nbsp;&nbsp;${note}` : note }]);
 		return;
 	}
 	const valueAt = index => walked && walked.has(index) ? walked.get(index) : getRecordedValue(history, index);
@@ -207,12 +207,12 @@ function makeOccurrenceNumber(card, { place, occurrence }, index) {
 
 // As in Macro Hunter: green went up from the occurrence before, red went down.
 function makeMacroValue(card, value, previous, width) {
-	const color = value > previous ? "increased" : value < previous ? "decreased" : undefined;
+	const color = value === null || previous === null ? undefined : value > previous ? "increased" : value < previous ? "decreased" : undefined;
 	return card.number(formatMacroValue(value), color, width);
 }
 
 function formatMacroValue(value) {
-	return Number.isFinite(value) ? formatMacroNumber(value) : "—";
+	return Number.isFinite(value) ? formatMacroNumber(value) : value === null ? "empty" : "—";
 }
 
 function getMacroAtPosition(document, position) {

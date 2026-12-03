@@ -1,4 +1,4 @@
-// Role: read subprogram calls (M98, M97) and returns (M99), divide a file into
+// Role: read calls (M98, M97, G65) and returns (M99), divide a file into
 // its programs, and find the file a called program is in. MetaExecutionTrace
 // runs the calls; nothing is executed here.
 const fs = require("fs");
@@ -16,12 +16,14 @@ const MAX_FILE_BYTES = 20 * 1024 * 1024;
 const MAX_SEARCHED_FILES = 300;
 const SEARCHED_BYTES = 64 * 1024;
 
-// How the document's machine writes calls: { callCode, longNumbers, m97 }.
-// callCode is undefined when its codes have no subprogram call.
+// How the document's machine writes calls: { callCode, macroCode, longNumbers, m97 }.
+// A code is undefined when its codes have no such call.
 function getCallSettings(document) {
 	const { machineSettings, profile, gCodeDialectId } = getMachineModeForDocument(document);
+	const getCode = operation => getPreferredGCodeBinding(operation, { gCodeDialectId, machineMode: profile.id })?.code;
 	return {
-		callCode: getPreferredGCodeBinding(G_CODE_OPERATIONS.SUBPROGRAM_CALL, { gCodeDialectId, machineMode: profile.id })?.code,
+		callCode: getCode(G_CODE_OPERATIONS.SUBPROGRAM_CALL),
+		macroCode: getCode(G_CODE_OPERATIONS.MACRO_CALL),
 		longNumbers: machineSettings ? machineSettings.subprogramNumbers : "program",
 		m97: Boolean(machineSettings && machineSettings.m97LocalCall)
 	};
@@ -29,15 +31,20 @@ function getCallSettings(document) {
 
 // Cheap test for a block that might call or return.
 function mayCall(codeLine, settings) {
-	return /M\s*0*(?:97|98|99)(?![\d.])/i.test(codeLine) || (settings.callCode !== undefined && settings.callCode !== 98 && codeLine.includes(String(settings.callCode)));
+	return /M\s*0*(?:97|98|99)(?![\d.])/i.test(codeLine)
+		|| (settings.callCode !== undefined && settings.callCode !== 98 && codeLine.includes(String(settings.callCode)))
+		|| (settings.macroCode !== undefined && codeLine.includes(String(settings.macroCode)));
 }
 
 // { kind: "call", program, sequence, repeats, rest } or { kind: "return",
 // sequence, rest }, with numbers as written ("1000", "#100", "[#1+2]") and
 // `rest` the block without the call's own words; undefined for other blocks.
+// A macro call has `args`, its arguments as [local macro, text] pairs.
 function readCall(codeLine, settings) {
 	if (!mayCall(codeLine, settings)) return undefined;
 	const words = readWords(codeLine);
+	const macroCall = words.findIndex(word => word.letter === "G" && settings.macroCode !== undefined && Number(word.text) === settings.macroCode);
+	if (macroCall >= 0) return readMacroCall(codeLine, words, macroCall);
 	const hasM = code => words.some(word => word.letter === "M" && code !== undefined && /^\d+$/.test(word.text) && Number(word.text) === code);
 	const m97 = settings.m97 && hasM(97);
 	const last = letter => words.findLast(word => word.letter === letter)?.text;
@@ -57,6 +64,45 @@ function readCall(codeLine, settings) {
 		sequence: last("P"),
 		rest: removeWords(codeLine, words, word => "PL".includes(word.letter) || (word.letter === "M" && Number(word.text) === 99))
 	};
+}
+
+// Everything after G65 belongs to the call; codes before it run first.
+function readMacroCall(codeLine, words, index) {
+	const { start } = words[index];
+	const callWords = words.slice(index + 1);
+	const last = letter => callWords.findLast(word => word.letter === letter)?.text;
+	return {
+		kind: "call",
+		program: last("P"),
+		repeats: last("L"),
+		args: readArguments(callWords),
+		rest: codeLine.slice(0, start) + " ".repeat(codeLine.length - start)
+	};
+}
+
+// Argument specification I. G, L, N, O and P can't be arguments.
+const ARGUMENT_MACROS = Object.freeze({
+	A: 1, B: 2, C: 3, I: 4, J: 5, K: 6, D: 7, E: 8, F: 9, H: 11, M: 13,
+	Q: 17, R: 18, S: 19, T: 20, U: 21, V: 22, W: 23, X: 24, Y: 25, Z: 26
+});
+
+// [local macro, text] pairs in order: the last one for a macro counts. I, J and K
+// again, or out of order, are the next group of specification II: #7, #8, #9 ...
+function readArguments(words) {
+	const args = [];
+	let group = 0;
+	let previous = -1;
+	for (const { letter, text } of words) {
+		let number = ARGUMENT_MACROS[letter];
+		const position = "IJK".indexOf(letter);
+		if (position >= 0) {
+			if (position <= previous) group++;
+			previous = position;
+			number += group * 3;
+		}
+		if (number <= 33) args.push([`#${number}`, text]);
+	}
+	return args;
 }
 
 // Older FANUC controls: the last four digits are the program, any before them

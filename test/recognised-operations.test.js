@@ -73,11 +73,11 @@ test("G92 makes the current position read as the programmed value", () => {
 	assert.match(early[0].warnings[0], /current X position isn't known yet/);
 });
 
-test("M98 and G65 calls are recognised: not followed, no phantom move, unknown time", () => {
+test("as written, M98 and G65 calls aren't followed: no phantom move, unknown time", () => {
 	const program = "G90 G54 G0 X0. Y0. Z5.\nM98 P1000\nG65 P9000 A10.\nG0 X5.";
 	const rows = vision(program);
 	assert.deepEqual(rows.filter(row => row.markerKind === "notSimulated").map(row => row.lineNumber), [2, 3]);
-	assert.match(rows.find(row => row.lineNumber === 3).warnings[0], /doesn't follow calls yet/);
+	assert.match(rows.find(row => row.lineNumber === 3).warnings[0], /G65 Macro call: followed in Trace mode/);
 	const report = motion.analyzeChronobladeRange(makeDocument(program), undefined, mill);
 	assert.equal(report.summary.unknownTimeRows, 2);
 });

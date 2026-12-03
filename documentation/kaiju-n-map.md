@@ -11,7 +11,7 @@ them out.
 
 - **Blocks** are `MetaProgramSections` sections (N blocks and subprograms' O numbers), plus *Start* for code before
   the first one. A block's run count is how often its N line ran.
-- **Rows** are its `GOTO`s, `WHILE`s and subprogram calls (no arrow to another file or
+- **Rows** are its `GOTO`s, `WHILE`s and subprogram or macro calls (no arrow to another file or
   for the way back), plus an `END` or skipped `IF` branch that
   crosses blocks. A `WHILE` counts passes. Other ordinary flow inside a block has
   no row.

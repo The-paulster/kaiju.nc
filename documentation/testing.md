@@ -28,6 +28,8 @@ Some suites deserve a note:
   and light themes.
 - `subprograms.test.js` follows calls in one file and between real files in a temporary
   folder, through every consumer, including stops and retracing after a file changes.
+- `macro-calls.test.js` covers G65 arguments, local macros, empty values and skipped
+  calls in every consumer.
 - `machine-picker.test.js` drives the current-machine commands as a user would:
   the picker, presets, the shop folder, export/import and copy/paste.
 - `fuzz-properties.test.js` runs 250 seeded random programs through every

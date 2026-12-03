@@ -14,8 +14,8 @@ rather than replicate its capabilities.
 | --- | --- | --- |
 | `MetaMacroInspection.js` | Static macro definitions/references and header defaults, undefined uses, unused definitions, alias grouping, ignored ranges and source occurrences | Orphan Killer, Alert |
 | `MetaMotionEngine.js` | Modal state, motion geometry, execution-order arc, feed, corner and tool-change-Z checks (`createMotionCheck`), cycle/time and distance summaries, shared report rows including Chronoblade custom timing events, and status-modal read model | Alert, Sense, Vision, Chronoblade |
-| `MetaExecutionTrace.js` | Sole control-flow execution pass including subprogram calls, jump and call counts, and the program's flow as written (`readProgramFlow`), including literal and computed GOTO targets, WHILE, inline IF, and nested IF THEN / ELSE / ENDIF branches; debounced, sliced and reusable passive runs with observers, the shared detailed trace, occurrence stream, macro history, initial-value overrides, assumed-zero inputs, safety state, and execution-to-formatted-line mapping | Trace, Decomposition, Sense, Vision, Chronoblade, Alert |
-| `MetaSubprograms.js` | Reading subprogram calls and returns (M98, M97, M99), the programs in a file, and finding a called program's file. Runs nothing | Execution Trace |
+| `MetaExecutionTrace.js` | Sole control-flow execution pass including subprogram and macro calls, jump and call counts, and the program's flow as written (`readProgramFlow`), including literal and computed GOTO targets, WHILE, inline IF, and nested IF THEN / ELSE / ENDIF branches; debounced, sliced and reusable passive runs with observers, the shared detailed trace, occurrence stream, macro history, initial-value overrides, assumed-zero inputs, safety state, and execution-to-formatted-line mapping | Trace, Decomposition, Sense, Vision, Chronoblade, Alert |
+| `MetaSubprograms.js` | Reading calls and returns (M98, M97, M99, G65 and its arguments), the programs in a file, and finding a called program's file. Runs nothing | Execution Trace, Macro Inspection |
 | `MetaMacroEngine.js` | Macro aliases, assignment tokenization, header defaults, expression evaluation, normalization, and value resolution | Alias, Trace, Sense, Decomposition, Orphan Killer, Tool Model, Motion Engine |
 | `MetaProgramSections.js` | N sections and tool groups (`getProgramSections`), including which N lines matter in a fully numbered program | Sense (Sticky Scroll symbols), N Map |
 | `MetaToolModel.js` | Tool identity/ranges, the tool a block calls (`findToolCall`) and stable tool colors | Sense, Rangefinder, Warpaint, Motion Engine, Program Sections |
@@ -113,7 +113,7 @@ G10 rewrite does, keeping the physical position. Operations marked
 `notSimulated` or `transform` (rotation, scaling, mirror, polar coordinates,
 subprogram and macro calls, recognised lathe cycles) are never read as motion;
 `getNotSimulatedOperation` lets Vision mark them, Chronoblade emit unknown-time
-rows for calls and cycles, and Alert add information notes (not for subprogram
+rows for calls and cycles, and Alert add information notes (not for
 calls, which Trace follows; with execution entries a followed call gives Vision
 `subprogramEnter`/`subprogramLeave` marker rows instead). Active transforms
 are kept in `state.activeTransforms` and reported on every move while on.
@@ -142,6 +142,13 @@ existing consumers. Trace owns conditions (comparisons joined logically by
 AND/OR/XOR, compact spellings such as `#1EQ1`) and reports every unevaluable
 condition or assignment as a problem instead of substituting zero; division by
 zero stops the trace like an alarm.
+
+A macro value is a number, `null` when the macro is empty (vacant), or absent when
+it is unknown. Empty reads as zero in arithmetic; `isVacantMacro` tells them apart
+for EQ/NE, `evaluateAssignedValue` keeps an assignment of an empty macro empty, and
+`parseWords` leaves out an address whose value is one empty macro. Don't test a
+value with `Number.isFinite` alone where empty should differ from unknown.
+`getLocalMacros` and `replaceLocalMacros` switch #1-#33 for macro calls.
 
 `MetaMacroEngine.memoizeByText` is the bounded cache for work that depends only
 on source text (expression tokens, direct macro reads, assignments, and Trace's

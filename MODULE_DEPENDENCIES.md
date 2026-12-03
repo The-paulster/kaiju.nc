@@ -123,6 +123,7 @@ flowchart TD
 	orphanOptions --> macroInspection
 	macroInspection --> macro
 	macroInspection --> text
+	macroInspection --> subprograms
 
 	rangefinder --> tool
 	rangefinder --> text
