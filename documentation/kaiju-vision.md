@@ -261,6 +261,26 @@ Trace row belongs to (`lineRun` of `lineRuns`) and describes what the caret is o
 - Linking pauses while the program is newer than the report (Live catches up), and
   during playback, which has its own position.
 
+## Isolate
+
+**Isolate** hides every row that isn't on the lines selected in the editor, or
+in the N section its caret is in. It applies together with the Tools and WCS lists; N
+label rows stay in the table.
+
+- `link.js` decides which lines are meant (`getChosenLines`) and what to call them.
+  N sections are `MetaProgramSections`'; Warpaint's N-range text isn't used.
+- Rows match lines as linking's do. A row also matches the line of every call it was
+  made in (`callLines`, from the Trace's call and return entries), so an N block that
+  calls a subprogram has its moves. Linking doesn't use `callLines`.
+- The page asks the host, which answers with the lines in the program editor last used
+  or a problem: none chosen, or a program newer than the report. Only the page knows
+  whether they have rows; lines that would leave nothing to see change nothing.
+- The page reports the lines it uses with `setLineFilter`. The host holds them in a
+  second report source, so they follow edits, and gives them to every refresh. Running
+  KAIJU Vision drops them.
+- Applying and clearing fit the view. A position event carries its `lineNumber` so
+  that its connector is hidden with its line.
+
 ## 3D view
 
 **3D** in the Plane control (value `iso`) draws the same Motion Engine points

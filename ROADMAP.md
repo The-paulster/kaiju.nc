@@ -99,8 +99,9 @@ machine's manual.
 - [x] Two-way linking (M): click a move to jump to its line, or put the caret on
   a line to highlight its moves. For looped lines, show every pass faintly and
   the selected occurrence brightly.
-- [ ] Section filter (M): N blocks nested under each tool, with **Show only this**
-  and **Show only my selection**. Works in Source and Trace modes.
+- [x] Section filter (M): **Isolate** for the lines selected in the editor, or
+  the caret's N block. Works in Source and Trace modes. (N blocks nested under each
+  tool were tried; the list doesn't scale.)
 - [ ] Real-time playback using Chronoblade times, with speed control (M). Moves
   with unknown time need a fallback.
 
@@ -158,7 +159,8 @@ mill-turn mode.
 - [ ] Remove sections, the editor panel and the command (M). Keep the core
   decoration code as a central point, including the tool stripes shared with Sense.
 - Note the loss of saved sections in the changelog.
-- Decide first whether the Vision section filter reuses the N-range parsing.
+- The Vision section filter doesn't use the N-range parsing; it reads
+  `MetaProgramSections`.
 
 ## 11. Japanese translation
 

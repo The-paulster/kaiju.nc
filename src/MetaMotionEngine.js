@@ -3454,6 +3454,7 @@ function analyzeVisionRange(document, range, options) {
 		options.visionCAxisMode = state.cAxisMode;
 		if (cAxisTransition) {
 			positionEvents.push({
+				lineNumber: lineNumber + 1,
 				cAxisMode: state.cAxisMode,
 				cAxisRetained: options.cAxisResetOnDisable === false,
 				executionIndex: executionEntry && executionEntry.executionIndex,
