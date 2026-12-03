@@ -4,6 +4,8 @@ All notable changes to the "KAIJU.NC" extension will be documented in this file.
 
 ## [Unreleased]
 
+## [0.8.0]
+
 - **Vision and the editor are linked.** Click a move in Vision to go to its line. Put the caret on a line, or select lines, to mark their moves; a move with no length in the view, such as a plunge from above, is ringed. On a line that runs more than once, every pass is marked faintly and the chosen occurrence brightly. It's the occurrence chosen in Sense tooltips and Macro Hunter, and clicking a pass chooses it there too. Where moves overlap, click again for the next one; entries of a pinned merged node can be clicked too. Click empty space or press Esc in Vision to clear the marks.
 - **Isolate** in Vision. Select lines in the editor, or put the caret in an N block, and click **Isolate** to see just those moves. A readout beside the zoom says what is shown; click it to show everything. It stays through Live refreshes.
 - **Real-time playback in Vision.** **Play** runs the program with Chronoblade's times: the dot travels along each move, waits through tool changes and dwells, and shows the time so far and the total. Choose a speed from ½× to 100×, or **Steps** for one event at a time, as before. A move without a known time takes one step.
