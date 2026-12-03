@@ -66,6 +66,13 @@ Cartesian face path produced by `MetaMotionEngine`, including sampled polar
 linear and arc moves. Select the X-Y plane to inspect that face geometry; the
 lathe default remains the configured Z-X view.
 
+The plane value `unrolled` shows cylindrical interpolation laid flat: Z across, and each
+point's `s` (distance around, from Meta) up. A row without `s` isn't in that plane. It is
+offered only when the report has such rows, is never a configured or Auto default, and
+falls back to the machine's plane when a saved choice no longer has any. The playback
+readout takes positions from the 3D projection there, so it follows the other moves too.
+A row's `machiningMode` is shown in its tooltip and the playback readout.
+
 For physical rotary C paths, use lathe mode and ordinary C moves outside
 G12.1. Select X-Y for the face view: X40 C0/C90/C180/C270/C360 traces a circle
 of radius 20 in Diameter mode, or 40 in Radius mode. Positive C runs from +X

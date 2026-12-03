@@ -95,7 +95,9 @@ alone or have a comment are used.
 
 The **left-side** status-bar readout follows the caret and shows modal codes active at that source line, for the same occurrence as the motion hover. Its tooltip lists every active code with its meaning, and has the same arrows and count when the line runs more than once. In verbose mode it includes descriptions, for example `G00 (Rapid)` and `M08 (Flood coolant)`; compact mode shows codes only. The machine-profile indicator on the right side of the status bar shows the selected or inferred machine configuration.
 
-Every code follows the machine's own bindings (**Controls** and **Cycles** on the machine page); a code the machine doesn't have isn't shown. Rotation, scaling, mirror image, polar coordinates, polar interpolation, C-axis mode and modal macro calls are shown while they're on. A canned cycle is shown while it's active; after `G80` the motion mode before it is shown again.
+On a lathe that uses its C axis or a live tool, the first entry is [the current mode](mill-turn.md#the-current-mode): Turning, Live tool, C-axis, Polar or Cylinder.
+
+Every code follows the machine's own bindings (**Controls** and **Cycles** on the machine page); a code the machine doesn't have isn't shown. Rotation, scaling, mirror image, polar coordinates, polar and cylindrical interpolation, C-axis mode, the live tool and modal macro calls are shown while they're on. A canned cycle is shown while it's active; after `G80` the motion mode before it is shown again.
 
 To change a label, type it under **Name** beside the code, on the machine page's **Controls** and **Cycles** tabs. The names belong to that machine, and G-code interpretation doesn't change. The older `kaijuNC.sense.modalNames` setting still names codes the machine has no name for, on every machine:
 

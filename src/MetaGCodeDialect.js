@@ -28,6 +28,9 @@ const G_CODE_OPERATIONS = Object.freeze({
 	SPINDLE_COUNTERCLOCKWISE: "spindle.counterclockwise",
 	SPINDLE_STOP: "spindle.stop",
 	SPINDLE_ORIENT: "spindle.orient",
+	LIVE_TOOL_CLOCKWISE: "liveTool.clockwise",
+	LIVE_TOOL_COUNTERCLOCKWISE: "liveTool.counterclockwise",
+	LIVE_TOOL_STOP: "liveTool.stop",
 	COOLANT_MIST: "coolant.mist",
 	COOLANT_FLOOD: "coolant.flood",
 	COOLANT_OFF: "coolant.off",
@@ -54,6 +57,7 @@ const G_CODE_OPERATIONS = Object.freeze({
 	CYCLE_RETURN_R: "cycle.returnR",
 	POLAR_INTERPOLATION_ENABLE: "interpolation.polarEnable",
 	POLAR_INTERPOLATION_DISABLE: "interpolation.polarDisable",
+	CYLINDRICAL_INTERPOLATION: "interpolation.cylindrical",
 	C_AXIS_ENABLE: "spindle.cAxisEnable",
 	C_AXIS_DISABLE: "spindle.cAxisDisable",
 	DWELL: "motion.dwell",
@@ -119,12 +123,18 @@ const G_CODE_OPERATION_DEFINITIONS = Object.freeze({
 	[G_CODE_OPERATIONS.SPINDLE_RPM_LIMIT]: operationDefinition({ statusGroup: "speedLimit", label: "Spindle limit", sharesCodeWith: G_CODE_OPERATIONS.POSITION_SET }),
 	[G_CODE_OPERATIONS.POLAR_INTERPOLATION_ENABLE]: operationDefinition({ statusGroup: "polarInterpolation", label: "Polar interpolation on" }),
 	[G_CODE_OPERATIONS.POLAR_INTERPOLATION_DISABLE]: operationDefinition({ statusGroup: "polarInterpolation", statusOff: true, label: "Polar interpolation off" }),
+	// C is the cylinder's radius, and C0 turns it off.
+	[G_CODE_OPERATIONS.CYLINDRICAL_INTERPOLATION]: operationDefinition({ mode: "lathe", statusGroup: "cylindricalInterpolation", statusWord: "C", statusOffAtZero: true, label: "Cylindrical interpolation (C radius, C0 off)", nonMotion: true, codexTopic: "millTurn" }),
 	[G_CODE_OPERATIONS.C_AXIS_ENABLE]: operationDefinition({ wordLetter: "M", statusGroup: "cAxisMode", label: "C-axis mode on" }),
 	[G_CODE_OPERATIONS.C_AXIS_DISABLE]: operationDefinition({ wordLetter: "M", statusGroup: "cAxisMode", statusOff: true, label: "C-axis mode off" }),
 	[G_CODE_OPERATIONS.SPINDLE_CLOCKWISE]: operationDefinition({ wordLetter: "M", statusGroup: "spindleDirection", label: "Spindle CW" }),
 	[G_CODE_OPERATIONS.SPINDLE_COUNTERCLOCKWISE]: operationDefinition({ wordLetter: "M", statusGroup: "spindleDirection", label: "Spindle CCW" }),
 	[G_CODE_OPERATIONS.SPINDLE_STOP]: operationDefinition({ wordLetter: "M", statusGroup: "spindleDirection", label: "Spindle stop" }),
 	[G_CODE_OPERATIONS.SPINDLE_ORIENT]: operationDefinition({ wordLetter: "M", statusGroup: "spindleDirection", label: "Spindle orient" }),
+	// With no live tool stop of its own, the spindle stop stops the live tool too.
+	[G_CODE_OPERATIONS.LIVE_TOOL_CLOCKWISE]: operationDefinition({ mode: "lathe", wordLetter: "M", statusGroup: "liveTool", label: "Live tool CW", codexTopic: "millTurn" }),
+	[G_CODE_OPERATIONS.LIVE_TOOL_COUNTERCLOCKWISE]: operationDefinition({ mode: "lathe", wordLetter: "M", statusGroup: "liveTool", label: "Live tool CCW", codexTopic: "millTurn" }),
+	[G_CODE_OPERATIONS.LIVE_TOOL_STOP]: operationDefinition({ mode: "lathe", wordLetter: "M", statusGroup: "liveTool", statusOff: true, label: "Live tool stop", codexTopic: "millTurn" }),
 	[G_CODE_OPERATIONS.COOLANT_MIST]: operationDefinition({ wordLetter: "M", statusGroup: "coolant", label: "Mist coolant" }),
 	[G_CODE_OPERATIONS.COOLANT_FLOOD]: operationDefinition({ wordLetter: "M", statusGroup: "coolant", label: "Flood coolant" }),
 	[G_CODE_OPERATIONS.COOLANT_OFF]: operationDefinition({ wordLetter: "M", statusGroup: "coolant", label: "Coolant off" }),
@@ -273,6 +283,7 @@ const MILL_COMMON_BINDINGS = Object.freeze({
 });
 const LATHE_COMMON_BINDINGS = Object.freeze({
 	[G_CODE_OPERATIONS.COMPENSATION_AUTOMATIC]: binding(46),
+	[G_CODE_OPERATIONS.CYLINDRICAL_INTERPOLATION]: binding(7.1),
 	[G_CODE_OPERATIONS.MOTION_THREADING]: binding(32),
 	[G_CODE_OPERATIONS.POSITION_SET]: binding(50),
 	[G_CODE_OPERATIONS.SPINDLE_RPM_LIMIT]: binding(50, { requiredWords: ["S"], argumentWord: "S" })
@@ -309,7 +320,7 @@ const BUILT_IN_G_CODE_DIALECT_PROFILES = Object.freeze({
 		id: "dmgMori",
 		cycleDefaults: true,
 		label: "DMG MORI",
-		description: "DMG MORI turning G98/G99 feed modes with ISO mill feed/canned-cycle return modes, lathe G12.1/G13.1 polar interpolation, and lathe M45/M46 C-axis mode.",
+		description: "DMG MORI turning G98/G99 feed modes with ISO mill feed/canned-cycle return modes, lathe G12.1/G13.1 polar interpolation, lathe M45/M46 C-axis mode, and M13/M14 live tool.",
 		bindings: {
 			mill: {
 				[G_CODE_OPERATIONS.DISTANCE_ABSOLUTE]: binding(90),
@@ -321,6 +332,8 @@ const BUILT_IN_G_CODE_DIALECT_PROFILES = Object.freeze({
 			},
 			lathe: {
 				[G_CODE_OPERATIONS.COORDINATE_SETTING]: binding(10, { workOffsetWrite: { l: 2, rule: "latheAddresses" } }),
+				[G_CODE_OPERATIONS.LIVE_TOOL_CLOCKWISE]: binding(13, { letter: "M" }),
+				[G_CODE_OPERATIONS.LIVE_TOOL_COUNTERCLOCKWISE]: binding(14, { letter: "M" }),
 				[G_CODE_OPERATIONS.FEED_PER_MINUTE]: binding(98),
 				[G_CODE_OPERATIONS.FEED_PER_REVOLUTION]: binding(99),
 				[G_CODE_OPERATIONS.POLAR_INTERPOLATION_ENABLE]: binding(12.1),

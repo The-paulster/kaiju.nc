@@ -12,6 +12,7 @@ const VISION_PLANES = new Set(["xy", "yx", "xz", "zx", "yz", "zy"]);
 const AUTO_VISION_PLANE = "auto";
 // Chosen in the report only; never a configured or Auto default.
 const ISOMETRIC_VISION_PLANE = "iso";
+const UNROLLED_VISION_PLANE = "unrolled";
 
 function getVisionOptions(document, rawOptions = {}) {
 	const config = vscode.workspace.getConfiguration("kaijuNC.vision", document.uri);
@@ -26,7 +27,7 @@ function getVisionOptions(document, rawOptions = {}) {
 		workOffsetsSource: machineMode.workOffsetsSource,
 		analysisMode: rawOptions.analysisMode === "asWritten" ? "asWritten" : "trace",
 		showTraceLine: rawOptions.showTraceLine !== false,
-		plane: VISION_PLANES.has(rawOptions.plane) || rawOptions.plane === ISOMETRIC_VISION_PLANE
+		plane: VISION_PLANES.has(rawOptions.plane) || rawOptions.plane === ISOMETRIC_VISION_PLANE || rawOptions.plane === UNROLLED_VISION_PLANE
 			? rawOptions.plane
 			: normalizeVisionPlane(getConfiguredValue(config, "plane", AUTO_VISION_PLANE), defaultPlane),
 		useToolColors: rawOptions.useToolColors === true,
@@ -144,5 +145,6 @@ module.exports = {
 	normalizeVisionWorkOffsets,
 	normalizeVisionReferenceFrame,
 	normalizeVisionInitialPosition,
+	UNROLLED_VISION_PLANE,
 	VISION_COORDINATE_FRAME_CODES
 };

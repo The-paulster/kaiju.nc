@@ -151,10 +151,13 @@ The example is a design sketch, not yet checked on a machine.
 One lathe profile changes mode as the program runs; there is no separate
 mill-turn mode.
 
-- [ ] `G7.1` cylinder mode and cylinder view (L)
-- [ ] Live-tool spindle tracking (M)
-- [ ] Show the current mode in Sense and Vision: turning, C-axis, polar or
+- [x] `G7.1` cylinder mode and cylinder view (L)
+- [x] Live-tool spindle tracking (M)
+- [x] Show the current mode in Sense and Vision: turning, live tool, C-axis, polar or
   cylinder (S)
+- [ ] Check in the machine's manual: `M13`/`M14`, whether `M05` stops the live tool, and
+  feed per revolution with it (S)
+- [ ] Check in a FANUC manual: `G07.1` arcs and which feed comes back after it (S)
 
 ## 10. Warpaint strip-down
 

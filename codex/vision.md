@@ -328,6 +328,9 @@ Cartesian face path until `G13.1` cancels it. X-Y shows that shape.
 physical rotary sweeps, an expanding X/Z/C path, and a polar
 rectangle in the same program.
 
+With cylindrical interpolation (`G07.1`), **Plane** also has **Unrolled cylinder**: the
+cylinder's surface laid flat. See [C axis and mill-turn](mill-turn.md).
+
 The machine profile determines which codes have these meanings. Vision's
 rotary drawing does not establish a controller's indexing direction,
 clamping, or spindle state. Verify the finished NC program with your normal

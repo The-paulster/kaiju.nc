@@ -122,7 +122,8 @@ function getModalStateAtLine(document, targetLineNumber, options = {}, execution
 		spindleMode: state.spindleMode,
 		polarInterpolation: state.polarInterpolation,
 		cAxisMode: state.cAxisMode,
-		modalGroups: getStatusModalEntries(statusState)
+		machiningMode: getMachiningMode(state, options),
+		modalGroups: getStatusModalEntries(statusState, getMachiningMode(state, options))
 	};
 }
 
@@ -304,8 +305,10 @@ function stepWalk(text, walk, macroAliases, kind, executed = false) {
 	if (kind === "motion") resolvePendingCorner(words, walk.state, walk.options);
 	applyModalState(words, motionCode, walk.state, walk.options);
 	if (kind === "motion") notePendingCorner(words, motionCode, walk.state);
-	if (kind === "status") applyStatusModalState(words, walk.statusState, walk.options);
-	else applyPositionUpdate(words, walk.state, walk.options);
+	if (kind === "status") {
+		applyStatusModalState(words, walk.statusState, walk.options);
+		if (hasGCodeOperation(words, G_CODE_OPERATIONS.CYLINDRICAL_INTERPOLATION, walk.options)) showRestoredModes(walk.statusState, walk.state, walk.options);
+	} else applyPositionUpdate(words, walk.state, walk.options);
 }
 
 function cloneLineWalk(walk) {
@@ -374,6 +377,13 @@ function makeInitialState(options = {}) {
 		arcPlane: getStartupPlane(options),
 		polarInterpolation: false,
 		cAxisMode: undefined,
+		// Cylindrical interpolation: its radius, and what its end restores.
+		cylinder: undefined,
+		// The code that started the live tool, while it is the one cutting.
+		liveTool: undefined,
+		liveToolRpm: undefined,
+		// Whether the program has used any of those: a lathe that hasn't is just turning.
+		usesMillTurn: false,
 		polarPreviousArcPlane: undefined,
 		polarPreviousY: undefined,
 		distanceMode: options.startupDistanceMode === "incremental" ? "incremental" : "absolute",
@@ -426,7 +436,7 @@ function makeInitialStatusModalState(options = {}) {
 		options
 	);
 	setDefaultDialectStatusEntry(statusState, options.startupSpindleMode === "css" ? G_CODE_OPERATIONS.SPINDLE_CSS : G_CODE_OPERATIONS.SPINDLE_FIXED_RPM, options);
-	if (options.startupPlane) setDefaultDialectStatusEntry(statusState, { xy: G_CODE_OPERATIONS.PLANE_XY, xz: G_CODE_OPERATIONS.PLANE_XZ, yz: G_CODE_OPERATIONS.PLANE_YZ }[getStartupPlane(options)], options);
+	if (options.startupPlane) setDefaultDialectStatusEntry(statusState, PLANE_OPERATIONS[getStartupPlane(options)], options);
 	if (options.startupDistanceMode) setDefaultDialectStatusEntry(statusState, options.startupDistanceMode === "incremental" ? G_CODE_OPERATIONS.DISTANCE_INCREMENTAL : G_CODE_OPERATIONS.DISTANCE_ABSOLUTE, options);
 
 	return statusState;
@@ -886,6 +896,8 @@ const FEED_MODE_OPERATIONS = Object.freeze({
 	inverseTime: G_CODE_OPERATIONS.FEED_INVERSE_TIME
 });
 
+const PLANE_OPERATIONS = Object.freeze({ xy: G_CODE_OPERATIONS.PLANE_XY, xz: G_CODE_OPERATIONS.PLANE_XZ, yz: G_CODE_OPERATIONS.PLANE_YZ });
+
 function getFeedModeWord(feedMode, options) {
 	return getGCodeWordForOperation(FEED_MODE_OPERATIONS[feedMode], options);
 }
@@ -939,6 +951,19 @@ function applyModalState(words, motionCode, state, options = {}) {
 			case G_CODE_OPERATIONS.PLANE_YZ: state.arcPlane = "yz"; break;
 			case G_CODE_OPERATIONS.POLAR_INTERPOLATION_ENABLE: enablePolarInterpolation(state); break;
 			case G_CODE_OPERATIONS.POLAR_INTERPOLATION_DISABLE: disablePolarInterpolation(state); break;
+			case G_CODE_OPERATIONS.CYLINDRICAL_INTERPOLATION: setCylindricalInterpolation(words, match, state, options); break;
+			case G_CODE_OPERATIONS.LIVE_TOOL_CLOCKWISE:
+			case G_CODE_OPERATIONS.LIVE_TOOL_COUNTERCLOCKWISE:
+				if (!state.liveTool) state.liveToolRpm = state.spindleMode === "fixed" ? state.rpm : undefined;
+				state.liveTool = formatDialectWord(match.word.value, match.word.letter);
+				break;
+			case G_CODE_OPERATIONS.SPINDLE_STOP:
+				if (stopsLiveTool(options)) state.liveTool = undefined;
+				break;
+			// S and feed per rev are for whichever was started last.
+			case G_CODE_OPERATIONS.LIVE_TOOL_STOP:
+			case G_CODE_OPERATIONS.SPINDLE_CLOCKWISE:
+			case G_CODE_OPERATIONS.SPINDLE_COUNTERCLOCKWISE: state.liveTool = undefined; break;
 			case G_CODE_OPERATIONS.C_AXIS_ENABLE:
 				state.cAxisMode = true;
 				break;
@@ -957,10 +982,13 @@ function applyModalState(words, motionCode, state, options = {}) {
 		}
 	}
 
+	if (state.liveTool || state.polarInterpolation || state.cylinder || state.cAxisMode) state.usesMillTurn = true;
 	noteAxisFrames(words, matches, state);
 
 	if (sWord && Number.isFinite(sWord.value) && !hasRpmLimit) {
-		if (state.spindleMode === "css") {
+		if (state.liveTool) {
+			state.liveToolRpm = sWord.value;
+		} else if (state.spindleMode === "css") {
 			state.cssSurfaceSpeed = sWord.value;
 		} else {
 			state.rpm = sWord.value;
@@ -1147,6 +1175,86 @@ function disablePolarInterpolation(state) {
 	state.polarPreviousY = undefined;
 	if (Number.isFinite(state.polarPreviousC)) state.position.c = state.polarPreviousC;
 	state.polarPreviousC = undefined;
+}
+
+// Feed per minute is forced while it's on. Its end brings back the plane, and the
+// feed if that was per revolution.
+function setCylindricalInterpolation(words, match, state, options) {
+	const radius = lastWord(words, "C");
+	if (radius && radius.value === 0) {
+		if (!state.cylinder) return;
+		const { arcPlane, feedMode, feed } = state.cylinder;
+		state.cylinder = undefined;
+		state.arcPlane = arcPlane;
+		if (feedMode !== "perMinute") Object.assign(state, { feedMode, feed });
+		state.position = normalizeRotaryPosition(state.position, options, state.polarInterpolation);
+		return;
+	}
+	const { arcPlane, feedMode, feed } = state.cylinder || state;
+	state.cylinder = { radius: radius && radius.value > 0 ? radius.value : NaN, word: formatMatchedWord(match), arcPlane, feedMode, feed };
+	if (state.feedMode !== "perMinute") Object.assign(state, { feedMode: "perMinute", feed: undefined });
+}
+
+function stopsLiveTool(options) {
+	return !getGCodeWordForOperation(G_CODE_OPERATIONS.LIVE_TOOL_STOP, options);
+}
+
+// How a lathe is cutting, for display. Undefined on a mill, and until the program
+// first uses anything but turning.
+function getMachiningMode(state, options = {}) {
+	if (options.machineMode === "mill" || !state.usesMillTurn) return undefined;
+	if (state.cylinder) return Number.isFinite(state.cylinder.radius) ? `Cylinder R${formatCodeNumber(state.cylinder.radius)}` : "Cylinder";
+	if (state.polarInterpolation) return "Polar";
+	if (state.cAxisMode) return "C-axis";
+	return state.liveTool ? "Live tool" : "Turning";
+}
+
+// In cylindrical interpolation C is an angle along the programmed path: never the
+// shorter way round, and not wrapped between moves.
+function withCylinderAxes(options, state) {
+	return state.cylinder ? { ...options, cAxisTravel: "direct", cAxisCoordinates: "continuous" } : options;
+}
+
+// The move on the unrolled surface: C's distance around it takes the place of the
+// plane's own axis (X in X-Z, Y in Y-Z). Undefined in X-Y, which has no Z.
+function unrollMove(start, end, state) {
+	const axis = { xz: "x", yz: "y" }[state.arcPlane];
+	if (!axis || !Number.isFinite(state.cylinder.radius)) return undefined;
+	const unroll = position => ({ [axis]: getDistanceAround(position.c || 0, state.cylinder.radius), z: position.z });
+	return { axis, start: unroll(start), end: unroll(end) };
+}
+
+function getDistanceAround(degrees, radius) {
+	return degrees * Math.PI / 180 * radius;
+}
+
+function buildCylinderPath(motionCode, start, end, words, state, options) {
+	if (motionCode !== 2 && motionCode !== 3) return buildPathPoints(motionCode, start, end, words, state.arcPlane, options);
+	const move = unrollMove(start, end, state);
+	const arc = move && buildArcPathPoints(motionCode, move.start, move.end, words.filter(word => !"IJK".includes(word.letter)), state.arcPlane, { ...options, xAxisMode: "radius" });
+	if (!arc || arc.usedArcFallback) return { ...buildPathPoints(1, start, end, words, state.arcPlane, options), usedArcFallback: true };
+	const count = arc.points.length - 1;
+	const points = arc.points.map((point, index) => ({
+		x: interpolateAxis(start.x, end.x, index / count),
+		y: interpolateAxis(start.y, end.y, index / count),
+		z: point.z,
+		c: point[move.axis] / state.cylinder.radius * 180 / Math.PI
+	}));
+	return { ...arc, points, plane: "CZ", center: undefined, kind: "rotary", rotaryMotion: true };
+}
+
+// How far the move is on the surface, which is what F is along.
+function getCylinderFeedDistance(start, end, path, state, options) {
+	const around = getDistanceAround((end.c || 0) - (start.c || 0), state.cylinder.radius);
+	const surface = path.plane === "CZ" ? path.arcLength : Math.hypot(around, (end.z || 0) - (start.z || 0));
+	return Math.hypot(surface, toPhysicalAxisDistance("x", (end.x || 0) - (start.x || 0), options), (end.y || 0) - (start.y || 0));
+}
+
+function validateCylinderArc(words, start, end, state, options) {
+	if (words.some(word => "IJK".includes(word.letter))) return makeInvalidArc("cylinderCentre", "In cylindrical interpolation an arc needs R: I, J and K can't be used.");
+	const move = unrollMove(start, end, state);
+	if (!move && Number.isFinite(state.cylinder.radius)) return makeInvalidArc("cylinderPlane", "In cylindrical interpolation an arc needs the Z-C plane: G18 or G19 before it.");
+	return move ? validateArcGeometry(words, move.start, move.end, state.arcPlane, { ...options, xAxisMode: "radius" }) : { valid: undefined };
 }
 
 // Shared, non-UI arc geometry read model. Consumers decide whether and how to
@@ -1497,10 +1605,12 @@ function analyzeArcWords(words, motionCode, state, options) {
 	const motionWord = [...words].reverse().find(word => word.letter === "G"
 		&& Number.isFinite(word.value)
 		&& Math.trunc(word.value) === motionCode);
+	options = withCylinderAxes(options, state);
 	const calculationState = { ...state, position: clonePosition(state.position) };
 	rebaseVisionPositionForCoordinateSystem(calculationState, state.coordinateSystem, options);
 	const start = calculationState.position;
 	const end = makeEndPosition(start, words, state.distanceMode, options, state.polarInterpolation);
+	const arcOptions = withProgramUnitArcTolerance(options, state);
 
 	return {
 		motionCode,
@@ -1508,7 +1618,8 @@ function analyzeArcWords(words, motionCode, state, options) {
 		// A modal continuation has no G2/G3 word: underline the whole block.
 		motionRange: motionWord ? { start: motionWord.start, end: motionWord.end }
 			: words.length ? { start: words[0].start, end: words[words.length - 1].end } : undefined,
-		validation: validateArcGeometry(toArcOffsetWords(words, start, state, options), start, end, state.arcPlane, withProgramUnitArcTolerance(options, state), state.polarInterpolation)
+		validation: state.cylinder ? validateCylinderArc(words, start, end, state, arcOptions)
+			: validateArcGeometry(toArcOffsetWords(words, start, state, options), start, end, state.arcPlane, arcOptions, state.polarInterpolation)
 	};
 }
 
@@ -1519,7 +1630,9 @@ function applyStatusModalState(words, statusState, options = {}) {
 		const definition = G_CODE_OPERATION_DEFINITIONS[match.operation];
 		// A motion code also cancels a cycle; G80 alone leaves the motion mode as it was.
 		if (Number.isFinite(definition.motionCode) && !definition.oneBlock) statusState.delete("cycle");
-		if (definition.statusOff) statusState.delete(definition.statusGroup);
+		if (match.operation === G_CODE_OPERATIONS.SPINDLE_STOP && stopsLiveTool(options)) statusState.delete("liveTool");
+		const offWord = definition.statusOffAtZero && lastWord(words, definition.statusWord);
+		if (definition.statusOff || (offWord && offWord.value === 0)) statusState.delete(definition.statusGroup);
 		else setStatusModalEntry(statusState, match, words, options);
 	}
 }
@@ -1540,6 +1653,14 @@ function setStatusModalEntry(statusState, match, words, options) {
 	});
 }
 
+// Cylindrical interpolation changes the feed mode, and its end the plane, with no code of their own.
+function showRestoredModes(statusState, state, options) {
+	for (const [group, operation] of [["feedMode", FEED_MODE_OPERATIONS[state.feedMode]], ["plane", PLANE_OPERATIONS[state.arcPlane]]]) {
+		const shown = statusState.get(group);
+		if (shown && shown.operation !== operation) setDefaultDialectStatusEntry(statusState, operation, options);
+	}
+}
+
 function formatDialectWord(value, letter = "G") {
 	const code = formatCodeNumber(value);
 	return `${letter}${Number.isInteger(Number(value)) && Number(value) >= 0 && Number(value) < 10 ? code.padStart(2, "0") : code}`;
@@ -1550,12 +1671,13 @@ function formatCodeNumber(value) {
 }
 
 // An active cycle is shown in place of the motion mode under it.
-function getStatusModalEntries(statusState) {
+function getStatusModalEntries(statusState, machiningMode) {
 	const cycle = statusState.get("cycle");
-	return [...statusState.values()]
+	const entries = [...statusState.values()]
 		.filter(entry => entry !== cycle && !(cycle && entry.key === "motion"))
 		.concat(cycle ? { ...cycle, key: "motion" } : [])
 		.sort((a, b) => a.order - b.order);
+	return machiningMode ? [{ key: "machiningMode", code: machiningMode, label: "Cutting mode" }, ...entries] : entries;
 }
 
 function formatModalStateStatus(modalState, verbose) {
@@ -1578,7 +1700,9 @@ function lastWord(words, letter) {
 	return undefined;
 }
 
-function estimateMotion(words, motionCode, state, options) {
+function estimateMotion(words, motionCode, state, passOptions) {
+	const options = withCylinderAxes(passOptions, state);
+	const { cylinder } = state;
 	const displayStart = clonePosition(state.position);
 	const startCoordinateSystem = state.positionCoordinateSystem || state.coordinateSystem;
 	const machineCoordinate = hasGCodeOperation(words, G_CODE_OPERATIONS.MACHINE_COORDINATE, options);
@@ -1604,7 +1728,8 @@ function estimateMotion(words, motionCode, state, options) {
 
 	const arcWords = motionCode === 2 || motionCode === 3 ? toArcOffsetWords(words, start, state, options) : words;
 	const arcOptions = withProgramUnitArcTolerance(options, state, DEFAULT_ARC_RADIUS_TOLERANCE);
-	let path = buildPathPoints(motionCode, start, end, arcWords, state.arcPlane, arcOptions, state.polarInterpolation);
+	let path = cylinder ? buildCylinderPath(motionCode, start, end, arcWords, state, arcOptions)
+		: buildPathPoints(motionCode, start, end, arcWords, state.arcPlane, arcOptions, state.polarInterpolation);
 	const corner = cornerPlan && cornerPlan.corner;
 	const trimmed = Boolean(corner || cornerStart);
 	if (trimmed) {
@@ -1614,7 +1739,8 @@ function estimateMotion(words, motionCode, state, options) {
 	const pathStart = trimmed ? path.points[0] : start;
 	const pathEnd = trimmed ? path.points[path.points.length - 1] : end;
 	const distance = sumPathDistance(path, options);
-	const rotaryFeedDistance = path.rotaryMotion && motionCode === 1
+	const rotaryFeedDistance = cylinder ? motionCode === 0 ? NaN : getCylinderFeedDistance(start, end, path, state, options)
+		: path.rotaryMotion && motionCode === 1
 		? options.rotaryFeedRule === "physical" ? integrateRotaryTravel(start, end, options) : getRotaryFeedDistance(start, end, options)
 		: NaN;
 	const geometry = makeMotionGeometry(motionCode, pathStart, pathEnd, path, state, options);
@@ -1622,13 +1748,15 @@ function estimateMotion(words, motionCode, state, options) {
 	// A thread's F is its lead, whatever the feed mode.
 	const threading = motionCode === 1 && state.threading && !skip;
 	const feedMode = threading ? "perRev" : state.feedMode;
-	const feedState = threading ? { ...state, feedMode } : state;
+	// A live tool's S is always RPM.
+	const spindle = state.liveTool ? { spindleMode: "fixed", rpm: state.liveToolRpm } : { spindleMode: state.spindleMode, rpm: state.rpm };
+	const feedState = threading || state.liveTool ? { ...state, feedMode, ...spindle } : state;
 	let timing;
 	if (motionCode === 0) {
 		timing = estimateRapidTime(distance, withProgramUnitRapidRates(options, state), start, end, path.rotaryMotion);
 	} else if (feedMode === "inverseTime") {
-		timing = { ...estimatePathRpmRange(path, state, options), timeSeconds: state.feed > 0 ? 60 / state.feed : NaN };
-	} else if (path.rotaryMotion && motionCode === 1 && options.rotaryFeedRule === "physical") {
+		timing = { ...estimatePathRpmRange(path, feedState, options), timeSeconds: state.feed > 0 ? 60 / state.feed : NaN };
+	} else if (!cylinder && path.rotaryMotion && motionCode === 1 && options.rotaryFeedRule === "physical") {
 		timing = estimatePhysicalRotaryTime(start, end, feedState, options);
 	} else if (Number.isFinite(rotaryFeedDistance)) {
 		timing = estimateLinearPathTime({ points: [start, end] }, feedState, options, rotaryFeedDistance);
@@ -1639,7 +1767,7 @@ function estimateMotion(words, motionCode, state, options) {
 		const travel = ["x", "y", "z"].map(axis => Math.abs(toPhysicalAxisDistance(axis, pathEnd[axis] - pathStart[axis], options)));
 		timing = estimateLinearPathTime(path, feedState, options, Math.max(...travel.filter(Number.isFinite)));
 	} else {
-		timing = motionCode === 0 ? estimateRapidTime(distance, withProgramUnitRapidRates(options, state)) : estimatePathTime(path, state, options);
+		timing = motionCode === 0 ? estimateRapidTime(distance, withProgramUnitRapidRates(options, state)) : estimatePathTime(path, feedState, options);
 	}
 	// A corner can use up the whole move.
 	const usedUp = trimmed && distance < 1e-9;
@@ -1648,7 +1776,8 @@ function estimateMotion(words, motionCode, state, options) {
 		? ["X", "C", "Z", "U", "H", "W", "F"]
 		: ["X", "Y", "Z", "C", "U", "V", "W", "H", "F"]);
 
-	if (path.rotaryMotion && !Number.isFinite(timing.timeSeconds)) warnings.push(motionCode === 1 && options.rotaryFeedRule === "linearOnly" ? "Linear-only rotary feed needs linear travel to estimate time." : "Rotary C timing requires a known rate and supported interpolation rule.");
+	if (cylinder && !Number.isFinite(cylinder.radius)) warnings.push(`The cylinder's radius isn't known: ${cylinder.word} needs a C KAIJU can work out.`);
+	else if (path.rotaryMotion && !Number.isFinite(timing.timeSeconds)) warnings.push(motionCode === 1 && options.rotaryFeedRule === "linearOnly" ? "Linear-only rotary feed needs linear travel to estimate time." : "Rotary C timing requires a known rate and supported interpolation rule.");
 	const transformWarning = describeActiveTransforms(state);
 	if (transformWarning) warnings.push(transformWarning);
 	if (cornerPlan && cornerPlan.reason) warnings.push(cornerPlan.reason);
@@ -1659,12 +1788,15 @@ function estimateMotion(words, motionCode, state, options) {
 		const touch = readTouch(words, start, makeProgrammedEnd(start, words, state.distanceMode, options, state.polarInterpolation), options);
 		warnings.push(touch ? touch.note : `${motionWord} stops where the probe touches. It's drawn and timed to its end.`);
 	}
-	if (path.usedArcFallback && (motionCode === 2 || motionCode === 3)) {
+	const cylinderArc = cylinder && (motionCode === 2 || motionCode === 3) ? validateCylinderArc(arcWords, start, end, state, arcOptions) : undefined;
+	if (cylinderArc && path.usedArcFallback) {
+		if (cylinderArc.valid === false) warnings.push(`Illegal arc: ${cylinderArc.message} It's shown as a straight line. The control would alarm.`);
+	} else if (path.usedArcFallback && (motionCode === 2 || motionCode === 3)) {
 		warnings.push("This arc can't be drawn as programmed (its radius or centre doesn't fit the end point), so it's shown as a straight line. The control would alarm.");
 	} else if (motionCode === 2 || motionCode === 3) {
 		// The same validator and default tolerance as Alert's illegal-arc check,
 		// so an arc the control would reject never looks fine in the report.
-		const validation = validateArcGeometry(arcWords, start, end, state.arcPlane, arcOptions, state.polarInterpolation);
+		const validation = cylinderArc || validateArcGeometry(arcWords, start, end, state.arcPlane, arcOptions, state.polarInterpolation);
 		if (validation && validation.valid === false) {
 			warnings.push(validation.code === "conflictingDefinition"
 				? `Illegal arc: ${validation.message} KAIJU draws the I/J/K centre.`
@@ -1683,15 +1815,15 @@ function estimateMotion(words, motionCode, state, options) {
 		warnings.push(feedMode === "inverseTime" ? `Feed is unknown or zero: ${getFeedModeWord(state.feedMode, options)} needs an F in each block.` : "Feed is unknown or zero.");
 	}
 
-	if (motionCode !== 0 && feedMode === "perRev" && state.spindleMode === "fixed" && (!Number.isFinite(state.rpm) || state.rpm <= 0)) {
+	if (motionCode !== 0 && feedMode === "perRev" && spindle.spindleMode === "fixed" && (!Number.isFinite(spindle.rpm) || spindle.rpm <= 0)) {
 		warnings.push("Fixed RPM is unknown or zero.");
 	}
 
-	if (motionCode !== 0 && feedMode === "perRev" && state.spindleMode === "css" && (!Number.isFinite(state.cssSurfaceSpeed) || state.cssSurfaceSpeed <= 0)) {
+	if (motionCode !== 0 && feedMode === "perRev" && spindle.spindleMode === "css" && (!Number.isFinite(state.cssSurfaceSpeed) || state.cssSurfaceSpeed <= 0)) {
 		warnings.push("CSS surface speed is unknown or zero.");
 	}
 
-	if (motionCode !== 0 && state.spindleMode === "css" && !Number.isFinite(getEffectiveRpmLimit(state, options))) {
+	if (motionCode !== 0 && spindle.spindleMode === "css" && !Number.isFinite(getEffectiveRpmLimit(state, options))) {
 		warnings.push("No RPM limit found; CSS estimate is unclamped.");
 	}
 
@@ -1715,16 +1847,18 @@ function estimateMotion(words, motionCode, state, options) {
 		feed: state.feed,
 		feedMode,
 		feedModeWord: feedMode === state.feedMode ? getFeedModeWord(feedMode, options) : undefined,
-		spindleMode: state.spindleMode,
-		spindleModeWord: getGCodeWordForOperation(
+		spindleMode: spindle.spindleMode,
+		spindleModeWord: state.liveTool || getGCodeWordForOperation(
 			state.spindleMode === "css" ? G_CODE_OPERATIONS.SPINDLE_CSS : G_CODE_OPERATIONS.SPINDLE_FIXED_RPM,
 			options
 		),
 		rpmLimitWord: getGCodeWordForOperation(G_CODE_OPERATIONS.SPINDLE_RPM_LIMIT, options),
-		rpm: state.rpm,
+		rpm: spindle.rpm,
 		cssSurfaceSpeed: state.cssSurfaceSpeed,
 		rpmLimit: state.rpmLimit,
 		polarInterpolation: state.polarInterpolation,
+		...(cylinder ? { cylinderRadius: cylinder.radius } : {}),
+		machiningMode: getMachiningMode(state, options),
 		geometry,
 		pathPoints: path.points,
 		usedArcFallback: path.usedArcFallback,
@@ -1869,6 +2003,7 @@ function makeCornerElement(words, motionCode, state, options) {
 		|| !hasMotionAxisWords(words, options, state)) return { why: "isn't a G1, G2 or G3 move" };
 	if (hasGCodeOperation(words, G_CODE_OPERATIONS.MACHINE_COORDINATE, options)) return { why: "moves in machine coordinates" };
 	if (state.polarInterpolation) return { why: "is in polar interpolation" };
+	if (state.cylinder) return { why: "is in cylindrical interpolation" };
 	const calculationState = { ...state, position: clonePosition(state.position) };
 	rebaseVisionPositionForCoordinateSystem(calculationState, state.coordinateSystem, options);
 	const start = calculationState.position;
@@ -2051,6 +2186,7 @@ function applyPositionUpdate(words, state, options) {
 	if (isDwellLine(words, options) || isCoordinateSettingLine(words, options) || isPolarInterpolationControlLine(words, options)) {
 		return;
 	}
+	options = withCylinderAxes(options, state);
 	if (expandReferenceReturn(words, state, options)) return;
 	if (hasActiveCannedCycleOperation(words, state, getCannedCycleCode(words, options), options)) {
 		if (!expandActiveCycle(words, state, options)) applyCannedCyclePositionUpdate(words, state);
@@ -2453,9 +2589,9 @@ function buildPlanarArcPathFromCenter(motionCode, sweepMotionCode, start, end, p
 
 function makeMotionGeometry(motionCode, start, end, path, state, options) {
 	const delta = getProgramDelta(start, end);
-	if (path && path.rotaryMotion) return { kind: "rotary", delta, sweepDegrees: (end.c || 0) - (start.c || 0) };
+	if (path && path.rotaryMotion && path.plane !== "CZ") return { kind: "rotary", delta, sweepDegrees: (end.c || 0) - (start.c || 0) };
 
-	const angles = getMoveAngles(start, end, path, state, options);
+	const angles = path && path.rotaryMotion ? undefined : getMoveAngles(start, end, path, state, options);
 	if (motionCode === 0 || motionCode === 1 || !path || path.usedArcFallback) {
 		return {
 			kind: motionCode === 0 || motionCode === 1 ? "linear" : "fallback",
@@ -3460,7 +3596,7 @@ function analyzeVisionRange(document, range, options) {
 
 		const offsetMacroEvent = applyOffsetMacros(codeLine, macroValues, macroAliases, state, options);
 		const workOffsetEvent = applyModalState(words, motionCode, state, options) || offsetMacroEvent;
-		options.visionLathePlane = state.cAxisMode === false && !state.polarInterpolation;
+		options.visionLathePlane = state.cAxisMode === false && !state.polarInterpolation && !state.cylinder;
 		options.visionCAxisMode = state.cAxisMode;
 		if (cAxisTransition) {
 			positionEvents.push({
@@ -4280,11 +4416,16 @@ function makeVisionMotionRow(lineNumber, words, motionCode, estimate, options, t
 		endLabel: formatPosition(end, options.humanFormat),
 		distance: estimate.distance,
 		timeSeconds: estimate.timeSeconds,
-		points: (estimate.pathPoints || []).map((point, index) => toVisionPoint(
-			point,
-			options,
-			estimate.pathCoordinateSystem || (index === 0 ? startCoordinateSystem : coordinateSystem)
-		)),
+		...(estimate.machiningMode ? { machiningMode: estimate.machiningMode } : {}),
+		points: (estimate.pathPoints || []).map((point, index) => ({
+			...toVisionPoint(
+				point,
+				options,
+				estimate.pathCoordinateSystem || (index === 0 ? startCoordinateSystem : coordinateSystem)
+			),
+			// The distance around the cylinder, for the unrolled view.
+			...(Number.isFinite(estimate.cylinderRadius) ? { s: getDistanceAround(point.c || 0, estimate.cylinderRadius) } : {})
+		})),
 		markerClass: marker.className,
 		markerKind: marker.kind,
 		warnings: estimate.warnings || []

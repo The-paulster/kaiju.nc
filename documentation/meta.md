@@ -233,6 +233,24 @@ value, and restores angular placement on re-engagement. Vision receives position
 events for Trace playback at cancellation and re-engagement blocks. Sense shows `M45` while
 active and clears that modal entry at `M46`.
 
+Cylindrical interpolation (`interpolation.cylindrical`, G7.1, lathes) is on while
+`state.cylinder` is set, which also keeps what its end restores: the plane, and the feed
+mode and feed unless that was per minute. `buildCylinderPath` draws an arc as a plane arc
+on the unrolled surface, with the distance around in place of X (G18) or Y (G19), and
+maps its points back to C; a line is an ordinary rotary move. `getCylinderFeedDistance`
+is the length `F` is along. `withCylinderAxes` keeps C unwrapped and direct, and
+`validateCylinderArc` serves the report warnings and Alert. Such an arc's geometry has
+plane `CZ` and no centre or angles. Vision points on the cylinder also have `s`, the
+distance around it.
+
+A live tool (`liveTool.*`, bound to M13/M14 in the DMG MORI lathe table) keeps its code in
+`state.liveTool` while it was started last. Its S goes to `state.liveToolRpm`, and
+estimates then use that as a fixed RPM, leaving the spindle's own state alone. The spindle
+stop also ends it when no live tool stop is bound. `getMachiningMode` names the way a
+lathe is cutting (Turning, Live tool, C-axis, Polar, Cylinder R) for Sense's bar and
+Vision's rows (`machiningMode`); it's undefined until the program uses anything but
+turning.
+
 Outside polar interpolation, lathe C words are angular degrees and H is an
 incremental C move. The shared engine retains C in authored positions and
 samples rotary sweeps for Vision, including simultaneous X/Y/Z motion. For

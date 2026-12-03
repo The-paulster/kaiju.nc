@@ -42,6 +42,9 @@ All notable changes to the "KAIJU.NC" extension will be documented in this file.
 - **Name a machine's codes.** A **Name** beside each code on the machine page's **Controls** and **Cycles** tabs is what the bottom bar calls it on that machine. `kaijuNC.sense.modalNames` still works for codes the machine has no name for.
 - **Hover a code for its definition.** Any `G` or `M` code that isn't a move shows what it is on this machine, by your own name if it has one, and links to its Codex page if there is one.
 - **Ctrl+Click a call** to open what it calls: `M98`, `G65` and `G66` go to the program, in the same file, its folder or the subprogram folder, and `M98 H21` to the N block.
+- **`G07.1` cylindrical interpolation** on lathes. `G07.1 C20.` to `G07.1 C0` is drawn and timed on the surface of a 20 mm radius cylinder, with `F` along the surface, and Alert checks its arcs. Its radius used to be read as a C move, and its moves as ordinary C moves. Vision has a new plane for it, **Unrolled cylinder**. Not yet checked on a machine. See **C axis and mill-turn** in the Codex.
+- **Live tool.** `M13` and `M14` on the DMG MORI codes are shown on the bottom bar, and `S` is then the live tool's RPM, also after `G96`. On other lathes set the codes on the machine page's **Controls** tab.
+- **The current mode.** Once a lathe program uses the C axis or a live tool, the bottom bar starts with Turning, Live tool, C-axis, Polar or Cylinder. Vision shows it in move tooltips and during playback.
 - **Quick Toggles has a Codex page**, with how Block Delete works.
 - `G10 L2` no longer cancels a `G52` or `G92` shift that is on.
 - `F`, `S`, `T` and `M30` in a `G65` or `G66` block are arguments: they no longer change the feed, speed or tool, or end the program, in As written reports.
