@@ -185,7 +185,7 @@ ${BINDING_TABLE_STYLES}
 <p id="afterCodeHelp" class="help">Optional, for one listed G-code that leaves the turret somewhere else, such as one that fetches the tailstock. KAIJU draws no move for it; the next move starts from here. X, Y and Z are machine positions (G53); U, V and W shift X, Y and Z from where they were. Leave a box empty to keep that axis. A letter takes the value from that word on the block instead: V beside X uses the block's V as X. The number is used when the block doesn't have that word.</p>
 <h2>Startup modes</h2>
 <div class="field"><label for="startupFeedMode">Feed mode</label><select id="startupFeedMode"><option value="machine">Machine type default</option><option value="perMinute">Feed per minute</option><option value="perRev">Feed per revolution</option></select></div>
-<div class="field"><label for="startupPlane">Arc plane</label><select id="startupPlane"><option value="xy">X-Y</option><option value="xz">X-Z</option><option value="yz">Y-Z</option></select></div>
+<div class="field"><label for="startupPlane">Arc plane</label><select id="startupPlane"><option value="xy">X-Y on a mill, X-Z on a lathe</option><option value="xz">X-Z</option><option value="yz">Y-Z</option></select></div>
 <div class="field"><label for="startupDistanceMode">Distance mode</label><select id="startupDistanceMode"><option value="absolute">Absolute</option><option value="incremental">Incremental</option></select></div>
 <div class="field"><label for="startupSpindleMode">Spindle mode</label><select id="startupSpindleMode"><option value="fixed">Fixed RPM</option><option value="css">Constant surface speed</option></select></div>
 <p class="help">Used until the program commands another mode. Feed and spindle values still come from the program.</p>

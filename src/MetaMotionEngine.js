@@ -368,7 +368,7 @@ function makeInitialState(options = {}) {
 		position,
 		positionCoordinateSystem,
 		motionCode: undefined,
-		arcPlane: ["xy", "xz", "yz"].includes(options.startupPlane) ? options.startupPlane : "xy",
+		arcPlane: getStartupPlane(options),
 		polarInterpolation: false,
 		cAxisMode: undefined,
 		polarPreviousArcPlane: undefined,
@@ -408,6 +408,13 @@ function getStartupFeedMode(options = {}) {
 	return options.machineMode === "mill" ? "perMinute" : "perRev";
 }
 
+// A lathe powers up in X-Z and a mill in X-Y. "xy" is also what every saved
+// machine holds that never chose a plane, so it means the machine type's own.
+function getStartupPlane(options = {}) {
+	if (options.startupPlane === "xz" || options.startupPlane === "yz") return options.startupPlane;
+	return /^lathe/.test(options.machineMode) ? "xz" : "xy";
+}
+
 function makeInitialStatusModalState(options = {}) {
 	const statusState = new Map();
 	setDefaultDialectStatusEntry(
@@ -416,7 +423,7 @@ function makeInitialStatusModalState(options = {}) {
 		options
 	);
 	setDefaultDialectStatusEntry(statusState, options.startupSpindleMode === "css" ? G_CODE_OPERATIONS.SPINDLE_CSS : G_CODE_OPERATIONS.SPINDLE_FIXED_RPM, options);
-	if (options.startupPlane) setDefaultDialectStatusEntry(statusState, { xy: G_CODE_OPERATIONS.PLANE_XY, xz: G_CODE_OPERATIONS.PLANE_XZ, yz: G_CODE_OPERATIONS.PLANE_YZ }[options.startupPlane], options);
+	if (options.startupPlane) setDefaultDialectStatusEntry(statusState, { xy: G_CODE_OPERATIONS.PLANE_XY, xz: G_CODE_OPERATIONS.PLANE_XZ, yz: G_CODE_OPERATIONS.PLANE_YZ }[getStartupPlane(options)], options);
 	if (options.startupDistanceMode) setDefaultDialectStatusEntry(statusState, options.startupDistanceMode === "incremental" ? G_CODE_OPERATIONS.DISTANCE_INCREMENTAL : G_CODE_OPERATIONS.DISTANCE_ABSOLUTE, options);
 
 	return statusState;

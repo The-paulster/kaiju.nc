@@ -29,6 +29,7 @@ All notable changes to the "KAIJU.NC" extension will be documented in this file.
 - **`G30`, `G29` and `G27`.** `G30` used to be drawn as a move to its own axis words. It now goes through the intermediate point to the machine's 2nd, 3rd or 4th reference position, which you enter on the machine page (**Offsets**, **Reference positions (G30)**). Without one, the axis is unknown until the program moves it again, and the moves in between aren't drawn or timed. `G29` comes back through the intermediate point, and `G27` is a rapid. See **Machine mode** in the Codex.
 - **Lathe `G50 X Z` sets the position** instead of being drawn as a move, like `G92` on a mill. `G50 U W` adds to it, and `G50 S` is still the spindle limit. If each tool has its own `G50`, each path is drawn shifted by the difference.
 - `G92` is applied after a `G28`, and where KAIJU doesn't know the position yet it sets it without shifting the work offsets.
+- **Lathes start in X-Z.** Before a `G17`, `G18` or `G19`, arcs on a lathe are now in X-Z. They used to be drawn as straight lines with an arc warning unless the program had a `G18`. On the machine page, **Arc plane** still sets another startup plane.
 - **Ctrl+Click a call** to open what it calls: `M98`, `G65` and `G66` go to the program, in the same file, its folder or the subprogram folder, and `M98 H21` to the N block.
 - **Quick Toggles has a Codex page**, with how Block Delete works.
 - `G10 L2` no longer cancels a `G52` or `G92` shift that is on.
