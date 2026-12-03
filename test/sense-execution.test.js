@@ -98,7 +98,7 @@ test("the hover provider shows the count and selected occurrence", async () => {
 		const read = async () => (await provideKaijuSenseHover(document, { line: 4, character: 1 })).contents.value;
 		assert.match(await read(), /Occurrence 1 of 3/);
 		selectOccurrence(document, 4, 1);
-		assert.match(await read(), /Occurrence 2 of 3 \(selected in Macro Hunter\)[\s\S]*X10\.000[\s\S]*X20\.000/);
+		assert.match(await read(), /Occurrence 2 of 3 \(selected in Macro Hunter\)[\s\S]*>10\.000<[\s\S]*>20\.000</);
 	} finally {
 		vscode.Hover = Hover;
 	}

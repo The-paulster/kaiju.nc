@@ -22,6 +22,9 @@ Some suites deserve a note:
   command and menu command is registered, and drives Sense's motion and macro
   hovers, bottom bar, N-label navigation and tool marks, the Trace item, and
   Format Document (provider and command).
+- `sense-tooltips.test.js` checks every Sense tooltip against the HTML VS Code
+  keeps in a hover, that program text is escaped, and that its colours follow the
+  editor's and stay readable on dark and light themes.
 - `machine-picker.test.js` drives the current-machine commands as a user would:
   the picker, presets, the shop folder, export/import and copy/paste.
 - `fuzz-properties.test.js` runs 250 seeded random programs through every

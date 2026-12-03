@@ -69,6 +69,14 @@ flowchart TD
 	senseOccurrence --> trace
 	senseStatus --> senseOptions[kaijuSense/options.js]
 	senseOptions --> machine
+	senseHover --> senseOptions
+	senseHover --> senseHoverCard[kaijuSense/hoverCard.js]
+	senseMacro --> senseOptions
+	senseMacro --> senseHoverCard
+	senseMacro --> trace
+	senseLabels --> senseOptions
+	senseLabels --> senseHoverCard
+	senseStatus --> senseHoverCard
 	senseFork --> text
 	senseMacroHistory --> trace
 	senseMacroHistory --> macro

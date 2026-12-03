@@ -3896,6 +3896,7 @@ module.exports = {
 	getWorkFrameDisplayOffset,
 	summarizeVisionRows,
 	formatPosition,
+	formatCompactModalNumber,
 	formatNumber,
 	formatTime
 };

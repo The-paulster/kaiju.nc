@@ -17,6 +17,8 @@ const {
 	getExecutionTrace,
 	getMacroHistory
 } = require("../MetaExecutionTrace");
+const { createHoverCard, escapeHtml, getHoverStyle } = require("./hoverCard");
+const { areHoverValuesColored } = require("./options");
 
 function registerKaijuSenseMacro(context) {
 	context.subscriptions.push(
@@ -79,66 +81,58 @@ function provideMacroHover(document, position) {
 	const resolvedMacro = resolveMacroAlias(hoveredMacro, macroAliases);
 	const definition = macroDefinitions.get(normalizeMacro(hoveredMacro)) || macroDefinitions.get(resolvedMacro);
 
-	if (!definition) {
-		const md = new vscode.MarkdownString([
-			`**KAIJU Sense - ${hoveredMacro}**`,
-			"",
-			"`No definition found above or in document.`"
-		].join("\n"));
+	const card = createHoverCard(getHoverStyle(areHoverValuesColored(document)));
+	const badge = card.badge(hoveredMacro, "macro");
 
-		return new vscode.Hover(md);
+	if (!definition) {
+		card.header(badge).warnings(["No definition found above or in document."]);
+		return new vscode.Hover(card.markdown());
 	}
 
-	const md = new vscode.MarkdownString();
+	const resolvedNumber = resolvedMacro !== normalizeMacro(hoveredMacro) ? resolvedMacro : "";
+	card.header(badge, { title: definition.name, subtitle: resolvedNumber });
+	card.rule();
+	addMacroValues(card, getMacroReading(document, position.line, hoveredMacro, macroAliases, definition.numericValue));
+	card.rule();
+	card.facts([{ icon: "symbol-variable", label: "Source", value: escapeHtml(definition.identityLabel) }]);
+	if (definition.identityLineText.trim()) card.code(definition.identityLineText);
 
-	md.appendMarkdown(`**KAIJU Sense - ${hoveredMacro}**\n\n`);
-
-	md.appendMarkdown(`**Source:** ${definition.identityLabel}\n\n`);
-
-	appendTraceHistory(md, document, position.line, hoveredMacro, macroAliases, definition.numericValue);
-
-	md.appendCodeblock(definition.identityLineText.trim(), "gcode");
-
-	return new vscode.Hover(md);
+	return new vscode.Hover(card.markdown());
 }
 
-function appendTraceHistory(md, document, lineNumber, macro, macroAliases, staticValue) {
+// The macro's values where it is hovered: { history }, or { value, reason } when
+// Trace has none.
+function getMacroReading(document, lineNumber, macro, macroAliases, staticValue) {
 	const trace = getExecutionTrace(document);
+	const history = trace && getMacroHistory(trace, lineNumber, macro, macroAliases);
+	return history ? { history } : { value: staticValue, reason: trace ? "No executed value" : "Trace running" };
+}
 
-	if (!trace) {
-		appendResolvedValue(md, staticValue, "Trace running");
-		return;
-	}
-
-	const history = getMacroHistory(trace, lineNumber, macro, macroAliases);
+function addMacroValues(card, { history, value, reason }) {
+	const bigNumber = number => `<b>${card.number(formatMacroNumber(number))}</b>`;
 
 	if (!history) {
-		appendResolvedValue(md, staticValue, "No executed value");
+		const note = card.paint(escapeHtml(reason), "info");
+		card.facts([{ icon: "symbol-numeric", label: "Resolved", value: Number.isFinite(value) ? `${bigNumber(value)}&nbsp;&nbsp;${note}` : note }]);
 		return;
 	}
-
 	if (history.count === 1) {
-		md.appendMarkdown(`**Resolved:** \`${formatHistory(history)}\`\n\n`);
-	} else {
-		md.appendMarkdown(`**Trace occurrences:** \`${history.count}\`\n\n`);
-		md.appendMarkdown(`**Trace values:** \`${formatHistory(history)}\`\n\n`);
+		card.facts([{ icon: "symbol-numeric", label: "Resolved", value: (history.values || history.first).map(bigNumber).join(" ") }]);
+		return;
 	}
+	const values = history.values
+		? makeHistoryChips(card, history.values)
+		: [...makeHistoryChips(card, history.first), card.dim("…"), ...makeHistoryChips(card, history.last)];
+	card.facts([{ icon: "history", label: "Trace occurrences", value: `<b>${card.number(String(history.count))}</b>` }]);
+	card.line(values.join(" "));
 }
 
-function appendResolvedValue(md, value, unavailableReason) {
-	if (Number.isFinite(value)) {
-		md.appendMarkdown(`**Resolved:** \`${formatMacroNumber(value)}\` (${unavailableReason})\n\n`);
-	} else {
-		md.appendMarkdown(`**Resolved:** \`${unavailableReason}\`\n\n`);
-	}
-}
-
-function formatHistory(history) {
-	if (Array.isArray(history.values)) {
-		return history.values.map(formatMacroNumber).join(", ");
-	}
-
-	return `${history.first.map(formatMacroNumber).join(", ")} … ${history.last.map(formatMacroNumber).join(", ")}`;
+// As in Macro Hunter: green went up from the occurrence before, red went down.
+function makeHistoryChips(card, values) {
+	return values.map((value, index) => {
+		const previous = values[index - 1];
+		return card.chip(formatMacroNumber(value), value > previous ? "increased" : value < previous ? "decreased" : undefined);
+	});
 }
 
 function getMacroAtPosition(document, position) {
@@ -302,16 +296,6 @@ function formatMacroNumber(value) {
 	}
 
 	return String(Number(value.toFixed(6)));
-}
-
-function escapeMarkdown(text) {
-	return text
-		.replace(/\\/g, "\\\\")
-		.replace(/\*/g, "\\*")
-		.replace(/_/g, "\\_")
-		.replace(/`/g, "\\`")
-		.replace(/\[/g, "\\[")
-		.replace(/\]/g, "\\]");
 }
 
 module.exports = {

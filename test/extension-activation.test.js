@@ -18,6 +18,7 @@ const showEditor = (document, line, character) => host.showEditor(document, line
 const waitFor = (condition, description) => host.waitFor(condition, description);
 
 const hoverText = hover => hover ? hover.contents.map(content => typeof content === "string" ? content : content.value).join("\n") : "";
+const readableText = html => html.replace(/<[^>]*>/g, " ").replace(/&nbsp;/g, " ").replace(/\s+/g, " ").trim();
 const allHoverText = (document, position) => registered.hoverProviders.map(provider => hoverText(provider.provideHover(document, position))).filter(Boolean).join("\n");
 
 test.before(() => {
@@ -41,10 +42,11 @@ test("Sense hovers a move with its distance and time, and a macro with its value
 	await machine.setMachineMode(document, "mill");
 	await showEditor(document, 2);
 	const move = allHoverText(document, new Position(2, 1));
-	assert.match(move, /KAIJU Sense - G1/);
-	assert.match(move, /Path length:\*\* `10\.000`/);
-	assert.match(move, /Estimated time:\*\* `6\.00 s`/, "100 mm/min over 10 mm is 6 seconds");
-	assert.match(move, /F100\.000 \(per min\)/);
+	const moveText = readableText(move);
+	assert.match(moveText, /^G1 Linear feed .*KAIJU Sense/);
+	assert.match(moveText, /Path length 10\.000/);
+	assert.match(moveText, /Time 6\.00 s/, "100 mm/min over 10 mm is 6 seconds");
+	assert.match(moveText, /Feed F100\.000 per min/);
 	const macro = allHoverText(document, new Position(4, 9));
 	assert.match(macro, /#100/);
 	assert.match(macro, /2\.5/, "the macro's value");

@@ -18,7 +18,7 @@ function getSenseOptions(document) {
 		statusVerbose: senseConfig.get("statusBarVerbose", true),
 		statusSyntaxColors: senseConfig.get("statusBarSyntaxColors", false),
 		modalNames: getModalNames(senseConfig.get("modalNames", {})),
-		syntaxColoredHoverValues: senseConfig.get("syntaxColoredHoverValues", false),
+		syntaxColoredHoverValues: areHoverValuesColored(document),
 		machineMode: profile.id,
 		gCodeDialectId: machineMode.gCodeDialectId,
 		defaultFeedMode: profile.defaultFeedMode,
@@ -34,6 +34,10 @@ function getSenseOptions(document) {
 			maximumDecimalPlaces: clampNumber(displayConfig.get("maximumDecimalPlaces", 3), 0, 9)
 		}
 	};
+}
+
+function areHoverValuesColored(document) {
+	return vscode.workspace.getConfiguration("kaijuNC.sense", document.uri).get("syntaxColoredHoverValues", true);
 }
 
 function getModalNames(value) {
@@ -72,6 +76,7 @@ function clampNumber(value, min, max) {
 }
 
 module.exports = {
+	areHoverValuesColored,
 	getSenseOptions,
 	getModalNames,
 	normalizeModalCode

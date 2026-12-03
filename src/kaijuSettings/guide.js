@@ -152,6 +152,7 @@ const GUIDE = {
 	"kaijuNC.chronoblade.significantFiguresOnly": { title: "Significant figures only", summary: "Shows times without trailing zeros." },
 	"kaijuNC.sense.enabled": { title: "Sense", core: true, summary: "Hovers over moves and macros, N-label links and the modal status on the left of the bottom bar." },
 	"kaijuNC.sense.statusBarVerbose": { title: "Explain modal codes", summary: "Shows \"G00 (Rapid)\" instead of just \"G00\" in the bottom bar.", picture: "statusBar" },
+	"kaijuNC.sense.syntaxColoredHoverValues": { title: "Colour tooltips", summary: "Colours X, Y, Z, F, S and codes in Sense tooltips like the editor does. Off keeps the same layout in plain text." },
 	"kaijuNC.sense.statusBarSyntaxColors": { title: "Colour modal codes", summary: "Colours the modal codes in the bottom bar like the editor does.", picture: "statusBar" },
 	"kaijuNC.display.statusBarModeColors": { title: "Colour the machine item", summary: "Colours the machine name in the bottom bar by machine type (mill or lathe).", picture: "statusBar" },
 	"kaijuNC.display.minimumDecimalPlaces": { title: "Minimum decimals shown", summary: "The fewest decimal places KAIJU shows in reports and hovers.", numberExample: true },

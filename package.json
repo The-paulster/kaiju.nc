@@ -793,8 +793,8 @@
             "scope": "resource"},
           "kaijuNC.sense.syntaxColoredHoverValues": {
             "type": "boolean",
-            "default": false,
-            "description": "Experimental: show KAIJU Sense motion-hover values in G-code code blocks so VS Code can apply syntax coloring. This is taller and currently less readable than the default compact hover; leave it off unless you are testing it."
+            "default": true,
+            "description": "Colour the values in KAIJU Sense tooltips like the same words in the editor, so X, Y, Z, F and S are easy to tell apart. Off keeps the layout without those colours."
           ,
             "scope": "resource"},
           "kaijuNC.sense.xAxisMode": {

@@ -11,6 +11,7 @@ const {
 const TEXT_CHANGE_UPDATE_DELAY_MS = 120;
 const { onDidChangeMachineMode } = require("../MetaMachineMode");
 const { onDidChangeExecutionTrace, getExecutionTrace } = require("../MetaExecutionTrace");
+const { createHoverCard, escapeHtml, getHoverStyle } = require("./hoverCard");
 const { getSenseOptions } = require("./options");
 const { getSenseExecution, onDidChangeSelectedOccurrence } = require("./occurrence");
 
@@ -92,8 +93,6 @@ function updateKaijuSenseStatusBar(statusBar, context, retry) {
 		return;
 	}
 	const state = getModalStateAtLine(editor.document, line, options, execution);
-	statusBar.tooltip = note ? `${TOOLTIP}\n${note}` : TOOLTIP;
-	statusBar.plainItem.tooltip = statusBar.tooltip;
 	const namedState = applyModalNames(state, options.modalNames);
 	const text = formatModalStateStatus(namedState, options.statusVerbose);
 
@@ -101,6 +100,9 @@ function updateKaijuSenseStatusBar(statusBar, context, retry) {
 		hideKaijuSenseStatusBar(statusBar);
 		return;
 	}
+
+	statusBar.tooltip = makeModalTooltip(namedState, line, options, note, Boolean(execution));
+	statusBar.plainItem.tooltip = statusBar.tooltip;
 
 	// Left-side cursor indicator: this follows program modal state at the caret,
 	// not the configured KAIJU machine profile shown on the right.
@@ -111,6 +113,25 @@ function updateKaijuSenseStatusBar(statusBar, context, retry) {
 		statusBar.plainItem.text = text;
 		statusBar.plainItem.show();
 	}
+}
+
+// Every active code with its meaning, also when the bar shows codes only.
+function makeModalTooltip(state, line, options, note, executed) {
+	const card = createHoverCard(getHoverStyle(options.syntaxColoredHoverValues));
+	card.header(`<b>Modal state</b>`, {
+		subtitle: `at the cursor, line ${line + 1}`,
+		note,
+		noteIcon: executed ? "history" : "info"
+	});
+	card.rule();
+	const cells = state.modalGroups.map(entry => [
+		card.chip(entry.code, getModalStatusColor(entry)),
+		`&nbsp;${escapeHtml(entry.label || "")}&nbsp;&nbsp;&nbsp;&nbsp;`
+	]);
+	// Down the first column, then the second, in the order of the bar.
+	const half = Math.ceil(cells.length / 2);
+	card.table(cells.slice(0, half).map((left, index) => [...left, ...(cells[half + index] || [])]));
+	return card.markdown();
 }
 
 function applyModalNames(state, modalNames) {
