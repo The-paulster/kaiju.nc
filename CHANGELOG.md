@@ -24,6 +24,7 @@ All notable changes to the "KAIJU.NC" extension will be documented in this file.
 - **`G31` skip moves are feed moves.** One used to be drawn and timed like the move before it, often a rapid. It counts for its own block only, and goes to its end unless its comment says where the probe touches: `G31 Z-10. F100. (TOUCH [@-3.2])` or `(TOUCH {-3.2})` stops at Z-3.2, and `#5063` reads -3.2. The value can be a macro or a sum, and one that isn't on the move is a miss. See **Probing** in the Codex.
 - **Work offsets as macros.** `#5221=-20.` sets the X of `G54` as `G10 L2 P1` does, and `#5221` reads it back, for `G54`–`G59` (`#5221`–`#5323`) and the external offset (`#5201`–`#5203`). Vision lists each write in **Motion table**. Decomposition keeps it in the code. An offset that isn't known is empty and marked as assumed. See **Subprograms and macro calls** in the Codex.
 - **Ctrl+Click a call** to open what it calls: `M98`, `G65` and `G66` go to the program, in the same file, its folder or the subprogram folder, and `M98 H21` to the N block.
+- **Quick Toggles has a Codex page**, with how Block Delete works.
 - `G10 L2` no longer cancels a `G52` or `G92` shift that is on.
 - `F`, `S`, `T` and `M30` in a `G65` or `G66` block are arguments: they no longer change the feed, speed or tool, or end the program, in As written reports.
 - `T` in a `G65` block is an argument, no longer taken for a tool call. Alert no longer says `#0` is used without an assignment.

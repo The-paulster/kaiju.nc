@@ -1,0 +1,61 @@
+name: Help KAIJU work with my machine
+description: Your control does something KAIJU doesn't know, or gets wrong.
+title: "[Machine] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you! Fill in what you can; only the control and what happens are needed.
+
+        **Issues are public.** Please take out customer names, part numbers and anything else you shouldn't share.
+  - type: input
+    id: control
+    attributes:
+      label: Control
+      description: The maker and model, and the machine if it matters.
+      placeholder: FANUC 0i-MF, Mitsubishi M730, Haas NGC ...
+    validations:
+      required: true
+  - type: dropdown
+    id: type
+    attributes:
+      label: Machine type
+      options:
+        - Mill
+        - Lathe
+        - Lathe with live tools, C axis or Y axis
+        - Other
+  - type: textarea
+    id: behaviour
+    attributes:
+      label: What does the machine do, and what does KAIJU do?
+    validations:
+      required: true
+  - type: textarea
+    id: program
+    attributes:
+      label: Sample program
+      description: A few blocks that show it are enough.
+      render: text
+  - type: textarea
+    id: manual
+    attributes:
+      label: What the manual says
+      description: The manual's name or number and the section, with the few lines that matter. Please don't upload whole manuals.
+  - type: textarea
+    id: machine
+    attributes:
+      label: Your KAIJU machine (optional)
+      description: 'Run "KAIJU: Copy the Current Machine as Text" from the Command Palette and paste it here. It has no user names or file paths.'
+      render: json
+  - type: input
+    id: version
+    attributes:
+      label: KAIJU.NC version
+  - type: checkboxes
+    id: public
+    attributes:
+      label: Before you post
+      options:
+        - label: I've taken out anything I shouldn't share, such as customer names and part numbers.
+          required: true
