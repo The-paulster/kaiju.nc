@@ -27,6 +27,46 @@ flowchart TD
 	nMapModel --> programSections
 	nMapModel --> tool
 	nMapPage --> webviewSecurity
+	extension --> compass[kaijuCompass/index.js]
+	compass --> trace
+	compass --> motion
+	compass --> machine
+	compass --> macro
+	compass --> senseOccurrence
+	compass --> compassReader[kaijuCompass/reader.js]
+	compass --> compassSession[kaijuCompass/session.js]
+	compass --> compassPage[kaijuCompass/page.js]
+	compassPage --> compassClient[kaijuCompass/client.js]
+	compassPage --> webviewSecurity
+	compassSession --> compassReader
+	compassSession --> compassArc[kaijuCompass/arc.js]
+	compassSession --> compassTerms[kaijuCompass/terms.js]
+	compassSession --> compassFormulas[kaijuCompass/formulas.js]
+	compassSession --> compassCode[kaijuCompass/code.js]
+	compassSession --> compassBlock[kaijuCompass/block.js]
+	compassSession --> compassLines[kaijuCompass/lines.js]
+	compassSession --> compassView[kaijuCompass/view.js]
+	compassView --> compassReader
+	compassView --> compassCode
+	compassView --> compassBlock
+	compassView --> compassTerms
+	compassView --> macro
+	compassReader --> trace
+	compassReader --> motion
+	compassReader --> dialect
+	compassReader --> macro
+	compassReader --> macroInspection
+	compassReader --> senseOccurrence
+	compassReader --> compassArc
+	compassReader --> compassCode
+	compassReader --> compassSources[kaijuCompass/sources.js]
+	compassSources --> trace
+	compassSources --> motion
+	compassSources --> compassCode
+	compassSources --> compassTerms
+	compassCode --> compassTerms
+	compassFormulas --> compassTerms
+	compassBlock --> motion
 	extension --> rangefinder[kaijuRangefinder/index.js]
 	extension --> warpaint[kaijuWarpaint/index.js]
 	extension --> quickToggles[kaijuQuickToggles/index.js]
@@ -285,7 +325,7 @@ flowchart LR
 	meta --> utility[Shared parsing helpers]
 
 	entryModules["extension.js"]
-	featureModules["kaijuSense/<br/>kaijuAlert/<br/>kaijuReconstructor/<br/>kaijuChronoblade/<br/>kaijuVision/<br/>kaijuDecomposition/<br/>kaijuMachineMode/<br/>kaijuTrace/<br/>kaijuNMap/<br/>kaijuRangefinder/<br/>kaijuAlias/<br/>kaijuOrphanKiller/<br/>kaijuWarpaint/<br/>kaijuQuickToggles/<br/>kaijuCodex/"]
+	featureModules["kaijuSense/<br/>kaijuAlert/<br/>kaijuReconstructor/<br/>kaijuChronoblade/<br/>kaijuVision/<br/>kaijuDecomposition/<br/>kaijuMachineMode/<br/>kaijuTrace/<br/>kaijuNMap/<br/>kaijuCompass/<br/>kaijuRangefinder/<br/>kaijuAlias/<br/>kaijuOrphanKiller/<br/>kaijuWarpaint/<br/>kaijuQuickToggles/<br/>kaijuCodex/"]
 	metaModules["MetaMotionEngine.js<br/>MetaExecutionTrace.js<br/>MetaMachineMode.js<br/>MetaGCodeDialect.js<br/>MetaCannedCycles/<br/>MetaMacroEngine.js<br/>MetaToolModel.js<br/>MetaProgramSections.js<br/>MetaHumanFormat.js<br/>MetaWebviewSecurity.js<br/>MetaReportSource.js<br/>MetaModalDefs.json"]
 	utilityModules["MetaTextRanges.js"]
 

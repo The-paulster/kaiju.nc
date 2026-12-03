@@ -1,0 +1,802 @@
+// Role: Compass's panel state: what it shows for a place in the program, what each
+// change there does, and the lines it would write. It never touches the editor or the
+// page; reader.js reads the program and the shared engine draws the result.
+const { getFreedoms, makeShape, solveArc, give } = require("./arc");
+const { PLANES, getAxisScale, getTurnCount, writeTurns, writeArc } = require("./code");
+const { followMacros } = require("./formulas");
+const { MOST_TURNS, MOST_HALVES, readMark, writeMark, matches } = require("./block");
+const { num, isNum, typed, formatNumber, scale, add, subtract, word } = require("./terms");
+const { TANGENT_WITHIN, readProgram, readNewArc } = require("./reader");
+const { makeView } = require("./view");
+const { replaceWords } = require("./lines");
+
+const DEGREES = Math.PI / 180;
+const JOINS = ["tangentIn", "tangentOut"];
+const ARC_FIELDS = ["startAngle", "endAngle", "radius", "sweep", "endU", "endV", "centreU", "centreV"];
+const LINE_FIELDS = ["outAngle", "outLength", "outU", "outV"];
+const TURN_FIELDS = {
+	circle: ["centreU", "centreV", "hole", "tool", "radius", "startAngle", "bottom", "feed"],
+	helix: ["centreU", "centreV", "hole", "tool", "radius", "startAngle", "top", "bottom", "pitch", "turns", "ramp", "feed", "loop"],
+	spiral: ["centreU", "centreV", "hole", "tool", "radius", "step", "bottom", "startAngle", "feed", "loop"]
+};
+const NEEDED = { circle: ["centreU", "centreV", "tool", "startAngle", "bottom", "feed"], helix: ["centreU", "centreV", "tool", "startAngle", "top", "bottom", "feed"], spiral: ["centreU", "centreV", "tool", "startAngle", "bottom", "step", "feed"] };
+const MACROS = /#(?:\d+|[A-Za-z_]\w*)/g;
+
+const isMacro = text => /[#[]/.test(text);
+const degrees = angle => {
+	const value = Math.atan2(Math.sin(angle), Math.cos(angle)) / DEGREES;
+	return Math.abs(value) < 1e-9 ? 0 : value < -180 + 1e-9 ? 180 : value;
+};
+const bend = (a, b) => Math.abs(degrees(a - b));
+
+// The circle through three points; 0 when they are in line.
+function getRadiusThrough([ax, ay], [bx, by], [cx, cy]) {
+	const d = 2 * (ax * (by - cy) + bx * (cy - ay) + cx * (ay - by));
+	if (Math.abs(d) < 1e-9) return 0;
+	const [p, q, r] = [ax * ax + ay * ay, bx * bx + by * by, cx * cx + cy * cy];
+	return Math.hypot(ax - (p * (by - cy) + q * (cy - ay) + r * (ay - by)) / d, ay - (p * (cx - bx) + q * (ax - cx) + r * (bx - ax)) / d);
+}
+
+// What stays from one place to the next: the shape last used and its sizes.
+const makeDefaults = inch => ({
+	shape: "helix", turn: 1, arcTurn: 1, given: "hole", by: "pitch", arcIn: true, flat: true, even: true, feedAtWall: true, loop: "",
+	fields: inch
+		? { hole: "1.", tool: "0.5", radius: "0.25", startAngle: "0.", top: "0.", bottom: "-0.5", pitch: "0.1", turns: "4.", ramp: "2.", step: "0.2", feed: "20." }
+		: { hole: "30.", tool: "12.", radius: "9.", startAngle: "0.", top: "0.", bottom: "-10.", pitch: "2.", turns: "4.", ramp: "2.", step: "6.", feed: "500." }
+});
+
+function createSession() {
+	const remembered = { mm: makeDefaults(false), inch: makeDefaults(true) };
+	let program;
+	let S;
+	let typing;
+	let written;
+
+	const places = () => program.state.programUnits === "inch" ? 4 : 3;
+	const fmt = value => formatNumber(value, places());
+	const evaluate = (text, values) => program.evaluate(text, values);
+	const axes = () => PLANES[S.plane];
+	const settings = () => remembered[program.state.programUnits === "inch" ? "inch" : "mm"];
+	const getTarget = () => program.kind === "block" ? { start: program.block.start, end: program.block.end }
+		: program.kind === "arc" ? { start: program.lineNumber, end: program.lineNumber } : undefined;
+
+	const setting = () => ({
+		plane: S.plane, programPlane: program.state.arcPlane,
+		incremental: S.incremental, programIncremental: program.state.distanceMode === "incremental",
+		codes: program.codes, places: places(), uvw: program.uvw, diameter: program.diameter
+	});
+
+	// The program's own text for an axis where the tool is, or the number.
+	const here = axis => {
+		const at = program.state.position[axis.toLowerCase()];
+		return program.getSources()[axis.toLowerCase()] || (Number.isFinite(at) ? fmt(at) : "0.");
+	};
+	const hereTerm = axis => {
+		const text = program.getSources()[axis.toLowerCase()];
+		return text ? typed(text, evaluate) : num(program.state.position[axis.toLowerCase()]);
+	};
+
+	// Shows what is at a place. With `shape`, a new one there instead.
+	function load(next, shape) {
+		program = next;
+		typing = undefined;
+		const base = settings();
+		S = { shape: shape || base.shape, plane: program.state ? program.state.arcPlane : "xy", incremental: Boolean(program.state) && program.state.distanceMode === "incremental", touched: false, message: undefined, alternatives: {}, userFields: new Set() };
+		if (program.unavailable) return;
+		if (program.kind === "arc" && !shape) loadArc(program.arc);
+		else if (program.kind === "block" && !shape) loadBlock(program.block);
+		else if (S.shape === "arc") loadNewArc(S.plane);
+		else loadTurns(base);
+	}
+
+	function loadTurns(base) {
+		Object.assign(S, { turn: base.turn, given: base.given, by: base.by, arcIn: base.arcIn, flat: base.flat, even: base.even, feedAtWall: base.feedAtWall, loop: base.loop });
+		S.fields = { ...base.fields, centreU: S.incremental ? "0." : here(axes().u), centreV: S.incremental ? "0." : here(axes().v) };
+		if (S.incremental) S.fields.top = "0.";
+		if (Number.isFinite(program.state.feed) && program.state.feed > 0) S.fields.feed = program.getSources().f || fmt(program.state.feed);
+	}
+
+	function loadBlock(block) {
+		const base = settings();
+		const read = readMark(block, base);
+		Object.assign(S, read, { shape: block.shape, turn: block.turn });
+		const lines = Array.from({ length: block.end - block.start + 1 }, (_, index) => program.document.lineAt(block.start + index).text);
+		S.changed = !read.complete || !isWritable() || !matches(writeBlock().map(line => line.text), lines, program.options);
+	}
+
+	function loadArc(arc) {
+		S.shape = "arc";
+		S.plane = arc.plane;
+		S.incremental = arc.incremental;
+		S.arc = { start: arc.start, shape: arc.shape, lineIn: arc.lineIn, sources: readArcSources(arc.lineIn), hasLine: Boolean(arc.lineOut), given: {}, others: [], useRadius: false };
+		if (arc.fullCircle) return;
+		const letters = getLetters();
+		const find = (words, letter) => words.filter(word => word.letter === letter).pop();
+		const { given } = S.arc;
+		// An axis that isn't written stays where it is, with the macros that put it there.
+		const stays = (text, name) => !S.incremental && text && isMacro(text) ? text : fmt(arcValue(name));
+		for (const [index, name] of ["endU", "endV"].entries()) {
+			const item = find(arc.words, index ? letters.v : letters.u);
+			given[name] = item ? item.raw : stays(axisSources(S.arc.sources.start)[index], name);
+		}
+		const radius = find(arc.words, "R");
+		const centre = [["centreU", axes().i], ["centreV", axes().j]].map(([name, letter]) => [name, find(arc.words, letter)]);
+		// I and J are measured from the start; the field shows the centre when absolute.
+		// With macros about, the value that was written is the one to keep.
+		const isLive = [find(arc.words, letters.u), find(arc.words, letters.v)].some(item => item && isMacro(item.raw)) || !S.incremental && axisSources(S.arc.sources.start).some(Boolean);
+		const [chordU, chordV] = [0, 1].map(index => Math.abs(arc.shape.end[index] - arc.start[index]));
+		const byCentre = centre.filter(([name, item]) => item && (S.incremental || scaleOf(name) === 1));
+		const typedCentre = byCentre.find(([, item]) => isMacro(item.raw)) || isLive && byCentre.find(([name]) => name === (chordV >= chordU ? "centreU" : "centreV"));
+		S.arc.useRadius = Boolean(radius) && !centre.some(([, word]) => word);
+		const tangent = arc.lineIn && bend(arc.shape.startAngle, arc.lineIn.angle) < TANGENT_WITHIN;
+		if (typedCentre) {
+			const [name, { raw }] = typedCentre;
+			given[name] = S.incremental ? raw : word("", add(typed(raw, evaluate), startTerm(name === "centreU" ? 0 : 1)), places());
+			S.arc.rawCentre = { name, text: given[name], raw };
+		} else if (radius && (isMacro(radius.raw) || isLive || !tangent)) given.radius = radius.raw.replace(/^-/, "");
+		else if (tangent) given.tangentIn = "";
+		else given.radius = fmt(arc.shape.radius);
+		if (arc.lineOut) {
+			for (const [name, end, letter] of [["outU", "endU", letters.u], ["outV", "endV", letters.v]]) {
+				const item = find(arc.lineOut.words, letter);
+				given[name] = item ? item.raw : stays(given[end], name);
+			}
+		}
+	}
+
+	function loadNewArc(plane) {
+		const base = settings();
+		S.shape = "arc";
+		S.plane = plane;
+		const found = readNewArc(program, plane);
+		if (!found) {
+			S.arc = undefined;
+			return;
+		}
+		const size = program.state.programUnits === "inch" ? 0.4 : 10;
+		const angle = found.lineIn ? found.lineIn.angle : 0;
+		const shape = makeShape([angle, Math.PI / 2, size, angle + base.arcTurn * Math.PI / 2, size * 2], base.arcTurn, found.start);
+		S.arc = { start: found.start, shape, lineIn: found.lineIn, sources: readArcSources(found.lineIn), hasLine: false, given: {}, others: [], useRadius: false, lineOut: found.lineOut };
+		const join = found.lineIn ? { tangentIn: "" } : { startAngle: fmt(degrees(angle)) };
+		S.arc.given = { ...join, radius: fmt(size), sweep: "90." };
+		resolve();
+	}
+
+	// A line after the arc: one already there keeps its end, and the arc is fitted to it.
+	function addLine(lineOut) {
+		const { arc } = S;
+		arc.hasLine = true;
+		if (!lineOut) {
+			arc.given = { ...arc.given, tangentOut: "", outLength: fmt(arc.shape.radius * 2) };
+			return;
+		}
+		const size = arc.shape.radius;
+		arc.given = { ...("tangentIn" in arc.given ? { tangentIn: "" } : { startAngle: arc.given.startAngle }), tangentOut: "" };
+		const along = [lineOut.end[0] - arc.start[0], lineOut.end[1] - arc.start[1]];
+		// Side the line's end lies on.
+		const start = arc.shape.startAngle;
+		const side = Math.sign(Math.cos(start) * along[1] - Math.sin(start) * along[0]) || 1;
+		arc.shape = makeShape([start, Math.PI / 3, Math.min(size, Math.hypot(...along) / 4 || size), start + side * Math.PI / 3, Math.hypot(...along) / 2 || size], side, arc.start);
+		for (const [name, index] of [["outU", 0], ["outV", 1]]) {
+			const by = getAxisScale(setting(), index ? axes().v : axes().u);
+			const item = lineOut.words.filter(({ letter }) => letter === (index ? axes().v : axes().u)).pop();
+			arc.given[name] = S.incremental ? undefined : item && isMacro(item.raw) ? item.raw : fmt(lineOut.end[index] * by);
+		}
+		if (S.incremental) {
+			delete arc.given.outU;
+			delete arc.given.outV;
+		}
+		arc.given.radius = fmt(arc.shape.radius);
+	}
+
+	// The program's own text for where the arc, and the line in, start.
+	const readArcSources = lineIn => ({ start: program.getSources(), lineIn: lineIn && lineIn.from ? lineIn.getSources({ evaluate }) : undefined });
+	const axisSources = sources => [axes().u, axes().v].map(axis => sources[axis.toLowerCase()]);
+
+	function startTerm(index) {
+		const text = axisSources(S.arc.sources.start)[index];
+		return text ? scale(typed(text, evaluate), 1 / getAxisScale(setting(), index ? axes().v : axes().u)) : num(S.arc.start[index]);
+	}
+
+	// A point for other macro values.
+	const pointAt = (sources, point, values) => axisSources(sources).map((text, index) => text ? evaluate(text, values) / getAxisScale(setting(), index ? axes().v : axes().u) : point[index]);
+
+	function lineInAngle(values) {
+		const { lineIn, sources, start } = S.arc;
+		if (!lineIn || !values) return lineIn && lineIn.angle;
+		if (!lineIn.from) return lineIn.varies ? NaN : lineIn.angle;
+		const from = pointAt(sources.lineIn, lineIn.from, values);
+		const to = pointAt(sources.start, start, values);
+		return Math.atan2(to[1] - from[1], to[0] - from[0]);
+	}
+
+	// The end of the arc, following what its fields follow.
+	function endTerm(index) {
+		const name = index ? "endV" : "endU";
+		const { given, shape } = S.arc;
+		if (name in given) {
+			const own = scale(typed(given[name], evaluate), 1 / scaleOf(name));
+			return S.incremental ? add(startTerm(index), own) : own;
+		}
+		const following = readGivens().follow(index ? "dV" : "dU", 1, index);
+		return following && following.term || num(shape.end[index]);
+	}
+
+	// The letters positions are written with.
+	function getLetters() {
+		const incremental = S.incremental && program.uvw;
+		const letter = axis => incremental ? { X: "U", Y: "V", Z: "W" }[axis] : axis;
+		return { u: letter(axes().u), v: letter(axes().v) };
+	}
+
+	// ---- Arc values, as shown: X as programmed, ends absolute or from the start.
+
+	const scaleOf = name => {
+		const axis = name.endsWith("U") ? axes().u : name.endsWith("V") ? axes().v : "";
+		// I, J and K are always radii.
+		return name.startsWith("centre") && S.incremental ? 1 : getAxisScale(setting(), axis);
+	};
+	const originOf = (name, start = S.arc.start) => {
+		if (!S.incremental) return 0;
+		return { endU: start[0], endV: start[1], centreU: start[0], centreV: start[1] }[name] || 0;
+	};
+	const solverName = name => S.incremental && name === "outU" ? "outAlongU" : S.incremental && name === "outV" ? "outAlongV" : name;
+	const fieldName = name => name === "outAlongU" ? "outU" : name === "outAlongV" ? "outV" : name;
+	const toSolver = (name, value, start) => value / scaleOf(name) + originOf(name, start);
+
+	function arcValue(name, shape = S.arc.shape) {
+		const by = scaleOf(name);
+		const origin = originOf(name);
+		switch (name) {
+			case "startAngle": return degrees(shape.startAngle);
+			case "endAngle": return degrees(shape.endAngle);
+			case "outAngle": return degrees(shape.outAngle);
+			case "sweep": return shape.sweep / DEGREES;
+			case "radius": return shape.radius;
+			case "outLength": return shape.outLength;
+			case "endU": return (shape.end[0] - origin) * by;
+			case "endV": return (shape.end[1] - origin) * by;
+			case "centreU": return (shape.centre[0] - origin) * by;
+			case "centreV": return (shape.centre[1] - origin) * by;
+			case "outU": return (shape.out[0] - (S.incremental ? shape.end[0] : 0)) * by;
+			case "outV": return (shape.out[1] - (S.incremental ? shape.end[1] : 0)) * by;
+		}
+		return NaN;
+	}
+
+	function makeProblem(given = S.arc.given, values) {
+		const { arc } = S;
+		const start = values ? pointAt(arc.sources.start, arc.start, values) : arc.start;
+		const givens = {};
+		for (const name of Object.keys(given)) givens[solverName(name)] = JOINS.includes(name) ? true : toSolver(name, evaluate(given[name], values), start);
+		return { start, lineInAngle: lineInAngle(values), turn: arc.shape.turn, hasLine: arc.hasLine, givens };
+	}
+
+	function resolve() {
+		const { arc } = S;
+		const result = solveArc(makeProblem(), arc.shape);
+		if (result.failed) {
+			arc.others = [];
+			return false;
+		}
+		arc.shape = result.shape;
+		arc.others = result.others;
+		return true;
+	}
+
+	// Gives a value. Typing gives it again at each key, from where typing began.
+	function giveValue(name, text) {
+		const { arc } = S;
+		const from = typing && typing.name === name ? typing : { given: arc.given, shape: arc.shape };
+		const value = JOINS.includes(name) ? true : toSolver(name, evaluate(text));
+		if (Number.isNaN(value)) {
+			S.message = { kind: "error", text: isMacro(text) ? `${text} has no value here.` : `${getLabels()[name]} needs a number, a macro or an expression.` };
+			return false;
+		}
+		const result = give({ ...makeProblem(from.given), turn: from.shape.turn }, from.shape, solverName(name), value);
+		if (result.result.failed) {
+			arc.given = from.given;
+			arc.shape = from.shape;
+			S.message = { kind: "error", text: "No arc fits that with the other values." };
+			return false;
+		}
+		arc.given = {};
+		for (const item of Object.keys(result.givens)) arc.given[fieldName(item)] = fieldName(item) === name ? text : from.given[fieldName(item)];
+		arc.shape = result.result.shape;
+		arc.others = result.result.others;
+		const released = result.released.map(fieldName).filter(item => !(item in arc.given) && !(name === "tangentIn" && item === "startAngle"));
+		S.message = released.length ? { kind: "", text: `Let go of ${released.map(item => getLabels()[item]).join(" and ")} to fit it.` } : undefined;
+		return true;
+	}
+
+	function release(name) {
+		delete S.arc.given[name];
+		S.message = undefined;
+		resolve();
+	}
+
+	// The typed values as they are written, and what follows from them.
+	function readGivens() {
+		const { arc } = S;
+		const { given, shape, sources } = arc;
+		const isTangent = "tangentIn" in given && Boolean(arc.lineIn);
+		const texts = {};
+		const known = {};
+		if ("tangentOut" in given) known.tangentOut = num(0);
+		for (const name of Object.keys(given)) {
+			if (JOINS.includes(name)) continue;
+			const term = typed(given[name], evaluate);
+			const own = scale(term, 1 / scaleOf(name));
+			const index = name.endsWith("V") ? 1 : 0;
+			const fromStart = S.incremental ? own : subtract(own, startTerm(index));
+			const quantity = { endU: "dU", endV: "dV", centreU: "iU", centreV: "iV", outU: S.incremental ? "pU" : "oU", outV: S.incremental ? "pV" : "oV" }[name];
+			known[quantity || name] = quantity ? fromStart : term;
+			if (isNum(term)) continue;
+			// Still at the end of the arc, so not a word of the line.
+			if (!S.incremental && name.startsWith("out") && given[name] === given[name.replace("out", "end")]) continue;
+			if (name === "radius") texts.radius = scale(term, shape.sweep > Math.PI + 1e-9 ? -1 : 1);
+			else if (arc.rawCentre && arc.rawCentre.name === name && arc.rawCentre.text === given[name]) texts[name] = typed(arc.rawCentre.raw, evaluate);
+			else texts[name] = name.startsWith("centre") ? fromStart : term;
+		}
+		const used = new Map();
+		const starts = [...(!S.incremental || isTangent ? axisSources(sources.start) : []), ...(isTangent && sources.lineIn ? axisSources(sources.lineIn) : [])];
+		for (const text of [...Object.values(given), ...starts]) for (const name of text && text.match(MACROS) || []) {
+			const key = program.resolveMacro(name);
+			if (!used.has(key)) used.set(key, { name, value: evaluate(name) });
+		}
+		const macros = [...used.values()].map(({ name, value }) => [name, value]);
+		const withValues = changed => new Map([...program.state.macroValues, ...[...changed].map(([name, value]) => [program.resolveMacro(name), value])]);
+		const isSteady = macros.every(([name, value]) => bend(lineInAngle(withValues(new Map([[name, value + 0.37]]))), arc.lineIn && arc.lineIn.angle) < 1e-6);
+		if (isTangent && isSteady) known.startAngle = num(degrees(arc.lineIn.angle));
+		const follow = followMacros({
+			shape, known, macros, startTerms: [startTerm(0), startTerm(1)],
+			unsure: [...Object.values(given), ...starts].some(text => text === undefined || text.includes("#[")),
+			solveWith: changed => {
+				const result = solveArc(makeProblem(given, withValues(changed)), shape, true);
+				return result.failed ? undefined : result.shape;
+			},
+			evaluate: (text, changed) => evaluate(text, withValues(changed))
+		});
+		return { texts, follow };
+	}
+
+	function writeArcCode() {
+		const { arc } = S;
+		const { texts, follow } = readGivens();
+		return writeArc({ shape: arc.shape, texts, useRadius: arc.useRadius, withLine: arc.hasLine }, setting(), follow);
+	}
+
+	// ---- Circles, helixes and spirals
+
+	function measure() {
+		const { fields } = S;
+		const tool = evaluate(fields.tool);
+		const radius = S.given === "radius" ? evaluate(fields.radius) : (evaluate(fields.hole) - tool) / 2;
+		const hole = S.given === "radius" ? 2 * radius + tool : evaluate(fields.hole);
+		const top = evaluate(fields.top);
+		const bottom = evaluate(fields.bottom);
+		const depth = S.incremental ? bottom : bottom - top;
+		const size = Math.abs(depth);
+		let pitch;
+		if (S.by === "turns") pitch = size / Math.max(1, Math.round(evaluate(fields.turns)));
+		else if (S.by === "ramp") pitch = Math.tan(evaluate(fields.ramp) * DEGREES) * 2 * Math.PI * radius;
+		else pitch = evaluate(fields.pitch);
+		const turns = pitch > 0 ? getTurnCount(size, pitch) : NaN;
+		const each = S.even ? size / turns : Math.min(pitch, size);
+		return { tool, radius, hole, top, bottom, depth, pitch, turns, each, last: S.even ? each : size - pitch * (turns - 1), ramp: Math.atan(each / (2 * Math.PI * radius)) / DEGREES, step: evaluate(fields.step) };
+	}
+
+	function isWritable() {
+		if (S.shape === "arc") return Boolean(S.arc) && Object.entries(S.arc.given).every(([name, text]) => JOINS.includes(name) || Number.isFinite(evaluate(text)));
+		const { fields } = S;
+		const v = measure();
+		if (!NEEDED[S.shape].every(name => Number.isFinite(evaluate(fields[name]))) || !(v.radius > 0)) return false;
+		if (S.shape === "helix") return v.pitch > 0 && v.depth < 0 && v.turns <= MOST_TURNS && !(S.loop && !getLoopMacro());
+		if (S.shape === "spiral") return v.step > 0 && 2 * v.radius / v.step <= MOST_HALVES && !(S.loop && !getLoopMacro());
+		return true;
+	}
+
+	const getLoopMacro = () => /^#(?:\d+|[A-Za-z_]\w*)$/.test(S.loop.trim()) ? S.loop.trim() : "";
+	const getDoNumber = () => program.getDoNumber(getTarget());
+
+	function writeBlock() {
+		const fields = { ...S.fields };
+		if (S.by !== "pitch") fields.pitch = fmt(measure().pitch);
+		const block = { shape: S.shape, turn: S.turn, fields, given: S.given, arcIn: S.arcIn, flat: S.flat, even: S.even, feedAtWall: S.feedAtWall, loop: S.shape === "circle" ? "" : getLoopMacro(), loopDo: getDoNumber() || 1 };
+		return writeTurns({ ...block, mark: writeMark(S, axes()) }, setting(), evaluate);
+	}
+
+	// ---- What would be written: { lines: [{ text, part }], edits: [{ line, count, lines }] }
+
+	function write() {
+		if (program.unavailable || !isWritable()) return written = undefined;
+		if (S.shape !== "arc") {
+			const lines = writeBlock();
+			const target = program.kind === "block" ? { line: program.block.start, count: program.block.end - program.block.start + 1 } : { line: getInsertLine(), count: program.replaceBlank ? 1 : 0 };
+			return written = { lines, fixed: [], edits: [{ ...target, texts: lines.map(line => line.text) }] };
+		}
+		const code = writeArcCode();
+		const { arc } = program;
+		const join = (...words) => words.flat().filter(Boolean).join(" ");
+		const existing = program.kind === "arc" ? arc : undefined;
+		const lineOut = S.arc.hasLine && (existing ? existing.lineOut : S.arc.lineOut);
+		const lines = [];
+		const edits = [];
+		const letters = [axes().u, axes().v, ...(program.lathe ? ["U", "V", "W"].filter((letter, index) => [axes().u, axes().v].includes("XYZ"[index])) : [])];
+		const arcText = existing
+			? replaceWords(existing.text, existing.words, {
+				letters: [...letters, axes().i, axes().j, "R"],
+				codes: [2, 3], code: existing.turn === S.arc.shape.turn ? undefined : code.code,
+				newWords: code.words, modes: code.modes, dropCodes: code.modes.map(mode => Number(mode.slice(1))).flatMap(value => value === 90 || value === 91 ? [90, 91] : [17, 18, 19])
+			})
+			: join(code.modes, code.code, code.words);
+		lines.push({ text: arcText, part: "arc" });
+		edits.push(existing ? { line: existing.lineNumber, count: 1, texts: [arcText] } : { line: getInsertLine(), count: program.replaceBlank ? 1 : 0, texts: [arcText] });
+		if (S.arc.hasLine) {
+			const lineText = lineOut
+				? replaceWords(lineOut.text, lineOut.words, { letters, codes: [1], addCode: program.codes.linear, newWords: code.line })
+				: join(program.codes.linear, code.line);
+			lines.push({ text: lineText, part: "line" });
+			if (lineOut) edits.push({ line: lineOut.lineNumber, count: 1, texts: [lineText] });
+			else edits[0].texts.push(lineText);
+		}
+		if (code.back.length) {
+			lines.push({ text: join(code.back), part: "" });
+			edits[edits.length - 1].texts.push(join(code.back));
+		}
+		return written = { lines, fixed: code.fixed, edits };
+	}
+
+	const getInsertLine = () => program.kind === "new" ? program.insertLine : program.kind === "block" ? program.block.end + 1 : program.lineNumber + 1;
+
+	// ---- Changes
+
+	const touch = () => { S.touched = true; };
+	const isPinned = () => Boolean(S && S.touched && (S.shape === "arc" || program.kind === "block"));
+
+	// The caret went somewhere else. A changed arc or block stays until it is written or
+	// let go; a new block comes along with the caret, its values kept.
+	function follow(next) {
+		if (S && S.touched && S.shape !== "arc" && program.kind === "new") draft = S;
+		load(next);
+		if (draft && program.kind === "new" && !program.unavailable && S.shape !== "arc") {
+			const kept = draft;
+			const { centreU, centreV, feed } = S.fields;
+			S = { ...kept, message: undefined };
+			if (kept.plane === program.state.arcPlane && !kept.userFields.has("centreU")) S.fields = { ...S.fields, centreU };
+			if (kept.plane === program.state.arcPlane && !kept.userFields.has("centreV")) S.fields = { ...S.fields, centreV };
+			if (!kept.userFields.has("feed")) S.fields = { ...S.fields, feed };
+		}
+	}
+
+	// The program changed around a pinned place: keep the changes only if it starts from
+	// the same point and modes.
+	function rebase(next) {
+		const sameStart = JSON.stringify([next.kind, next.unavailable, next.state && [next.state.position, next.state.arcPlane, next.state.distanceMode], next.arc && [next.arc.start, next.arc.lineIn && next.arc.lineIn.angle, next.arc.text]])
+			=== JSON.stringify([program.kind, program.unavailable, program.state && [program.state.position, program.state.arcPlane, program.state.distanceMode], program.arc && [program.arc.start, program.arc.lineIn && program.arc.lineIn.angle, program.arc.text]]);
+		if (!sameStart) {
+			load(next);
+			S.message = { kind: "", text: "The program changed here, so this starts again." };
+			return;
+		}
+		program = next;
+		if (S.shape === "arc" && S.arc && !resolve()) S.message = { kind: "error", text: "No arc fits with the macros' values now." };
+	}
+
+	function setField(name, text) {
+		S.message = undefined;
+		if (S.shape === "arc") return giveValue(name, text);
+		if (name === "loop") S.loop = text.trim().toUpperCase();
+		else {
+			if (name === "radius" || name === "hole") S.given = name;
+			if (["pitch", "turns", "ramp"].includes(name)) S.by = name;
+			S.fields = { ...S.fields, [name]: text };
+			if (S.userFields) S.userFields.add(name);
+		}
+		return true;
+	}
+
+	const isAuto = name => {
+		if (S.shape === "arc") return !(name in S.arc.given);
+		if (name === "radius" || name === "hole") return S.given !== name;
+		return ["pitch", "turns", "ramp"].includes(name) && S.by !== name;
+	};
+
+	function setShape(shape) {
+		if (shape === S.shape || program.kind === "block" && shape === "arc") return;
+		if (program.kind === "block") {
+			S.shape = shape;
+			S.message = undefined;
+			touch();
+			return;
+		}
+		const base = settings();
+		// Back to the arc that is there.
+		if (program.asNew && shape === "arc") return load(readProgram(program.document, program.lineNumber, program.options, { usableMacros: program.usableMacros }));
+		if (program.kind === "arc" && shape === "arc") return load(program);
+		const wasNew = program.kind === "new";
+		const kept = wasNew && S.shape !== "arc" && shape !== "arc" ? S : undefined;
+		if (shape !== "arc" || wasNew) base.shape = shape;
+		if (kept) {
+			S = { ...kept, shape, message: undefined };
+			return;
+		}
+		load(wasNew ? program : readProgram(program.document, program.lineNumber, program.options, { asNew: true, usableMacros: program.usableMacros }), shape);
+	}
+
+	function setTurn(turn) {
+		S.message = undefined;
+		touch();
+		if (S.shape !== "arc") {
+			S.turn = turn;
+			return;
+		}
+		const { arc } = S;
+		const attempt = given => {
+			const result = solveArc({ ...makeProblem(given), turn }, { ...arc.shape, turn });
+			return result.failed || result.shape.turn !== turn ? undefined : result;
+		};
+		const held = { ...arc.given };
+		let result = attempt(held);
+		for (const name of ["tangentIn", "sweep", "radius"]) {
+			if (result || !(name in arc.given)) continue;
+			delete held[name];
+			result = attempt(held);
+			if (result) S.message = { kind: "", text: `Let go of ${getLabels()[name]} to turn that way.` };
+		}
+		if (!result) {
+			S.message = { kind: "error", text: `No ${turn > 0 ? program.codes.ccw : program.codes.cw} arc fits these values.` };
+			return;
+		}
+		Object.assign(arc, { given: held, shape: result.shape, others: result.others });
+	}
+
+	function setPlane(plane) {
+		if (program.kind === "arc" && S.shape === "arc" || !PLANES[plane]) return;
+		if (S.shape === "arc") return loadNewArc(plane);
+		S.plane = plane;
+		S.message = undefined;
+		for (const [name, axis] of [["centreU", axes().u], ["centreV", axes().v]]) {
+			if (!S.userFields || !S.userFields.has(name)) S.fields = { ...S.fields, [name]: S.incremental ? "0." : here(axis) };
+		}
+		if (program.kind === "block") touch();
+	}
+
+	// Absolute to incremental or back. Numbers are worked out again; a macro keeps its
+	// text inside a sum, and gets it back when switched back.
+	function setIncremental(incremental) {
+		if (incremental === S.incremental) return;
+		S.message = undefined;
+		touch();
+		const convert = (name, text, from, origin, to) => {
+			const kept = S.alternatives[name];
+			if (kept && kept.now === text) {
+				S.alternatives[name] = { now: kept.was, was: text };
+				return kept.was;
+			}
+			const term = scale(add(scale(typed(text, evaluate), 1 / from), scale(origin, incremental ? -1 : 1)), to);
+			const now = word("", term, places());
+			S.alternatives[name] = { now, was: text };
+			return now;
+		};
+		if (S.shape === "arc") {
+			const { arc } = S;
+			const origins = { endU: startTerm(0), endV: startTerm(1), centreU: startTerm(0), centreV: startTerm(1), outU: endTerm(0), outV: endTerm(1) };
+			const given = {};
+			for (const name of Object.keys(arc.given)) {
+				if (origins[name] === undefined) given[name] = arc.given[name];
+				else {
+					const from = scaleOf(name);
+					S.incremental = incremental;
+					const to = scaleOf(name);
+					S.incremental = !incremental;
+					given[name] = convert(name, arc.given[name], from, origins[name], to);
+				}
+			}
+			S.incremental = incremental;
+			arc.given = given;
+			if (!resolve()) S.message = { kind: "error", text: "No arc fits these values." };
+			return;
+		}
+		const fields = { ...S.fields };
+		const top = typed(fields.top, evaluate);
+		const at = hereTerm(axes().w);
+		const height = S.shape !== "helix" ? at : incremental ? top : add(at, top);
+		const unknown = [];
+		for (const [name, origin, axis] of [["centreU", hereTerm(axes().u), axes().u], ["centreV", hereTerm(axes().v), axes().v], ["bottom", height, axes().w], ["top", at, axes().w]]) {
+			if (Number.isFinite(origin.value)) fields[name] = convert(name, fields[name], 1, origin, 1);
+			else {
+				unknown.push(axis);
+				// Where the tool already is, rather than an absolute number taken as a travel.
+				if (incremental && name !== "bottom") fields[name] = "0.";
+			}
+		}
+		if (unknown.length) S.message = { kind: "warning", text: `The position isn't known here in ${[...new Set(unknown)].join(" and ")}: check these numbers.` };
+		S.fields = fields;
+		S.incremental = incremental;
+	}
+
+	function setJoin(name) {
+		touch();
+		if (name in S.arc.given) release(name);
+		else giveValue(name, "");
+	}
+
+	function setLine(on) {
+		const { arc } = S;
+		touch();
+		S.message = undefined;
+		if (on) addLine(arc.lineOut);
+		else {
+			arc.hasLine = false;
+			arc.given = Object.fromEntries(Object.entries(arc.given).filter(([name]) => !LINE_FIELDS.includes(name) && name !== "tangentOut"));
+		}
+		if (!resolve()) S.message = { kind: "error", text: "No arc fits these values." };
+	}
+
+	// A handle dragged in the drawing: u and v are in the plane, w is down from the top.
+	function drag({ handle, u, v, w, fine }) {
+		const step = (program.state.programUnits === "inch" ? 0.05 : 1) * (fine ? 0.1 : 1);
+		const snap = (value, by = step) => Math.round(value / by) * by;
+		touch();
+		typing = undefined;
+		if (S.shape !== "arc") {
+			if (handle === "hole") {
+				const centre = getCentre();
+				const hole = snap(2 * Math.hypot(u - centre[0], v - centre[1]));
+				if (hole > measure().tool) setField("hole", fmt(hole));
+			} else if (handle === "bottom" && w > 0) setField("bottom", fmt(S.incremental ? -snap(w, step / 2) : evaluate(S.fields.top) - snap(w, step / 2)));
+			else if (handle === "pitch" && snap(w, step / 10) > 0) setField("pitch", fmt(snap(w, step / 10)));
+			return;
+		}
+		const { arc } = S;
+		S.message = undefined;
+		if (handle === "mid") {
+			const radius = snap(getRadiusThrough(arc.shape.start, [u, v], arc.shape.end), step / 2);
+			if (radius > 0) giveValue("radius", fmt(radius));
+			return;
+		}
+		const pair = handle === "end" ? ["endU", "endV"] : ["outU", "outV"];
+		const held = pair.filter(name => name in arc.given);
+		const from = S.incremental ? handle === "end" ? arc.start : arc.shape.end : [0, 0];
+		const wanted = [[u, v][0] - from[0], [u, v][1] - from[1]].map((value, index) => fmt(snap(value) * scaleOf(pair[index])));
+		// Only what is already given moves with the mouse.
+		if (!held.length) giveValue(pair[0], wanted[0]);
+		else {
+			const { given } = arc;
+			arc.given = { ...given };
+			for (const name of held) arc.given[name] = wanted[pair.indexOf(name)];
+			if (!resolve()) arc.given = given;
+		}
+	}
+
+	const getCentre = () => [["centreU", axes().u], ["centreV", axes().v]].map(([name, axis]) => {
+		const at = program.state.position[axis.toLowerCase()];
+		return (evaluate(S.fields[name]) + (S.incremental && Number.isFinite(at) ? at : 0)) / getAxisScale(setting(), axis);
+	});
+
+	function handle(event) {
+		if (!S || program.unavailable) return;
+		const { name } = event;
+		switch (event.type) {
+			case "shape": return setShape(event.value);
+			case "turn": return setTurn(event.value === 1 ? 1 : -1);
+			case "plane": return setPlane(event.value);
+			case "incremental": return setIncremental(event.value === true);
+			case "join": return S.arc && JOINS.includes(name) ? setJoin(name) : undefined;
+			case "line": return S.arc && setLine(event.value === true);
+			case "option":
+				if (name === "useRadius" && S.arc) S.arc.useRadius = event.value === true;
+				else if (["arcIn", "flat", "even", "feedAtWall"].includes(name)) S[name] = event.value === true;
+				return touch();
+			case "focus":
+				typing = S.shape === "arc" && S.arc ? { name, given: { ...S.arc.given }, shape: S.arc.shape } : undefined;
+				return;
+			case "input":
+				if (!getFields().includes(name) || typeof event.text !== "string") return;
+				touch();
+				S.wrong = setField(name, event.text.trim()) ? undefined : name;
+				return;
+			case "blur": {
+				typing = undefined;
+				if (S.wrong) S.message = undefined;
+				S.wrong = undefined;
+				// A number gets its decimal point.
+				const held = S.shape === "arc" ? S.arc && S.arc.given : S.fields;
+				if (held && name in held && name !== "turns" && !isMacro(held[name]) && Number.isFinite(evaluate(held[name]))) held[name] = fmt(evaluate(held[name]));
+				return;
+			}
+			case "name":
+				if (S.shape !== "arc" || !S.arc || !getFields().includes(name)) return;
+				touch();
+				return name in S.arc.given ? release(name) : giveValue(name, fmt(arcValue(name)));
+			case "drag": return drag(event);
+			case "alternative": {
+				const other = S.arc && S.arc.others[event.index];
+				if (!other) return;
+				touch();
+				S.arc.shape = other;
+				S.message = undefined;
+				return resolve();
+			}
+			case "fix": {
+				const fix = fixes[event.index];
+				if (!fix) return;
+				touch();
+				S.message = undefined;
+				return fix();
+			}
+			case "reset":
+				draft = undefined;
+				return load(readProgram(program.document, program.lineNumber, program.options, { usableMacros: program.usableMacros }));
+		}
+	}
+
+	// The values last written are the start of the next new block.
+	function remember() {
+		if (S.shape === "arc") {
+			settings().arcTurn = S.arc.shape.turn;
+			return;
+		}
+		const base = settings();
+		const { centreU, centreV, ...fields } = S.fields;
+		Object.assign(base, { shape: S.shape, turn: S.turn, given: S.given, by: S.by, arcIn: S.arcIn, flat: S.flat, even: S.even, feedAtWall: S.feedAtWall, loop: S.loop, fields });
+		draft = undefined;
+	}
+
+	function getFields() {
+		const names = S.shape !== "arc" ? TURN_FIELDS[S.shape] : S.arc ? [...ARC_FIELDS, ...(S.arc.hasLine ? LINE_FIELDS : [])] : [];
+		// X before Z, whichever way the plane's axes go.
+		return axes().u < axes().v ? names : names.map(name => name.endsWith("U") ? `${name.slice(0, -1)}V` : name.endsWith("V") ? `${name.slice(0, -1)}U` : name);
+	}
+
+	function getLabels() {
+		const { u, v, w, i, j } = axes();
+		const d = S.incremental ? "Δ" : "";
+		const last = { helix: "Final", spiral: "At", circle: "At" }[S.shape];
+		return S.shape === "arc"
+			? { startAngle: "Start angle", endAngle: "End angle", radius: "Radius", sweep: "Sweep", endU: `End ${d}${u}`, endV: `End ${d}${v}`, centreU: S.incremental ? i : `Centre ${u}`, centreV: S.incremental ? j : `Centre ${v}`, outAngle: "Line angle", outLength: "Length", outU: `Line ${d}${u}`, outV: `Line ${d}${v}`, tangentIn: "Tangent in", tangentOut: "Tangent out" }
+			: { centreU: `Centre ${d}${u}`, centreV: `Centre ${d}${v}`, hole: S.shape === "spiral" ? "Pocket ⌀" : "Hole ⌀", tool: "Tool ⌀", radius: "Path radius", startAngle: "Start at °", top: `Top ${d}${w}`, bottom: S.incremental && S.shape === "helix" ? `Depth Δ${w}` : `${last} ${d}${w}`, pitch: "Per turn", turns: "Turns", ramp: "Ramp °", step: "Step", feed: "Feed", loop: "Loop" };
+	}
+
+	function getText(name) {
+		if (S.shape === "arc") return name in S.arc.given ? S.arc.given[name] : fmt(arcValue(name));
+		if (name === "loop") return S.loop;
+		if (!isAuto(name)) return S.fields[name];
+		const v = measure();
+		return { radius: fmt(v.radius), hole: fmt(v.hole), pitch: fmt(v.pitch), turns: formatNumber(v.turns, 0).replace(/\.$/, ""), ramp: formatNumber(v.ramp, 2) }[name];
+	}
+
+	// The program comes here again from a place that the fixed numbers don't fit.
+	function startsElsewhere() {
+		const { again } = program;
+		if (!again || S.incremental || S.shape !== "arc" && ["centreU", "centreV"].every(name => S.userFields.has(name))) return false;
+		return [axes().u, axes().v].some(axis => {
+			const name = axis.toLowerCase();
+			const text = program.getSources()[name];
+			return text !== undefined && Math.abs((text ? evaluate(text, again.macroValues) : program.state.position[name]) - again.position[name]) > 1e-4;
+		});
+	}
+
+	let draft;
+	let fixes = [];
+	function view() {
+		const result = makeView({
+			program, state: S, written: write(), setting: setting(), places: places(), target: getTarget(),
+			evaluate, fmt, isMacro, bend, degrees, measure, arcValue, getFields, getLabels, getText, isAuto, getCentre, getFreedoms: () => getFreedoms(makeProblem()),
+			setField: (name, text) => () => setField(name, text), getLoopMacro, getDoNumber, isPinned,
+			startsElsewhere, useIncremental: () => setIncremental(true), change: values => () => Object.assign(S, values), useRadius: () => { S.arc.useRadius = true; }, swapHeights: () => { S.fields = { ...S.fields, top: S.fields.bottom, bottom: S.fields.top }; }
+		});
+		fixes = result.fixes;
+		return result.model;
+	}
+
+	return {
+		load, follow, rebase, handle, view, remember, isPinned, getTarget,
+		get program() { return program; },
+		get state() { return S; },
+		get written() { return written; }
+	};
+}
+
+module.exports = { createSession };
