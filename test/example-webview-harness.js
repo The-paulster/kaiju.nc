@@ -34,7 +34,7 @@ function scriptsIn(html) {
 
 // Deliberately small DOM/Canvas test double. This executes the complete emitted
 // renderer, but cannot establish browser layout or GPU rendering correctness.
-function runVision(html) {
+function runVision(html, saved = { dualView: true, sharedAxis: 'x' }) {
   const scripts = scriptsIn(html);
   const payload = scripts.find(script => script.tag.includes('id="vision-data"'));
   assert.ok(payload);
@@ -74,7 +74,6 @@ function runVision(html) {
   const wcsInputs = ['__none', 'G53', 'G54', 'G55', 'G56', 'G57', 'G58', 'G59'].map(value => ({ value, checked: true }));
   const document = { addEventListener() {}, getElementById: get, createElement: tag => new Element(tag), body: new Element('body'),
     querySelector: () => new Element('input'), querySelectorAll: selector => selector === '[data-visibility-tool]' ? toolInputs : selector === '[data-visibility-wcs]' ? wcsInputs : [] };
-  let saved = { dualView: true, sharedAxis: 'x' };
   const context = vm.createContext({ document, console, performance,
     acquireVsCodeApi: () => ({ getState: () => saved, setState: value => { saved = value; }, postMessage() {} }),
     window: { devicePixelRatio: 1, addEventListener() {}, requestAnimationFrame: f => frames.push(f), requestIdleCallback() {}, setInterval() {}, clearInterval() {} } });

@@ -41,6 +41,8 @@ Some suites deserve a note:
   marks, and stepping through overlapping moves by clicking, in the page and the panel.
 - `vision-filter.test.js` covers Vision's Isolate: the lines meant, what they
   show, calls, and following edits, in the page and the panel.
+- `vision-playback.test.js` checks that real-time playback's steps are Chronoblade's
+  times on every example, and playing, pausing, seeking, speeds and unknown times.
 - `machine-picker.test.js` drives the current-machine commands as a user would:
   the picker, presets, the shop folder, export/import and copy/paste.
 - `fuzz-properties.test.js` runs 250 seeded random programs through every

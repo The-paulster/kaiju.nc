@@ -34,6 +34,7 @@ const { AXIS_COLORS, CUT_COLOR, CYCLE_COLOR, RAPID_COLOR } = require("../MetaPal
 const { createReportSource } = require("../MetaReportSource");
 const { onDidChangeSelectedOccurrence, selectOccurrence } = require("../kaijuSense/occurrence");
 const { getChosenLines, makeLinkTarget, nameLines, numberLineRuns } = require("./link");
+const { makePlaybackSteps } = require("./playback");
 
 const visionSource = createReportSource();
 // The lines Isolate was used on.
@@ -557,6 +558,7 @@ async function renderVisionPanel(editor, mode, options) {
 	result.executionTrace = options.playbackAutoStart === true && traceResult && traceResult.trace && isUsableVisionTrace(traceResult.trace)
 		? traceResult.trace
 		: undefined;
+	if (result.executionTrace) result.playbackSteps = makePlaybackSteps(editor.document, range, analysisOptions);
 	result.traceWarning = traceResult && traceResult.warning;
 	if (analysisOptions.executionTrace) numberLineRuns(result.rows, analysisOptions.executionTrace.executionEntries);
 	result.lineFilter = getLineFilter(editor.document);
@@ -817,6 +819,7 @@ function renderVisionHtml(document, mode, options, result) {
 			? {
 				entries: result.executionTrace.executionEntries,
 				initialMacroValues: result.executionTrace.initialMacroValues || {},
+				steps: result.playbackSteps || [],
 				autoStart: options.playbackAutoStart === true
 			}
 			: undefined
@@ -943,6 +946,8 @@ function renderVisionHtml(document, mode, options, result) {
 		.playback-panel.open { display: grid; }
 		.playback-actions { display: flex; align-items: center; gap: 6px; }
 		.playback-actions button { min-width: 30px; padding: 5px 8px; }
+		.playback-actions .playback-play { min-width: 58px; }
+		.playback-actions select { width: auto; min-width: 0; flex: 0 0 auto; }
 		.playback-scrubber { flex: 1 1 160px; min-width: 100px; }
 		.playback-position { color: var(--vscode-descriptionForeground); font-size: 12px; white-space: nowrap; }
 		.playback-code { cursor: pointer; outline: none; }
@@ -1513,9 +1518,21 @@ function renderVisionHtml(document, mode, options, result) {
 
 	<section id="playbackPanel" class="playback-panel" aria-label="Program playback">
 		<div class="playback-actions">
+			<button id="playbackPlay" class="playback-play" type="button" title="Play or pause (Space)">Play</button>
+			<select id="playbackSpeed" title="Speed. Real time uses Chronoblade's times; a move or event without a known time takes one step." aria-label="Playback speed">
+				<option value="0">Steps</option>
+				<option value="0.5">&#189;&#215;</option>
+				<option value="1" selected>1&#215;</option>
+				<option value="2">2&#215;</option>
+				<option value="5">5&#215;</option>
+				<option value="10">10&#215;</option>
+				<option value="30">30&#215;</option>
+				<option value="100">100&#215;</option>
+			</select>
 			<button id="playbackBack" type="button" title="Previous event" aria-label="Previous event">&#9664;</button>
 			<button id="playbackForward" type="button" title="Next event" aria-label="Next event">&#9654;</button>
 			<input id="playbackScrubber" class="playback-scrubber" type="range" min="1" value="1" aria-label="Playback position">
+			<span id="playbackTime" class="playback-position"></span>
 			<span id="playbackPosition" class="playback-position"></span>
 			<button id="playbackMacrosToggle" type="button" title="Show macro values" aria-expanded="false" aria-controls="playbackMacroPanel">Macros</button>
 		</div>
@@ -1602,6 +1619,9 @@ function renderVisionHtml(document, mode, options, result) {
 		const liveInput = document.getElementById("live");
 		const playbackToggle = document.getElementById("playbackToggle");
 		const playbackPanel = document.getElementById("playbackPanel");
+		const playbackPlay = document.getElementById("playbackPlay");
+		const playbackSpeed = document.getElementById("playbackSpeed");
+		const playbackTime = document.getElementById("playbackTime");
 		const playbackBack = document.getElementById("playbackBack");
 		const playbackForward = document.getElementById("playbackForward");
 		const playbackScrubber = document.getElementById("playbackScrubber");
@@ -1728,9 +1748,13 @@ function renderVisionHtml(document, mode, options, result) {
 				isoGridMode,
 				isoCamera,
 				isoGrid,
-				clearedLinkPlace
+				clearedLinkPlace,
+				playbackSpeed: playbackSpeed.value
 			}));
 		}
+		const PLAYBACK_STEP_SECONDS = 0.35;
+		if (savedWebviewState.playbackSpeed) playbackSpeed.value = savedWebviewState.playbackSpeed;
+
 		function makePlaybackMotionState(rows) {
 			const motionExecutionIndexes = [];
 			const motionIndexByExecutionIndex = new Map();
@@ -1999,6 +2023,8 @@ function renderVisionHtml(document, mode, options, result) {
 			showFilterProblem(problem);
 			if (problem) return;
 			lineFilter = lines;
+			if (playback) playback.progress = undefined;
+			updatePlaybackTime();
 			vscode.postMessage({ type: "setLineFilter", lines });
 			updateFilterReadout();
 			resetView();
@@ -3043,30 +3069,178 @@ function renderVisionHtml(document, mode, options, result) {
 			render();
 		}
 
-		function setPlaybackCursor(nextCursor) {
+		// progress is the place within the entry that real-time playback has reached.
+		// Without it the entry is done.
+		function setPlaybackCursor(nextCursor, progress) {
 			if (!playback) return;
 			const next = Math.max(0, Math.min(playback.entries.length - 1, Math.round(nextCursor)));
-			if (next === playback.cursor) return;
-			playback.cursor = next;
-			restorePlaybackMacroValues(next);
-			updatePlaybackPanel();
-			updateVirtualTable(false);
+			if (next === playback.cursor && !progress && !playback.progress) return;
+			const moved = next !== playback.cursor;
+			playback.progress = progress;
+			if (!progress) playback.clock = undefined;
+			if (moved) {
+				playback.cursor = next;
+				restorePlaybackMacroValues(next);
+				updatePlaybackPanel();
+				updateVirtualTable(false);
+			}
+			updatePlaybackTime();
 			render();
+		}
+
+		// What real-time playback spends time on: { entry, row, rows, fraction, seconds,
+		// start }. A move has its row. Waiting has the row it waits at the start
+		// (fraction 0) or end (1) of, if its block moves. rows are the block's earlier
+		// moves. seconds is null where unknown. Only the isolated lines' steps.
+		function getPlaybackSteps() {
+			if (playback.steps && playback.stepsFilter === lineFilter) return playback.steps;
+			if (!playback.rowsByEntry) {
+				playback.rowsByEntry = new Map();
+				for (const row of data.rows) {
+					if (row.type === "label" || !Number.isFinite(row.executionIndex)) continue;
+					if (!playback.rowsByEntry.has(row.executionIndex)) playback.rowsByEntry.set(row.executionIndex, []);
+					playback.rowsByEntry.get(row.executionIndex).push(row);
+				}
+			}
+			const steps = [];
+			let start = 0, untimed = 0, entry, moves, next;
+			for (const [index, isMotion, seconds, callLines] of data.playback.steps) {
+				if (index !== entry) {
+					entry = index;
+					moves = (playback.rowsByEntry.get(index) || []).filter(row => row.type === "motion");
+					next = 0;
+				}
+				const row = isMotion ? moves[next++] : moves[next - 1] || moves[0];
+				if (lineFilter && !isPlaybackEntryOnLines(index, callLines)) continue;
+				const rows = row ? moves.slice(0, moves.indexOf(row)) : [];
+				steps.push({ entry: index, row, rows, fraction: isMotion ? undefined : next ? 1 : 0, seconds, start });
+				if (seconds === null) untimed++;
+				else start += seconds;
+			}
+			playback.stepsFilter = lineFilter;
+			playback.clock = undefined;
+			return playback.steps = Object.assign(steps, { total: start, untimed });
+		}
+
+		function isPlaybackEntryOnLines(index, callLines) {
+			const { lineNumber, external } = playback.entries[index];
+			return isRowOnLines({ lineNumber: lineNumber + 1, external, callLines }, lineFilter);
+		}
+
+		// The entry playback stops at.
+		function getPlaybackEnd() {
+			const steps = getPlaybackSteps();
+			return lineFilter && steps.length ? steps[steps.length - 1].entry : playback.entries.length - 1;
+		}
+
+		// The first step after the cursor's entry.
+		function findPlaybackStep(steps, cursor) {
+			let low = 0, high = steps.length;
+			while (low < high) {
+				const middle = (low + high) >>> 1;
+				if (steps[middle].entry <= cursor) low = middle + 1;
+				else high = middle;
+			}
+			return low;
+		}
+
+		function advancePlayback(now) {
+			if (!playback.playing || !playback.active) return;
+			playback.frame = window.requestAnimationFrame(advancePlayback);
+			const steps = getPlaybackSteps();
+			// A hidden tab gets no frames; don't jump ahead when it is shown.
+			let left = Math.min(0.25, Math.max(0, (now - playback.frameTime) / 1000));
+			playback.frameTime = now;
+			if (!playback.clock) playback.clock = { index: findPlaybackStep(steps, playback.cursor), fraction: 0 };
+			const clock = playback.clock;
+			while (clock.index < steps.length) {
+				const seconds = steps[clock.index].seconds;
+				const duration = seconds === null ? PLAYBACK_STEP_SECONDS : seconds / Number(playbackSpeed.value);
+				const needed = duration * (1 - clock.fraction);
+				if (left < needed) {
+					clock.fraction += left / duration;
+					break;
+				}
+				left -= needed;
+				clock.index++;
+				clock.fraction = 0;
+			}
+			if (clock.index >= steps.length) {
+				setPlaybackPlaying(false);
+				setPlaybackCursor(getPlaybackEnd());
+				return;
+			}
+			const step = steps[clock.index];
+			setPlaybackCursor(step.entry, { step, fraction: step.fraction === undefined ? clock.fraction : step.fraction, elapsed: step.start + (step.seconds || 0) * clock.fraction });
+		}
+
+		function updatePlaybackTime() {
+			if (!playback || !playback.active) return;
+			const steps = getPlaybackSteps();
+			const next = steps[findPlaybackStep(steps, playback.cursor)];
+			const elapsed = playback.progress ? playback.progress.elapsed : next ? next.start : steps.total;
+			playbackTime.textContent = formatPlaybackTime(elapsed) + " / " + formatPlaybackTime(steps.total) + (steps.untimed ? " + ?" : "");
+			playbackTime.title = "Chronoblade time" + (steps.untimed ? ". " + steps.untimed + " moves or events have no known time; each plays as one step." : "");
+		}
+
+		function formatPlaybackTime(seconds) {
+			const whole = Math.floor(seconds + 0.0001);
+			const pad = value => String(value).padStart(2, "0");
+			const hours = Math.floor(whole / 3600);
+			return (hours ? hours + ":" + pad(Math.floor(whole / 60) % 60) : Math.floor(whole / 60)) + ":" + pad(whole % 60);
+		}
+
+		// The part of a row's path done at a fraction of its length.
+		function getPlaybackPath(row, fraction) {
+			const points = (row.points || []).filter(point => point);
+			if (fraction >= 1 || points.length < 2) return points;
+			const lengths = points.slice(1).map((point, index) => Math.hypot((point.x || 0) - (points[index].x || 0), (point.y || 0) - (points[index].y || 0), (point.z || 0) - (points[index].z || 0)));
+			let left = lengths.reduce((total, length) => total + length, 0) * fraction;
+			const path = [points[0]];
+			for (let index = 0; index < lengths.length; index++) {
+				if (left < lengths[index]) {
+					const ratio = left / lengths[index];
+					const mix = axis => (points[index][axis] || 0) + ((points[index + 1][axis] || 0) - (points[index][axis] || 0)) * ratio;
+					path.push({ x: mix("x"), y: mix("y"), z: mix("z") });
+					break;
+				}
+				left -= lengths[index];
+				path.push(points[index + 1]);
+			}
+			return path;
+		}
+
+		// The current block's path so far, which the retained path leaves out.
+		function renderPlaybackProgress(plane, visibility, useToolColors, lineScale) {
+			const progress = playback && playback.active && playback.progress;
+			if (!progress || !progress.step.row) return "";
+			const moves = [...progress.step.rows.map(row => [row, 1]), [progress.step.row, progress.fraction]];
+			return moves.filter(([row]) => isRowVisible(row, visibility)).map(([row, fraction]) => {
+				const points = getPlaybackPath(row, fraction).map(point => project(point, plane)).filter(Boolean);
+				return points.length < 2 ? "" : '<polyline fill="none" vector-effect="non-scaling-stroke" stroke="' + escapeAttribute(getMotionStrokeColor(row, useToolColors)) + '" stroke-width="' + (row.motionCode === 0 ? 1.1 : 1.4) * lineScale + '"' + (row.motionCode === 0 ? ' stroke-dasharray="8 6"' : '') + ' points="' + points.map(point => point.x + "," + point.y).join(" ") + '" />';
+			}).join("");
 		}
 
 		function setPlaybackPlaying(playing) {
 			if (!playback || !playback.active) return;
+			if (playing && !playback.playing && !playback.progress && playback.cursor >= getPlaybackEnd()) setPlaybackCursor(0);
 			playback.playing = playing;
+			playbackPlay.textContent = playing ? "Pause" : "Play";
 			if (playback.timer) window.clearInterval(playback.timer);
 			playback.timer = undefined;
-			if (playing) {
+			if (playback.frame) window.cancelAnimationFrame(playback.frame);
+			playback.frame = undefined;
+			if (playing && Number(playbackSpeed.value)) {
+				playback.frameTime = performance.now();
+				playback.frame = window.requestAnimationFrame(advancePlayback);
+			} else if (playing) {
 				playback.timer = window.setInterval(() => {
 					if (playback.cursor >= playback.entries.length - 1) {
 						setPlaybackPlaying(false);
 						return;
 					}
 					setPlaybackCursor(playback.cursor + 1);
-				}, 350);
+				}, PLAYBACK_STEP_SECONDS * 1000);
 			}
 		}
 
@@ -3084,6 +3258,7 @@ function renderVisionHtml(document, mode, options, result) {
 			playbackScrubber.max = String(playback.entries.length);
 			restorePlaybackMacroValues(playback.cursor);
 			updatePlaybackPanel();
+			updatePlaybackTime();
 			playbackCode.focus();
 			render();
 			setPlaybackPlaying(false);
@@ -3099,7 +3274,10 @@ function renderVisionHtml(document, mode, options, result) {
 		}
 
 		function renderFrame() {
-			if (playback && playback.active) playback.currentMotionIndex = getCurrentPlaybackMotionIndex(playback);
+			if (playback && playback.active) {
+				playback.currentMotionIndex = getCurrentPlaybackMotionIndex(playback);
+				if (playback.progress && playback.motionIndexByExecutionIndex.has(playback.cursor)) playback.currentMotionIndex--;
+			}
 			sizeViewer();
 			dualFitUnitsPerPixel = undefined;
 			if (dualView) {
@@ -3180,7 +3358,7 @@ function renderVisionHtml(document, mode, options, result) {
 			const zeroAxes = showZeroLines ? renderZeroAxes(bounds, plane) : "";
 			const resetConnectors = renderPositionResetConnectors(visible.positionEvents, bounds, playbackActive ? playback.cursor : undefined);
 			const compass = renderCompass(bounds, plane, compassSize, compassOffsetX, compassOffsetY, compassTextSize);
-			const playbackDot = renderPlaybackDotSvg(currentPlaybackDot, unitsPerPixel);
+			const playbackDot = renderPlaybackProgress(plane, visibility, useToolColors, lineScale) + renderPlaybackDotSvg(currentPlaybackDot, unitsPerPixel);
 			const svgId = viewKey === "primary" ? "vision-svg" : "vision-svg-secondary";
 			const canvasId = viewKey === "primary" ? "vision-canvas" : "vision-canvas-secondary";
 			const overlaySvg = '<svg id="' + svgId + '" class="vision-overlay" xmlns="http://www.w3.org/2000/svg" viewBox="' + [bounds.minX, bounds.minY, bounds.width, bounds.height].map(round).join(" ") + '" preserveAspectRatio="none" role="img" aria-label="KAIJU Vision ' + plane.label + ' path">' +
@@ -4657,15 +4835,36 @@ function renderVisionHtml(document, mode, options, result) {
 		function getCurrentPlaybackDot(projected) {
 			if (!playback || !playback.active) return undefined;
 			const location = getPlaybackLocation(projected);
-			if (!location || !location.point) return undefined;
-			return { point: location.point, color: getPlaybackDotColor(playback.entries[playback.cursor],
+			const progress = playback.progress && playback.progress.step.row ? playback.progress : undefined;
+			const point = progress ? project(getPlaybackPath(progress.step.row, progress.fraction).at(-1) || {}, projected.plane) : location && location.point;
+			if (!point) return undefined;
+			return { point, color: getPlaybackDotColor(playback.entries[playback.cursor],
 				getPlaybackProjectionIndex(projected).motions.get(playback.cursor)) };
 		}
 
 		function getCurrentPlaybackPosition(projected) {
 			if (!playback || !playback.active) return undefined;
 			const location = getPlaybackLocation(projected);
+			if (location && location.position && playback.progress && playback.progress.step.row) {
+				return { ...getPlaybackProgressPosition(playback.progress), cAxisMode: location.cAxisMode, cAxisRetained: location.cAxisRetained };
+			}
 			return location && location.position && { ...location.position, cAxisMode: location.cAxisMode, cAxisRetained: location.cAxisRetained };
+		}
+
+		// A straight move is read from its ends. An arc, or a move between work frames,
+		// is read from its path, as far from its end as the path is.
+		function getPlaybackProgressPosition({ step: { row }, fraction }) {
+			const start = row.start || {}, end = row.end || {};
+			const position = { ...end };
+			const path = getPlaybackPath(row, fraction);
+			const here = path[path.length - 1], last = (row.points || [])[row.points.length - 1];
+			const usesPath = here && last && (row.motionCode > 1 || row.startCoordinateSystem !== row.endCoordinateSystem);
+			for (const axis of ["x", "y", "z", "c"]) {
+				if (!Number.isFinite(end[axis])) continue;
+				if (usesPath && axis !== "c") position[axis] = end[axis] + (here[axis] - last[axis]) * (axis === "x" && data.options.xAxisMode === "diameter" ? 2 : 1);
+				else if (Number.isFinite(start[axis])) position[axis] = start[axis] + (end[axis] - start[axis]) * fraction;
+			}
+			return position;
 		}
 
 		function updatePlaybackPositionReadout(position) {
@@ -5454,6 +5653,16 @@ function renderVisionHtml(document, mode, options, result) {
 				setPlaybackPlaying(false);
 				vscode.postMessage({ type: "stopVisionPlayback" });
 			}
+		});
+		playbackPlay.addEventListener("click", event => {
+			if (!playback || !playback.active) return;
+			setPlaybackPlaying(!playback.playing);
+			// After a mouse click, so that Space and the arrow keys work.
+			if (event.detail) playbackCode.focus();
+		});
+		playbackSpeed.addEventListener("change", () => {
+			saveViewport();
+			if (playback && playback.playing) setPlaybackPlaying(true);
 		});
 		playbackBack.addEventListener("click", () => { if (playback && playback.active) setPlaybackCursor(playback.cursor - 1); });
 		playbackForward.addEventListener("click", () => { if (playback && playback.active) setPlaybackCursor(playback.cursor + 1); });
