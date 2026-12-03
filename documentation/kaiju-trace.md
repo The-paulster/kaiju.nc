@@ -91,7 +91,7 @@ Its locals are kept between calls, so a modal "enter" or "leave" names the call
 (`modal`) and the G66 block gives observers a `modal` change with the arguments.
 `calls` counts it on the G66's line.
 
-System variables (#4001-#4999, #5001-#5199) are set before each line that reads one, by
+System variables (#4001-#4999, #5001-#5199, and the work offsets #5201-#5328) are set before each line that reads one, by
 `MetaMotionEngine.createSystemMacroReader`, which follows every executed block's modal
 state and position. It runs only when the program names one, or calls a program in another
 file, because it makes a trace about three times slower. One it can't give is empty and

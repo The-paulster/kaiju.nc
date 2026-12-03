@@ -73,6 +73,19 @@ async function run() {
   await browserCheck({ type: 'decimalQSyntax' });
   await vscode.commands.executeCommand('workbench.action.closeActiveEditor');
 
+  const callPath = path.join(process.env.KAIJU_TEST_WORKSPACE, 'call-main.nc');
+  const calledPath = path.join(process.env.KAIJU_TEST_WORKSPACE, 'O8123.nc');
+  fs.writeFileSync(callPath, 'O1\nM98 P8123\nM98 H20\nM30\nN20\nM99\n');
+  fs.writeFileSync(calledPath, '%\nO8123\nM99\n');
+  const callDocument = await vscode.workspace.openTextDocument(callPath);
+  const goTo = async line => (await vscode.commands.executeCommand('vscode.executeDefinitionProvider', callDocument.uri, new vscode.Position(line, 5)))
+    .map(link => [path.basename((link.targetUri || link.uri).fsPath), (link.targetRange || link.range).start.line]);
+  assert.deepEqual(await goTo(1), [['O8123.nc', 1]], 'Ctrl+Click on M98 goes to the program in the folder');
+  assert.deepEqual(await goTo(2), [['call-main.nc', 4]], 'and to an N block');
+  console.log('PASS call navigation: M98 goes to another file and to an N block');
+  fs.rmSync(callPath);
+  fs.rmSync(calledPath);
+
   const machine = require('../../src/MetaMachineMode');
   const offsetFile = 'programmed-work-offsets.nc';
   const offsetPath = path.join(process.env.KAIJU_TEST_WORKSPACE, offsetFile);

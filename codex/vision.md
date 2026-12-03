@@ -258,8 +258,9 @@ hover details, and playback readout continue to show each move's authored
 coordinates in its active frame. When a frame changes, the drawn path and
 row's WCS column show the placement and active frame respectively.
 
-A bound `G10 L2 P1` through `P6` updates the corresponding work frame as
-the program runs. Select **Motion table** to see the write and any unsupported
+A bound `G10 L2 P1` through `P6`, or a
+[work-offset macro](subprograms.md#work-offsets-as-macros) such as `#5221=-20.`, updates
+the corresponding work frame as the program runs. Select **Motion table** to see the write and any unsupported
 input in Notes. Later moves use the new origin. The Offsets panel and zero lines
 show the starting origins for the analysis.
 

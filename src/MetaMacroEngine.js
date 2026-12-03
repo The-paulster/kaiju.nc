@@ -322,6 +322,24 @@ const scanMacroAssignments = memoizeByText(text => {
 	});
 });
 
+// A block without the macros it only assigns: what it reads.
+function getMacroSources(codeLine) {
+	return findMacroAssignments(codeLine).length ? blankAssignedMacros(codeLine) : codeLine;
+}
+
+const blankAssignedMacros = memoizeByText(text => {
+	let result = "";
+	for (let index = 0; index < text.length;) {
+		const token = readMacroToken(text, index);
+		if (!token) { result += text[index++]; continue; }
+		const assigned = /^\s*=/.test(text.slice(token.end));
+		// The address of an indirect one (#[#1+1]=) is read.
+		result += !assigned ? token.text : token.text.startsWith("#[") ? ` ${token.text.slice(1)}` : " ".repeat(token.text.length);
+		index = token.end;
+	}
+	return result;
+});
+
 // The direct macros a text reads, in order; null when one is indirect (#[...]),
 // since its address depends on current values.
 const getDirectMacroReads = memoizeByText(text => {
@@ -711,13 +729,22 @@ function isLocalMacro(macro) {
 	return LOCAL_MACRO.test(macro);
 }
 
-// System variables the control sets from the program's own modes and position:
-// #4001-#4999 and #5001-#5199.
-const SYSTEM_MACRO = /^#(?:4\d{3}|5[01]\d{2})$/;
-const SYSTEM_NUMBER = /(?<![\d.])(?:4\d{3}|5[01]\d{2})(?![\d])/;
+// System variables: the program's own modes and position (#4001-#4999 and
+// #5001-#5199), and the work offsets, which a program can also write.
+const SYSTEM_MACRO = /^#(?:4\d{3}|5[01]\d{2}|5(?:2[02468]|3[02])[1-8])$/;
+const SYSTEM_NUMBER = /(?<![\d.])(?:4\d{3}|5[0-3]\d{2})(?![\d])/;
+const OFFSET_MACRO = /^#5(?:2[02468]|3[02])[1-8]$/;
 
 function isSystemMacro(macro) {
 	return SYSTEM_MACRO.test(macro) && macro !== "#4000" && macro !== "#5000";
+}
+
+// The work offset a macro holds: { frame, axis }, with the control's axis number.
+// Frame 0 is the external offset (#5201 up), 1-6 are G54 (#5221 up) to G59.
+function getOffsetMacro(macro) {
+	if (!OFFSET_MACRO.test(macro)) return undefined;
+	const index = Number(macro.slice(1)) - 5201;
+	return { frame: Math.floor(index / 20), axis: index % 20 + 1 };
 }
 
 // Cheap test for code that may read one. #[...] can compute any number.
@@ -782,6 +809,8 @@ module.exports = {
 	getEmptyMacroValue,
 	evaluateAssignedValue,
 	isSystemMacro,
+	getOffsetMacro,
+	getMacroSources,
 	mayReadSystemMacros,
 	namesSystemMacro,
 	isLocalMacro,

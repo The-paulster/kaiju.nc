@@ -110,6 +110,7 @@ works these out from the program so far:
 | `#5001`–`#5003` | Last programmed X, Y, Z in the work offset (lathe: `#5001` X, `#5002` Z) |
 | `#5041`–`#5043` | The same; KAIJU applies no tool compensation |
 | `#5061`–`#5063` | Where the last `G31` stopped, if its comment [says where](#saying-where-the-probe-touches) |
+| `#5221`–`#5323` | Work offsets, which a program can [also set](#work-offsets-as-macros) |
 
 Each reads what was in effect **before** its block. So `#10=#4003`, `G91`, … `G#10`
 goes back to the caller's `G90` or `G91`.
@@ -125,6 +126,38 @@ section 13.5.6. Work offsets are `#4012` there and `#4014` on FANUC; KAIJU reads
 the same. **Not yet checked in a manual:** the lathe column, and `#5041`, which
 includes the tool length on some controls.
 
+### Work offsets as macros
+
+`#5221=-20.` sets the X of `G54`, as `G10 L2 P1 X-20.` does, and `#5221` reads it back:
+
+| Offset | X | Y | Z |
+| --- | --- | --- | --- |
+| External, added to every work offset | `#5201` | `#5202` | `#5203` |
+| `G54` | `#5221` | `#5222` | `#5223` |
+| `G55` | `#5241` | `#5242` | `#5243` |
+| `G56` | `#5261` | `#5262` | `#5263` |
+| `G57` | `#5281` | `#5282` | `#5283` |
+| `G58` | `#5301` | `#5302` | `#5303` |
+| `G59` | `#5321` | `#5322` | `#5323` |
+
+On a lathe, X and Z come first: `#5221` is X and `#5222` is Z.
+
+- **Setting one** doesn't move the tool. The moves after it use the new origin, and Vision
+  lists the write in **Motion table**.
+- **Reading one** gives what the program set, with a macro or `G10`, or what you
+  [entered for the machine or program](machine-mode.md). Otherwise it's empty and marked
+  as assumed. So is an entered 0, which is also what isn't filled in; setting it to 0
+  in the program counts.
+- `G52` and `G92` shift the work offsets without changing what these read.
+- A value KAIJU can't work out isn't applied: Vision warns, and the offset is unknown from there.
+- KAIJU follows X, Y and Z. A fourth axis keeps its value but isn't applied.
+
+**How sure we are:** the numbers, the external offset and both directions are from
+Mitsubishi's 700/70 Series programming manual, section 13.5.6. **Not yet checked in a
+manual:** the lathe order, what an empty value does, whether the control uses a new
+offset at once or from the next `G54`, and the `#5201` row on other controls (on some
+Haas machines it is the `G52` shift).
+
 ## Where KAIJU looks
 
 1. **The same file.** A program runs from its `O` number to the next one, so one
@@ -136,6 +169,9 @@ includes the tool length on some controls.
 3. **The subprogram folder**, if the machine page has one, searched the same way. A
    relative path starts at the workspace folder. Each machine has its own, and
    shared machine files leave it out.
+
+**Ctrl+Click** a call (Cmd+Click on macOS) to open what it calls, see
+[Sense](sense.md#calls).
 
 Subfolders aren't searched. A file you have open is read as it is in the editor,
 also before you save it. If the subprogram folder can't be read, the message says so.
@@ -245,5 +281,6 @@ In **As written** reports, calls aren't followed and their time is unknown.
 
 - G or M codes set up to call a macro
 - Calls by name: `M98 <POCKET>` stops Trace, `G65 <POCKET>` is skipped
-- Work offsets as macros: `#5221=10.` doesn't move `G54`, and `#5221` doesn't read it
+- `G54.1` offsets as macros: `#7001` and up
+- FANUC's other numbers for the same offsets: `#2500` and up
 - `M198`, `G22`/`G23`, `M99 L`, and calls with `I`/`J`/`K` rotation

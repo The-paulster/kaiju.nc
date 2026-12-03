@@ -182,7 +182,7 @@ Labels and hovers use the start position's original frame and the destination's
 commanded frame. A stop after G53 retains that machine-coordinate endpoint
 in the node label, hover, and playback.
 
-When Vision encounters a bound `G10 L2` write, **Motion table** opens the
+When Vision encounters a bound `G10 L2` write or a work-offset macro, **Motion table** opens the
 rows for inspection. The Offsets panel supplies initial values for the
 run. Each write applies to later moves, preserves omitted axes and the tool's
 physical position, and stays local to the analysis. A selected display reference

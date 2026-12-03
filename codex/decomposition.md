@@ -102,6 +102,10 @@ an existing program:
    The generated document is temporary; the original macro source remains
    available for later changes.
 
+A [work offset set as a macro](subprograms.md#work-offsets-as-macros), such as
+`#5221=-20.`, stays in the code with its value, because leaving it out would move the
+part. A control without macros can't run that block.
+
 The executable motion blocks can be flat even though KAIJU's explanatory
 comments still mention macros such as `#100`. Controller compatibility of
 those notes, program setup, tool changes, feeds, and the end sequence requires

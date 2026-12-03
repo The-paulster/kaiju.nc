@@ -19,6 +19,7 @@ const {
 	findPrograms,
 	removeProgramNumber,
 	maskProgramLines,
+	buildLabelMap,
 	createProgramFinder,
 	areProgramFilesCurrent
 } = require("./MetaSubprograms");
@@ -1490,18 +1491,6 @@ function whileBodyCanExit(lineNumber, doNumber, context) {
 
 function findOpenLoop(loopStack, doNumber) {
 	return [...loopStack].reverse().find(loop => loop.doNumber === doNumber);
-}
-
-// N labels of one program: a file can hold several, each with its own numbers.
-function buildLabelMap(maskedLines, program) {
-	const labels = new Map();
-	for (let lineNumber = program.startLine; lineNumber <= program.endLine; lineNumber++) {
-		const match = maskedLines[lineNumber].match(/^\s*N(\d+)/i);
-		if (match && !labels.has(String(Number(match[1])))) {
-			labels.set(String(Number(match[1])), lineNumber);
-		}
-	}
-	return labels;
 }
 
 // The N labels, GOTOs, WHILE loops, calls and end/alarm lines as written, read the way an

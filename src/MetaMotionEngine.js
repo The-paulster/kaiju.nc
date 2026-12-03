@@ -19,7 +19,10 @@ const {
 	readMacroToken,
 	readNumericValueToken,
 	resolveMacroAlias,
+	resolveMacroReference,
 	findMacroAssignments,
+	getOffsetMacro,
+	getMacroSources,
 	forEachMacroRead,
 	isSystemMacro,
 	mayReadSystemMacros,
@@ -80,6 +83,7 @@ function estimateMotionAtLine(document, targetLineNumber, hoveredMotion, options
 	enterStep(blockIndex, walk.macroValues);
 	if (execution) trackMacroAssignments(codeLine, walk.macroValues, walk.macroAliases);
 	else trackMacros(codeLine, walk.macroValues, walk.macroAliases, walk.state, walk.options);
+	applyOffsetMacros(codeLine, walk.macroValues, walk.macroAliases, walk.state, walk.options);
 	const words = readMotionWords(codeLine, walk.macroValues, walk.macroAliases, walk.options);
 	const motionCode = getMotionCode(words, walk.options);
 	resolvePendingCorner(words, walk.state, walk.options);
@@ -290,6 +294,7 @@ function stepWalk(text, walk, macroAliases, kind, executed = false) {
 	const codeLine = maskCodeLine(text, walk.options);
 	if (executed) trackMacroAssignments(codeLine, walk.macroValues, macroAliases);
 	else trackMacros(codeLine, walk.macroValues, macroAliases, walk.state, walk.options);
+	applyOffsetMacros(codeLine, walk.macroValues, macroAliases, walk.state, walk.options);
 	const words = readMotionWords(codeLine, walk.macroValues, macroAliases, walk.options);
 	const motionCode = getMotionCode(words, walk.options);
 	if (kind === "motion") resolvePendingCorner(words, walk.state, walk.options);
@@ -386,7 +391,10 @@ function makeInitialState(options = {}) {
 		arcCenterMode: "incremental",
 		// "inch" after G20, "mm" after G21, undefined until the program says.
 		programUnits: undefined,
-		axisFrames: {}
+		axisFrames: {},
+		// Work offsets the program has set, as "G54x": true, or false once one was
+		// set to something KAIJU can't work out.
+		setOffsets: {}
 	};
 }
 
@@ -435,12 +443,70 @@ function trackMacros(codeLine, macroValues, macroAliases, state, options) {
 	trackMacroAssignments(codeLine, macroValues, macroAliases);
 }
 
+// Applies the work offsets a block sets as macros (#5221=10.), once its macros
+// have their values and before its words. Returns the event, like G10.
+function applyOffsetMacros(codeLine, macroValues, macroAliases, state, options) {
+	const instructions = [];
+	const warnings = [];
+	for (const { macro: target } of findMacroAssignments(codeLine)) {
+		const macro = target.startsWith("#[") ? resolveMacroReference(target, macroValues, macroAliases) : resolveMacroAlias(target, macroAliases);
+		const offset = macro && getOffsetMacro(macro);
+		if (!offset) continue;
+		const frame = offset.frame === 0 ? EXTERNAL_OFFSET : WORK_FRAMES[offset.frame - 1];
+		const name = offset.frame === 0 ? "the external offset" : frame;
+		const axis = getOffsetAxes(options)[offset.axis - 1];
+		const value = macroValues.get(macro);
+		instructions.push(`${macro} writes ${name}`);
+		if (!axis) {
+			state.otherOffsets = { ...state.otherOffsets, [macro]: value };
+			warnings.push(`${macro} was not applied: KAIJU only follows the offsets of ${getOffsetAxes(options).join(", ").toUpperCase()}.`);
+		} else if (!Number.isFinite(value)) {
+			noteSetOffset(frame, axis, false, state);
+			warnings.push(`${macro} was not applied: its value ${value === null ? "is empty" : "couldn't be resolved"}.`);
+		} else {
+			const previousFrame = state.positionCoordinateSystem || state.coordinateSystem;
+			if (offset.frame === 0) setExternalOffset(axis, value, previousFrame, state, options);
+			else setWorkOffset(frame, { [axis]: value }, previousFrame, state, options);
+			noteSetOffset(frame, axis, true, state);
+			instructions[instructions.length - 1] += ` ${axis.toUpperCase()}${formatNumber(value)}`;
+		}
+	}
+	return instructions.length ? { instruction: instructions.join(", "), warnings } : undefined;
+}
+
+const EXTERNAL_OFFSET = "external";
+
+// The axes of the control's first, second, ... axis, as in #5221, #5222, ...
+function getOffsetAxes(options) {
+	return options.machineMode === "mill" ? ["x", "y", "z"] : ["x", "z"];
+}
+
+function noteSetOffset(frame, axis, known, state) {
+	state.setOffsets = { ...state.setOffsets, [frame + axis]: known };
+}
+
+// A work offset as a macro. One nobody has entered or set is unknown, and zero
+// is what an offset that wasn't entered has.
+function readOffsetMacro(macro, { frame, axis: axisNumber }, state, options) {
+	const axis = getOffsetAxes(options)[axisNumber - 1];
+	if (!axis) return state.otherOffsets?.[macro] ?? undefined;
+	if (frame === 0) return state.setOffsets[EXTERNAL_OFFSET + axis] === false ? NaN : options.externalOffset?.[axis];
+	const name = WORK_FRAMES[frame - 1];
+	if (state.setOffsets[name + axis] === false) return NaN;
+	return isOffsetKnown(name, axis, state, options) ? options.workOffsets[name][axis] : undefined;
+}
+
+// Set by the program, or entered for the machine or program.
+function isOffsetKnown(frame, axis, state, options) {
+	return state.setOffsets[frame + axis] ?? Boolean(options.workOffsets?.[frame]?.[axis]);
+}
+
 // Sets each system variable the block reads, and lists them as [macro, value].
 // `readValue` gives undefined to keep what the macro has, or NaN for no value.
 function refreshSystemMacros(codeLine, macroValues, macroAliases, readValue) {
 	const changes = [];
 	if (!mayReadSystemMacros(codeLine, macroAliases)) return changes;
-	forEachMacroRead(codeLine, macroValues, macroAliases, macro => {
+	forEachMacroRead(getMacroSources(codeLine), macroValues, macroAliases, macro => {
 		const resolved = resolveMacroAlias(macro, macroAliases);
 		const value = isSystemMacro(resolved) ? readValue(resolved) : undefined;
 		if (value === undefined) return;
@@ -461,8 +527,10 @@ function readSystemMacro(macro, state, options) {
 	if (number === 4109) return state.feed;
 	if (MODAL_WORD_NUMBERS[number]) return state[MODAL_WORD_KEYS[MODAL_WORD_NUMBERS[number]]];
 	if (number < 5000) return readModalCode(number - 4000, state, options);
+	const offset = getOffsetMacro(macro);
+	if (offset) return readOffsetMacro(macro, offset, state, options);
 	// #5041 is the current position, with tool compensation; KAIJU applies none.
-	const axes = options.machineMode === "mill" ? ["x", "y", "z"] : ["x", "z"];
+	const axes = getOffsetAxes(options);
 	if (axes[number - 5061]) return state.skipPosition?.[axes[number - 5061]];
 	const axis = axes[number - 5001] || axes[number - 5041];
 	return axis && readWorkPosition(axis, state, options);
@@ -499,7 +567,7 @@ function readModalCode(group, state, options) {
 function readWorkPosition(axis, state, options) {
 	if (state.extendedWorkOffset) return NaN;
 	const held = state.axisFrames?.[axis] || state.positionCoordinateSystem || state.coordinateSystem;
-	const isPlaced = frame => frame === "G53" || (frame !== UNKNOWN_FRAME && Boolean(options.workOffsets?.[frame]?.[axis] || options.workReferenceShift?.[axis]));
+	const isPlaced = frame => frame === "G53" || (frame !== UNKNOWN_FRAME && (isOffsetKnown(frame, axis, state, options) || Boolean(options.workReferenceShift?.[axis])));
 	const value = state.position[axis];
 	if (!Number.isFinite(value)) return undefined;
 	// Between frames it depends on offsets KAIJU may not have.
@@ -558,6 +626,7 @@ function createSystemMacroReader(options) {
 	return {
 		read: macro => readSystemMacro(macro, state, options),
 		advance(codeLine, macroValues, macroAliases) {
+			applyOffsetMacros(codeLine, macroValues, macroAliases, state, options);
 			const words = readMotionWords(codeLine, macroValues, macroAliases, options);
 			if (!words.length) return;
 			applyModalState(words, getMotionCode(words, options), state, options);
@@ -913,11 +982,12 @@ function applyWorkOffsetWrite(words, match, previousFrame, state, options) {
 	const axes = latheAddresses ? { X: "x", Z: "z", U: "x", W: "z" } : { X: "x", Y: "y", Z: "z" };
 	const axisWords = words.filter(word => "XYZABCUVWHR".includes(word.letter));
 	const previousOffset = options.workOffsets?.[frame] || {};
-	const nextOffset = { ...previousOffset };
+	const nextOffset = {};
 	const writtenAxes = new Set();
 	for (const word of axisWords) {
 		const axis = axes[word.letter];
 		if (!axis || !Number.isFinite(word.value) || writtenAxes.has(axis)) {
+			if (axis) noteSetOffset(frame, axis, false, state);
 			return { instruction, warnings: [`Work offset was not applied. Invalid or unsupported axis word ${word.letter}${word.raw}.`] };
 		}
 		const incremental = latheAddresses ? word.letter === "U" || word.letter === "W"
@@ -930,27 +1000,43 @@ function applyWorkOffsetWrite(words, match, previousFrame, state, options) {
 	}
 	if (!writtenAxes.size) return { instruction, warnings: ["Work offset was not applied. No supported axis values were specified."] };
 
+	setWorkOffset(frame, nextOffset, previousFrame, state, options);
+	for (const axis of writtenAxes) noteSetOffset(frame, axis, true, state);
+	return { instruction: `${instruction} writes ${frame}`, warnings: [] };
+}
+
+// Rewrites axes of one work offset. The tool stays where it is.
+function setWorkOffset(frame, axes, previousFrame, state, options) {
+	const previousOffset = options.workOffsets?.[frame] || {};
 	// Pin the display reference to its starting origin so every row uses the
 	// same reference, even when the selected work frame is rewritten.
 	options.referenceWorkOffset ??= options.workOffsets?.[options.referenceFrame || "G53"] || {};
-	options.workOffsets = { ...options.workOffsets, [frame]: nextOffset };
+	options.workOffsets = { ...options.workOffsets, [frame]: { ...previousOffset, ...axes } };
 	state.positionCoordinateSystem = previousFrame;
-	if (previousFrame === frame) {
-		for (const axis of writtenAxes) {
-			const delta = (previousOffset[axis] ?? 0) - nextOffset[axis];
-			if (axis === "y" && state.polarInterpolation) {
-				if (Number.isFinite(state.polarPreviousY)) state.polarPreviousY += delta;
-			} else if (Number.isFinite(state.position[axis])) {
-				state.position[axis] += delta;
-			}
-		}
+	if (previousFrame !== frame) return;
+	for (const axis of Object.keys(axes)) moveHeldPosition(axis, (previousOffset[axis] ?? 0) - axes[axis], state);
+}
+
+// The external offset is added to every work frame.
+function setExternalOffset(axis, value, previousFrame, state, options) {
+	const previous = options.externalOffset?.[axis] ?? 0;
+	options.externalOffset = { ...options.externalOffset, [axis]: value };
+	state.positionCoordinateSystem = previousFrame;
+	if (previousFrame !== "G53") moveHeldPosition(axis, previous - value, state);
+}
+
+// The position reads differently when its frame moves under it.
+function moveHeldPosition(axis, delta, state) {
+	if (axis === "y" && state.polarInterpolation) {
+		if (Number.isFinite(state.polarPreviousY)) state.polarPreviousY += delta;
+	} else if (Number.isFinite(state.position[axis])) {
+		state.position[axis] += delta;
 	}
-	return { instruction: `${instruction} writes ${frame}`, warnings: [] };
 }
 
 // G52 (local coordinate system) and G92 (position set) both shift every work
 // frame (G54-G59) by the same amount, keeping the tool's physical position, like
-// a G10 rewrite of the active frame. G52 sets the local origin (absolute in G90,
+// a G10 rewrite of the active frame, but leave the offsets themselves. G52 sets the local origin (absolute in G90,
 // added in G91; G52 X0 cancels on X). G92 makes the current position read as
 // the programmed value, so it needs that axis's position to be known.
 const WORK_FRAMES = Object.freeze(["G54", "G55", "G56", "G57", "G58", "G59"]);
@@ -982,23 +1068,15 @@ function applyFrameShift(words, match, previousFrame, state, options) {
 		// FANUC G52 with no axes leaves the local system as it is.
 		return { instruction, warnings: [] };
 	}
-	options.referenceWorkOffset ??= options.workOffsets?.[options.referenceFrame || "G53"] || {};
-	const workOffsets = { ...options.workOffsets };
-	for (const frame of WORK_FRAMES) {
-		const offset = { ...(workOffsets[frame] || {}) };
-		for (const [axis, delta] of Object.entries(deltas)) offset[axis] = (offset[axis] ?? 0) + delta;
-		workOffsets[frame] = offset;
-	}
-	options.workOffsets = workOffsets;
+	options.frameShift = { ...options.frameShift };
+	for (const [axis, delta] of Object.entries(deltas)) options.frameShift[axis] = (options.frameShift[axis] ?? 0) + delta;
 	if (localShift) {
 		state.localShift = { ...(state.localShift || {}) };
 		for (const [axis, delta] of Object.entries(deltas)) state.localShift[axis] = (state.localShift[axis] ?? 0) + delta;
 	}
 	state.positionCoordinateSystem = previousFrame;
 	if (previousFrame !== "G53") {
-		for (const [axis, delta] of Object.entries(deltas)) {
-			if (Number.isFinite(state.position[axis])) state.position[axis] -= delta;
-		}
+		for (const [axis, delta] of Object.entries(deltas)) moveHeldPosition(axis, -delta, state);
 	}
 	const described = Object.entries(deltas).map(([axis, delta]) => `${axis.toUpperCase()}${delta >= 0 ? "+" : ""}${formatNumber(delta)}`).join(" ");
 	return { instruction: `${instruction} shifts work frames ${described}`, warnings: [] };
@@ -1040,6 +1118,7 @@ function analyzeArcAtLine(document, targetLineNumber, options = {}) {
 	for (let lineNumber = 0; lineNumber <= targetLineNumber; lineNumber++) {
 		const codeLine = maskCodeLine(document.lineAt(lineNumber).text, options);
 		trackMacros(codeLine, macroValues, macroAliases, state, options);
+		applyOffsetMacros(codeLine, macroValues, macroAliases, state, options);
 
 		const words = readMotionWords(codeLine, macroValues, macroAliases, options);
 		const motionCode = getMotionCode(words, options);
@@ -1179,7 +1258,10 @@ function createMotionCheck(document, options = {}, checks = { arcs: true, feed: 
 			if (visited[lineNumber]) lines.set(lineNumber, line);
 			visited[lineNumber] = 1;
 		}
-		if (line.usesMacros) trackMacros(line.codeLine, macroValues, macroAliases, state, options);
+		if (line.usesMacros) {
+			trackMacros(line.codeLine, macroValues, macroAliases, state, options);
+			applyOffsetMacros(line.codeLine, macroValues, macroAliases, state, options);
+		}
 		// Only an empty macro, or a G-code from a macro (it can be one of the machine's
 		// own commands), changes which words a line has; others, their values.
 		if (!line.words || (line.usesMacros && (line.words.length || line.hasEmpty || line.isCommand))) {
@@ -3086,6 +3168,7 @@ function analyzeChronobladeRange(document, range, options) {
 
 		const { toolRange, startsHere } = readTool(lineNumber, executionEntry, codeLine, macroValues, macroAliases);
 
+		applyOffsetMacros(codeLine, macroValues, macroAliases, state, options);
 		applyModalState(words, motionCode, state, options);
 
 		if (isLineInRange(lineNumber, targetRange)) {
@@ -3365,7 +3448,8 @@ function analyzeVisionRange(document, range, options) {
 		const previousProjectionOptions = cAxisTransition ? { ...options } : undefined;
 		const resetCoordinateSystem = state.positionCoordinateSystem || state.coordinateSystem;
 
-		const workOffsetEvent = applyModalState(words, motionCode, state, options);
+		const offsetMacroEvent = applyOffsetMacros(codeLine, macroValues, macroAliases, state, options);
+		const workOffsetEvent = applyModalState(words, motionCode, state, options) || offsetMacroEvent;
 		options.visionLathePlane = state.cAxisMode === false && !state.polarInterpolation;
 		options.visionCAxisMode = state.cAxisMode;
 		if (cAxisTransition) {
@@ -4323,12 +4407,16 @@ function getWorkFrameDisplayOffset(coordinateSystem, options = {}) {
 	const referenceFrame = options.referenceFrame || "G53";
 	const referenceOffset = options.referenceWorkOffset || offsets[referenceFrame] || {};
 	const shift = options.workReferenceShift;
-	const shiftDirection = Number(/^G5[4-9]$/.test(coordinateSystem)) - Number(/^G5[4-9]$/.test(referenceFrame));
+	const isWorkFrame = /^G5[4-9]$/.test(coordinateSystem);
+	const shiftDirection = Number(isWorkFrame) - Number(/^G5[4-9]$/.test(referenceFrame));
+	// What the program itself has added to every work frame. The display reference
+	// stays where it started.
+	const added = axis => isWorkFrame ? (options.frameShift?.[axis] ?? 0) + (options.externalOffset?.[axis] ?? 0) : 0;
 
 	return {
-		x: (Number.isFinite(offset.x) ? offset.x : 0) - (Number.isFinite(referenceOffset.x) ? referenceOffset.x : 0) + shiftDirection * (shift?.x ?? 0),
-		y: (Number.isFinite(offset.y) ? offset.y : 0) - (Number.isFinite(referenceOffset.y) ? referenceOffset.y : 0) + shiftDirection * (shift?.y ?? 0),
-		z: (Number.isFinite(offset.z) ? offset.z : 0) - (Number.isFinite(referenceOffset.z) ? referenceOffset.z : 0) + shiftDirection * (shift?.z ?? 0),
+		x: (Number.isFinite(offset.x) ? offset.x : 0) - (Number.isFinite(referenceOffset.x) ? referenceOffset.x : 0) + shiftDirection * (shift?.x ?? 0) + added("x"),
+		y: (Number.isFinite(offset.y) ? offset.y : 0) - (Number.isFinite(referenceOffset.y) ? referenceOffset.y : 0) + shiftDirection * (shift?.y ?? 0) + added("y"),
+		z: (Number.isFinite(offset.z) ? offset.z : 0) - (Number.isFinite(referenceOffset.z) ? referenceOffset.z : 0) + shiftDirection * (shift?.z ?? 0) + added("z"),
 		c: (Number.isFinite(offset.c) ? offset.c : 0) - (Number.isFinite(referenceOffset.c) ? referenceOffset.c : 0)
 	};
 }

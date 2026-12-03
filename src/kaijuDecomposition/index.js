@@ -16,6 +16,7 @@ const {
 	buildMacroAliasMap,
 	buildInitialMacroDefaults,
 	evaluateNumericExpression,
+	getOffsetMacro,
 	isVacantMacro,
 	normalizeMacro,
 	resolveMacroAlias
@@ -133,6 +134,10 @@ async function decomposeDocument(document, runtimeOptions = {}) {
 				assignment.resolvedValue,
 				lineNumber
 			));
+			// A work offset changes the machine, so it stays in the code.
+			if (getOffsetMacro(assignment.resolvedMacro) && Number.isFinite(assignment.resolvedValue)) {
+				outputLines.push(`${assignment.resolvedMacro}=${formatMacroAssignmentValue(assignment.value, assignment.resolvedValue)}`);
+			}
 		}
 
 		const isControl = Boolean(entry.control) && !effectiveLine.trim();

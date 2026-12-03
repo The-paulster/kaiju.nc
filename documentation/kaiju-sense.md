@@ -9,7 +9,7 @@ hover calculations through `motionOptions`; frame changes and G53 use the
 shared Motion Engine's rebased physical travel.
 
 Sense is the live editor-assistance module. It coordinates motion hovers, macro
-hovers, tool-range decorations, N-label/GOTO navigation and highlights,
+hovers, tool-range decorations, N-label/GOTO and call navigation, highlights,
 fork-resolution notices, and the left-side cursor-state status bar. Its
 `options.js` centralizes Sense configuration and derived machine defaults.
 The adjacent right-side configuration indicator shows the active machine
@@ -29,6 +29,7 @@ Runtime mill-cycle names and authored words come from the selected dialect bindi
 - Motion hover and cursor modal status consume `MetaMotionEngine`.
 - Macro hover consumes `MetaMacroEngine` and the passive `MetaExecutionTrace`
   history; tool decorations consume `MetaToolModel`.
+- Call navigation consumes `MetaSubprograms.findCallAt`.
 - Text scans use `MetaTextRanges`.
 - Machine-profile defaults come from `MetaMachineMode`.
 - Modal meanings come from the active program's shared `MetaGCodeDialect`
@@ -122,7 +123,8 @@ Sense status bar, while Meta remains the owner of modal detection and defaults.
 `nLabels.js` keeps one label/reference index per document version; caret moves
 only refresh highlights.
 
-Keep its subfeatures separate: N-label navigation is `nLabels.js`; ambiguous
+Keep its subfeatures separate: N-label navigation is `nLabels.js`; Ctrl+Click on a
+call is `calls.js`; ambiguous
 fork notifications are `fork.js`; macro hovers are `macro.js`; macro history is
 `macroHistory.js`; occurrence choice is `occurrence.js`; motion hovers are `hover.js`; cursor status is `statusBar.js`; tooltip
 appearance is `hoverCard.js`.
