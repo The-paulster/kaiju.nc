@@ -62,6 +62,8 @@ const GENERIC_MACHINE_PROFILE = Object.freeze({
 	// M98 P31000: program O31000, or (older FANUC) O1000 three times. And
 	// whether M97 P calls an N number in the same program (Haas).
 	subprogramNumbers: "program", m97LocalCall: false,
+	// Searched for a called program that isn't in the program's own folder.
+	subprogramFolder: "",
 	// Listed G- and M-codes that aren't moves, such as "G325, M25", and where
 	// the turret is after one of them (see MetaMachineCommands).
 	nonMotionCodes: "", ...AFTER_DEFAULTS,
@@ -154,6 +156,8 @@ function normalizeMachineProfiles(value, { validateGCodeProfiles = true } = {}) 
 			if (rate !== undefined && rate !== null && (typeof rate !== "number" || !Number.isFinite(rate) || rate < 0)) throw new Error(`${axis.toUpperCase()} rapid rate must be a non-negative number or blank.`);
 		}
 		Object.assign(profile, normalizeMachineIdentity(raw, label));
+		if (raw.subprogramFolder !== undefined && typeof raw.subprogramFolder !== "string") throw new Error("The subprogram folder must be a folder path or blank.");
+		profile.subprogramFolder = (raw.subprogramFolder || "").trim().slice(0, 500);
 		// Read as stored when it's invalid, so the machine can be opened and
 		// repaired; it is reported as unavailable (see getNonMotionCodesError).
 		profile.nonMotionCodes = raw.nonMotionCodes ?? GENERIC_MACHINE_PROFILE.nonMotionCodes;
@@ -427,6 +431,8 @@ function makeMachineFromPreset(presetId, { label, existingIds = new Set() } = {}
 // Plain data for a file or the clipboard. Never adds personal details.
 function makeMachineFile(machineProfile, { includeOffsets = true } = {}) {
 	const machine = { ...machineProfile };
+	// Machine files hold no file paths; see parseMachineFile.
+	delete machine.subprogramFolder;
 	if (!includeOffsets) {
 		delete machine.workOffsets;
 		delete machine.workReferenceShift;
@@ -454,7 +460,8 @@ function parseMachineFile(input) {
 	const known = new Set(["format", "machine", "preset"]);
 	const unknown = Object.keys(data).filter(key => !known.has(key));
 	if (unknown.length) warnings.push(`Ignored unknown fields: ${unknown.join(", ")}.`);
-	const raw = { ...GENERIC_MACHINE_PROFILE, ...data.machine };
+	// A folder belongs to one computer, so one in a file isn't used.
+	const raw = { ...GENERIC_MACHINE_PROFILE, ...data.machine, subprogramFolder: "" };
 	raw.id = typeof raw.id === "string" && raw.id.trim() && raw.id !== "generic" ? raw.id.trim() : makeMachineId(raw.label, new Set());
 	if (!getGCodeDialectProfiles().some(profile => profile.id === raw.gCodeDialectId)) {
 		warnings.push(`It uses G-code profile "${raw.gCodeDialectId}", which isn't installed here, so it will use FANUC / ISO.`);
@@ -476,6 +483,7 @@ async function saveMachineFromFile(document, parsed, { replaceId } = {}) {
 	const keptMachines = existingMachines.filter(profile => profile && profile.id !== replaceId);
 	const machine = { ...parsed.machine };
 	machine.id = replaceId || makeMachineId(machine.id, new Set(keptMachines.map(profile => profile.id)));
+	if (replaceId) machine.subprogramFolder = existingMachines.find(profile => profile && profile.id === replaceId)?.subprogramFolder || "";
 	const nextMachines = replaceId
 		? existingMachines.map(profile => profile && profile.id === replaceId ? machine : profile)
 		: [...existingMachines, machine];

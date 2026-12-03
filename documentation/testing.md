@@ -32,6 +32,8 @@ Some suites deserve a note:
   calls in every consumer.
 - `modal-macros.test.js` covers G66, G66.1 and G67 in every consumer, with the Mitsubishi
   manual's examples; `system-variables.test.js` covers #4001-#4120 and #5001-#5043.
+- `subprogram-folder.test.js` covers the search order and the subprogram folder;
+  `skip-moves.test.js` covers G31 in every motion consumer.
 - `machine-picker.test.js` drives the current-machine commands as a user would:
   the picker, presets, the shop folder, export/import and copy/paste.
 - `fuzz-properties.test.js` runs 250 seeded random programs through every

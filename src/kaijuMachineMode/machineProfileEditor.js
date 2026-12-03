@@ -1,6 +1,7 @@
 // Role: own machine-profile webview presentation. Shared profiles, validation,
 // defaults, and per-program selection belong to MetaMachineMode.
 const vscode = require("vscode");
+const path = require("path");
 const { randomBytes } = require("crypto");
 const { getBuiltInGCodeDialectProfiles } = require("../MetaGCodeDialect");
 const { AFTER_DEFAULTS, AFTER_NUMBER_KEYS } = require("../MetaMachineCommands");
@@ -50,6 +51,11 @@ function registerMachineProfileEditor(context) {
 				if (message.topic === "cannedCycles" || getCannedCycle(message.topic)) await vscode.commands.executeCommand("kaijuNC.codex", message.topic);
 				return;
 			}
+			if (message && message.type === "browseFolder") {
+				const folder = await browseSubprogramFolder(document, message.folder);
+				if (folder) await panel.webview.postMessage({ type: "folder", id: message.id, folder });
+				return;
+			}
 			if (!message || !["save", "use", "default"].includes(message.type) || busy) return;
 			busy = true;
 			try {
@@ -74,6 +80,17 @@ function registerMachineProfileEditor(context) {
 			} finally { busy = false; }
 		});
 	}));
+}
+
+// The chosen folder's path, or undefined.
+async function browseSubprogramFolder(document, current) {
+	const folder = typeof current === "string" && path.isAbsolute(current.trim()) ? vscode.Uri.file(current.trim())
+		: document.uri.scheme === "file" ? vscode.Uri.file(path.dirname(document.uri.fsPath)) : undefined;
+	const picked = await vscode.window.showOpenDialog({
+		title: "Subprogram folder", openLabel: "Use this folder", defaultUri: folder,
+		canSelectFiles: false, canSelectFolders: true, canSelectMany: false
+	});
+	return picked && picked[0] ? picked[0].fsPath : undefined;
 }
 
 function renderMachineProfilesHtml(data) {
@@ -102,6 +119,7 @@ input[type=checkbox] { width:auto; } textarea { resize:vertical; }
 .choice small { display:block; color:var(--vscode-descriptionForeground); margin-top:3px; }
 .field { display:grid; grid-template-columns:190px minmax(0,1fr); gap:10px; align-items:center; margin:8px 0; }
 .pairs { display:grid; grid-template-columns:1fr 1fr; gap:0 16px; } .pairs .field { grid-template-columns:90px minmax(0,1fr); }
+.folder { display:flex; gap:8px; } .folder input { flex:1; min-width:0; }
 .help { color:var(--vscode-descriptionForeground); font-size:.92em; line-height:1.5; }
 .tabs { display:flex; gap:6px; margin:14px 0 10px; border-bottom:1px solid var(--vscode-panel-border); padding-bottom:8px; }
 .timing-row { display:grid; grid-template-columns:minmax(70px,120px) minmax(80px,150px) auto; gap:8px; margin:6px 0; align-items:center; }
@@ -138,6 +156,8 @@ ${BINDING_TABLE_STYLES}
 <div class="field"><label for="emptyMacros">Empty macros</label><select id="emptyMacros" title="An empty macro: #100=#0, or an argument left out of a G65 call. The usual rule is that EQ and NE tell it from 0, and X#100 is ignored."><option value="empty">Not the same as 0 (usual)</option><option value="zero">Same as 0</option></select></div>
 <div class="field"><label for="subprogramNumbers">Subprogram numbers</label><select id="subprogramNumbers" title="Only matters for M98 P numbers of five digits or more, without an L."><option value="program">M98 P31000 runs O31000</option><option value="repeatsFirst">M98 P31000 runs O1000 three times (older FANUC)</option></select></div>
 <div class="field"><label for="m97LocalCall">M97</label><div><input id="m97LocalCall" type="checkbox"> <label for="m97LocalCall">M97 P21 calls N21 in this program (Haas)</label></div></div>
+<div class="field"><label for="subprogramFolder">Subprogram folder</label><div class="folder"><input id="subprogramFolder" maxlength="500" placeholder="None" aria-describedby="subprogramFolderHelp"><button id="browseFolder" type="button">Browse…</button></div></div>
+<p id="subprogramFolderHelp" class="help">Searched when a called program isn't in the program's file or folder: for example, stand-ins for probing macros that are in the control. Keep them apart from your programs, so one isn't loaded over the real macro. A relative path is from the workspace folder.</p>
 <div class="field"><label for="cssSurfaceSpeedUnit">CSS surface-speed units</label><select id="cssSurfaceSpeedUnit"><option value="mPerMin">m/min</option><option value="sfm">ft/min</option></select></div>
 <div class="field"><label for="maxSpindleRpm">Maximum spindle RPM</label><input id="maxSpindleRpm" type="number" min="0" step="any" required></div>
 <p class="help">Zero leaves the machine limit unspecified. Estimates use the lower of this limit and the program's spindle limit.</p>
@@ -212,7 +232,7 @@ const byId = id => document.getElementById(id);
 const copy = value => JSON.parse(JSON.stringify(value));
 let profiles = copy(initial.profiles), selectedId = initial.currentId, defaultId = initial.defaultId, currentId = initial.currentId;
 let dirty = false, busy = false;
-const keys = ['label','shortName','control','source','description','peckClearance','chipBreakRetract','toolChangeZ','nonMotionCodes',${Object.keys(AFTER_DEFAULTS).map(key => `'${key}'`).join(",")},'semicolonMode','emptyMacros','subprogramNumbers','m97LocalCall','rapidRateUnits','machineMode','gCodeDialectId','rapidRate','toolChangeSeconds','extraStationSeconds','cAxisCoordinates','cAxisResetOnDisable','requiresSemicolons','requiresPercentDelimiters','cssSurfaceSpeedUnit','maxSpindleRpm','cAxisTravel','rotaryFeedRule','rotaryFeedScale','startupFeedMode','startupPlane','startupDistanceMode','startupSpindleMode','turretStationCount','turretIndexing','rapidX','rapidY','rapidZ','rapidC'];
+const keys = ['label','shortName','control','source','description','peckClearance','chipBreakRetract','toolChangeZ','nonMotionCodes',${Object.keys(AFTER_DEFAULTS).map(key => `'${key}'`).join(",")},'semicolonMode','emptyMacros','subprogramNumbers','m97LocalCall','subprogramFolder','rapidRateUnits','machineMode','gCodeDialectId','rapidRate','toolChangeSeconds','extraStationSeconds','cAxisCoordinates','cAxisResetOnDisable','requiresSemicolons','requiresPercentDelimiters','cssSurfaceSpeedUnit','maxSpindleRpm','cAxisTravel','rotaryFeedRule','rotaryFeedScale','startupFeedMode','startupPlane','startupDistanceMode','startupSpindleMode','turretStationCount','turretIndexing','rapidX','rapidY','rapidZ','rapidC'];
 const axisKeys = { rapidX: 'x', rapidY: 'y', rapidZ: 'z', rapidC: 'c' };
 const shiftKeys = { workShiftX: 'x', workShiftY: 'y', workShiftZ: 'z' };
 keys.push(...Object.keys(shiftKeys));
@@ -232,7 +252,7 @@ function controls() {
  for (const id of ['newProfile','copyProfile','createProfile','cancelCreate','confirmDelete','cancelDelete']) byId(id).disabled = busy;
  byId('deleteProfile').disabled = busy || selected().id === 'generic';
  for (const key of keys) byId(key).disabled = busy || selected().id === 'generic';
- byId('addTiming').disabled = busy || selected().id === 'generic';
+ byId('addTiming').disabled = byId('browseFolder').disabled = busy || selected().id === 'generic';
  for (const row of byId('customTimes').children) for (const field of row.children) field.disabled = busy || selected().id === 'generic';
 }
 function list() {
@@ -326,6 +346,7 @@ function renderTimes() {
   row.append(code, seconds, remove); byId('customTimes').append(row);
  });
 }
+byId('browseFolder').onclick = () => api.postMessage({ type: 'browseFolder', id: selectedId, folder: byId('subprogramFolder').value });
 byId('addTiming').onclick = () => { draftTimes(selected()).push({ code: '', seconds: 0 }); renderTimes(); markDirty(); };
 function openCreate(duplicate) {
  byId('copyFrom').replaceChildren(); for (const profile of profiles) option(byId('copyFrom'), profile.id, profile.label);
@@ -396,6 +417,12 @@ byId('fields').onsubmit = event => event.preventDefault();
 window.addEventListener('message', event => {
  const message = event.data;
  if (message && message.type === 'showTab' && ['timing','controls'].includes(message.tab)) { setTab(message.tab); return; }
+ if (message && message.type === 'folder') {
+  const machine = profiles.find(profile => profile.id === message.id);
+  if (!machine || machine.id === 'generic' || busy) return;
+  machine.subprogramFolder = message.folder; markDirty(); render();
+  return;
+ }
  if (!message || !['saved','error'].includes(message.type)) return;
  busy = false; if (message.type === 'saved') { dirty = false; defaultId = message.defaultId; currentId = message.currentId; }
  notice(message.notice, message.type === 'error'); controls(); list();

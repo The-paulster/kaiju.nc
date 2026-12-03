@@ -48,6 +48,7 @@ Fanuc is the most useful compatibility baseline, but behavior depends on control
 | `G65 P9000 A...` | Non-modal macro call; `P9000` calls `O9000` |
 | `G66 P9000 A...` / `G67` | Modal macro call and cancellation |
 | `M98 P1234 L2` | Call `O1234` twice |
+| `G31` | Skip move: a feed move that stops at a skip signal, such as a probe |
 | `G54.1 P1` | Extended work offset on supported controls |
 | `G68` / `G69` | Coordinate rotation and cancellation on supported controls |
 | `G68.2` / `G69` | Tilted working plane and cancellation on supported 5-axis controls |

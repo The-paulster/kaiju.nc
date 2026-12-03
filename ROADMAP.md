@@ -70,6 +70,12 @@ Stages are in intended order. Sizes: **S** small, **M** medium, **L** large.
 - [ ] Work offsets as macros (S–M): reading and writing `#5221`… and `#5201`…
 - [ ] Ctrl+click a call to open its subprogram (S)
 - [x] Show calls in the N map (S)
+- [x] Subprogram folder per machine (S): searched after the file and its folder, for
+  stand-ins for macros in the control
+- [x] `G31` skip move (S): a feed move for its own block, drawn to its end
+- [ ] Starter stand-ins for probing cycles (S), once the probe's manual is here
+- [ ] Skip position `#5061`… (S), once the probes are here. Empty for now.
+- [ ] Check in a FANUC manual whether `F` in a `G31` block is kept (S)
 
 ## 6. Canned cycles
 

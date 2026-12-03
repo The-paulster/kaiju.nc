@@ -20,6 +20,8 @@ All notable changes to the "KAIJU.NC" extension will be documented in this file.
 - **`G66`/`G67` modal macro calls are followed**, and `G66.1`. The program runs after each move, and the `G66` block is no longer drawn as a move. See **Subprograms and macro calls** in the Codex.
 - **System variables.** `#4001`–`#4120` (modes) and `#5001`/`#5041` (positions) read what the program has set so far, so a macro that saves and restores `G90`/`G91` works. One KAIJU can't know, such as a probe position, is empty and marked as assumed, so it can't move an axis to 0.
 - **`Z-[#18+#26]` is read.** A sign before an expression in brackets made KAIJU leave that axis out.
+- **Subprogram folder** (machine page, Machine tab). A called program that isn't in the program's file or folder is looked for there. Use it for stand-ins for probing macros that are in the control, kept apart from the programs you send to the machine. Machine files don't include it.
+- **`G31` skip moves are feed moves.** One used to be drawn and timed like the move before it, often a rapid. It counts for its own block only and goes to its end, because KAIJU can't know where a probe touches. See **Probing** in the Codex.
 - `F`, `S`, `T` and `M30` in a `G65` or `G66` block are arguments: they no longer change the feed, speed or tool, or end the program, in As written reports.
 - `T` in a `G65` block is an argument, no longer taken for a tool call. Alert no longer says `#0` is used without an assignment.
 - **Macro Hunter** has a **Change** column: how much each macro changed since the line executed just before. The green and red values still compare with the line's previous occurrence.

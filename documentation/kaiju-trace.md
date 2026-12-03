@@ -64,8 +64,8 @@ computed, whose target is invalid or missing stops the trace at the branch line
 with a problem of kind `blockedGoto`, which Alert reports.
 
 Subprogram calls run as part of the same pass. `MetaSubprograms` reads the call
-and finds the program: in the document (from its O number to the next), or in a
-file of the same folder. `MetaExecutionTrace` runs it, with a call stack that
+and finds the program: in the document (from its O number to the next), in a file
+of the same folder, or in the machine's `subprogramFolder`. `MetaExecutionTrace` runs it, with a call stack that
 keeps each caller's open loops and branches apart and is part of the repeated
 state key. Another file's lines follow the document's own in the pass; results
 give them the calling line and `external`, so no consumer sees a line the
@@ -74,7 +74,7 @@ label, a number that isn't whole, more than 10 deep, no `M99`) stops the trace w
 a problem of kind `blockedCall`. `M99` in the main program ends the run; the
 main program ends at the next O number. A passive or detailed result is kept
 only while the files it looked up are unchanged. The machine's call codes,
-`subprogramNumbers` and `m97LocalCall` are part of the run signature.
+`subprogramNumbers`, `m97LocalCall` and `subprogramFolder` are part of the run signature.
 
 A macro call (G65) works the same way with local macros of its own: the frame keeps
 the caller's #1-#33 (part of the state key), and the change is applied after the

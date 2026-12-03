@@ -1600,7 +1600,7 @@ function addProgramFile(file, context) {
 	for (const [line, structure] of elses) context.conditionalStructures.elses.set(line + startLine, move(structure));
 }
 
-// Programs in this file come first, then those already read, then the folder.
+// Programs in this file come first, then those already read, then the folders.
 function findCalledProgram(number, context) {
 	const known = context.programs.find(program => program.number === number);
 	if (known) return known;
@@ -1654,7 +1654,7 @@ function callSubprogram(call, lineNumber, program, context) {
 	if (!called) {
 		const hint = values.program >= 10000 && context.callSettings.longNumbers === "program"
 			? ` If this machine reads it as O${values.program % 10000}, ${Math.floor(values.program / 10000)} times, change Subprogram numbers on its machine page.` : "";
-		return blocked(`Could not find program O${long.number} in this file or its folder.${hint}`);
+		return blocked(`Could not find program O${long.number} ${context.programFinder.describeSearch()}${hint}`);
 	}
 	const startLine = values.sequence === undefined ? called.startLine : findLabel(values.sequence, called, context);
 	if (startLine === undefined) return blocked(`Could not find N${values.sequence}${long.number === undefined ? "" : ` in O${long.number}`}.`);
@@ -1682,7 +1682,7 @@ function readMacroTarget(call, lineNumber, context) {
 	const repeats = call.repeats === undefined ? 1 : readCallNumber(call.repeats, lineNumber, context);
 	if (repeats === undefined) return skipped(`its L (${call.repeats}) must be a whole number.`);
 	const called = findCalledProgram(number, context);
-	return called ? { number, repeats, called } : skipped(`could not find program O${number} in this file or its folder.`);
+	return called ? { number, repeats, called } : skipped(`could not find program O${number} ${context.programFinder.describeSearch()}`);
 }
 
 // G65, or a block in G66.1 (`modal`): as callSubprogram, with local macros of its own.

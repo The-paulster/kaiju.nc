@@ -1249,6 +1249,12 @@
                   "default": false,
                   "description": "M97 P21 calls N21 in the same program (Haas)."
                 },
+                "subprogramFolder": {
+                  "type": "string",
+                  "default": "",
+                  "maxLength": 500,
+                  "description": "Folder searched for a called program that isn't in the program's own folder, such as stand-ins for the control's probing macros. A relative path is from the workspace folder."
+                },
                 "toolChangeZ": {
                   "type": [
                     "number",
