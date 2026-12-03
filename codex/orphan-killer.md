@@ -10,7 +10,7 @@ the written source, without executing loops or changing the program.
 ## Quick start
 
 1. Open a file recognized by VS Code as G-code.
-2. Run **KAIJU Orphan Killer** from the editor context menu or Command Palette.
+2. Run **KAIJU Orphan Killer** from right-click **KAIJU Inspect** or the Command Palette.
    The shortcut is **Ctrl+Alt+O** on Windows/Linux or **Cmd+Alt+O** on macOS.
 3. Inspect the **Used but not defined** and **Defined but not used** tables in
    the report beside the source program. **Refresh** rebuilds the report;

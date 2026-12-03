@@ -51,7 +51,7 @@ optional `bindings` holds the differences from it.
 
 ## Machine profiles
 
-**KAIJU Machine Profile** opens from the G-code editor context menu. Each reusable machine profile
+**KAIJU Machine Profile** opens from **KAIJU Machine** in the G-code editor context menu. Each reusable machine profile
 contains its machine type, selected G-code profile, G0 rapid rate (program
 units/minute), tool-change and extra-station seconds, and C-axis coordinate
 and disengagement-reset behavior. Automatic machine type uses the existing
@@ -293,7 +293,7 @@ stay in Meta. Adding another consumer must not add feature-specific UI back to
 `MetaMachineMode`.
 
 
-When enabled through `kaijuNC.fileSettings.showInContextMenu` (default off), **KAIJU File Settings** appears immediately below Machine Profile in the same editor context-menu group. Its separate feature presents a read-only snapshot of the program configuration and remains available from the Command Palette; see [File Settings](kaiju-file-settings.md).
+When enabled through `kaijuNC.fileSettings.showInContextMenu` (default off), **KAIJU File Settings** appears under **KAIJU More** in the editor context menu. Its separate feature presents a read-only snapshot of the program configuration and remains available from the Command Palette; see [File Settings](kaiju-file-settings.md).
 
 ## Profile errors and save scope
 

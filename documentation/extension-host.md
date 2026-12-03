@@ -17,6 +17,20 @@ parsing, report UI, or configuration policy.
 - **Does not depend on:** feature implementation details beyond their exported
   registration functions.
 
+## Editor context menu
+
+`package.json` contributes the menu. Only Vision, Chronoblade and Quick Toggles
+(a submenu, at the bottom) are kept within quick reach; everything else goes in a submenu, so adding
+a feature doesn't lengthen the menu.
+
+| Submenu | Holds |
+| --- | --- |
+| **KAIJU Edit** | Features that change or select program text |
+| **KAIJU Inspect** | Reports and views other than Vision and Chronoblade |
+| **KAIJU Machine** | Choosing, editing and sharing machines |
+| **KAIJU More** | Codex, Settings, and File Settings when switched on |
+| **KAIJU Quick Toggles** | On/Off switches for existing settings |
+
 ## Boundary
 
 Add a registration here only after the feature module is independently

@@ -15,7 +15,7 @@ program, not read from a live machine, and opening it does not edit the code.
 
 1. Open a file recognized by VS Code as G-code and put the caret on a line you
    want to inspect.
-2. Run **KAIJU Macro Hunter** from the Command Palette or editor context menu,
+2. Run **KAIJU Macro Hunter** from right-click **KAIJU Inspect** or the Command Palette,
    or click the macro button in the editor title. The **Macro Hunter** view
    opens in Explorer.
 3. Move the caret through the source program. While unpinned, Hunter follows

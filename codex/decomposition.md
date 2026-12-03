@@ -20,7 +20,7 @@ simulation.
 ## Quick start
 
 1. Open a file recognized by VS Code as G-code.
-2. Run **KAIJU Decomposition** from the editor context menu or Command Palette.
+2. Run **KAIJU Decomposition** from right-click **KAIJU Inspect** or the Command Palette.
    The shortcut is **Ctrl+Alt+D** on Windows/Linux or **Cmd+Alt+D** on macOS.
 3. If a needed macro has no known initial value, enter a
    number when prompted. Cancel the prompt to stop creating the trace.

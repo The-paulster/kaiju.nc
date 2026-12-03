@@ -233,7 +233,7 @@ motion and status state; authored operations override them. Human position
 formatting includes C when available.
 
 Machine Mode is saved in workspace state by source-document URI when selected
-from the KAIJU Machine Mode menu. That per-program profile, including its
+from the KAIJU Machine menu. That per-program profile, including its
 radius/diameter X convention, overrides the Settings value for every consumer.
 
 The selected or inferred Machine Mode determines the X convention. The legacy

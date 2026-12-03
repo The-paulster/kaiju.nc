@@ -16,7 +16,7 @@ dialect or a substitute for checking what your control accepts.
 1. Open an NC file recognized by VS Code as G-code.
 2. Give the macros short names in comments **before the first executable G or
    M block**. Keep the numeric macro in each definition.
-3. Run **KAIJU Alias** from the editor context menu or Command Palette. The
+3. Run **KAIJU Alias** from right-click **KAIJU Edit** or the Command Palette. The
    shortcut is **Ctrl+Alt+A** on Windows/Linux or **Cmd+Alt+A** on macOS.
 4. Read the converted program. Run **KAIJU Alias** again to restore numeric
    references.

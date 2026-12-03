@@ -28,7 +28,7 @@ Click a program to open it in the editor. Each example includes comments explain
 - [Reconstructor — format G-code presentation](reconstructor.md)
 - [Rangefinder — select tool and N-label ranges](rangefinder.md)
 - [Your machine — the current machine, presets and sharing machines](machine-mode.md)
-- **KAIJU: Settings** — every setting explained, with live examples and pictures (Command Palette, or the KAIJU machine menu)
+- **KAIJU: Settings** — every setting explained, with live examples and pictures (Command Palette, or right-click **KAIJU More**)
 
 ## Canned cycles
 

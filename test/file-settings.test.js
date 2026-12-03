@@ -94,8 +94,8 @@ test('panel escapes arbitrary values, compiles its emitted script and exposes ov
 	assert.equal(rows.find(row => row.key === 'motionOptions.workOffsets.G54.x').source, 'Saved program offsets');
 	assert.match(rows.find(row => row.key === 'showLabels').source, /Saved program choice/);
 	assert.match(html, /Configuration layers/);
-	const menu = manifest.contributes.menus['editor/context'];
-	assert.equal(menu.find(item => item.command === 'kaijuNC.fileSettings').group, 'z_kaijuGCodeDialect@3');
+	const item = manifest.contributes.menus['kaijuNC.moreMenu'].find(entry => entry.command === 'kaijuNC.fileSettings');
+	assert.match(item.when, /config\.kaijuNC\.fileSettings\.showInContextMenu/);
 });
 
 test('Refresh and Copy JSON remain bound to the inspected file after changing editors', async () => {
