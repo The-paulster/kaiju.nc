@@ -19,6 +19,7 @@ const {
 	readNumericValueToken,
 	resolveMacroAlias,
 	findMacroAssignments,
+	getExpressionMacroReferences,
 	setMacroValue,
 	isVacantMacro,
 	applyEmptyMacroRule,
@@ -47,6 +48,7 @@ const {
 	getPreferredGCodeBinding,
 	getGCodeWordForOperation
 } = require("./MetaGCodeDialect");
+const { getMachineCommandWords, withoutMachineCommandBlock, describeMachineCommands } = require("./MetaMachineCommands");
 const STATUS_MODAL_GROUPS = require("./MetaModalDefs.json");
 
 const HOVER_MOTION_CODES = new Set([0, 1, 2, 3]);
@@ -73,7 +75,7 @@ function estimateMotionAtLine(document, targetLineNumber, hoveredMotion, options
 	const codeLine = maskCodeLine(readText(blockIndex), walk.options);
 	enterStep(blockIndex, walk.macroValues);
 	trackMacroAssignments(codeLine, walk.macroValues, walk.macroAliases);
-	const words = parseWords(codeLine, walk.macroValues, walk.macroAliases);
+	const words = readMotionWords(codeLine, walk.macroValues, walk.macroAliases, walk.options);
 	const motionCode = getMotionCode(words, walk.options);
 	resolvePendingCorner(words, walk.state, walk.options);
 	applyModalState(words, motionCode, walk.state, walk.options);
@@ -86,7 +88,7 @@ function estimateMotionAtLine(document, targetLineNumber, hoveredMotion, options
 			const nextLine = maskCodeLine(readText(index), walk.options);
 			enterStep(index, macroValues);
 			trackMacroAssignments(nextLine, macroValues, walk.macroAliases);
-			return parseWords(nextLine, macroValues, walk.macroAliases);
+			return readMotionWords(nextLine, macroValues, walk.macroAliases, walk.options);
 		});
 	}
 	return estimateMotion(words, motionCode, walk.state, walk.options);
@@ -275,7 +277,7 @@ function stepLineWalk(document, walk, macroAliases, kind) {
 function stepWalk(text, walk, macroAliases, kind) {
 	const codeLine = maskCodeLine(text, walk.options);
 	trackMacroAssignments(codeLine, walk.macroValues, macroAliases);
-	const words = parseWords(codeLine, walk.macroValues, macroAliases);
+	const words = readMotionWords(codeLine, walk.macroValues, macroAliases, walk.options);
 	const motionCode = getMotionCode(words, walk.options);
 	if (kind === "motion") resolvePendingCorner(words, walk.state, walk.options);
 	applyModalState(words, motionCode, walk.state, walk.options);
@@ -489,6 +491,23 @@ function isEmptyValue(text, macroValues, macroAliases) {
 	if (!text.includes("#")) return false;
 	const macro = text.replace(/^[-+]\s*/, "");
 	return macro[0] === "#" && isVacantMacro(macro, macroValues, macroAliases);
+}
+
+// A block's words for motion and modal state: none on a block that is one of the
+// machine's own commands (see MetaMachineCommands).
+function readMotionWords(codeLine, macroValues, macroAliases, options) {
+	return withoutMachineCommandBlock(parseWords(codeLine, macroValues, macroAliases), options);
+}
+
+// The machine's own commands in this executed block. Trace assumes an unknown
+// macro is zero; such a value stays unresolved here.
+function readMachineCommands(allWords, options, macroValues, macroAliases) {
+	const assumptions = options.executionTrace && options.executionTrace.assumptions;
+	return describeMachineCommands(allWords, options, raw => Boolean(assumptions && assumptions.size)
+		&& getExpressionMacroReferences(raw, macroValues, macroAliases).some(macro => {
+			const resolved = resolveMacroAlias(macro, macroAliases);
+			return assumptions.has(resolved) && macroValues.get(resolved) === 0;
+		}));
 }
 
 // Comments and angle-bracket text are masked everywhere; on machines where ";"
@@ -811,7 +830,7 @@ function analyzeArcAtLine(document, targetLineNumber, options = {}) {
 		const codeLine = maskCodeLine(document.lineAt(lineNumber).text, options);
 		trackMacroAssignments(codeLine, macroValues, macroAliases);
 
-		const words = parseWords(codeLine, macroValues, macroAliases);
+		const words = readMotionWords(codeLine, macroValues, macroAliases, options);
 		const motionCode = getMotionCode(words, options);
 		applyModalState(words, motionCode, state, options);
 
@@ -945,13 +964,19 @@ function createMotionCheck(document, options = {}, checks = { arcs: true, feed: 
 			visited[lineNumber] = 1;
 		}
 		if (line.usesMacros) trackMacroAssignments(line.codeLine, macroValues, macroAliases);
-		// Only an empty macro changes which words a line has; others, their values.
-		if (!line.words || (line.usesMacros && (line.words.length || line.hasEmpty))) {
-			const updated = line.words && !line.hasEmpty && updateMacroWords(line.words);
-			const words = updated || parseAllWords(line.codeLine, macroValues, macroAliases);
-			line.words = words.filter(word => !word.empty);
-			line.hasEmpty = line.words.length !== words.length;
-			if (updated) line.words = updated;
+		// Only an empty macro, or a G-code from a macro (it can be one of the machine's
+		// own commands), changes which words a line has; others, their values.
+		if (!line.words || (line.usesMacros && (line.words.length || line.hasEmpty || line.isCommand))) {
+			const updated = line.words && !line.hasEmpty && !line.isCommand && updateMacroWords(line.words);
+			if (updated) {
+				line.words = updated;
+			} else {
+				const words = parseAllWords(line.codeLine, macroValues, macroAliases);
+				const present = words.filter(word => !word.empty);
+				line.words = withoutMachineCommandBlock(present, options);
+				line.hasEmpty = present.length !== words.length;
+				line.isCommand = line.words !== present;
+			}
 		}
 		return line.words;
 	}
@@ -1051,6 +1076,12 @@ function createToolChangeZCheck(state, options) {
 	}
 
 	function trackZ(words) {
+		const command = words.find(word => word.setPosition);
+		if (command) {
+			if (Number.isFinite(command.setPosition.machine.z)) zKnown = zFromMachine = true;
+			if (command.setPosition.unresolved.some(axis => axis === "Z" || axis === "W")) zKnown = false;
+			return;
+		}
 		// The called program, or the second reference point, isn't known here.
 		if (isCall(words) || words.some(word => word.letter === "G" && word.value === 30)) {
 			zKnown = false;
@@ -1716,6 +1747,11 @@ function makeUnavailableEstimate(motionCode, start, end, reason) {
 }
 
 function applyPositionUpdate(words, state, options) {
+	const command = words.find(word => word.setPosition);
+	if (command) {
+		applySetPosition(command.setPosition, state, options);
+		return;
+	}
 	if (isCoordinateSettingLine(words, options) || isPolarInterpolationControlLine(words, options)) {
 		return;
 	}
@@ -1734,6 +1770,22 @@ function applyPositionUpdate(words, state, options) {
 		options,
 		state.polarInterpolation
 	);
+}
+
+// One of the machine's own commands left the turret somewhere else: no move.
+function applySetPosition(setPosition, state, options) {
+	// In polar interpolation the position's y is the C axis.
+	const axesOf = values => Object.entries(values).filter(([axis]) => axis !== "y" || !state.polarInterpolation);
+	for (const [axis, shift] of axesOf(setPosition.shift)) {
+		if (Number.isFinite(state.position[axis])) state.position[axis] += shift;
+	}
+	const machineAxes = axesOf(setPosition.machine);
+	if (!machineAxes.length) return;
+	const frame = state.positionCoordinateSystem || state.coordinateSystem;
+	state.positionCoordinateSystem = frame;
+	rebaseVisionPositionForCoordinateSystem(state, "G53", options);
+	for (const [axis, value] of machineAxes) state.position[axis] = value;
+	rebaseVisionPositionForCoordinateSystem(state, frame, options);
 }
 
 function normalizeRotaryPosition(position, options, polarInterpolation) {
@@ -2731,7 +2783,7 @@ function analyzeChronobladeRange(document, range, options) {
 	const state = makeInitialState(options);
 	const macroValues = applyEmptyMacroRule(new Map(), options.emptyMacros);
 	const macroAliases = buildMacroAliasMap(document);
-	const toolRanges = getToolRanges(document);
+	const toolRanges = getToolRanges(document, options);
 	const rows = [];
 	const targetRange = normalizeLineRange(range, document.lineCount);
 	const executionEntries = options.executionTrace && Array.isArray(options.executionTrace.executionEntries)
@@ -2739,7 +2791,7 @@ function analyzeChronobladeRange(document, range, options) {
 		: undefined;
 	let previousTool;
 	let hasSeenProgramMotion = false;
-	const readTool = makeToolReader(toolRanges, Boolean(executionEntries));
+	const readTool = makeToolReader(toolRanges, Boolean(executionEntries), options);
 
 	const blockCount = executionEntries ? executionEntries.length : document.lineCount;
 	const readCornerWords = makeBlockWordReader(document, executionEntries, macroAliases, options);
@@ -2760,7 +2812,10 @@ function analyzeChronobladeRange(document, range, options) {
 			trackMacroAssignments(codeLine, macroValues, macroAliases);
 		}
 
-		const words = parseWords(codeLine, macroValues, macroAliases);
+		const allWords = parseAllWords(codeLine, macroValues, macroAliases);
+		const blockWords = allWords.filter(word => !word.empty);
+		const words = withoutMachineCommandBlock(blockWords, options);
+		const machineCommands = readMachineCommands(allWords, options, macroValues, macroAliases);
 		const motionCode = getMotionCode(words, options);
 
 		const { toolRange, startsHere } = readTool(lineNumber, executionEntry, codeLine, macroValues, macroAliases);
@@ -2794,7 +2849,17 @@ function analyzeChronobladeRange(document, range, options) {
 				}, lineNumber, executionEntry));
 			}
 
-			for (const customEvent of makeCustomEventTimeRows(words, options)) {
+			// A listed M-code with a custom time is timed below.
+			for (const command of machineCommands.filter(item => !hasCustomEventTime(item.code, options))) {
+				rows.push(attachChronobladeLineData({
+					type: "other", lineNumber: lineNumber + 1, instruction: command.code,
+					start: "", end: "", distance: NaN, timeSeconds: NaN, feed: NaN, feedMode: "", spindle: "", rpmUsed: "",
+					toolColor: getToolColor(toolRange), notSimulated: true,
+					warnings: [describeMachineCommand(command.code)]
+				}, lineNumber, executionEntry));
+			}
+
+			for (const customEvent of makeCustomEventTimeRows(blockWords, options)) {
 				rows.push(attachChronobladeLineData({
 					type: "other",
 					lineNumber: lineNumber + 1,
@@ -2964,9 +3029,9 @@ function makeBlockWordReader(document, executionEntries, macroAliases, options) 
 		return index => {
 			const entry = executionEntries ? executionEntries[index] : undefined;
 			const codeLine = maskCodeLine(entry ? entry.effectiveCodeLine ?? entry.sourceLine : document.lineAt(index).text, options);
-			if (entry) return parseWords(codeLine, new Map(Object.entries(entry.macroValues || {})), macroAliases);
+			if (entry) return readMotionWords(codeLine, new Map(Object.entries(entry.macroValues || {})), macroAliases, options);
 			trackMacroAssignments(codeLine, ahead, macroAliases);
-			return parseWords(codeLine, ahead, macroAliases);
+			return readMotionWords(codeLine, ahead, macroAliases, options);
 		};
 	};
 }
@@ -2990,7 +3055,7 @@ function analyzeVisionRange(document, range, options) {
 	const state = makeInitialState(options);
 	const macroValues = applyEmptyMacroRule(new Map(), options.emptyMacros);
 	const macroAliases = buildMacroAliasMap(document);
-	const toolRanges = getToolRanges(document);
+	const toolRanges = getToolRanges(document, options);
 	const rows = [];
 	const positionEvents = [];
 	// Display origin of each work frame when its first reported move runs, so
@@ -3001,7 +3066,7 @@ function analyzeVisionRange(document, range, options) {
 		? options.executionTrace.executionEntries
 		: undefined;
 	let hasSeenProgramMotion = false;
-	const readTool = makeToolReader(toolRanges, Boolean(executionEntries));
+	const readTool = makeToolReader(toolRanges, Boolean(executionEntries), options);
 
 	const blockCount = executionEntries ? executionEntries.length : document.lineCount;
 	const readCornerWords = makeBlockWordReader(document, executionEntries, macroAliases, options);
@@ -3022,7 +3087,10 @@ function analyzeVisionRange(document, range, options) {
 			trackMacroAssignments(codeLine, macroValues, macroAliases);
 		}
 
-		const words = parseWords(codeLine, macroValues, macroAliases);
+		const allWords = parseAllWords(codeLine, macroValues, macroAliases);
+		const blockWords = allWords.filter(word => !word.empty);
+		const words = withoutMachineCommandBlock(blockWords, options);
+		const machineCommands = readMachineCommands(allWords, options, macroValues, macroAliases);
 		const motionCode = getMotionCode(words, options);
 		const { toolRange, startsHere, previous } = readTool(lineNumber, executionEntry, codeLine, macroValues, macroAliases);
 		const cAxisTransition = hasGCodeOperation(words, G_CODE_OPERATIONS.C_AXIS_DISABLE, options)
@@ -3066,9 +3134,26 @@ function analyzeVisionRange(document, range, options) {
 			));
 		}
 
+		if (machineCommands.length && isLineInRange(lineNumber, targetRange)) {
+			for (const machineCommand of machineCommands) {
+				rows.push(attachVisionLineData({
+					...makeVisionEventMarkerRow(lineNumber, [], state.position, startCoordinateSystem, options),
+					instruction: `${machineCommand.code} not simulated`,
+					markerKind: "machineCommand",
+					markerClass: "endpoint endpoint-not-simulated",
+					tool: toolRange?.tool || "",
+					notSimulated: true,
+					machineCommand,
+					warnings: [describeMachineCommand(machineCommand.code), ...describeSetPosition(words, machineCommand, options)]
+				}, line, executionEntry));
+			}
+		}
+
+		// A command block's own words do nothing else, but M00 or M30 on it still stops.
+		const stopWords = words === blockWords ? words : blockWords.filter(word => word.letter === "M");
 		const notSimulated = getNotSimulatedOperation(words, options);
-		if ((workOffsetEvent || notSimulated || isProgramStopLine(words) || isCompensationLine(words) || isSpeedChangeLine(words)) && !hasMotionAxisWords(words, options, state) && isLineInRange(lineNumber, targetRange)) {
-			const event = makeVisionEventMarkerRow(lineNumber, words, state.position, startCoordinateSystem, options);
+		if ((workOffsetEvent || notSimulated || isProgramStopLine(stopWords) || isCompensationLine(words) || isSpeedChangeLine(words)) && !hasMotionAxisWords(words, options, state) && isLineInRange(lineNumber, targetRange)) {
+			const event = makeVisionEventMarkerRow(lineNumber, stopWords, state.position, startCoordinateSystem, options);
 			if (workOffsetEvent) {
 				Object.assign(event, workOffsetEvent, { markerKind: "workOffset", tool: toolRange?.tool || "" });
 			} else if (notSimulated) {
@@ -3202,7 +3287,7 @@ function getPreviousToolRange(toolRanges, toolRange) {
 // The tool range at each block: by line as written, or the tool last called as
 // executed, so a subprogram's moves belong to the tool it is called with.
 // `startsHere` is set when the block calls a tool; `previous` is the one before.
-function makeToolReader(toolRanges, executed) {
+function makeToolReader(toolRanges, executed, options) {
 	let active;
 	let last;
 	const otherTools = new Map();
@@ -3215,7 +3300,7 @@ function makeToolReader(toolRanges, executed) {
 
 	// A tool called in another file: the program's own colour for it, if it has one.
 	function readExternalTool(codeLine, macroValues, macroAliases) {
-		const tool = findToolCall(codeLine, macroValues, macroAliases);
+		const tool = findToolCall(codeLine, macroValues, macroAliases, options);
 		if (!tool) return undefined;
 		const known = toolRanges.find(range => range.tool === tool) || otherTools.get(tool);
 		if (known) return known;
@@ -3398,6 +3483,8 @@ function describeNotSimulatedBlock(codeLine, options) {
 	const secondBlock = describeSecondBlock(codeLine, options);
 	if (!/[GgMm]/.test(codeLine)) return secondBlock;
 	const words = parseWords(codeLine);
+	const command = getMachineCommandWords(words, options)[0];
+	if (command) return { message: describeMachineCommand(formatMatchedWord({ word: command })), word: command, kind: "machineCommand" };
 	const found = getNotSimulatedOperation(words, options);
 	if (found) return { message: describeNotSimulated(found), word: found.match.word, operation: found.match.operation, kind: found.definition.notSimulated || "transform" };
 	return secondBlock;
@@ -3423,6 +3510,32 @@ function describeSecondBlock(codeLine, options = {}) {
 // FANUC/Haas-style ",R" corner rounding and ",C" chamfer between two moves.
 function isCornerWord(word) {
 	return word.letter === ",R" || word.letter === ",C";
+}
+
+function describeMachineCommand(code) {
+	return `${code} Machine command: recognised, but not simulated. KAIJU draws no motion for it and does not estimate its time.`;
+}
+
+// The turret position the machine's settings give after this command.
+function describeSetPosition(words, command, options) {
+	const word = words.find(item => item.setPosition);
+	if (!word || command.code !== options.positionAfterCode.code) return [];
+	const { machine, shift, unresolved } = word.setPosition;
+	const list = (values, sign) => Object.entries(values).map(([axis, value]) => `${axis.toUpperCase()} ${sign && value > 0 ? "+" : ""}${value}`).join(", ");
+	return [
+		...(Object.keys(machine).length ? [`The next move starts from machine ${list(machine)}, as set on the machine page.`] : []),
+		...(Object.keys(shift).length ? [`The next move starts shifted by ${list(shift, true)}, as set on the machine page.`] : []),
+		...unresolved.map(axis => `The ${axis} position after it couldn't be resolved, so that axis stays where it was.`)
+	];
+}
+
+// A listed G-code takes the whole block, so a motion code on it does nothing.
+// Returns the motion word and the command word, or undefined.
+function findMachineCommandMotion(codeLine, options) {
+	const words = parseWords(codeLine);
+	const command = getMachineCommandWords(words, options).find(word => word.letter === "G");
+	const word = command && words.find(item => Number.isFinite(getMotionCode([item], options)));
+	return word ? { command: `G${command.raw}`, motion: `G${word.raw}`, word } : undefined;
 }
 
 function describeNotSimulated(found, executionEntry) {
@@ -3646,6 +3759,11 @@ function makeMotionReportRow(lineNumber, motionCode, estimate, options, toolRang
 		rpmUsed: formatRpmUsed(estimate, humanFormat),
 		warnings: estimate.warnings || []
 	};
+}
+
+function hasCustomEventTime(code, options) {
+	const seconds = options && options.customEventTimes && options.customEventTimes[code];
+	return seconds !== undefined && Number.isFinite(Number(seconds)) && Number(seconds) >= 0;
 }
 
 function makeCustomEventTimeRows(words, options) {
@@ -4092,6 +4210,7 @@ module.exports = {
 	DEFAULT_ARC_RADIUS_TOLERANCE,
 	parseWords,
 	describeNotSimulatedBlock,
+	findMachineCommandMotion,
 	getCycleRepeatWordRanges,
 	estimateMotionAtLine,
 	advancePathWalk,

@@ -4,6 +4,7 @@ const { makeWebviewNonce } = require("../MetaWebviewSecurity");
 const path = require("path");
 const vscode = require("vscode");
 const { TOOL_COLORS, getToolRanges } = require("../MetaToolModel");
+const { getMachineModeForDocument, onDidChangeMachineMode } = require("../MetaMachineMode");
 const { buildLabelItems } = require("../kaijuRangefinder");
 const { areToolDecorationsEnabled, getWarpaintOptions } = require("./options");
 
@@ -29,6 +30,7 @@ function registerKaijuWarpaint(context) {
 			await addActiveSelectionAsWarpaintSection();
 		}),
 		vscode.window.onDidChangeActiveTextEditor(scheduleUpdate),
+		onDidChangeMachineMode(scheduleUpdate),
 		vscode.window.onDidChangeVisibleTextEditors(scheduleUpdate),
 		vscode.workspace.onDidChangeTextDocument(event => {
 			if (vscode.window.visibleTextEditors.some(editor => editor.document === event.document)) {
@@ -382,7 +384,7 @@ function updateWarpaintDecorations(editor) {
 	const options = getWarpaintOptions(editor.document);
 
 	const toolRanges = areToolDecorationsEnabled(editor.document) && options.markerCompositorEnabled
-		? getToolRanges(editor.document)
+		? getToolRanges(editor.document, getMachineModeForDocument(editor.document).motionOptions)
 		: [];
 
 	if (!options.enabled && !toolRanges.length) {

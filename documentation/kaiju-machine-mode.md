@@ -84,6 +84,19 @@ read it from the motion options.
 **Lowest tool change Z** (`toolChangeZ`, Machine tab) is a signed work Z in
 program units, or null (empty) for no check. Alert consumes it.
 
+**Codes that aren't moves** (`nonMotionCodes`, Machine tab, under **Tailstock and machine commands**) is text such as
+`G325, M25`; missing or empty means none. `MetaMachineCommands` owns the format.
+Saving and importing refuse an entry that isn't a G or M code, is bound on
+Controls or Cycles, or has a fixed meaning. A stored list that is invalid stays
+editable, makes that machine unavailable, and doesn't stop other machines saving.
+
+**Turret position after a code** is optional, for one listed G-code (`afterCode`).
+`afterX`/`afterY`/`afterZ` are G53 positions in the machine's X convention and
+`afterU`/`afterV`/`afterW` shift X/Y/Z; null leaves the axis. `afterXWord` and so
+on name a word on the block that gives the value instead, with the number as the
+fallback when the word is missing. X with U, Y with V, or Z with W is refused.
+These are validated and read with the list above.
+
 **Rapid rate units** (`rapidRateUnits`, Timing tab) is `program` (the
 default: the program's units per minute), `mm` or `inch`; fixed units are
 converted for `G20`/`G21` programs.

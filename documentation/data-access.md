@@ -81,6 +81,21 @@ identify those slots, even when a profile changes the authored selector word.
 Dialect operation definitions carry the target `coordinateSystem`; consumers
 must not derive frame identity by subtracting a number from the authored G word.
 
+A machine's `nonMotionCodes` (in `motionOptions`) reach every walker through
+`MetaMachineCommands`. A listed G-code takes its whole block: no word on it sets
+position, tool, speed, feed or modal state. A listed M-code changes nothing.
+`analyzeVisionRange` returns one event row per executed command, in order, before
+any move on the same line: `markerKind: "machineCommand"`, the unchanged
+`position`, `executionIndex` (with a trace), one-based `lineNumber`, and
+`machineCommand: { code, words: [{ letter, value, raw }] }`. Values are evaluated
+at that occurrence; `value` is null when unresolved, or when the word reads a
+macro Trace assumed to be zero. A macro calculated from an assumed one keeps its
+calculated value. The block's other words (without N) belong to its first listed
+G-code, or without one to each listed M-code.
+`motionOptions.positionAfterCode` can change the position after one listed G-code.
+That makes no row: the event keeps the position before it, and the next move
+starts from the new one.
+
 `analyzeVisionRange` returns programmed work-offset writes as non-motion event
 rows with `markerKind: "workOffset"`. Follow `warnings` for skipped writes.
 Geometry and timing already include successfully applied writes in execution
@@ -176,7 +191,7 @@ presentation.
 
 - Use `getProgramSections(document, keepLines)` from `MetaProgramSections` for N
   sections and tool groups; don't rescan for N labels to outline a program.
-- Use `getToolRanges(document)` and `TOOL_COLORS` from `MetaToolModel`; tool
+- Use `getToolRanges(document, motionOptions)` and `TOOL_COLORS` from `MetaToolModel`; tool
   expressions already use the shared macro engine.
 - Use `MetaHumanFormat` only after calculation. Formatting must never feed back
   into geometry, timing, comparisons, or state keys.

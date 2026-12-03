@@ -9,6 +9,8 @@ const {
 	setMacroValue
 } = require("./MetaMacroEngine");
 
+const { lineHasMachineCommandGCode } = require("./MetaMachineCommands");
+
 const TOOL_COLORS = [
 	"#8f4f4f",
 	"#5f7d59",
@@ -28,7 +30,9 @@ const TOOL_COLORS = [
 	"#646b82"
 ];
 
-function getToolRanges(document) {
+// `options` are the machine's motion options: T on one of the machine's own
+// command blocks is a parameter, not a tool.
+function getToolRanges(document, options) {
 	const toolCalls = [];
 	const toolColorIndexes = new Map();
 	const macroValues = new Map();
@@ -36,7 +40,7 @@ function getToolRanges(document) {
 
 	for (let lineNumber = 0; lineNumber < document.lineCount; lineNumber++) {
 		const codeLine = maskProtectedRanges(document.lineAt(lineNumber).text);
-		const tool = findToolCall(codeLine, macroValues, macroAliases);
+		const tool = findToolCall(codeLine, macroValues, macroAliases, options);
 
 		if (tool) {
 			if (!toolColorIndexes.has(tool)) {
@@ -67,12 +71,12 @@ function getToolRanges(document) {
 
 const MACRO_CALL = /G\s*0*6(?:5|6(?:\.1)?)(?![\d.])/i;
 
-function findToolCall(codeLine, macroValues, macroAliases) {
+function findToolCall(codeLine, macroValues, macroAliases, options) {
 	const match = /\bT\s*/i.exec(codeLine);
 	// T in a macro call is an argument.
 	if (!match || MACRO_CALL.test(codeLine.slice(0, match.index))) return "";
 	const token = readNumericValueToken(codeLine, match.index + match[0].length);
-	if (!token) return "";
+	if (!token || lineHasMachineCommandGCode(codeLine, options, macroValues, macroAliases)) return "";
 	// Preserve the existing four-digit literal tool convention.
 	const toolText = /^\d/.test(token.text) ? token.text.match(/^\d{1,4}/)[0] : token.text;
 	const toolCode = resolveToolCode(toolText, macroValues, macroAliases);

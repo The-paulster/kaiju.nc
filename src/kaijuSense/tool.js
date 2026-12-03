@@ -3,6 +3,7 @@
 const vscode = require("vscode");
 const { areToolDecorationsEnabled, getWarpaintOptions } = require("../kaijuWarpaint/options");
 const { TOOL_COLORS, getToolRanges } = require("../MetaToolModel");
+const { getMachineModeForDocument, onDidChangeMachineMode } = require("../MetaMachineMode");
 
 function registerKaijuSenseTool(context) {
 	const decorationTypes = TOOL_COLORS.map(color => {
@@ -27,6 +28,7 @@ function registerKaijuSenseTool(context) {
 
 	context.subscriptions.push(
 		vscode.window.onDidChangeActiveTextEditor(scheduleUpdate),
+		onDidChangeMachineMode(scheduleUpdate),
 		vscode.window.onDidChangeVisibleTextEditors(scheduleUpdate),
 		vscode.workspace.onDidChangeTextDocument(event => {
 			if (vscode.window.visibleTextEditors.some(editor => editor.document === event.document)) {
@@ -65,7 +67,7 @@ function updateToolDecorations(editor, decorationTypes) {
 		&& getWarpaintOptions(editor.document).markerCompositorEnabled;
 
 	if (canShowToolDecorations) {
-		for (const range of getToolRanges(editor.document)) {
+		for (const range of getToolRanges(editor.document, getMachineModeForDocument(editor.document).motionOptions)) {
 			for (let lineNumber = range.startLine; lineNumber <= range.endLine; lineNumber++) {
 				const decoration = {
 					range: new vscode.Range(lineNumber, 0, lineNumber, 0)

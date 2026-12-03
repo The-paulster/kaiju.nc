@@ -3,6 +3,7 @@
 const vscode = require("vscode");
 const { randomBytes } = require("crypto");
 const { getBuiltInGCodeDialectProfiles } = require("../MetaGCodeDialect");
+const { AFTER_DEFAULTS, AFTER_NUMBER_KEYS } = require("../MetaMachineCommands");
 const { getCannedCycle } = require("../MetaCannedCycles");
 const { getBindingTableData, BINDING_TABLE_STYLES, renderBindingTablePanes, bindingTableClient } = require("./bindingTable");
 const {
@@ -100,6 +101,7 @@ input[type=checkbox] { width:auto; } textarea { resize:vertical; }
 .choice.selected { outline:1px solid var(--vscode-focusBorder); }
 .choice small { display:block; color:var(--vscode-descriptionForeground); margin-top:3px; }
 .field { display:grid; grid-template-columns:190px minmax(0,1fr); gap:10px; align-items:center; margin:8px 0; }
+.pairs { display:grid; grid-template-columns:1fr 1fr; gap:0 16px; } .pairs .field { grid-template-columns:90px minmax(0,1fr); }
 .help { color:var(--vscode-descriptionForeground); font-size:.92em; line-height:1.5; }
 .tabs { display:flex; gap:6px; margin:14px 0 10px; border-bottom:1px solid var(--vscode-panel-border); padding-bottom:8px; }
 .timing-row { display:grid; grid-template-columns:minmax(70px,120px) minmax(80px,150px) auto; gap:8px; margin:6px 0; align-items:center; }
@@ -151,6 +153,14 @@ ${BINDING_TABLE_STYLES}
 <h2>Tool change</h2>
 <div class="field"><label for="toolChangeZ">Lowest tool change Z</label><input id="toolChangeZ" type="number" step="any" placeholder="Not checked" aria-describedby="toolChangeZHelp"></div>
 <p id="toolChangeZHelp" class="help">Alert warns when a tool change happens below this Z. Enter it in work coordinates (the active G54 to G59), in program units. Leave it empty for no check. Turn the warning on and off in KAIJU Quick Toggles.</p>
+<h2>Tailstock and machine commands</h2>
+<div class="field"><label for="nonMotionCodes">Codes that aren't moves</label><input id="nonMotionCodes" maxlength="1000" placeholder="None" aria-describedby="nonMotionCodesHelp"></div>
+<p id="nonMotionCodesHelp" class="help">The codes this machine's builder added, such as tailstock commands, separated by commas. Take them from this machine's own manual: the same code can mean something else on another machine. Every word on a block with a listed G-code is a parameter: it moves no axis and changes no tool, speed, feed or mode. A listed M-code is only reported; a move on its line still runs. A code bound on Controls or Cycles can't be listed.</p>
+<h3>Turret position after a code</h3>
+<div class="field"><label for="afterCode">Code</label><input id="afterCode" maxlength="20" placeholder="None" aria-describedby="afterCodeHelp"></div>
+<div class="pairs">${["X", "Y", "Z", "U", "V", "W"].map(axis => `<div class="field"><label for="after${axis}">${axis}</label><input id="after${axis}" type="number" step="any" placeholder="Unchanged"></div>
+<div class="field"><label for="after${axis}Word">${axis} from word</label><input id="after${axis}Word" maxlength="1" placeholder="None"></div>`).join("\n")}</div>
+<p id="afterCodeHelp" class="help">Optional, for one listed G-code that leaves the turret somewhere else, such as one that fetches the tailstock. KAIJU draws no move for it; the next move starts from here. X, Y and Z are machine positions (G53); U, V and W shift X, Y and Z from where they were. Leave a box empty to keep that axis. A letter takes the value from that word on the block instead: V beside X uses the block's V as X. The number is used when the block doesn't have that word.</p>
 <h2>Startup modes</h2>
 <div class="field"><label for="startupFeedMode">Feed mode</label><select id="startupFeedMode"><option value="machine">Machine type default</option><option value="perMinute">Feed per minute</option><option value="perRev">Feed per revolution</option></select></div>
 <div class="field"><label for="startupPlane">Arc plane</label><select id="startupPlane"><option value="xy">X-Y</option><option value="xz">X-Z</option><option value="yz">Y-Z</option></select></div>
@@ -202,7 +212,7 @@ const byId = id => document.getElementById(id);
 const copy = value => JSON.parse(JSON.stringify(value));
 let profiles = copy(initial.profiles), selectedId = initial.currentId, defaultId = initial.defaultId, currentId = initial.currentId;
 let dirty = false, busy = false;
-const keys = ['label','shortName','control','source','description','peckClearance','chipBreakRetract','toolChangeZ','semicolonMode','emptyMacros','subprogramNumbers','m97LocalCall','rapidRateUnits','machineMode','gCodeDialectId','rapidRate','toolChangeSeconds','extraStationSeconds','cAxisCoordinates','cAxisResetOnDisable','requiresSemicolons','requiresPercentDelimiters','cssSurfaceSpeedUnit','maxSpindleRpm','cAxisTravel','rotaryFeedRule','rotaryFeedScale','startupFeedMode','startupPlane','startupDistanceMode','startupSpindleMode','turretStationCount','turretIndexing','rapidX','rapidY','rapidZ','rapidC'];
+const keys = ['label','shortName','control','source','description','peckClearance','chipBreakRetract','toolChangeZ','nonMotionCodes',${Object.keys(AFTER_DEFAULTS).map(key => `'${key}'`).join(",")},'semicolonMode','emptyMacros','subprogramNumbers','m97LocalCall','rapidRateUnits','machineMode','gCodeDialectId','rapidRate','toolChangeSeconds','extraStationSeconds','cAxisCoordinates','cAxisResetOnDisable','requiresSemicolons','requiresPercentDelimiters','cssSurfaceSpeedUnit','maxSpindleRpm','cAxisTravel','rotaryFeedRule','rotaryFeedScale','startupFeedMode','startupPlane','startupDistanceMode','startupSpindleMode','turretStationCount','turretIndexing','rapidX','rapidY','rapidZ','rapidC'];
 const axisKeys = { rapidX: 'x', rapidY: 'y', rapidZ: 'z', rapidC: 'c' };
 const shiftKeys = { workShiftX: 'x', workShiftY: 'y', workShiftZ: 'z' };
 keys.push(...Object.keys(shiftKeys));
@@ -211,7 +221,7 @@ for (const code of ['G54','G55','G56','G57','G58','G59']) for (const axis of ['x
 const checkboxes = new Set(['cAxisResetOnDisable','requiresSemicolons','requiresPercentDelimiters','m97LocalCall']);
 const numeric = new Set(['rapidRate','toolChangeSeconds','extraStationSeconds','maxSpindleRpm','rotaryFeedScale','turretStationCount','peckClearance','chipBreakRetract']);
 // Numbers that may be empty.
-const optionalNumeric = new Set(['toolChangeZ']);
+const optionalNumeric = new Set(['toolChangeZ',${AFTER_NUMBER_KEYS.map(key => `'${key}'`).join(",")}]);
 const timingDrafts = new Map();
 const selected = () => profiles.find(profile => profile.id === selectedId) || profiles[0];
 function option(select, value, label) { const node = document.createElement('option'); node.value = value; node.textContent = label; select.append(node); }

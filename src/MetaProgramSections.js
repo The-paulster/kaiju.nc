@@ -2,6 +2,7 @@
 // Sticky Scroll symbols and the N map. Control flow belongs to
 // MetaExecutionTrace and tool identity to MetaToolModel.
 const { readProgramFlow } = require("./MetaExecutionTrace");
+const { getMachineModeForDocument } = require("./MetaMachineMode");
 const { getToolRanges } = require("./MetaToolModel");
 const { getCommentRanges } = require("./MetaTextRanges");
 
@@ -59,7 +60,7 @@ function getShownLabels(document, flow, toolGroups, keepLines) {
 function getToolGroups(document, flow, lastLine) {
 	const labelLines = new Set(flow.labels.map(label => label.lineNumber));
 	const groups = [];
-	for (const range of getToolRanges(document)) {
+	for (const range of getToolRanges(document, getMachineModeForDocument(document).motionOptions)) {
 		const program = flow.programs.findLast(item => item.startLine <= range.startLine);
 		const last = groups[groups.length - 1];
 		const previous = last && last.lineNumber >= program.startLine ? last : undefined;
