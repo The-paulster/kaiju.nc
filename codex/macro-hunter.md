@@ -34,7 +34,7 @@ the program; choose occurrence 1 to go back to the default.
 
 ## What an occurrence contains
 
-The table has **Macro**, **Value**, and **Name** columns. It shows the full
+The table has **Macro**, **Value**, **Change**, and **Name** columns. It shows the full
 resolved macro state after the selected occurrence, not just variables
 assigned on that line. An unchanged value can therefore still appear. The
 Name column uses the program's header names from [KAIJU Alias](alias.md)
@@ -44,6 +44,11 @@ Rows with the most recently read or assigned macros appear first. Compared
 with the **previous occurrence of this same source line**, a higher value is
 green and a lower value is red. An unchanged value has no change colour. The
 first occurrence has no earlier occurrence on that line to compare with.
+
+**Change** is different: it compares with the **line executed just before this
+one**, so it shows what this line itself did, such as `+1` or `-7.5`. It's empty
+when this line left the macro alone, and says *new* when the macro had no value
+before.
 
 For example:
 

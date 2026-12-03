@@ -48,7 +48,7 @@ test("Macro History webview exposes pinning and all-occurrence values", () => {
 	assert.match(html, /value-increased/);
 	assert.match(html, /value-decreased/);
 	assert.match(html, /value-increased code.*!important/);
-	assert.match(html, /<th title="Most recently read or assigned first">Macro<\/th><th class="value-column">Value<\/th><th>Name<\/th>/);
+	assert.match(html, /<th title="Most recently read or assigned first">Macro<\/th><th class="value-column" title="Green or red: [^"]*previous occurrence of this line">Value<\/th><th class="value-column" title="Change since the line executed just before this one">Change<\/th><th>Name<\/th>/);
 	assert.doesNotMatch(html, /⚠/);
 	assert.match(html, /across all occurrences/);
 	assert.match(html, /Content-Security-Policy[^>]*default-src 'none'[^>]*script-src 'nonce-([A-Za-z0-9_-]+)'/);
@@ -110,4 +110,26 @@ test("the Macro Hunter page shows a chosen occurrence of its line, keeping the o
 	for (const other of [{ lineNumber: 1 }, { version: 2 }, { documentUri: "other.nc" }]) receive({ ...choice, occurrence: 2, ...other });
 	assert.equal(shown(), 1);
 	assert.deepEqual(posted, [], "nothing is sent back");
+});
+
+test("the Change column compares with the line executed just before", () => {
+	const script = /<script[^>]*>([\s\S]*?)<\/script>/.exec(renderMacroHistoryHtml())[1];
+	const element = () => ({ innerHTML: "", addEventListener() {}, querySelector: element, querySelectorAll: () => [], style: {} });
+	const elements = { toolbar: element(), content: element() };
+	let receive;
+	vm.runInNewContext(script, {
+		document: { getElementById: id => elements[id] },
+		window: { addEventListener: (type, listener) => { receive = data => listener({ data }); } },
+		requestAnimationFrame() {},
+		acquireVsCodeApi: () => ({ postMessage() {} })
+	});
+	const changes = (source, lineNumber) => {
+		receive({ type: "state", documentUri: "page.nc", version: 1, selectedOccurrence: 0, ...buildMacroHistoryPayload(makeDocument(source, { uri: "page.nc" }), lineNumber) });
+		return Object.fromEntries([...elements.content.innerHTML.matchAll(/data-macro="(.*?)".*?<\/td><td.*?<\/td><td class="value-column"><code>(.*?)<\/code>/g)].map(match => [match[1], match[2]]));
+	};
+	const source = "#1=5\n#2=#1\n#1=#1-7.5\n#1=#1+0.1\nG0 X#1\nM30";
+	assert.deepEqual(changes(source, 0), { "#1": "new" });
+	assert.deepEqual(changes(source, 2), { "#1": "-7.5", "#2": "" });
+	assert.deepEqual(changes(source, 3), { "#1": "+0.1", "#2": "" });
+	assert.deepEqual(changes(source, 4), { "#1": "", "#2": "" }, "an earlier line made the change");
 });
