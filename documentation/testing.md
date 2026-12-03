@@ -38,6 +38,8 @@ Some suites deserve a note:
   `skip-moves.test.js` covers G31, and touches in its comment, in every motion consumer.
 - `reference-returns.test.js` covers G27 to G30 and the machine's reference positions, and
   G50/G92 position setting; its cases follow the Mitsubishi manuals' descriptions.
+- `usable-macros.test.js` covers a machine's macro list and Alert's check of it, for named
+  and indirect macros.
 - `quick-toggles.test.js` also checks that the Codex page lists every toggle in the menu.
 - `vision-link.test.js` checks which run of its line each move is, what the caret
   marks, and stepping through overlapping moves by clicking, in the page and the panel.

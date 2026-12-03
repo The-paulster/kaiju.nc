@@ -11,6 +11,7 @@ const {
 } = require("./MetaGCodeDialect");
 const { MACHINE_FILE_FORMAT, getMachinePreset } = require("./MetaMachinePresets");
 const { AFTER_DEFAULTS, normalizeAfterCode, getAfterCodeOptions, parseMachineCommandCodes, checkMachineCommandCodes } = require("./MetaMachineCommands");
+const { parseMacroRanges, formatMacroRanges } = require("./MetaMacroEngine");
 const { maskProtectedRanges } = require("./MetaTextRanges");
 
 const MACHINE_MODE_PROFILES = {
@@ -61,6 +62,8 @@ const GENERIC_MACHINE_PROFILE = Object.freeze({
 	peckClearance: 1, chipBreakRetract: 0.5,
 	// The lowest work Z (program units) for a tool change; null is not set.
 	toolChangeZ: null,
+	// The macros a program can use, such as "1-33, 100-199, 1001-"; empty is not checked.
+	usableMacros: "",
 	// M98 P31000: program O31000, or (older FANUC) O1000 three times. And
 	// whether M97 P calls an N number in the same program (Haas).
 	subprogramNumbers: "program", m97LocalCall: false,
@@ -146,6 +149,8 @@ function normalizeMachineProfiles(value, { validateGCodeProfiles = true } = {}) 
 		}
 		profile.toolChangeZ = raw.toolChangeZ === undefined ? null : raw.toolChangeZ;
 		if (profile.toolChangeZ !== null && (typeof profile.toolChangeZ !== "number" || !Number.isFinite(profile.toolChangeZ))) throw new Error("Tool change Z must be a number or blank.");
+		if (typeof raw.usableMacros === "string" && raw.usableMacros.length > 1000) throw new Error("Usable macros can be at most 1000 characters.");
+		profile.usableMacros = formatMacroRanges(parseMacroRanges(raw.usableMacros, { strict: true }));
 		if (!Number.isSafeInteger(profile.turretStationCount)) throw new Error("Turret station count must be a whole number.");
 		if (profile.rotaryFeedRule === "scaledDegrees" && profile.rotaryFeedScale <= 0) throw new Error("Angular feed scale must be greater than zero.");
 		if (raw.rapidRates !== undefined && (!raw.rapidRates || typeof raw.rapidRates !== "object" || Array.isArray(raw.rapidRates))) throw new Error("Rapid rates must contain axis rates.");

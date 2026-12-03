@@ -49,7 +49,7 @@ Stages are in intended order. Sizes: **S** small, **M** medium, **L** large.
 
 ## 4. Usable macros per machine
 
-- [ ] List which macros can be used as variables, in the machine profile (M)
+- [x] List which macros can be used as variables, in the machine profile (M)
   - Format: `1-33, 100-199, 500-999, 1001-`
   - Alert warns about macros outside the list.
   - Blank means no check.

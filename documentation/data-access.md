@@ -16,6 +16,8 @@ This is source inspection, not proof of runtime assignment or call semantics.
 
 | Need | Import | Contract |
 | --- | --- | --- |
+| Find macros outside a machine's list | `inspectUnlistedMacros` from `MetaMacroInspection` | Takes `{ ranges, semicolonComments }` and returns the same items, for macros the program names. |
+| Read a macro list | `parseMacroRanges`, `isMacroInRanges`, `formatMacroRanges` from `MetaMacroEngine` | `"1-33, 1001-"` as `[{ start, end }]`, `end` being `Infinity` when open. Unreadable parts are skipped, or throw with `strict`. `isMacroInRanges` is `undefined` for a macro name without a number. |
 | Ignore comments and angle-bracket text | `maskProtectedRanges` from `MetaTextRanges` | Returns text of identical length with protected characters replaced by spaces. Source offsets remain valid. |
 | Inspect protected spans | `getCommentRanges`, `getAngleBracketRanges`, `isInsideRange` from `MetaTextRanges` | Inclusive `{ start, end }` offsets into the original line. |
 | Find assignments | `findMacroAssignments` from `MetaMacroEngine` | Returns normalized macro name plus the unevaluated value expression. |

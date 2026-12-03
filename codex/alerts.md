@@ -127,6 +127,29 @@ Set `kaijuNC.alerts.orphanAlerts.enabled` to false in Settings to change the
 default for files without an override; explicit file choices take precedence.
 The check shares Orphan Killer's ignored-macro ranges (default `1001-`).
 
+### Macros this machine can't use
+
+List the macros your programs can use on the machine page's **Machine** tab, under
+**Usable macros**:
+
+```text
+1-33, 100-199, 500-999, 1001-
+```
+
+Any other macro gets a yellow caution at its first use: "#250 isn't in the usable
+macros of Lathe 3: 1-33, 100-199, 500-999, 1001-. It is used on 2 other lines."
+
+- Setting a macro and reading it both count. A name counts as its number.
+- Separate numbers and ranges with commas. `1001-` is 1001 and up.
+- System variables such as `#5221` are checked too, so list the ones you use.
+- `#[#1]` is checked as the program runs, on lines that run and where KAIJU knows `#1`.
+- `#0` and text in comments aren't checked, and neither are subprograms in other files
+  until you open them.
+
+Which macros a control has depends on its options, so take the list from the
+machine's own manual. KAIJU doesn't fill it in, and with no list nothing is checked.
+Turn the caution off with `kaijuNC.alerts.usableMacros.enabled`.
+
 ### Unbalanced brackets and parentheses
 
 Every `[` and `(` needs its own closer on the same line, and every `]` and `)`

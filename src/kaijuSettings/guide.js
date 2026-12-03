@@ -84,6 +84,11 @@ const GUIDE = {
 		summary: "Warns when a tool change runs below the machine's lowest tool change Z, following the program's jumps, loops and branches. Set that Z on the machine page's Machine tab; until then nothing is checked. Switch it quickly from Quick Toggles.",
 		example: "(Lowest tool change Z: 100)\nG00 Z2.\nT0202   →  Tool change at Z2, below this machine's lowest tool change Z of 100."
 	},
+	"kaijuNC.alerts.usableMacros.enabled": {
+		title: "Macro this machine can't use",
+		summary: "Warns when a program sets or reads a macro outside the machine's usable macros. Enter those on the machine page's Machine tab; until then nothing is checked.",
+		example: "(Usable macros: 1-33, 100-199, 500-999, 1001-)\n#250=1.   →  #250 isn't in the usable macros of your machine."
+	},
 	"kaijuNC.alerts.notSimulated.enabled": {
 		title: "Recognised but not simulated", core: true,
 		summary: "A gentle note on blocks KAIJU knows but doesn't draw or time yet, such as lathe G71/G76 cycles, G68 rotation or a ,R/,C corner that can't be applied, and a warning on a G65 call whose program can't be found, so a Vision path or Chronoblade time is never mistaken for complete.",
