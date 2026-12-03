@@ -1,4 +1,4 @@
-// Role: numbers and macro expressions as Compass writes them. Whatever was typed goes
+// Role: numbers and macro expressions as Coil writes them. Whatever was typed goes
 // out as typed; sums and products of it stay short. Macro values come from the caller.
 
 // A term is a plain number { value }, or a macro expression { base, level, factor, plus,
@@ -45,6 +45,11 @@ function formatNumber(value, places = 3) {
 	const text = value.toFixed(places).replace(/0+$/, "");
 	return text === "-0." ? "0." : text;
 }
+
+// Feeds go from F2000. down to F0.0005 per revolution, so small ones keep three digits.
+const MOST_FEED_PLACES = 6;
+const formatFeed = (value, places) => formatNumber(value, Math.min(MOST_FEED_PLACES, Math.max(places, 2 - Math.floor(Math.log10(Math.abs(value))))));
+const formatTypedFeed = value => formatNumber(value, MOST_FEED_PLACES);
 
 // Factors keep more digits than positions: they get multiplied.
 function precise(value) {
@@ -131,6 +136,9 @@ function call(name, term) {
 	return isNum(term) ? num(Math.abs(value) < 1e-12 ? 0 : value) : symbol(`${name}[${show(term)}]`, value);
 }
 
+// The feed's word: as typed, or a worked-out one with at least `places`.
+const feedWord = (term, places) => isNum(term) ? `F${places === undefined ? formatTypedFeed(term.value) : formatFeed(term.value, places)}` : word("F", term);
+
 // A word such as X-12.5 or X[#501/2.].
 function word(letter, term, places) {
 	if (isNum(term)) return letter + formatNumber(term.value, places);
@@ -139,4 +147,4 @@ function word(letter, term, places) {
 	return `${letter}${isNegative(term) ? "-" : ""}${level === 2 ? text : `[${text}]`}`;
 }
 
-module.exports = { num, isNum, symbol, typed, formatNumber, precise, show, scale, add, subtract, multiply, divide, call, word };
+module.exports = { num, isNum, symbol, typed, formatNumber, formatFeed, formatTypedFeed, precise, show, scale, add, subtract, multiply, divide, call, word, feedWord };

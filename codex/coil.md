@@ -1,8 +1,8 @@
-# Compass
+# Coil
 
 [Back to KAIJU Codex](README.md)
 
-KAIJU Compass draws a circle, arc, helix or spiral, and writes the code for it. It
+KAIJU Coil draws a circle, arc, helix or spiral, and writes the code for it. It
 works on the line the caret is on, so it can also change an arc that is already
 in the program.
 
@@ -10,7 +10,7 @@ Check the code before you run it, as you would your own.
 
 ## Quick start
 
-1. Open Compass from its icon in the activity bar, right-click **KAIJU Edit**, or the
+1. Open Coil from its icon in the activity bar, right-click **KAIJU Edit**, or the
    Command Palette. Drag it into another sidebar if you prefer it there.
 2. Put the caret on an arc to change it, or where a new shape should go.
 3. Type values, or drag the circles in the drawing.
@@ -24,7 +24,7 @@ the drawing; point at a line of it to see that move.
 Every field takes a number, a macro or an expression: `30`, `#501`, `#501/2.`,
 `[#501-#502]*.5`. The present value of a macro is shown beside it.
 
-- Values in *italics* are worked out. Type in one to set it; Compass then lets go of
+- Values in *italics* are worked out. Type in one to set it; Coil then lets go of
   another to make it fit, and says which.
 - Click an arc value's name to set it or let go of it.
 - The arrow keys change a number. Hold **Shift** for bigger steps.
@@ -80,7 +80,7 @@ the number of turns, or a ramp angle.
 | **Feed at the wall** | The feed you type is the cutter's edge at the wall; the tool centre's feed is worked out |
 | **Loop** | A macro of your own. The turns become a `WHILE` loop that counts with it, so macros in the depth can change how many turns there are. Blank writes each turn. |
 
-Compass doesn't add macros of its own. It tells you if the Loop macro is used
+Coil doesn't add macros of its own. It tells you if the Loop macro is used
 elsewhere or isn't in your machine's usable macros.
 
 The code goes in a block:
@@ -97,20 +97,30 @@ G3 Z-8. I-9. J0.
 G3 Z-10. I-9. J0.
 G3 I-9. J0.
 G3 X0. Y0. I-4.5 J0.
+G0 F500.
 (KAIJU END)
 ```
 
+The last line puts back the G code and feed the program had, so lines after it that go
+without them do what they did. The plane and `G90`/`G91` are put back too.
+
 Put the caret anywhere in it to change its values. If you edited the lines by hand,
-Compass says they no longer match and leaves them until you click **Write it
+Coil says they no longer match and leaves them until you click **Write it
 again**. Keep the two comments if you want to come back to it.
 
 ## What to keep in mind
 
 - The start is where the program leaves the tool. Where that isn't known, such as at the
-  top of a program, Compass says so.
+  top of a program, Coil says so.
 - The tool feeds straight down at the centre: to the top for a helix, to the depth for a
   circle or spiral. Add your own retract after it.
+- Coil warns when the rapid to the centre is below the top, when the next line goes sideways
+  from the bottom, when an arc after it no longer fits, and when `G68` or another turned
+  coordinate system is on.
+- It writes nothing inside a drilling cycle, after the end of the program, or over the
+  next lines' G code. Circles, helixes and spirals are the path of the tool's centre, so
+  they aren't written while `G41` or `G42` is on.
 - A hole more than twice the tool's diameter leaves a core; a note says how big.
 - A loop line shows the pass chosen in [Sense](sense.md).
-- Compass doesn't write code for polar or cylindrical interpolation, absolute arc
-  centres, or new shapes under inverse time feed.
+- Coil doesn't write code for polar or cylindrical interpolation, polar coordinates (`G16`),
+  absolute arc centres, or new shapes under inverse time feed.

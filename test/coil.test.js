@@ -1,4 +1,4 @@
-// Compass in a program: what it reads at a line, what changes there do, the lines it
+// Coil in a program: what it reads at a line, what changes there do, the lines it
 // writes, reading its own blocks back, and the sidebar view.
 const test = require("node:test");
 const assert = require("node:assert/strict");
@@ -12,12 +12,12 @@ const { analyzeVisionRange } = require("../src/MetaMotionEngine");
 const { buildExecutionTrace, getExecutionTrace, scheduleExecutionTrace } = require("../src/MetaExecutionTrace");
 const { inspectOrphanMacros } = require("../src/MetaMacroInspection");
 const { buildAliasEntries } = require("../src/MetaMacroEngine");
-const { readProgram } = require("../src/kaijuCompass/reader");
-const { createSession } = require("../src/kaijuCompass/session");
-const { replaceWords } = require("../src/kaijuCompass/lines");
+const { readProgram } = require("../src/kaijuCoil/reader");
+const { createSession } = require("../src/kaijuCoil/session");
+const { replaceWords } = require("../src/kaijuCoil/lines");
 const { selectOccurrence } = require("../src/kaijuSense/occurrence");
-const { renderCompassHtml } = require("../src/kaijuCompass/page");
-const { registerKaijuCompass } = require("../src/kaijuCompass");
+const { renderCoilHtml } = require("../src/kaijuCoil/page");
+const { registerKaijuCoil } = require("../src/kaijuCoil");
 const { parseWords } = require("../src/MetaMotionEngine");
 const { compileMachineCodes, G_CODE_OPERATIONS } = require("../src/MetaGCodeDialect");
 
@@ -402,7 +402,7 @@ test("a helix takes macros and expressions in its fields, and only those", () =>
 	assert.deepEqual(p.code(), [
 		"(KAIJU HELIX CCW X0. Y0. D#501 T#502 TOP0. BOTTOM-10. PITCH#503 F500. LOOP#100)", "G0 X0. Y0.", "G1 Z0. F500.",
 		"G3 X[[#501-#502]/2.] Y0. I[[#501-#502]/4.] J0. F[[#501-#502]/#501*500.]", "#100=0.", "WHILE[#100LT[FUP[10./ABS[#503]]]]DO1", "#100=#100+1.",
-		"G3 Z-[#100/FUP[10./ABS[#503]]*10.] I-[[#501-#502]/2.] J0.", "END1", "G3 I-[[#501-#502]/2.] J0.", "G3 X0. Y0. I-[[#501-#502]/4.] J0.", "(KAIJU END)"
+		"G3 Z-[#100/FUP[10./ABS[#503]]*10.] I-[[#501-#502]/2.] J0.", "END1", "G3 I-[[#501-#502]/2.] J0.", "G3 X0. Y0. I-[[#501-#502]/4.] J0.", "G0 F500.", "(KAIJU END)"
 	].map(line => line.replaceAll("500.", getField(model, "feed").text)));
 	assert.equal(p.written().split("\n")[16].slice(0, 12), "(KAIJU HELIX", "it goes on the blank line");
 	model = p.type("loop", "#501");
@@ -429,7 +429,7 @@ test("sizes that can't be cut are refused, with a way out", () => {
 	refused("bottom", "5", /Final Z has to be below the top/);
 	refused("feed", "#777", /#777 has no value here/);
 	refused("centreU", "abc", /Centre X needs a number, a macro or an expression/);
-	refused("pitch", "0.001", /more than Compass writes/);
+	refused("pitch", "0.001", /more than Coil writes/);
 	p.type("bottom", "5");
 	const index = p.view().notes.findIndex(note => note.button === "Swap them");
 	assert.equal(p.send("fix", { index }).canApply, true);
@@ -627,9 +627,270 @@ test("on a lathe a macro end follows as a diameter", () => {
 	}
 });
 
-// ---- Where Compass doesn't write
+// ---- Where Coil doesn't write
 
-test("what Compass can't write is left alone, and says why", () => {
+// ---- What is around it
+
+// Every move after the written code, as the whole program runs.
+function getMovesAfter(source, from) {
+	return getMoves(source).filter(move => move.lineNumber >= from).map(move => [move.motionCode, ...["x", "y", "z"].filter(axis => Math.abs(move.end[axis] - move.start[axis]) > 1e-6).map(axis => axis + move.end[axis].toFixed(3))].join(" "));
+}
+const getRates = (source, from) => getMoves(source).filter(move => move.lineNumber >= from && move.motionCode && Number.isFinite(move.timeSeconds)).map(move => (move.distance / move.timeSeconds * 60).toFixed(1));
+
+test("what comes after a block keeps its G code, feed, plane and mode", () => {
+	const heads = ["G1 X10. F100.", "G0 X10.", "G1 X10. F#504", "G91 G1 X10. F100.", "G1 X10. F100.\nG18"];
+	for (const head of heads) for (const shape of ["circle", "helix", "spiral"]) for (const change of [[], ["arcIn"], ["incremental"], ["xz"]]) {
+		const source = `G90 G17 G94\n#504=100.\nG0 X0. Y0. Z5. S500 M3\n${head}\nX20.\nY5.\nG1 X30.\nG0 Z50.\nM30`;
+		const line = 3 + head.split("\n").length;
+		const p = open(source);
+		p.at(line);
+		p.send("shape", { value: shape });
+		p.type("bottom", "-4");
+		if (change[0] === "arcIn") p.send("option", { name: "arcIn", value: false });
+		else if (change[0] === "incremental") p.send("incremental", { value: !head.startsWith("G91") });
+		else if (change[0]) p.send("plane", { value: change[0] });
+		const where = `${head} ${shape} ${change}\n${p.code().join("\n")}`;
+		const written = p.written();
+		const after = line + 1 + p.code().length;
+		const codes = text => text.map(move => move.split(" ")[0]);
+		assert.deepEqual(codes(getMovesAfter(written, after)), codes(getMovesAfter(source, line + 1)), where);
+		assert.deepEqual(getRates(written, after).slice(1), getRates(source, line + 1).slice(1), where);
+		assert.equal(p.view().canApply, true, where);
+	}
+});
+
+test("an arc puts G1 back only where the next line goes without it", () => {
+	const at = (next, line = 3) => {
+		const p = open(`G90 G17 G94\nG0 X0. Y0. Z0. S500 M3\nG1 X10. F100.\n${next}\nM30`);
+		p.at(line);
+		p.send("shape", { value: "arc" });
+		return p;
+	};
+	assert.deepEqual(at("X20.\nY30.").code(), ["G3 X20. Y10. I0. J10.", "G1"]);
+	assert.deepEqual(at("G1 X20.").code(), ["G3 X20. Y10. I0. J10."]);
+	assert.deepEqual(at("(A)\nN10 M8\nG0 X20.").code(), ["G3 X20. Y10. I0. J10."]);
+	assert.deepEqual(at("GOTO 10\nN10 X20.").code(), ["G3 X20. Y10. I0. J10.", "G1"], "where it can't be told");
+	assert.deepEqual(at("").code(), ["G3 X20. Y10. I0. J10."]);
+	const p = open("G90 G17 G94\nG0 X0. Y0. Z0. S500 M3\nG1 X10. F100.\nG0 Y5.\nX50.\nM30");
+	p.at(4);
+	p.send("shape", { value: "arc" });
+	p.send("line", { value: true });
+	assert.equal(p.code().at(-1), "G0", "a rapid stays a rapid after the line out");
+	// Arcs going on without a G code can't be put back.
+	const q = open("G90 G17 G94\nG0 X0. Y0. Z0. S500 M3\nG1 X10. F100.\nG2 X20. Y10. R10.\nX30. Y0. R10.\nM30");
+	q.at(4);
+	const model = q.send("shape", { value: "helix" });
+	q.at(4);
+	q.send("turn", { value: 1 });
+	assert.ok(model);
+	assert.match(getNotes(q.view()), /Line 5 has no G code of its own, so it would become a G3/);
+	assert.equal(q.view().canApply, false);
+});
+
+test("an arc that no longer fits, or a program that shifts, is mentioned", () => {
+	const p = open("G90 G17 G94\nG0 X0. Y0. Z0. S500 M3\nG1 X10. F100.\nG3 X20. Y10. I0. J10.\nG2 X30. Y20. I10. J0.\nG1 X50.\nM30");
+	assert.doesNotMatch(getNotes(p.at(4)), /fits/);
+	p.type("radius", "8");
+	assert.match(getNotes(p.view()), /The arc on line 5 starts where this ends, and no longer fits\./);
+	assert.equal(p.view().canApply, true, "the next arc is put right by going to it");
+	p.send("reset");
+	assert.doesNotMatch(getNotes(p.view()), /fits/);
+	const q = open("G90 G17 G94\nG0 X0. Y0. Z0. S500 M3\nG91\nG1 X10. F100.\nG3 X10. Y10. J10.\nG0 Z5.\nG1 X5.\nM30");
+	q.at(5);
+	q.type("endU", "8");
+	assert.match(getNotes(q.view()), /From line 7 on, the program would be somewhere else/);
+});
+
+test("inside a drilling cycle nothing is written", () => {
+	const source = "G90 G17 G94\nG0 X0. Y0. Z5. S500 M3\nG81 X10. Y0. Z-5. R2. F100.\nX20.\nX30.\nG80\nG0 Z50.\nM30";
+	for (const shape of ["circle", "helix", "spiral", "arc"]) {
+		const p = open(source);
+		p.at(4);
+		const model = p.send("shape", { value: shape });
+		assert.match(getNotes(model), /G81 is on here, and this would end it/, shape);
+		assert.equal(model.canApply, false, shape);
+		p.at(6);
+		assert.doesNotMatch(getNotes(p.view()), /G81/, shape);
+	}
+});
+
+test("a rapid across at depth is mentioned, going in and coming out", () => {
+	const at = (head, line, next = "G0 Z50.") => {
+		const p = open(`G90 G17 G94\n${head}\n${next}\nM30`);
+		p.at(line);
+		p.send("shape", { value: "helix" });
+		return p;
+	};
+	const deep = at("G0 X0. Y0. Z5. S500 M3\nG1 Z-6. F100.", 3);
+	assert.doesNotMatch(getNotes(deep.view()), /rapid/, "already at the centre");
+	deep.type("centreV", "10");
+	assert.match(getNotes(deep.view()), /The rapid to the centre is at Z-6\., below the top\. Retract first\./);
+	deep.send("incremental", { value: true });
+	assert.match(getNotes(deep.view()), /below the top/);
+	deep.send("incremental", { value: false });
+	deep.type("top", "-6");
+	assert.doesNotMatch(getNotes(deep.view()), /rapid/);
+	deep.send("shape", { value: "circle" });
+	assert.match(getNotes(deep.view()), /The rapid to the centre is at Z-6\., below Z0\./);
+	const high = at("G0 X0. Y0. Z5. S500 M3", 2);
+	high.type("centreV", "10");
+	assert.doesNotMatch(getNotes(high.view()), /rapid/);
+	assert.match(getNotes(at("G0 X0. Y0. Z5. S500 M3", 2, "G0 X50. Z50.").view()), /Line 3 rapids sideways from the bottom\. Retract in Z before it\./);
+	assert.match(getNotes(at("G0 X0. Y0. Z5. S500 M3", 2, "X50.").view()), /Line 3 rapids sideways/);
+	assert.match(getNotes(at("G0 X0. Y0. Z5. S500 M3\nG1 Z-1. F100.", 3, "X50.").view()), /Line 4 would cut at Z-10\. and not at Z-1\. as it does now/);
+	assert.doesNotMatch(getNotes(at("G0 X0. Y0. Z5. S500 M3\nG1 Z-1. F100.", 3, "G1 X50. Z-1.").view()), /would cut/);
+	const unknown = at("M8", 2);
+	unknown.type("centreU", "10");
+	assert.match(getNotes(unknown.view()), /Z isn't known here/);
+});
+
+test("compensation and turned coordinates are mentioned", () => {
+	const at = (head, shape) => {
+		const p = open(`G90 G17 G94\nG0 X0. Y0. Z5. S500 M3\n${head}\nG1 X10. F100.\n\nG0 Z50.\nM30`);
+		p.at(4 + head.split("\n").length);
+		return p.send("shape", { value: shape });
+	};
+	for (const word of ["G41", "G42"]) for (const shape of ["circle", "helix", "spiral"]) {
+		const model = at(`${word} D1`, shape);
+		assert.match(getNotes(model), new RegExp(`${word} is on here\\. Coil writes the path of the tool's centre`));
+		assert.equal(model.canApply, false);
+	}
+	assert.equal(at("G41 D1\nG40", "helix").canApply, true);
+	assert.equal(at("G41 D1", "arc").canApply, true, "a contour is what compensation is for");
+	assert.match(getNotes(at("G68 X0. Y0. R30.", "helix")), /G68 is on here/);
+	assert.match(at("G16", "helix").unavailable, /G16/);
+});
+
+test("numbers that make no sense aren't written", () => {
+	const refused = [["tool", "-5"], ["tool", "#502-20."], ["feed", "0"], ["feed", "-100"], ["feed", "#502-12."], ["hole", "-30"], ["hole", "0"], ["turns", "0"], ["turns", "-2"], ["turns", "2.5"], ["ramp", "0"], ["ramp", "-3"], ["ramp", "95"], ["radius", "0"], ["radius", "-4"], ["pitch", "0"], ["bottom", "0"],
+		["loop", "#0"], ["loop", "#3000"], ["loop", "#5001"], ["loop", "#NOSUCH"], ["loop", "#100+1."]];
+	for (const [name, text] of refused) {
+		const p = open(MILL);
+		p.at(17);
+		p.send("shape", { value: "helix" });
+		const model = p.type(name, text);
+		assert.equal(model.canApply, false, `${name} ${text}`);
+		assert.ok(model.notes.some(note => note.kind === "error"), `${name} ${text}`);
+	}
+	const p = open(MILL);
+	p.at(17);
+	p.send("shape", { value: "helix" });
+	p.type("pitch", "#503");
+	assert.match(getNotes(p.type("loop", "#503")), /Loop can't use #503: Per turn does\./);
+	for (const [name, texts] of Object.entries({ radius: ["0", "-5", "abc", ""], sweep: ["0", "-90", "360", "400"], outLength: ["0", "-5"], endU: ["", "#999", "1e9"] })) for (const text of texts) {
+		const q = open(MILL);
+		q.at(12);
+		q.send("focus", { name });
+		const model = q.send("input", { name, text });
+		assert.equal(model.canApply, false, `${name} ${text}`);
+		q.send("blur", { name });
+		assert.deepEqual(q.code(), ["N5 G2 X-20. Y20. I10. J0. F500. (CORNER)", "G1 X30. M9"], `${name} ${text} is let go of`);
+	}
+});
+
+test("nothing is written after the end of the program", () => {
+	const source = "O1\nG90 G17 G94\nG0 X0. Y0. Z5. S500 M3\nG1 Z0. F100.\nN90 M30\n\nO2\nG0 X0.\nM99\n%";
+	for (const [line, isPast] of [[4, false], [5, true], [6, true], [7, false], [8, false], [9, true], [10, true]]) for (const shape of ["helix", "arc"]) {
+		const p = open(source);
+		p.at(line);
+		const model = p.send("shape", { value: shape });
+		assert.equal(/The program has ended here/.test(getNotes(model)), isPast, `${line} ${shape}`);
+		if (isPast) assert.equal(model.canApply, false);
+	}
+});
+
+test("blocks end in ; where the machine or the program wants it, and read back", () => {
+	const lines = "G90 G17 G94;\nG0 X0. Y0. Z5. S500 M3;\nG1 Z0. F100.;\nG3 X10. Y10. J10.;\nX20.;\nM30;";
+	const write = (source, shape, line = 3) => {
+		const p = open(source);
+		p.at(line);
+		p.send("shape", { value: shape });
+		return p;
+	};
+	const p = write(lines, "helix");
+	assert.ok(p.code().slice(1, -1).every(line => line.endsWith(";") && !line.endsWith(";;")), p.code().join("\n"));
+	assert.equal(p.code()[0].slice(0, 12), "(KAIJU HELIX");
+	const arc = write(lines, "arc");
+	arc.send("line", { value: true });
+	assert.ok(arc.code().every(line => line.endsWith(";")));
+	const there = open(lines);
+	there.at(4);
+	there.type("radius", "8");
+	assert.match(there.code()[0], /^G3 X\S+ Y\S+ I\S+ J\S+;$/);
+	const plain = write(lines.replaceAll(";", ""), "helix");
+	assert.ok(plain.code().every(line => !line.includes(";")));
+	configurationValues.set("kaijuNC.format.autoSemicolon", true);
+	const required = write(lines.replaceAll(";", ""), "helix");
+	assert.ok(required.code().every(line => line.includes(";")), required.code().join("\n"));
+	const again = open(required.written());
+	const model = again.at(8);
+	assert.equal(again.session.program.kind, "block");
+	assert.doesNotMatch(getNotes(model), /no longer matches/);
+	configurationValues.delete("kaijuNC.format.autoSemicolon");
+});
+
+test("what is run stays in the program's plane, and other lines' problems aren't Coil's", () => {
+	setMode("latheDiameter");
+	const p = open("G17 G98 M3 S500\nG0 X0. Y0. Z5.\nG1 Z-1. F100.\nIF [#1 EQ 1] THEN\n#2=1\n\nELSE\n#2=2\nENDIF\nM30");
+	p.at(3);
+	assert.doesNotMatch(getNotes(p.send("shape", { value: "helix" })), /Illegal|ELSE/);
+	assert.equal(p.view().canApply, true);
+	p.at(6);
+	assert.doesNotMatch(getNotes(p.view()), /Illegal|ELSE/);
+});
+
+test("feed per revolution is taken from the program, reduced at the wall and put back", () => {
+	for (const [units, feed, wall] of [["G21", "0.15", "0.09"], ["G21", "0.1", "0.06"], ["G21", "0.08", "0.048"], ["G20", "0.004", "0.0024"], ["G20", "0.00015", "0.00009"]]) {
+		const p = open(`G90 G17 ${units} G95\nG0 X0. Y0. Z5. S500 M3\nG1 Z1. F${feed}\nG1 X1.\n\nG1 X2.\nG0 Z5.\nM30`);
+		p.at(5);
+		p.send("shape", { value: "helix" });
+		for (const [name, text] of [["hole", "1.25"], ["tool", ".5"], ["pitch", "0.1"], ["bottom", "-0.5"]]) p.type(name, text);
+		assert.equal(getField(p.view(), "feed").text, feed);
+		const feeds = p.code().slice(1).join(" ").match(/F[^ ]+/g);
+		assert.deepEqual(feeds, [`F${feed}`, `F${wall}`, `F${feed}`], p.code().join("\n"));
+		assert.equal(p.view().canApply, true, getNotes(p.view()));
+		assert.doesNotMatch(getNotes(p.view()), /feed/i);
+		assert.equal(getRates(p.written(), p.code().length + 5)[0], getRates(p.document.getText(), 5)[0]);
+	}
+});
+
+test("a feed that would be written as 0 is refused", () => {
+	for (const shape of ["circle", "helix", "spiral"]) {
+		const p = open("G90 G17 G95\nG0 X0. Y0. Z5. S500 M3\nG1 Z1. F0.1\n\nG0 Z5.\nM30");
+		p.at(4);
+		p.send("shape", { value: shape });
+		p.send("focus", { name: "feed" });
+		p.send("input", { name: "feed", text: "0.0000004" });
+		assert.match(getNotes(p.view()), /The feed is too small: it would be written as F0\./, shape);
+		assert.equal(p.view().canApply, false);
+		p.send("blur", { name: "feed" });
+		assert.equal(p.view().canApply, false);
+		for (const feed of ["0.08", "0.0005", "0.000015"]) {
+			p.type("feed", feed);
+			assert.ok(p.code().some(line => line.endsWith(` F${feed}`)), "written as typed");
+			assert.equal(p.view().canApply, true, getNotes(p.view()));
+		}
+		if (shape === "spiral") continue;
+		// Only the one worked out from it.
+		p.type("feed", "0.000001");
+		p.type("tool", "29.");
+		assert.match(getNotes(p.view()), /would be written as F0\./, shape);
+		assert.equal(p.view().canApply, false);
+		p.send("option", { name: "feedAtWall", value: false });
+		assert.equal(p.view().canApply, true, getNotes(p.view()));
+	}
+});
+
+test("a feed per revolution isn't guessed", () => {
+	setMode("latheDiameter");
+	const p = open("G18 G97 S1000 M3\nG0 X20. Z2.\n\nM30");
+	p.at(3);
+	const model = p.send("shape", { value: "helix" });
+	assert.equal(getField(model, "feed").text, "");
+	assert.equal(model.canApply, false);
+});
+
+test("what Coil can't write is left alone, and says why", () => {
 	const at = (source, line, change) => {
 		const p = open(source.replaceAll("|", "\n"), undefined, change);
 		return [p, p.at(line)];
@@ -667,9 +928,9 @@ function openView() {
 	const { registerWebviewViewProvider } = vscode.window;
 	vscode.window.registerWebviewViewProvider = (id, value) => { provider = value; return { dispose() {} }; };
 	const { commands } = host.registered;
-	commands.delete("kaijuNC.compass");
+	commands.delete("kaijuNC.coil");
 	const context = { subscriptions: [] };
-	registerKaijuCompass(context);
+	registerKaijuCoil(context);
 	vscode.window.registerWebviewViewProvider = registerWebviewViewProvider;
 	const posted = [];
 	let receive;
@@ -705,6 +966,8 @@ test("the view follows the caret, holds a change on its line, and replaces it in
 	assert.deepEqual(edits[0].map(item => [item.range.start.line, item.text]), [[11, "N5 G2 X-25.798 Y20. I14. J0. F500. (CORNER)"], [12, "G1 X30. M9"]]);
 	panel.send({ type: "reset" });
 	assert.equal(panel.last().touched, false);
+	await panel.send({ type: "apply" });
+	assert.equal(edits.length, 1, "nothing to write, so nothing is written");
 	panel.send({ type: "nonsense" });
 	panel.send(undefined);
 	panel.provider.dispose();
@@ -743,7 +1006,7 @@ test("another language shows what was there, and a program that closes is let go
 });
 
 test("the page's script compiles and carries its nonce", () => {
-	const html = renderCompassHtml();
+	const html = renderCoilHtml();
 	const nonce = html.match(/script-src 'nonce-([A-Za-z0-9_-]+)'/)[1];
 	const scripts = [...html.matchAll(/<script([^>]*)>([\s\S]*?)<\/script>/g)];
 	assert.equal(scripts.length, 1);

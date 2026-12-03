@@ -1,17 +1,19 @@
-// Role: read the program around a line for Compass: where the tool is, the arc or KAIJU
+// Role: read the program around a line for Coil: where the tool is, the arc or KAIJU
 // block there, and what surrounds it. Everything is the shared engine's answer; this
-// file only picks out what Compass needs.
+// file only picks out what Coil needs.
 const { buildExecutionTrace, getPathStep, readProgramFlow } = require("../MetaExecutionTrace");
 const { analyzeVisionRange, estimateMotionAtLine, getProgramStateAtLine, maskCodeLine, parseWords, getMotionCode } = require("../MetaMotionEngine");
 const { G_CODE_OPERATIONS, getGCodeWordForOperation } = require("../MetaGCodeDialect");
+const { getSemicolonMode } = require("../MetaMachineMode");
 const { evaluateNumericExpression, normalizeMacro, resolveMacroAlias } = require("../MetaMacroEngine");
 const { inspectUnlistedMacros } = require("../MetaMacroInspection");
+const { addSemicolonToLine, getFormattingOptions } = require("../kaijuReconstructor/formatter");
 const { getSenseExecution } = require("../kaijuSense/occurrence");
 const { PLANES, INCREMENTAL_LETTERS } = require("./code");
 const { readShape } = require("./arc");
 const { CONTROL_FLOW, readSources } = require("./sources");
 
-const BLOCK_START = /^\s*(?:\/?\s*N\d+\s*)?\(KAIJU (CIRCLE|HELIX|SPIRAL) (CW|CCW)\b([^)]*)\)/i;
+const BLOCK_START = /^\s*(?:\/?\s*N\d+\s*)?;?\s*\(KAIJU (CIRCLE|HELIX|SPIRAL) (CW|CCW)\b([^)]*)\)/i;
 const BLOCK_END = /\(KAIJU END\)/i;
 // A block is a few lines; a spiral without a loop can be hundreds.
 const LONGEST_BLOCK = 900;
@@ -28,7 +30,7 @@ function readProgram(document, lineNumber, options, { asNew = false, usableMacro
 		document, options, lineNumber, usableMacros, asNew, execution, version: document.version,
 		diameter: options.machineMode !== "mill" && options.xAxisMode === "diameter",
 		lathe: options.machineMode !== "mill",
-		codes: readCodes(document, options),
+		codes: readCodes(document, options), endLine: makeLineEnd(document, options, lineNumber),
 		getDoNumber: range => findFreeDoNumber(document, lineNumber, range),
 		findMacroUse: (macro, range) => findMacroUse(document, macro, range)
 	};
@@ -59,8 +61,10 @@ function finish(program, state, lineNumber, after = false) {
 		const value = evaluateNumericExpression(`[${source}]`, values, aliases);
 		return Number.isFinite(value) ? value : NaN;
 	};
-	const unavailable = state.polarInterpolation || state.cylindricalInterpolation ? "Compass doesn't write code for polar or cylindrical interpolation."
-		: state.arcCenterMode === "absolute" ? "I, J and K are absolute centres here (G90.1). Compass writes them from the start of the arc."
+	const { polarCoordinates } = state.activeTransforms;
+	const unavailable = polarCoordinates ? `Coil doesn't write polar coordinates (${polarCoordinates}).`
+		: state.polarInterpolation || state.cylindricalInterpolation ? "Coil doesn't write code for polar or cylindrical interpolation."
+		: state.arcCenterMode === "absolute" ? "I, J and K are absolute centres here (G90.1). Coil writes them from the start of the arc."
 			: undefined;
 	// On a lathe in absolute mode U and W are the incremental words; otherwise G91 is.
 	const resolveMacro = name => resolveMacroAlias(normalizeMacro(name), aliases);
@@ -105,6 +109,20 @@ function readCodes(document, options) {
 	};
 }
 
+// Ends a written line with ; where the machine asks for it or the lines around do it.
+function makeLineEnd(document, options, lineNumber) {
+	if (getSemicolonMode(document) === "comment") return text => text;
+	const isRequired = getFormattingOptions(document).autoSemicolon;
+	let [code, ended] = [0, 0];
+	for (let line = Math.max(0, lineNumber - 6); line <= Math.min(document.lineCount - 1, lineNumber + 6); line++) {
+		const text = maskCodeLine(document.lineAt(line).text, options);
+		if (!/[A-Z]/i.test(text)) continue;
+		code++;
+		if (document.lineAt(line).text.replace(/\(.*?\)/g, "").includes(";")) ended++;
+	}
+	return text => isRequired || ended * 2 > code && !text.startsWith("(") ? addSemicolonToLine(text) : text;
+}
+
 // The KAIJU block a line is in: its lines and its opening comment's parts.
 function findBlock(document, lineNumber) {
 	for (let line = lineNumber; line >= Math.max(0, lineNumber - LONGEST_BLOCK); line--) {
@@ -123,13 +141,16 @@ function findBlock(document, lineNumber) {
 	return undefined;
 }
 
+const getMotionWord = ({ codes }, motionCode) => [codes.rapid, codes.linear, codes.cw, codes.ccw][motionCode];
+
 // A few lines as a program of their own, starting from a known state.
 function makeSample(program, state, lines) {
 	const plain = lines.map(line => line.replace(/#[A-Za-z_]\w*/g, name => resolveMacroAlias(normalizeMacro(name), state.macroAliases)));
 	const used = new Set(plain.join("\n").match(/#\d+/g) || []);
 	const head = [
 		...[...used].filter(macro => Number.isFinite(state.macroValues.get(macro))).map(macro => `${macro}=${Number(state.macroValues.get(macro).toFixed(9))}`),
-		[Number.isFinite(state.feed) && `F${state.feed}`, Number.isFinite(state.rpm) && `S${state.rpm}`].filter(Boolean).join(" ")
+		// A start-up plane of XY is XZ on a lathe, so the plane is written out.
+		[program.codes[state.arcPlane], getMotionWord(program, state.motionCode), Number.isFinite(state.feed) && `F${state.feed}`, Number.isFinite(state.rpm) && `S${state.rpm}`].filter(Boolean).join(" ")
 	].filter(Boolean);
 	const text = [...head, ...plain];
 	return {
@@ -155,7 +176,7 @@ function runLines(program, state, lines) {
 	const vision = analyzeVisionRange(document, undefined, { ...options, executionTrace: trace });
 	return {
 		moves: vision.rows.filter(row => row.type === "motion" && row.lineNumber > firstLine).map(row => ({ ...row, line: row.lineNumber - 1 - firstLine })),
-		problems: (trace.problems || []).map(problem => problem.message)
+		problems: (trace.problems || []).map(({ lineNumber, message }) => ({ line: lineNumber - firstLine, message }))
 	};
 }
 
@@ -171,7 +192,7 @@ function measureMove(program, state, lines) {
 function withMotionCode(program, state, text) {
 	const { words } = readText(program, state, text);
 	if (Number.isFinite(getMotionCode(words, program.options))) return text;
-	const code = { 1: program.codes.linear, 2: program.codes.cw, 3: program.codes.ccw }[state.motionCode];
+	const code = state.motionCode > 0 && getMotionWord(program, state.motionCode);
 	return code && words.length ? `${code} ${text}` : text;
 }
 
@@ -313,4 +334,4 @@ function findMacroUse(document, macro, range) {
 	return use && use.line;
 }
 
-module.exports = { TANGENT_WITHIN, readProgram, readNewArc, runLines };
+module.exports = { TANGENT_WITHIN, getMotionWord, readProgram, readNewArc, runLines };

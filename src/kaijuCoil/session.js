@@ -1,12 +1,13 @@
-// Role: Compass's panel state: what it shows for a place in the program, what each
+// Role: Coil's panel state: what it shows for a place in the program, what each
 // change there does, and the lines it would write. It never touches the editor or the
 // page; reader.js reads the program and the shared engine draws the result.
 const { getFreedoms, makeShape, solveArc, give } = require("./arc");
 const { PLANES, getAxisScale, getTurnCount, writeTurns, writeArc } = require("./code");
 const { followMacros } = require("./formulas");
 const { MOST_TURNS, MOST_HALVES, readMark, writeMark, matches } = require("./block");
-const { num, isNum, typed, formatNumber, scale, add, subtract, word } = require("./terms");
-const { TANGENT_WITHIN, readProgram, readNewArc } = require("./reader");
+const { num, isNum, typed, formatNumber, formatFeed, formatTypedFeed, scale, add, subtract, word } = require("./terms");
+const { TANGENT_WITHIN, getMotionWord, readProgram, readNewArc } = require("./reader");
+const { readFollowing, needsMotion } = require("./place");
 const { makeView } = require("./view");
 const { replaceWords } = require("./lines");
 
@@ -51,9 +52,11 @@ function createSession() {
 	let S;
 	let typing;
 	let written;
+	let following;
 
 	const places = () => program.state.programUnits === "inch" ? 4 : 3;
 	const fmt = value => formatNumber(value, places());
+	const getProgramFeed = () => program.getSources().f || formatFeed(program.state.feed, places());
 	const evaluate = (text, values) => program.evaluate(text, values);
 	const axes = () => PLANES[S.plane];
 	const settings = () => remembered[program.state.programUnits === "inch" ? "inch" : "mm"];
@@ -93,7 +96,9 @@ function createSession() {
 		Object.assign(S, { turn: base.turn, given: base.given, by: base.by, arcIn: base.arcIn, flat: base.flat, even: base.even, feedAtWall: base.feedAtWall, loop: base.loop });
 		S.fields = { ...base.fields, centreU: S.incremental ? "0." : here(axes().u), centreV: S.incremental ? "0." : here(axes().v) };
 		if (S.incremental) S.fields.top = "0.";
-		if (Number.isFinite(program.state.feed) && program.state.feed > 0) S.fields.feed = program.getSources().f || fmt(program.state.feed);
+		if (Number.isFinite(program.state.feed) && program.state.feed > 0) S.fields.feed = getProgramFeed();
+		// The usual feed would be far too fast.
+		else if (program.state.feedMode === "perRev") S.fields.feed = "";
 	}
 
 	function loadBlock(block) {
@@ -403,7 +408,13 @@ function createSession() {
 		const fields = { ...S.fields };
 		if (S.by !== "pitch") fields.pitch = fmt(measure().pitch);
 		const block = { shape: S.shape, turn: S.turn, fields, given: S.given, arcIn: S.arcIn, flat: S.flat, even: S.even, feedAtWall: S.feedAtWall, loop: S.shape === "circle" ? "" : getLoopMacro(), loopDo: getDoNumber() || 1 };
-		return writeTurns({ ...block, mark: writeMark(S, axes()) }, setting(), evaluate);
+		const { feed, motionCode } = program.state;
+		const returns = {
+			motion: motionCode < 2 ? getMotionWord(program, motionCode) : undefined,
+			feed: feed > 0 ? typed(getProgramFeed(), evaluate) : undefined
+		};
+		return writeTurns({ ...block, mark: writeMark(S, axes()) }, { ...setting(), ...returns }, evaluate)
+			.map(({ text, part }) => ({ text: program.endLine(text), part }));
 	}
 
 	// ---- What would be written: { lines: [{ text, part }], edits: [{ line, count, lines }] }
@@ -429,23 +440,58 @@ function createSession() {
 				codes: [2, 3], code: existing.turn === S.arc.shape.turn ? undefined : code.code,
 				newWords: code.words, modes: code.modes, dropCodes: code.modes.map(mode => Number(mode.slice(1))).flatMap(value => value === 90 || value === 91 ? [90, 91] : [17, 18, 19])
 			})
-			: join(code.modes, code.code, code.words);
+			: program.endLine(join(code.modes, code.code, code.words));
 		lines.push({ text: arcText, part: "arc" });
 		edits.push(existing ? { line: existing.lineNumber, count: 1, texts: [arcText] } : { line: getInsertLine(), count: program.replaceBlank ? 1 : 0, texts: [arcText] });
 		if (S.arc.hasLine) {
 			const lineText = lineOut
 				? replaceWords(lineOut.text, lineOut.words, { letters, codes: [1], addCode: program.codes.linear, newWords: code.line })
-				: join(program.codes.linear, code.line);
+				: program.endLine(join(program.codes.linear, code.line));
 			lines.push({ text: lineText, part: "line" });
 			if (lineOut) edits.push({ line: lineOut.lineNumber, count: 1, texts: [lineText] });
 			else edits[0].texts.push(lineText);
 		}
-		if (code.back.length) {
-			lines.push({ text: join(code.back), part: "" });
-			edits[edits.length - 1].texts.push(join(code.back));
+		const back = [...code.back, getMotionBack()].filter(Boolean);
+		if (back.length) {
+			const text = program.endLine(join(back));
+			lines.push({ text, part: "" });
+			edits[edits.length - 1].texts.push(text);
 		}
 		return written = { lines, fixed: code.fixed, edits };
 	}
+
+	// The last line that is written again, or stays before what is new.
+	function getLastLine() {
+		if (S.shape !== "arc") return program.kind === "block" ? program.block.end : program.replaceBlank ? program.lineNumber : getInsertLine() - 1;
+		const lineOut = S.arc.hasLine && (program.kind === "arc" ? program.arc.lineOut : S.arc.lineOut);
+		return lineOut ? lineOut.lineNumber : program.kind === "arc" || program.replaceBlank ? program.lineNumber : getInsertLine() - 1;
+	}
+
+	// The lines after, and the code they are written after now.
+	function getFollowing() {
+		const line = getLastLine();
+		if (!following || following.line !== line || following.program !== program) following = { line, program, needs: new Map(), ...readFollowing(program, line) };
+		return following;
+	}
+
+	// G0 or G1 after an arc, for lines after it that go without one.
+	function getMotionBack() {
+		const { arc } = program;
+		const existing = program.kind === "arc" ? arc : undefined;
+		const turnCode = turn => turn > 0 ? 3 : 2;
+		const lineOut = existing ? existing.lineOut : S.arc.hasLine ? S.arc.lineOut : undefined;
+		const own = lineOut ? parseOwn(lineOut) : undefined;
+		const before = own !== undefined ? own : existing ? turnCode(existing.turn) : program.state.motionCode;
+		const after = S.arc.hasLine ? 1 : turnCode(S.arc.shape.turn);
+		if (!(before < 2) || before === after) return "";
+		const lines = getFollowing();
+		const key = `${before} ${after}`;
+		if (!lines.needs.has(key)) lines.needs.set(key, needsMotion(program, lines, before, after));
+		return lines.needs.get(key) ? getMotionWord(program, before) : "";
+	}
+
+	// The motion code a line after the arc leaves on.
+	const parseOwn = lineOut => lineOut.words.some(({ letter, value }) => letter === "G" && value === 1) ? 1 : undefined;
 
 	const getInsertLine = () => program.kind === "new" ? program.insertLine : program.kind === "block" ? program.block.end + 1 : program.lineNumber + 1;
 
@@ -670,6 +716,8 @@ function createSession() {
 		}
 	}
 
+	// Where the tool is on an axis of the plane, X as a radius.
+	const getAxisValue = axis => program.state.position[axis.toLowerCase()] / getAxisScale(setting(), axis);
 	const getCentre = () => [["centreU", axes().u], ["centreV", axes().v]].map(([name, axis]) => {
 		const at = program.state.position[axis.toLowerCase()];
 		return (evaluate(S.fields[name]) + (S.incremental && Number.isFinite(at) ? at : 0)) / getAxisScale(setting(), axis);
@@ -703,7 +751,7 @@ function createSession() {
 				S.wrong = undefined;
 				// A number gets its decimal point.
 				const held = S.shape === "arc" ? S.arc && S.arc.given : S.fields;
-				if (held && name in held && name !== "turns" && !isMacro(held[name]) && Number.isFinite(evaluate(held[name]))) held[name] = fmt(evaluate(held[name]));
+				if (held && name in held && name !== "turns" && !isMacro(held[name]) && Number.isFinite(evaluate(held[name]))) held[name] = name === "feed" ? formatTypedFeed(evaluate(held[name])) : fmt(evaluate(held[name]));
 				return;
 			}
 			case "name":
@@ -785,7 +833,7 @@ function createSession() {
 			program, state: S, written: write(), setting: setting(), places: places(), target: getTarget(),
 			evaluate, fmt, isMacro, bend, degrees, measure, arcValue, getFields, getLabels, getText, isAuto, getCentre, getFreedoms: () => getFreedoms(makeProblem()),
 			setField: (name, text) => () => setField(name, text), getLoopMacro, getDoNumber, isPinned,
-			startsElsewhere, useIncremental: () => setIncremental(true), change: values => () => Object.assign(S, values), useRadius: () => { S.arc.useRadius = true; }, swapHeights: () => { S.fields = { ...S.fields, top: S.fields.bottom, bottom: S.fields.top }; }
+			getFollowing, getAxisValue, startsElsewhere, useIncremental: () => setIncremental(true), change: values => () => Object.assign(S, values), useRadius: () => { S.arc.useRadius = true; }, swapHeights: () => { S.fields = { ...S.fields, top: S.fields.bottom, bottom: S.fields.top }; }
 		});
 		fixes = result.fixes;
 		return result.model;

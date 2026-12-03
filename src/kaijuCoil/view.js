@@ -1,7 +1,8 @@
-// Role: what the Compass page shows: its fields, notes, code and drawing. The drawing
+// Role: what the Coil page shows: its fields, notes, code and drawing. The drawing
 // and its warnings are the shared engine's run of the code itself.
 const { MOST_TURNS } = require("./block");
 const { PLANES } = require("./code");
+const { getFollowingNotes, getLeavingNote, getPlaceNotes } = require("./place");
 const { runLines } = require("./reader");
 const { formatNumber } = require("./terms");
 const { isMacroInRanges } = require("../MetaMacroEngine");
@@ -10,6 +11,8 @@ const { isMacroInRanges } = require("../MetaMacroEngine");
 const MANY_TURNS = 12;
 // Engine notes that aren't about the shape: the feed and rapids are the program's.
 const NOT_ABOUT_SHAPE = /zero\.|Rapid rate|RPM|unknown/i;
+// A feed too small for its decimals, as Coil writes it.
+const ZERO_FEED = /^[^(]*F0\.(?!\d)/;
 // Enough points for the drawing, however many turns there are.
 const MOST_POINTS = 6000;
 
@@ -24,16 +27,16 @@ function makeView(session) {
 	const arc = S.shape === "arc";
 	const axes = PLANES[S.plane];
 	const written = unavailable ? undefined : session.written;
-	const preview = written ? runPreview(session) : { moves: [], problems: [] };
+	const preview = written ? runPreview(session) : { moves: [], problems: [], notes: [] };
 	const v = arc ? undefined : session.measure();
 	const notes = unavailable ? [["warning", unavailable]] : arc ? getArcNotes(session) : getTurnNotes(session, v);
-	if (!unavailable && program.state.feedMode === "inverseTime") {
-		if (program.kind === "arc" && arc) S.touched && notes.push(["warning", "F is inverse time here, so check it for the new length."]);
-		else notes.push(["error", "F is inverse time here: every move needs its own, which Compass doesn't write."]);
-	}
+	if (!unavailable) notes.push(...getPlaceNotes(session, v));
 	if (!unavailable && (S.touched || program.kind === "new") && startsElsewhere()) notes.push(["warning", "The program comes here again from another place. Abs fits only the first.", "Use Inc", useIncremental]);
 	for (const text of new Set([...preview.problems, ...preview.moves.flatMap(move => move.warnings)])) notes.push(["error", text]);
-	const shown = notes.slice(0, 4);
+	if (S.touched || program.kind !== "arc") notes.push(...preview.notes);
+	// What stops it being written comes first.
+	const isError = ([kind]) => kind === "error";
+	const shown = [...notes.filter(isError), ...notes.filter(note => !isError(note))].slice(0, 6);
 	const fixes = shown.map(note => note[3]);
 	const labels = session.getLabels();
 	const cutting = preview.moves.filter(move => move.code);
@@ -84,23 +87,42 @@ function getTop({ program, state: S }, v) {
 	return S.incremental ? (Number.isFinite(at) ? at : 0) + v.top : v.top;
 }
 
-// The written code, run from where it will stand. An axis not known yet counts as 0.
-function runPreview({ program, state: S, written }) {
+// The written code, run from where it will stand with the lines after it. An axis not
+// known yet counts as 0.
+function runPreview({ program, state: S, written, getFollowing }) {
 	const position = { ...program.state.position };
 	for (const axis of ["x", "y", "z"]) if (!Number.isFinite(position[axis])) position[axis] = 0;
 	const parts = written.lines.map(line => line.part);
-	const { moves, problems } = runLines(program, { ...program.state, position }, written.lines.map(line => line.text));
+	const following = getFollowing();
+	const after = following.lines.map(({ text }) => text);
+	const run = lines => {
+		const result = runLines(program, { ...program.state, position }, [...lines, ...after]);
+		const isAfter = move => move.line >= lines.length;
+		return { problems: result.problems.filter(({ line }) => line < lines.length).map(({ message }) => message), moves: result.moves.filter(move => !isAfter(move)), after: result.moves.filter(isAfter).map(move => ({ ...move, line: move.line - lines.length })) };
+	};
+	const { moves, problems, after: next } = run(written.lines.map(line => line.text));
+	following.before = following.before || run(getReplacedLines(program, S)).after;
+	const notes = getFollowingNotes(following, following.before, next);
+	if (S.shape !== "arc") notes.push(...getLeavingNote(following, S.plane, following.before, next));
 	const { u, v, w } = PLANES[S.plane];
 	const letters = [u, v, w].map(axis => axis.toLowerCase());
 	const each = Math.max(8, Math.floor(MOST_POINTS / Math.max(1, moves.length)));
 	return {
-		problems,
+		problems, notes,
 		moves: moves.map(move => ({
 			code: move.motionCode, part: parts[move.line], line: move.line, distance: move.distance, seconds: move.timeSeconds,
 			points: thin(move.points, each).map(point => letters.map(axis => Math.round(point[axis] * 1e4) / 1e4)),
 			warnings: parts[move.line] ? (move.warnings || []).filter(text => !NOT_ABOUT_SHAPE.test(text)) : []
 		}))
 	};
+}
+
+// The lines as they are now, where there are any.
+function getReplacedLines({ kind, arc, block, document }, S) {
+	if (kind === "block") return Array.from({ length: block.end - block.start + 1 }, (_, index) => document.lineAt(block.start + index).text);
+	const isThere = kind === "arc" && S.shape === "arc";
+	const lineOut = isThere ? arc.lineOut : S.arc && S.arc.hasLine && S.arc.lineOut;
+	return [isThere && arc.text, lineOut && lineOut.text].filter(Boolean);
 }
 
 function thin(points, most) {
@@ -168,12 +190,17 @@ function getTurnNotes(session, v) {
 	if (S.message) notes.push([S.message.kind, S.message.text]);
 	const bad = getFields().filter(name => name !== "loop" && !isAuto(name) && !Number.isFinite(evaluate(fields[name])));
 	for (const name of bad) notes.push(["error", isMacro(fields[name]) ? `${fields[name]} has no value here.` : `${labels[name]} needs a number, a macro or an expression.`]);
+	if (v.tool < 0) notes.push(["error", "The tool can't be less than 0."]);
+	if (evaluate(fields.feed) <= 0) notes.push(["error", isMacro(fields.feed) ? `${fields.feed} is ${plain(evaluate(fields.feed))} here. The feed has to be more than 0.` : "The feed has to be more than 0."]);
+	else if (session.written && session.written.lines.some(({ text }) => ZERO_FEED.test(text))) notes.push(["error", "The feed is too small: it would be written as F0."]);
+	if (S.shape === "helix" && S.by === "turns" && !(Number.isInteger(evaluate(fields.turns)) && evaluate(fields.turns) > 0)) notes.push(["error", "Turns has to be a whole number, 1 or more."]);
+	if (S.shape === "helix" && S.by === "ramp" && !(evaluate(fields.ramp) > 0 && evaluate(fields.ramp) < 90)) notes.push(["error", "The ramp has to be between 0 and 90°."]);
 	if (v.radius <= 0) notes.push(["error", S.given === "radius" ? "The path radius has to be more than 0." : `A ⌀${plain(v.tool)} tool doesn't fit in a ⌀${plain(v.hole)} hole.`]);
 	const one = inch ? "0.05" : "1.";
 	if (!bad.length && S.shape === "helix") {
 		if (!(v.pitch > 0)) notes.push(["error", "A depth per turn of 0 or less would never finish.", `Use ${one}`, setField("pitch", one)]);
 		else if (!(v.depth < 0)) notes.push(["error", S.incremental ? "The depth has to be negative." : `Final ${PLANES[S.plane].w} has to be below the top.`, S.incremental ? "" : "Swap them", session.swapHeights]);
-		else if (v.turns > MOST_TURNS) notes.push(["error", `${v.turns} turns is more than Compass writes (${MOST_TURNS}).`]);
+		else if (v.turns > MOST_TURNS) notes.push(["error", `${v.turns} turns is more than Coil writes (${MOST_TURNS}).`]);
 		else {
 			addLoopNotes(session, notes, v.turns > MANY_TURNS && `${v.turns} turns is ${v.turns} lines.`);
 			if (!S.even && Math.abs(v.last - v.pitch) > 1e-6) notes.push(["", `The last turn is ${plain(v.last)}.`]);
@@ -194,7 +221,8 @@ function getTurnNotes(session, v) {
 }
 
 // The loop macro is the user's own choice; say when it would upset something.
-function addLoopNotes({ program, state: S, getLoopMacro, getDoNumber, target }, notes, tooMany) {
+function addLoopNotes(session, notes, tooMany) {
+	const { program, state: S, getLoopMacro, getDoNumber, target } = session;
 	if (!S.loop) {
 		if (tooMany) notes.push(["warning", `${tooMany} Type a macro of yours in Loop to shorten it.`]);
 		return;
@@ -206,6 +234,12 @@ function addLoopNotes({ program, state: S, getLoopMacro, getDoNumber, target }, 
 	}
 	if (!getDoNumber()) notes.push(["error", "Three loops already run here, the most a control allows."]);
 	const resolved = program.resolveMacro(macro);
+	const number = Number(resolved.slice(1));
+	if (!/^#\d+$/.test(resolved)) notes.push(["error", `${macro} has no macro number here.`]);
+	else if (!(number > 0) || number >= 1000 && number < 10000) notes.push(["error", `Loop can't use ${macro}: the control has its own use for it.`]);
+	const uses = text => (String(text).match(/#(?:\d+|[A-Za-z_]\w*)/g) || []).some(item => program.resolveMacro(item) === resolved);
+	const user = session.getFields().find(name => name !== "loop" && !session.isAuto(name) && uses(S.fields[name]));
+	if (user) notes.push(["error", `Loop can't use ${macro}: ${session.getLabels()[user]} does.`]);
 	const used = /^#\d+$/.test(resolved) ? program.findMacroUse(resolved, target) : undefined;
 	if (used !== undefined) notes.push(["warning", `${macro} is also used on line ${used + 1}.`]);
 	const { usableMacros } = program;

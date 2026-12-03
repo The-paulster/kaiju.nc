@@ -109,7 +109,7 @@ machine's manual.
 
 ## 8. Circle/helix helper
 
-**KAIJU Compass**: describe the shape and KAIJU writes the code. Fields accept
+**KAIJU Coil**: describe the shape and KAIJU writes the code. Fields accept
 numbers, macros or expressions. KAIJU adds no macros of its own.
 
 - [x] Circle, arc, helix and spiral, with CW/CCW and a preview (M)
@@ -119,7 +119,7 @@ numbers, macros or expressions. KAIJU adds no macros of its own.
 - [x] Circle-milling feed compensation for the tool-centre path (S)
 - [x] Absolute or incremental, and any plane
 - [x] Blocks that can be edited again later. Their values are in the opening comment; if
-  the lines no longer match it, Compass leaves them alone and says so.
+  the lines no longer match it, Coil leaves them alone and says so.
 - [x] Plain lines, or a `WHILE` loop with the user's own macro and a free `DO` number
 - [ ] Try the written code on a machine
 

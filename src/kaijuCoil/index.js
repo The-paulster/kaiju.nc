@@ -1,4 +1,4 @@
-// Role: the Compass sidebar view and its command. It follows the caret, gives the
+// Role: the Coil sidebar view and its command. It follows the caret, gives the
 // session the program around it, and makes the edit when asked. What is shown and
 // written belongs to session.js, reading the program to reader.js.
 const vscode = require("vscode");
@@ -9,16 +9,16 @@ const { parseMacroRanges } = require("../MetaMacroEngine");
 const { getSenseExecution, onDidChangeSelectedOccurrence } = require("../kaijuSense/occurrence");
 const { readProgram } = require("./reader");
 const { createSession } = require("./session");
-const { renderCompassHtml } = require("./page");
+const { renderCoilHtml } = require("./page");
 
-const VIEW_ID = "kaijuNC.compass";
-const COMMAND_ID = "kaijuNC.compass";
+const VIEW_ID = "kaijuNC.coil";
+const COMMAND_ID = "kaijuNC.coil";
 const REFRESH_DELAY_MS = 75;
 // A long loop is walked in slices, so the editor keeps answering.
 const WALK_SLICE_MS = 30;
 
-function registerKaijuCompass(context) {
-	const provider = new CompassViewProvider();
+function registerKaijuCoil(context) {
+	const provider = new CoilViewProvider();
 	context.subscriptions.push(
 		provider,
 		vscode.window.registerWebviewViewProvider(VIEW_ID, provider, { webviewOptions: { retainContextWhenHidden: true } }),
@@ -38,7 +38,7 @@ function registerKaijuCompass(context) {
 	);
 }
 
-class CompassViewProvider {
+class CoilViewProvider {
 	constructor() {
 		this.session = createSession();
 		this.decoration = vscode.window.createTextEditorDecorationType({
@@ -55,7 +55,7 @@ class CompassViewProvider {
 	resolveWebviewView(view) {
 		this.view = view;
 		view.webview.options = { enableScripts: true };
-		view.webview.html = renderCompassHtml();
+		view.webview.html = renderCoilHtml();
 		view.webview.onDidReceiveMessage(message => this.receive(message));
 		view.onDidChangeVisibility(() => this.refresh());
 		view.onDidDispose(() => {
@@ -86,7 +86,7 @@ class CompassViewProvider {
 		if (!this.view || !this.view.visible) return;
 		const place = this.getPlace();
 		if (!place) {
-			this.view.webview.postMessage({ type: "model", model: { unavailable: "Open a G-code program to use Compass." } });
+			this.view.webview.postMessage({ type: "model", model: { unavailable: "Open a G-code program to use Coil." } });
 			return;
 		}
 		const options = getMotionOptions(place.document);
@@ -114,6 +114,7 @@ class CompassViewProvider {
 		const { session } = this;
 		const { program } = session;
 		const model = session.view();
+		this.canApply = model.canApply;
 		const isPinned = session.isPinned();
 		if (!isPinned) this.pinned = undefined;
 		else if (!this.pinned) this.pinned = { document: program.document, line: program.lineNumber };
@@ -160,7 +161,7 @@ class CompassViewProvider {
 		const { session } = this;
 		const { program, written } = session;
 		const { document } = program;
-		if (!written || document.isClosed) return;
+		if (!written || !this.canApply || document.isClosed) return;
 		if (document.version !== program.version) {
 			this.follow();
 			return;
@@ -213,4 +214,4 @@ class CompassViewProvider {
 	}
 }
 
-module.exports = { registerKaijuCompass };
+module.exports = { registerKaijuCoil };

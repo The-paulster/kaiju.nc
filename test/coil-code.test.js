@@ -1,4 +1,4 @@
-// Compass's code, run through the shared engine and Alert: every circle, helix and spiral
+// Coil's code, run through the shared engine and Alert: every circle, helix and spiral
 // it writes must cut the size and depth asked for, and every arc the shape solved.
 const test = require("node:test");
 const assert = require("node:assert/strict");
@@ -8,10 +8,10 @@ const { buildExecutionTrace } = require("../src/MetaExecutionTrace");
 const { analyzeVisionRange } = require("../src/MetaMotionEngine");
 const { evaluateNumericExpression } = require("../src/MetaMacroEngine");
 const { updateDiagnostics } = require("../src/kaijuAlert/diagnostics");
-const { writeTurns, writeArc } = require("../src/kaijuCompass/code");
-const { followMacros } = require("../src/kaijuCompass/formulas");
-const { makeShape, solveArc, give, readShape } = require("../src/kaijuCompass/arc");
-const terms = require("../src/kaijuCompass/terms");
+const { writeTurns, writeArc } = require("../src/kaijuCoil/code");
+const { followMacros } = require("../src/kaijuCoil/formulas");
+const { makeShape, solveArc, give, readShape } = require("../src/kaijuCoil/arc");
+const terms = require("../src/kaijuCoil/terms");
 
 const CODES = { rapid: "G0", linear: "G1", cw: "G2", ccw: "G3", xy: "G17", xz: "G18", yz: "G19", absolute: "G90", incremental: "G91" };
 const AXES = { xy: ["x", "y", "z"], xz: ["z", "x", "y"], yz: ["y", "z", "x"] };
@@ -80,6 +80,34 @@ test("every variant cuts the asked size and depth, without an alert", () => {
 		if (shape !== "spiral") assert.ok(fromCentre(moves[moves.length - 1].end) < 0.002, `back at the centre: ${where}`);
 		const drops = arcs.map(move => Math.round((move.start[w] - move.end[w]) * 100) / 100).filter(drop => drop > 0.001);
 		assert.deepEqual(drops, !helix ? [] : even ? [2.75, 2.75, 2.75, 2.75] : [3, 3, 3, 2], where);
+	}
+});
+
+test("the feed at the wall is right for small feeds, per revolution and in inch", () => {
+	const feedsOf = (block, setting) => [...new Set(getTexts(block, setting).slice(1).join(" ").match(/F[^ ]+/g))];
+	const small = { hole: "30.", tool: "12." };
+	for (const [feed, words] of [["0.15", ["F0.15", "F0.09"]], ["0.1", ["F0.1", "F0.06"]], ["0.08", ["F0.08", "F0.048"]], ["0.0005", ["F0.0005", "F0.0003"]], ["0.00015", ["F0.00015", "F0.00009"]], ["7.3", ["F7.3", "F4.38"]], ["500.", ["F500.", "F300."]], ["1234.5", ["F1234.5", "F740.7"]]]) {
+		for (const places of [3, 4]) assert.deepEqual(feedsOf({ fields: { ...small, feed } }, { places }), words, feed);
+		assert.deepEqual(feedsOf({ fields: { ...small, feed }, feedAtWall: false }), [words[0]], "as typed");
+		assert.deepEqual(feedsOf({ shape: "spiral", fields: { ...small, feed } }), [words[0]], "as typed");
+	}
+	assert.deepEqual(feedsOf({ fields: { ...small, feed: "#504/10." } }), ["F[#504/10.]", "F[[#504/10.]*3./5.]"]);
+	// What the engine makes of it.
+	const cases = [["G21", "G95", [0.3, 0.15, 0.1, 0.08, 0.033, 0.005, 0.0007]], ["G20", "G95", [0.012, 0.004, 0.0015, 0.0008, 0.0002]], ["G20", "G94", [20, 1.5, 0.35, 0.02]], ["G21", "G94", [900, 35, 4, 0.5]]];
+	for (const [units, mode, feeds] of cases) for (const feed of feeds) for (const [hole, tool] of [[30, 12], [42, 12], [12.7, 12], [20, 6.35]]) for (const shape of ["circle", "helix"]) {
+		const inch = units === "G20";
+		const text = value => terms.formatNumber(inch ? value / 25.4 : value, inch ? 4 : 3);
+		const sizes = { hole: text(hole), tool: text(tool), bottom: text(-10), pitch: text(3), feed: terms.formatNumber(feed, 6) };
+		const lines = getTexts({ shape, fields: sizes }, { places: inch ? 4 : 3 });
+		const result = run([`G90 G17 ${units} G54 ${mode}`, "M3 S1000", "G0 X0. Y0. Z5.", ...lines, "M30"].join("\n"));
+		const where = `${units} ${mode} F${feed} ${hole} ${tool}\n${lines.join("\n")}`;
+		assert.deepEqual([result.problems, result.findings], [[], []], where);
+		const [wide, narrow] = [Number(sizes.hole), Number(sizes.tool)];
+		for (const move of result.moves.filter(item => item.motionCode > 1)) {
+			const real = move.distance / move.timeSeconds * 60 / (mode === "G95" ? 1000 : 1);
+			const wanted = feed * (wide - narrow) / wide;
+			assert.ok(Math.abs(real / wanted - 1) < 0.011, `${real} for ${wanted}: ${where}`);
+		}
 	}
 });
 
