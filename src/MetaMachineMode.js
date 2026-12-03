@@ -10,6 +10,7 @@ const {
 	compileMachineCodes
 } = require("./MetaGCodeDialect");
 const { MACHINE_FILE_FORMAT, getMachinePreset } = require("./MetaMachinePresets");
+const { AFTER_DEFAULTS, normalizeAfterCode, getAfterCodeOptions, parseMachineCommandCodes, checkMachineCommandCodes } = require("./MetaMachineCommands");
 const { maskProtectedRanges } = require("./MetaTextRanges");
 
 const MACHINE_MODE_PROFILES = {
@@ -61,6 +62,9 @@ const GENERIC_MACHINE_PROFILE = Object.freeze({
 	// M98 P31000: program O31000, or (older FANUC) O1000 three times. And
 	// whether M97 P calls an N number in the same program (Haas).
 	subprogramNumbers: "program", m97LocalCall: false,
+	// Listed G- and M-codes that aren't moves, such as "G325, M25", and where
+	// the turret is after one of them (see MetaMachineCommands).
+	nonMotionCodes: "", ...AFTER_DEFAULTS,
 	// What ";" means mid-line: the end of a block (FANUC, Haas) or the start
 	// of a comment (LinuxCNC, Mach).
 	semicolonMode: "endOfBlock", emptyMacros: "empty",
@@ -150,8 +154,27 @@ function normalizeMachineProfiles(value, { validateGCodeProfiles = true } = {}) 
 			if (rate !== undefined && rate !== null && (typeof rate !== "number" || !Number.isFinite(rate) || rate < 0)) throw new Error(`${axis.toUpperCase()} rapid rate must be a non-negative number or blank.`);
 		}
 		Object.assign(profile, normalizeMachineIdentity(raw, label));
+		// Read as stored when it's invalid, so the machine can be opened and
+		// repaired; it is reported as unavailable (see getNonMotionCodesError).
+		profile.nonMotionCodes = raw.nonMotionCodes ?? GENERIC_MACHINE_PROFILE.nonMotionCodes;
+		for (const key of Object.keys(AFTER_DEFAULTS)) profile[key] = raw[key] ?? AFTER_DEFAULTS[key];
+		const codesError = getNonMotionCodesError(profile);
+		if (!codesError) Object.assign(profile, normalizeAfterCode(profile));
+		if (!codesError) profile.nonMotionCodes = parseMachineCommandCodes(profile.nonMotionCodes).join(", ");
+		else if (validateGCodeProfiles) throw new Error(codesError);
 		return profile;
 	});
+}
+
+// Why a machine's nonMotionCodes list or after-code position can't be used, naming the machine.
+function getNonMotionCodesError(machine, gCodeProfile = getMachineCodes(machine), machineMode = machine.machineMode) {
+	try {
+		checkMachineCommandCodes(machine.nonMotionCodes, { gCodeProfile: gCodeProfile.unavailable ? undefined : gCodeProfile, machineMode });
+		normalizeAfterCode(machine);
+		return undefined;
+	} catch (error) {
+		return `${machine.label}: ${error.message}`;
+	}
 }
 
 // Optional identity shown in the bottom bar, picker and shared files.
@@ -269,13 +292,13 @@ function machineProfileConfigurationTarget(config, key) {
 	return vscode.ConfigurationTarget.Global;
 }
 
-// Machines are saved as one list. One whose codes are unavailable must not stop
+// Machines are saved as one list. One whose codes are unavailable or invalid must not stop
 // the others being saved: untouched, it's kept exactly as stored. New or changed
 // machines must be valid.
 function keepUntouchedUnavailableMachines(profiles, stored) {
 	const dialectIds = new Set(getGCodeDialectProfiles().map(profile => profile.id));
 	return normalizeMachineProfiles(profiles, { validateGCodeProfiles: false }).map(profile => {
-		if (dialectIds.has(profile.gCodeDialectId)) return profile;
+		if (dialectIds.has(profile.gCodeDialectId) && !getNonMotionCodesError(profile)) return profile;
 		const before = (Array.isArray(stored) ? stored : []).find(item => item && typeof item.id === "string" && item.id.trim() === profile.id);
 		if (before) {
 			const [unchanged] = normalizeMachineProfiles([before], { validateGCodeProfiles: false });
@@ -439,6 +462,8 @@ function parseMachineFile(input) {
 		delete raw.bindings;
 	}
 	const [machine] = normalizeMachineProfiles([raw], { validateGCodeProfiles: false });
+	const codesError = getNonMotionCodesError(machine);
+	if (codesError) throw new Error(codesError);
 	return { machine, preset: data.preset, warnings };
 }
 
@@ -564,6 +589,8 @@ function getMachineModeForDocument(document) {
 		: useMachineSettings ? getMachineCodes(machineProfile)
 			: getGCodeDialectProfile(getConfiguredGCodeDialectId(document, profile));
 	if (gCodeDialect.unavailable) profileError = [profileError, `The G-code bindings "${gCodeDialect.id}" this machine uses are unavailable. Choose another machine, or choose its built-in codes on the machine page's Machine tab.`].filter(Boolean).join(" ");
+	const nonMotionCodesError = useMachineSettings ? getNonMotionCodesError(machineProfile, gCodeDialect, profile.id) : undefined;
+	if (nonMotionCodesError) profileError = [profileError, nonMotionCodesError].filter(Boolean).join(" ");
 
 	return {
 		profileError,
@@ -579,6 +606,8 @@ function getMachineModeForDocument(document) {
 			cAxisTravel: machineProfile.cAxisTravel, rotaryFeedRule: machineProfile.rotaryFeedRule, rotaryFeedScale: machineProfile.rotaryFeedScale,
 			maxSpindleRpm: machineProfile.maxSpindleRpm, cssSurfaceSpeedUnit: machineProfile.cssSurfaceSpeedUnit,
 			peckClearance: machineProfile.peckClearance, chipBreakRetract: machineProfile.chipBreakRetract,
+			nonMotionCodes: machineProfile.nonMotionCodes,
+			...(getAfterCodeOptions(machineProfile) && { positionAfterCode: getAfterCodeOptions(machineProfile) }),
 			semicolonMode: machineProfile.semicolonMode, emptyMacros: machineProfile.emptyMacros, rapidRateUnits: machineProfile.rapidRateUnits,
 			startupPlane: machineProfile.startupPlane, startupDistanceMode: machineProfile.startupDistanceMode, startupSpindleMode: machineProfile.startupSpindleMode,
 			defaultFeedMode: machineProfile.startupFeedMode === "machine" ? profile.defaultFeedMode : machineProfile.startupFeedMode

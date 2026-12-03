@@ -2,6 +2,7 @@
 // MetaToolModel.js and protected-text parsing in MetaTextRanges.js.
 const vscode = require("vscode");
 const { getToolRanges } = require("../MetaToolModel");
+const { getMachineModeForDocument } = require("../MetaMachineMode");
 const { maskProtectedRanges } = require("../MetaTextRanges");
 
 function registerKaijuRangefinder(context) {
@@ -61,7 +62,7 @@ async function runKaijuRangefinderCommand() {
 }
 
 function selectCurrentToolRange(editor) {
-	const toolRanges = getToolRanges(editor.document);
+	const toolRanges = getToolRanges(editor.document, getMachineModeForDocument(editor.document).motionOptions);
 	const currentRange = findCurrentToolRange(toolRanges, editor.selection.active.line);
 
 	if (!currentRange) {
@@ -74,7 +75,7 @@ function selectCurrentToolRange(editor) {
 }
 
 async function selectPickedToolRange(editor) {
-	const toolRanges = getToolRanges(editor.document);
+	const toolRanges = getToolRanges(editor.document, getMachineModeForDocument(editor.document).motionOptions);
 
 	if (!toolRanges.length) {
 		vscode.window.showWarningMessage("KAIJU Rangefinder could not find any tool ranges in this file.");

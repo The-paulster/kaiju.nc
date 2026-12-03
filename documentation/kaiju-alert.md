@@ -86,6 +86,10 @@ and a program that ends in M99 without M30/M02 (a subprogram) is skipped.
 Only the first such move is marked until an F word runs, and a looped line is
 marked once.
 
+A machine's `nonMotionCodes` are never unbound. They get the `notSimulated` note,
+and a motion code on a listed G-code's block gets the `machineCommandMotion`
+warning, under the same setting.
+
 The default-on `toolChangeZ.enabled` caution marks a tool change run below the
 machine profile's `toolChangeZ` (active work frame, program units). Null, the
 default, checks nothing. A mill changes on M6, judged after that block's own

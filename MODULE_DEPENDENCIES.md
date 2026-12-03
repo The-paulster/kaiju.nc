@@ -198,6 +198,18 @@ flowchart TD
 	macro --> text
 	tool --> macro
 	tool --> text
+	tool --> machineCommands[MetaMachineCommands.js]
+	motion --> machineCommands
+	machine --> machineCommands
+	machineProfileEditor --> machineCommands
+	alert --> machineCommands
+	machineCommands --> macro
+	machineCommands --> dialect
+	machineCommands --> modalDefs
+	programSections --> machine
+	senseTool --> machine
+	rangefinder --> machine
+	warpaint --> machine
 	motion --> canned[MetaCannedCycles/index.js]
 	motion --> cycleCommon[MetaCannedCycles/mill/common.js]
 	dialect --> canned

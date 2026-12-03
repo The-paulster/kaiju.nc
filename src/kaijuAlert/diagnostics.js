@@ -13,9 +13,10 @@ const {
 	getUndefinedAliasOccurrences
 } = require("../kaijuAlias");
 const { getAliasOptions } = require("../kaijuAlias/options");
-const { createMotionCheck, parseWords, getMotionCodeForGCode, getMotionCode, getCycleRepeatWordRanges, describeNotSimulatedBlock } = require("../MetaMotionEngine");
+const { createMotionCheck, parseWords, getMotionCodeForGCode, getMotionCode, getCycleRepeatWordRanges, describeNotSimulatedBlock, findMachineCommandMotion } = require("../MetaMotionEngine");
 const { buildConditionalStructures, buildExecutionTrace, readProgramFlow, addTraceObserver, scheduleExecutionTrace } = require("../MetaExecutionTrace");
 const { G_CODE_OPERATIONS } = require("../MetaGCodeDialect");
+const { isMachineCommandWord } = require("../MetaMachineCommands");
 const { onDidChangeMachineMode } = require("../MetaMachineMode");
 const { getAlertOptions } = require("./options");
 const { inspectOrphanMacros } = require("../MetaMacroInspection");
@@ -363,7 +364,15 @@ function makeNotSimulatedNotes(line, lineNumber, options) {
 	const found = describeNotSimulatedBlock(maskProtectedRanges(line), options);
 	// Trace follows calls, and the ones it can't are reported there.
 	if (found && FOLLOWED_CALLS.has(found.operation)) return [];
-	return found && found.word ? [makeNotSimulatedNote(lineNumber, found.word, found.message)] : [];
+	const notes = found && found.word ? [makeNotSimulatedNote(lineNumber, found.word, found.message)] : [];
+	const ignored = findMachineCommandMotion(maskProtectedRanges(line), options);
+	if (ignored) {
+		const note = makeNotSimulatedNote(lineNumber, ignored.word, `${ignored.motion} does nothing here: ${ignored.command} is listed under codes that aren't moves, so the whole block is that command. Put the move on its own line.`);
+		note.severity = vscode.DiagnosticSeverity.Warning;
+		note.code = "machineCommandMotion";
+		notes.push(note);
+	}
+	return notes;
 }
 
 function makeNotSimulatedNote(lineNumber, word, message) {
@@ -504,6 +513,7 @@ function makeUnboundGCodeWarnings(line, lineNumber, options, mode, boundGCodes) 
 	for (const word of parseWords(maskProtectedRanges(line))) {
 		// Static membership checks only: macro and expression G values need execution context.
 		if (word.letter !== "G" || !/^[-+]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(word.raw)) continue;
+		if (isMachineCommandWord(word, options)) continue;
 		if (boundGCodes.some(code => Math.abs(code - word.value) < 0.000000001)) continue;
 		const diagnostic = new vscode.Diagnostic(
 			new vscode.Range(lineNumber, word.start, lineNumber, word.end),
