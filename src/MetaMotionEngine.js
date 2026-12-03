@@ -88,9 +88,12 @@ function estimateMotionAtLine(document, targetLineNumber, hoveredMotion, options
 	const motionCode = getMotionCode(words, walk.options);
 	resolvePendingCorner(words, walk.state, walk.options);
 	applyModalState(words, motionCode, walk.state, walk.options);
-	if (motionCode !== hoveredMotion.code || !HOVER_MOTION_CODES.has(motionCode) || isCoordinateSettingLine(words, walk.options)) {
+	if (motionCode !== hoveredMotion.code || !HOVER_MOTION_CODES.has(motionCode) || isCoordinateSettingLine(words, walk.options)
+		|| isDwellLine(words, walk.options) || isNonMotionBlock(words, walk.options)) {
 		return undefined;
 	}
+	const referenceSteps = expandReferenceReturn(words, walk.state, walk.options);
+	if (referenceSteps) return joinReferenceSteps(referenceSteps);
 	if (words.some(isCornerWord)) {
 		const macroValues = new Map(walk.macroValues);
 		planCornerAhead(words, motionCode, walk.state, walk.options, blockIndex + 1, blockCount, index => {
@@ -2079,7 +2082,7 @@ function applyPositionUpdate(words, state, options) {
 		applySetPosition(command.setPosition, state, options);
 		return;
 	}
-	if (isCoordinateSettingLine(words, options) || isPolarInterpolationControlLine(words, options)) {
+	if (isDwellLine(words, options) || isCoordinateSettingLine(words, options) || isPolarInterpolationControlLine(words, options)) {
 		return;
 	}
 	if (expandReferenceReturn(words, state, options)) return;
@@ -3830,6 +3833,32 @@ function readReferencePosition(match, words, options) {
 	const number = pWord && REFERENCE_POSITION_NAMES[pWord.value] ? pWord.value : 2;
 	const name = `${REFERENCE_POSITION_NAMES[number]} reference position`;
 	return { name, position: options.referencePositions?.[number] || {} };
+}
+
+const REFERENCE_MOVE_TITLES = Object.freeze({ target: "Return from reference", check: "Reference position check" });
+
+// A reference move's steps as one estimate, or undefined when it names no axis.
+function joinReferenceSteps(steps) {
+	if (!steps.length) return undefined;
+	const estimates = steps.map(step => step.estimate);
+	const first = estimates[0], last = estimates.at(-1);
+	const sum = read => estimates.reduce((total, estimate) => total + read(estimate), 0);
+	// A step without travel is normal here, as in G91 G28 Z0.
+	const moving = estimates.filter(estimate => !(estimate.distance <= 0));
+	return {
+		...last,
+		motionWord: first.motionWord,
+		start: first.start,
+		startCoordinateSystem: first.startCoordinateSystem,
+		distance: sum(estimate => estimate.distance),
+		timeSeconds: moving.reduce((total, estimate) => total + estimate.timeSeconds, 0),
+		geometry: {
+			kind: "referenceMove",
+			delta: Object.fromEntries(["x", "y", "z"].map(axis => [axis, sum(estimate => estimate.geometry?.delta?.[axis] ?? estimate.end[axis] - estimate.start[axis])]))
+		},
+		referenceMove: { title: REFERENCE_MOVE_TITLES[steps.at(-1).phase] || "Reference return", to: steps.at(-1).to },
+		warnings: [...new Set(moving.flatMap(estimate => estimate.warnings))]
+	};
 }
 
 function labelReferenceReturnRow(row, step, words, options) {

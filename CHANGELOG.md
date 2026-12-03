@@ -49,6 +49,8 @@ All notable changes to the "KAIJU.NC" extension will be documented in this file.
   - The bottom bar's tooltip lists every active modal code with its meaning, also when the bar shows codes only.
   - `kaijuNC.sense.syntaxColoredHoverValues` (*Colour tooltips*) is no longer experimental and is now on by default. Off keeps the layout without those colours.
 - **Warpaint sections are removed**, with their panel, command, `Ctrl+Alt+W` shortcut and `kaijuNC.warpaint` settings. Sections you saved no longer show. The tool stripes beside the program look the same; `kaijuNC.syntax.toolDecorations.enabled` still switches them.
+- **`G4 X1.` no longer moves the tool** in Sense hovers, Alert's arc check and `#5041`. The X or U of a dwell is a time; it was taken as a position for the moves after it, which Vision and Chronoblade never did.
+- **Motion hovers work on code without spaces**, such as `N10G01X5.F100.`. The hover of a `G0 G28` block is the whole reference return, no longer a move of zero distance.
 
 ## [0.7.2]
 

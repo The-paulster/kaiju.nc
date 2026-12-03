@@ -26,6 +26,8 @@ Some suites deserve a note:
   keeps in a hover, that program text is escaped, that its links run only Sense's
   own commands, and that its colours follow the editor's and stay readable on dark
   and light themes.
+- `sense-accuracy.test.js` compares every motion hover in the examples and in
+  programs written for the edge cases with Vision's and Chronoblade's rows.
 - `subprograms.test.js` follows calls in one file and between real files in a temporary
   folder, through every consumer, including stops and retracing after a file changes.
 - `macro-calls.test.js` covers G65 arguments, local macros, empty values and skipped

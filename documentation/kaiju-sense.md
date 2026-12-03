@@ -38,8 +38,9 @@ Runtime mill-cycle names and authored words come from the selected dialect bindi
   `G12.1 (Polar interpolation on)` until its dialect-owned cancel command.
 - Profile-bound `M45` appears as `M45 (C-axis mode on)` until `M46` cancels
   that mode. Polar interpolation and C-axis engagement have separate entries.
-- Motion hover entry words are resolved through `MetaMotionEngine`; Sense does
-  not use a literal `G0`-through-`G3` recognizer.
+- Motion hover entry words are found and resolved through `MetaMotionEngine`
+  (`parseWords`, `getMotionCodeForGCode`); Sense does not use a literal
+  `G0`-through-`G3` recognizer.
 
 ## Tooltips
 
