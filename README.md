@@ -89,12 +89,11 @@ Hover over a macro or motion line to see its value and context where you’re wo
 
 KAIJU is made for Fanuc-style controls, but controls differ, even between models from the same maker. Support for more of them is added when someone with the machine can help check it.
 
-If yours does something KAIJU doesn't know, or gets wrong, please [tell us about it](https://github.com/The-paulster/kaiju.nc/issues/new?template=machine.yml). These help most:
+If yours does something KAIJU doesn't know, or gets wrong, please [tell us what you need it to do](https://github.com/The-paulster/kaiju.nc/issues/new?template=machine.yml). These help most:
 
 - **The control's maker and model**, such as FANUC 0i-MF or Mitsubishi M730, and whether it's a mill or a lathe
 - **A short sample program**, and what the machine does with it
 - **What the manual says**: its name or number and the section, with the few lines that matter. Please don't upload whole manuals.
-- **Your KAIJU machine**, if you've set one up: run **KAIJU: Copy the Current Machine as Text** from the Command Palette and paste it
 
 Issues are public, so take out customer names, part numbers and anything else you shouldn't share.
 
