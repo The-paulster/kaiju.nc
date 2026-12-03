@@ -1,0 +1,178 @@
+# KAIJU.NC Roadmap
+
+KAIJU targets FANUC-style controls. Support for other controls is added when
+someone with the machine can help verify it.
+
+Stages are in intended order. Sizes: **S** small, **M** medium, **L** large.
+
+## 1. Quick wins
+
+- [ ] Codex page for Quick Toggles (S)
+- [ ] GitHub/store page invitation to help make KAIJU work with other machines (S).
+  Ask for the control model, a sample program and manual references.
+- [ ] Sticky Scroll showing the current tool and N code (S)
+  - Optional, and off by default.
+  - It needs a symbol list, so the same switch also fills VS Code's Outline and
+    Ctrl+Shift+O.
+  - An N line just before a tool change belongs to the new tool.
+- [ ] N map (M): a tab showing N blocks and the jumps between them
+  - One box per N block: comment, tool, lines and how often it ran. Each `GOTO`
+    shows its condition and how often it was taken.
+  - Forward jumps, loops back and jumps not taken look different. Missing targets
+    are red. Computed jumps show where they went.
+  - Click to go to the code; the box at the caret is outlined. Hover to show only
+    connected blocks. **Only what ran** hides the rest.
+  - Repeats stay one box and one arrow with a count. Nested loops also show the
+    count per pass.
+  - If Trace stops early, show `250,000+` and where it stopped, and mark the
+    affected blocks *not reached*, not *never ran*.
+  - Fold numbered lines that have no jumps or comments.
+- [ ] Macro Hunter column for the change from the previously executed line (S).
+  Label it separately from the existing red/green, which compares with the
+  previous occurrence of the same line.
+
+## 2. Reference returns and axis reset
+
+- [ ] `G30`, then `G27`/`G29` (S–M)
+- [ ] Lathe `G50` axis reset (S–M). Mill `G92` already works; lathe `G50` is only
+  read as a spindle limit.
+
+## 3. Sense
+
+- [ ] Audit Sense hovers and the Sense bar for accuracy (M), before the redesign
+- [ ] Redesign the Sense bar (M)
+  - Every code follows the machine's bindings. Some are still fixed, including
+    `G20`/`G21`, `G40` and `G33`.
+  - Names are set beside each keybinding, replacing `kaijuNC.sense.modalNames`.
+- [ ] Hover definitions for codes (M): what the code does on this machine, its
+  words and a Codex link
+
+## 4. Usable macros per machine
+
+- [ ] List which macros can be used as variables, in the machine profile (M)
+  - Format: `1-33, 100-199, 500-999, 1001-`
+  - Alert warns about macros outside the list.
+  - Blank means no check.
+
+## 5. Subprograms and macro calls
+
+`M98` and `G65` are recognised but not simulated today, so Trace, Vision and
+Chronoblade are incomplete for programs that use them.
+
+- [ ] `M98` (L): look in the current file, then in files in the same folder by
+  O-number
+- [ ] `G65` with local scope for `#1`–`#33` (M)
+- [ ] Ctrl+click a call to open its subprogram (S)
+- [ ] Show calls as boxes in the N map (S)
+
+## 6. Canned cycles
+
+Each version of a cycle has its own entry, stating its control, manual, section
+and confidence, and is tested against an example from that source. Unchecked
+cycles are marked as less certain.
+
+- [ ] Source and check the 13 existing mill cycles (M)
+- [ ] FANUC lathe `G70`–`G76` (L), then Haas variants
+- [ ] Lathe drilling, `G80`–`G89` (M)
+
+Before each group, write a short checklist of questions to look up in the
+machine's manual.
+
+## 7. Vision
+
+- [ ] Two-way linking (M): click a move to jump to its line, or put the caret on
+  a line to highlight its moves. For looped lines, show every pass faintly and
+  the selected occurrence brightly.
+- [ ] Section filter (M): N blocks nested under each tool, with **Show only this**
+  and **Show only my selection**. Works in Source and Trace modes.
+- [ ] Real-time playback using Chronoblade times, with speed control (M). Moves
+  with unknown time need a fallback.
+
+## 8. Circle/helix helper
+
+Describe the shape and KAIJU writes the code. Fields accept numbers or macros.
+Depends on stage 4 for choosing free macros.
+
+- [ ] Circle, arc, helix and spiral, with CW/CCW and a preview (M)
+- [ ] Solver: enter any valid combination and it fills in the rest (M)
+- [ ] Previous and next lines, tangent at either end, straight entry and exit (M)
+- [ ] Circle-milling feed compensation for the tool-centre path (S)
+
+Helixes are always written as `WHILE` loops, so they can be edited again later:
+
+```gcode
+(KAIJU HELIX CCW)
+#100=0. (CENTRE X)
+#101=0. (CENTRE Y)
+#102=20. (PATH RADIUS)
+#103=3. (DEPTH PER TURN)
+#104=-10. (FINAL Z)
+#105=0. (CURRENT Z)
+G0 X[#100+#102] Y#101
+G1 Z#105 F200.
+WHILE[#105GT#104]DO1
+#105=#105-#103
+IF[#105LT#104]THEN #105=#104
+G3 X[#100+#102] Y#101 Z#105 I-#102 J0 F300.
+END1
+(KAIJU END)
+```
+
+- The helper finds the markers and reads the values back from the code. If the
+  loop no longer matches the template, it leaves it alone and says so.
+- Reject a depth per turn of zero or less, which would never end.
+- Offer a flat finishing pass.
+- Use macro and `DO` numbers the program isn't already using.
+- Plain circles and arcs are ordinary `G2`/`G3` blocks.
+
+The example is a design sketch, not yet checked on a machine.
+
+## 9. C axis and mill-turn
+
+One lathe profile changes mode as the program runs; there is no separate
+mill-turn mode.
+
+- [ ] `G7.1` cylinder mode and cylinder view (L)
+- [ ] Live-tool spindle tracking (M)
+- [ ] Show the current mode in Sense and Vision: turning, C-axis, polar or
+  cylinder (S)
+
+## 10. Warpaint strip-down
+
+- [ ] Remove sections, the editor panel and the command (M). Keep the core
+  decoration code as a central point, including the tool stripes shared with Sense.
+- Note the loss of saved sections in the changelog.
+- Decide first whether the Vision section filter reuses the N-range parsing.
+
+## 11. Japanese translation
+
+- [ ] Commands and settings (M)
+- [ ] Menus, reports, hovers and alerts (L)
+- [ ] Codex (L), once features settle
+
+Make text translatable as features are touched. Machining terms need review by
+a Japanese-speaking machinist.
+
+## Later
+
+These need someone who can test them:
+
+- Lathes with a Y axis: motion, planes, drawing and timing
+- Mazak and other non-FANUC controls
+- B-axis positioning
+
+Deferred:
+
+- [ ] Convert `macrohunter_demo.gif` and `vision_demo.gif` to animated WebP (S)
+
+## Not planned
+
+- **LinuxCNC subroutines:** removed from scope in 0.7.1
+- **Six-axis machining:** too large for the benefit
+- **Separate mill-turn mode:** see stage 9
+
+## Still to find out
+
+- Sense: which reading seemed wrong
+- Sample programs with `M98`/`G65` calls
+- Whether an available lathe has `G7.1`
