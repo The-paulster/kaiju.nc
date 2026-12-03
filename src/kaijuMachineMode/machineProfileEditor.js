@@ -213,6 +213,11 @@ ${BINDING_TABLE_STYLES}
 <h2>Shared work reference shift</h2>
 <p id="workReferenceShiftHelp" class="help">Use this when all tools are touched off to the same reference and the work origin in Vision needs to match that reference on the machine. Enter signed values in machine units, with X in the profile’s radius or diameter convention. If the G54 Z offset is −220 and the shared touch-off puts work Z0 at machine Z+100, enter +320 for Z. This shift applies to G54–G59. G53 uses machine coordinates.</p>
 ${['X','Y','Z'].map(axis => `<div class="field"><label for="workShift${axis}">${axis} shift</label><input id="workShift${axis}" type="number" step="any" required aria-describedby="workReferenceShiftHelp"></div>`).join('')}
+<h2>Reference positions (G30)</h2>
+<p id="referencePositionsHelp" class="help">Where G30 sends each axis, in machine coordinates (G53): P2 (or no P), P3 and P4. They are parameters on the control. X follows the profile’s radius or diameter convention. Leave an axis empty if you don’t know it: KAIJU then doesn’t draw the move there, and the axis is unknown until the program moves it again. G28 goes to machine zero.</p>
+<table><thead><tr><th>Position</th><th>X</th><th>Y</th><th>Z</th></tr></thead><tbody>
+${[2,3,4].map(number => `<tr><th>P${number}</th>${['x','y','z'].map(axis => `<td><input id="reference-${number}-${axis}" aria-label="Reference position ${number} ${axis.toUpperCase()}" aria-describedby="referencePositionsHelp" type="number" step="any" placeholder="Not set"></td>`).join('')}</tr>`).join('')}
+</tbody></table>
 <h2>Default work offsets</h2>
 <p class="help">Frame origins relative to G53 machine zero. X/Y/Z use machine units and the selected radius/diameter convention; C uses degrees. Vision and Chronoblade use these unless this program has saved offset overrides. Offsets shift coordinates; selecting another frame does not itself move the tool.</p>
 <table><thead><tr><th>Frame</th><th>X</th><th>Y</th><th>Z</th><th>C (degrees)</th></tr></thead><tbody>
@@ -238,6 +243,8 @@ const shiftKeys = { workShiftX: 'x', workShiftY: 'y', workShiftZ: 'z' };
 keys.push(...Object.keys(shiftKeys));
 const offsetKeys = {};
 for (const code of ['G54','G55','G56','G57','G58','G59']) for (const axis of ['x','y','z','c']) { const id = 'offset-' + code + '-' + axis; offsetKeys[id] = { code, axis }; keys.push(id); }
+const referenceKeys = {};
+for (const number of [2,3,4]) for (const axis of ['x','y','z']) { const id = 'reference-' + number + '-' + axis; referenceKeys[id] = { number, axis }; keys.push(id); }
 const checkboxes = new Set(['cAxisResetOnDisable','requiresSemicolons','requiresPercentDelimiters','m97LocalCall']);
 const numeric = new Set(['rapidRate','toolChangeSeconds','extraStationSeconds','maxSpindleRpm','rotaryFeedScale','turretStationCount','peckClearance','chipBreakRetract']);
 // Numbers that may be empty.
@@ -272,6 +279,7 @@ function render() {
  for (const key of keys) {
   if (offsetKeys[key]) { const {code, axis} = offsetKeys[key]; byId(key).value = profile.workOffsets?.[code]?.[axis] ?? 0; }
   else if (shiftKeys[key]) byId(key).value = profile.workReferenceShift?.[shiftKeys[key]] ?? 0;
+  else if (referenceKeys[key]) { const {number, axis} = referenceKeys[key]; byId(key).value = profile.referencePositions?.[number]?.[axis] ?? ''; }
   else if (checkboxes.has(key)) byId(key).checked = profile[key] === true;
   else byId(key).value = axisKeys[key] ? (profile.rapidRates && profile.rapidRates[axisKeys[key]]) ?? '' : profile[key] ?? '';
  }
@@ -383,6 +391,7 @@ for (const key of keys) byId(key).addEventListener('input', () => {
  if (selected().id === 'generic' || busy) return;
  if (offsetKeys[key]) { const {code, axis} = offsetKeys[key]; selected().workOffsets = { ...selected().workOffsets, [code]: { ...selected().workOffsets?.[code], [axis]: byId(key).value === '' ? null : Number(byId(key).value) } }; }
  else if (shiftKeys[key]) selected().workReferenceShift = { ...selected().workReferenceShift, [shiftKeys[key]]: byId(key).value === '' ? null : Number(byId(key).value) };
+ else if (referenceKeys[key]) { const {number, axis} = referenceKeys[key]; selected().referencePositions = { ...selected().referencePositions, [number]: { ...selected().referencePositions?.[number], [axis]: byId(key).value === '' ? null : Number(byId(key).value) } }; }
  else if (axisKeys[key]) { selected().rapidRates = { ...selected().rapidRates, [axisKeys[key]]: byId(key).value === '' ? null : Number(byId(key).value) }; }
  else selected()[key] = checkboxes.has(key) ? byId(key).checked : numeric.has(key) || optionalNumeric.has(key) ? (byId(key).value === '' ? null : Number(byId(key).value)) : byId(key).value;
  if (key === 'rotaryFeedRule') feedHelp();

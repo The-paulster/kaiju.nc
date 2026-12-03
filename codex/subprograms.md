@@ -118,7 +118,8 @@ goes back to the caller's `G90` or `G91`.
 **Any other `#4001`–`#4999` or `#5001`–`#5199`** (machine positions, tool
 offsets) is read as **empty** and marked as assumed, so `X#5021` is ignored
 instead of moving to X0. So is a position KAIJU can't work out: before the first move,
-after `G54.1`, after `G28`/`G53` with no work offsets entered, or where a probe touched. To
+after `G54.1`, after `G28`/`G53` with no work offsets entered, after a `G30` to a position
+the machine page doesn't have, or where a probe touched. To
 try a value for one, add a header comment such as `(#5021 [@12.500])`.
 
 **How sure we are:** the numbers are from Mitsubishi's 700/70 Series programming manual,
@@ -148,7 +149,7 @@ On a lathe, X and Z come first: `#5221` is X and `#5222` is Z.
   [entered for the machine or program](machine-mode.md). Otherwise it's empty and marked
   as assumed. So is an entered 0, which is also what isn't filled in; setting it to 0
   in the program counts.
-- `G52` and `G92` shift the work offsets without changing what these read.
+- `G52` and `G92` (`G50` on lathes) shift the work offsets without changing what these read.
 - A value KAIJU can't work out isn't applied: Vision warns, and the offset is unknown from there.
 - KAIJU follows X, Y and Z. A fourth axis keeps its value but isn't applied.
 

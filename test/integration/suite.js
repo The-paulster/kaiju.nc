@@ -102,6 +102,7 @@ async function run() {
   await vscode.commands.executeCommand('kaijuNC.machineProfiles.manage');
   await browserCheck({ type: 'profileUI', phase: 'sharedWorkShift' });
   assert.deepEqual(machine.getMachineModeForDocument(offsetDocument).motionOptions.workReferenceShift, { x: 10, y: -20, z: 320 });
+  assert.deepEqual(machine.getMachineModeForDocument(offsetDocument).motionOptions.referencePositions, { 2: { z: -20 } });
   await vscode.commands.executeCommand('workbench.action.closeAllEditors');
   await openReport(offsetDocument, 'kaijuNC.vision', 'KAIJU Vision', { file: offsetFile, programmedWorkOffsets: true });
   assert.equal(machine.getDocumentWorkOffsets(offsetDocument), undefined);

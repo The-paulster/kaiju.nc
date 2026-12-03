@@ -569,7 +569,7 @@ function readWorkPosition(axis, state, options) {
 	const held = state.axisFrames?.[axis] || state.positionCoordinateSystem || state.coordinateSystem;
 	const isPlaced = frame => frame === "G53" || (frame !== UNKNOWN_FRAME && (isOffsetKnown(frame, axis, state, options) || Boolean(options.workReferenceShift?.[axis])));
 	const value = state.position[axis];
-	if (!Number.isFinite(value)) return undefined;
+	if (!Number.isFinite(value)) return Number.isNaN(value) ? NaN : undefined;
 	// Between frames it depends on offsets KAIJU may not have.
 	if (held !== state.coordinateSystem && (!isPlaced(held) || !isPlaced(state.coordinateSystem))) return NaN;
 	const placed = { ...state, position: clonePosition(state.position) };
@@ -596,8 +596,8 @@ function noteAxisFrames(words, matches, state) {
 	let frame = state.coordinateSystem;
 	let sets = state.distanceMode !== "incremental";
 	for (const { operation } of matches) {
-		if (operation === G_CODE_OPERATIONS.REFERENCE_RETURN) sets = true;
-		if (operation === G_CODE_OPERATIONS.REFERENCE_RETURN || operation === G_CODE_OPERATIONS.MACHINE_COORDINATE) frame = "G53";
+		if (REFERENCE_RETURNS.has(operation) || operation === G_CODE_OPERATIONS.RETURN_FROM_REFERENCE) sets = true;
+		if (REFERENCE_RETURNS.has(operation) || operation === G_CODE_OPERATIONS.MACHINE_COORDINATE) frame = "G53";
 		else if (operation === G_CODE_OPERATIONS.DWELL || operation === G_CODE_OPERATIONS.COORDINATE_SETTING
 			|| (operation !== G_CODE_OPERATIONS.POSITION_SET && G_CODE_OPERATION_DEFINITIONS[operation].nonMotion)) return;
 	}
@@ -946,7 +946,7 @@ function applyModalState(words, motionCode, state, options = {}) {
 	}
 
 	if (coordinateSetting) return applyWorkOffsetWrite(words, coordinateSetting, previousFrame, state, options);
-	const frameShift = resolveGCodeOperations(words, options).find(match =>
+	const frameShift = matches.find(match =>
 		match.operation === G_CODE_OPERATIONS.LOCAL_COORDINATE_SHIFT || match.operation === G_CODE_OPERATIONS.POSITION_SET);
 	if (frameShift) return applyFrameShift(words, frameShift, previousFrame, state, options);
 
@@ -1037,15 +1037,23 @@ function moveHeldPosition(axis, delta, state) {
 // G52 (local coordinate system) and G92 (position set) both shift every work
 // frame (G54-G59) by the same amount, keeping the tool's physical position, like
 // a G10 rewrite of the active frame, but leave the offsets themselves. G52 sets the local origin (absolute in G90,
-// added in G91; G52 X0 cancels on X). G92 makes the current position read as
-// the programmed value, so it needs that axis's position to be known.
+// added in G91; G52 X0 cancels on X). G92 (G50 on lathes) makes the current
+// position read as the programmed value; lathe U and W add to it. The shift is
+// the difference, so an axis KAIJU doesn't have a position for is only given one.
 const WORK_FRAMES = Object.freeze(["G54", "G55", "G56", "G57", "G58", "G59"]);
 
 function applyFrameShift(words, match, previousFrame, state, options) {
 	const localShift = match.operation === G_CODE_OPERATIONS.LOCAL_COORDINATE_SHIFT;
 	const instruction = formatMatchedWord(match);
-	const axes = options.machineMode === "mill" ? { X: "x", Y: "y", Z: "z" } : { X: "x", Z: "z" };
+	const axes = options.machineMode === "mill" ? { X: "x", Y: "y", Z: "z" } : { X: "x", Z: "z", ...(localShift ? {} : LATHE_INCREMENTAL_AXES) };
+	// Left in machine coordinates by a G28, say, it's read in the work frame first.
+	if (!localShift) {
+		state.positionCoordinateSystem = previousFrame;
+		rebaseVisionPositionForCoordinateSystem(state, state.coordinateSystem, options);
+		previousFrame = state.coordinateSystem;
+	}
 	const deltas = {};
+	const placed = {};
 	for (const word of words) {
 		const axis = axes[word.letter];
 		if (!axis) continue;
@@ -1056,17 +1064,20 @@ function applyFrameShift(words, match, previousFrame, state, options) {
 			const current = state.localShift?.[axis] ?? 0;
 			const next = state.distanceMode === "incremental" ? current + word.value : word.value;
 			deltas[axis] = next - current;
+		} else if (word.letter === "U" || word.letter === "W") {
+			deltas[axis] = -word.value;
 		} else {
 			const position = state.position[axis];
-			if (!Number.isFinite(position) || state.positionCoordinateSystem === "G53") {
-				return { instruction, warnings: [`${instruction} was not applied: the current ${word.letter} position isn't known yet.`] };
-			}
-			deltas[axis] = position - word.value;
+			if (Number.isFinite(position)) deltas[axis] = position - word.value;
+			else placed[axis] = word.value;
 		}
 	}
+	const named = Object.keys(placed).map(axis => axis.toUpperCase()).join(" and ");
+	const warnings = named ? [`${instruction} sets ${named} but can't shift the work frames: the current ${named} position isn't known yet.`] : [];
+	state.position = { ...state.position, ...placed };
 	if (!Object.keys(deltas).length) {
 		// FANUC G52 with no axes leaves the local system as it is.
-		return { instruction, warnings: [] };
+		return { instruction: named ? `${instruction} sets ${named}` : instruction, warnings };
 	}
 	options.frameShift = { ...options.frameShift };
 	for (const [axis, delta] of Object.entries(deltas)) options.frameShift[axis] = (options.frameShift[axis] ?? 0) + delta;
@@ -1079,7 +1090,7 @@ function applyFrameShift(words, match, previousFrame, state, options) {
 		for (const [axis, delta] of Object.entries(deltas)) moveHeldPosition(axis, -delta, state);
 	}
 	const described = Object.entries(deltas).map(([axis, delta]) => `${axis.toUpperCase()}${delta >= 0 ? "+" : ""}${formatNumber(delta)}`).join(" ");
-	return { instruction: `${instruction} shifts work frames ${described}`, warnings: [] };
+	return { instruction: `${instruction} shifts work frames ${described}`, warnings };
 }
 
 function enablePolarInterpolation(state) {
@@ -1382,7 +1393,7 @@ function createToolChangeZCheck(state, options) {
 			return;
 		}
 		// The called program, or the second reference point, isn't known here.
-		if (isCall(words) || words.some(word => word.letter === "G" && word.value === 30)) {
+		if (isCall(words)) {
 			zKnown = false;
 			return;
 		}
@@ -1394,8 +1405,14 @@ function createToolChangeZCheck(state, options) {
 			zKnown = false;
 			return;
 		}
-		if (hasGCodeOperation(words, G_CODE_OPERATIONS.REFERENCE_RETURN, options)) {
-			zKnown = zFromMachine = true;
+		const reference = findReferenceMove(words, options);
+		if (reference && REFERENCE_RETURNS.has(reference.operation)) {
+			zKnown = zFromMachine = Number.isFinite(state.position.z);
+			return;
+		}
+		// A G30 this machine doesn't have bound: anywhere.
+		if (words.some(word => word.letter === "G" && word.value === 30)) {
+			zKnown = false;
 			return;
 		}
 		if (hasActiveCannedCycleOperation(words, state, getCannedCycleCode(words, options), options)
@@ -1413,7 +1430,7 @@ function createToolChangeZCheck(state, options) {
 function getArcCheckMotionCode(words, motionCode, state, options) {
 	if (Number.isFinite(motionCode)) return motionCode;
 	if (state.motionCode !== 2 && state.motionCode !== 3) return undefined;
-	if (isDwellLine(words, options) || hasGCodeOperation(words, G_CODE_OPERATIONS.REFERENCE_RETURN, options)) return undefined;
+	if (isDwellLine(words, options) || findReferenceMove(words, options)) return undefined;
 	if (hasActiveCannedCycleOperation(words, state, getCannedCycleCode(words, options), options)) return undefined;
 	return hasMotionAxisWords(words, options, state) ? state.motionCode : undefined;
 }
@@ -1421,7 +1438,7 @@ function getArcCheckMotionCode(words, motionCode, state, options) {
 // A block that cuts at the modal feed: G1/G2/G3 motion, or a canned cycle hole.
 function isFeedMoveBlock(words, motionCode, state, options) {
 	// Only asks; expandReferenceReturn would move the tool as a side effect.
-	if (isDwellLine(words, options) || hasGCodeOperation(words, G_CODE_OPERATIONS.REFERENCE_RETURN, options)) return false;
+	if (isDwellLine(words, options) || findReferenceMove(words, options)) return false;
 	if (hasActiveCannedCycleOperation(words, state, getCannedCycleCode(words, options), options)) return true;
 	// Some controls take a skip move's feed from a parameter.
 	if (isSkipMove(words, options)) return false;
@@ -1620,8 +1637,10 @@ function estimateMotion(words, motionCode, state, options) {
 	state.cornerPlan = undefined;
 
 	if (!hasKnownPosition(start) || !hasKnownPosition(end)) {
+		const lost = describeLostAxes(start, state);
 		applyPositionUpdate(words, state, options);
-		const unavailable = makeUnavailableEstimate(motionCode, displayStart, normalizeRotaryPosition(end, options, state.polarInterpolation), "Start or end position is incomplete.");
+		const unavailable = makeUnavailableEstimate(motionCode, displayStart, normalizeRotaryPosition(end, options, state.polarInterpolation), lost || "Start or end position is incomplete.");
+		if (lost) unavailable.lost = true;
 		if (cornerPlan && cornerPlan.reason) unavailable.warnings.push(cornerPlan.reason);
 		return { ...unavailable, ...frames };
 	}
@@ -1876,7 +1895,7 @@ function planCorner(words, motionCode, state, nextWords, options) {
 // meet a corner. Lengths are measured along it from its programmed start.
 function makeCornerElement(words, motionCode, state, options) {
 	if (motionCode !== 1 && motionCode !== 2 && motionCode !== 3) return { why: "isn't a G1, G2 or G3 move" };
-	if (isDwellLine(words, options) || hasGCodeOperation(words, G_CODE_OPERATIONS.REFERENCE_RETURN, options)
+	if (isDwellLine(words, options) || findReferenceMove(words, options)
 		|| hasActiveCannedCycleOperation(words, state, getCannedCycleCode(words, options), options)
 		|| !hasMotionAxisWords(words, options, state)) return { why: "isn't a G1, G2 or G3 move" };
 	if (hasGCodeOperation(words, G_CODE_OPERATIONS.MACHINE_COORDINATE, options)) return { why: "moves in machine coordinates" };
@@ -2168,7 +2187,7 @@ function makeProgrammedEnd(start, words, distanceMode = "absolute", options = {}
 		const incrementalWord = lastWord(words, axis.incremental);
 
 		if (positionWord && Number.isFinite(positionWord.value)) {
-			if (distanceMode === "incremental" && Number.isFinite(end[axis.key])) {
+			if (distanceMode === "incremental" && (Number.isFinite(end[axis.key]) || Number.isNaN(end[axis.key]))) {
 				end[axis.key] += positionWord.value;
 			} else {
 				end[axis.key] = positionWord.value;
@@ -3114,8 +3133,24 @@ function clonePosition(position) {
 	};
 }
 
+// NaN is an axis whose position was lost, as after a return to a reference position
+// this machine doesn't have set; an axis never given one is undefined.
+function hasLostAxis(position) {
+	return Number.isNaN(position.x) || Number.isNaN(position.y) || Number.isNaN(position.z);
+}
+
+function describeLostAxes(position, state) {
+	const axes = ["x", "y", "z"].filter(axis => Number.isNaN(position[axis])).map(axis => axis.toUpperCase());
+	return axes.length ? `${axes.join(" and ")} ${axes.length > 1 ? "aren't" : "isn't"} known since ${state.positionLostAt || "a reference return"}.` : undefined;
+}
+
+// For rows: a lost axis has no value.
+function readablePosition(position) {
+	return hasLostAxis(position) ? Object.fromEntries(Object.entries(position).map(([axis, value]) => [axis, Number.isNaN(value) ? undefined : value])) : position;
+}
+
 function hasKnownPosition(position) {
-	return Number.isFinite(position.x) || Number.isFinite(position.y) || Number.isFinite(position.z);
+	return !hasLostAxis(position) && (Number.isFinite(position.x) || Number.isFinite(position.y) || Number.isFinite(position.z));
 }
 
 function getMotionProfileError(options = {}) {
@@ -3708,15 +3743,29 @@ function expandActiveCycle(words, state, options) {
 	});
 }
 
-// Reference return (FANUC G28): rapid to the intermediate point given by the
-// block's axis words in the current distance mode, then rapid to machine zero
-// (G53 zero) on the same axes. Returns undefined when the block isn't a
-// reference return; otherwise the steps, with the state left at home.
 const REFERENCE_RETURN_AXES = Object.freeze({ X: "x", Y: "y", Z: "z" });
 const LATHE_INCREMENTAL_AXES = Object.freeze({ U: "x", W: "z" });
+const REFERENCE_RETURNS = new Set([G_CODE_OPERATIONS.REFERENCE_RETURN, G_CODE_OPERATIONS.REFERENCE_RETURN_OTHER]);
+const REFERENCE_MOVES = new Set([...REFERENCE_RETURNS, G_CODE_OPERATIONS.RETURN_FROM_REFERENCE, G_CODE_OPERATIONS.REFERENCE_CHECK]);
+const REFERENCE_POSITION_NAMES = Object.freeze({ 2: "2nd", 3: "3rd", 4: "4th" });
 
+// The block's G27, G28, G29 or G30, if any.
+function findReferenceMove(words, options) {
+	return resolveGCodeOperations(words, options).find(match => REFERENCE_MOVES.has(match.operation));
+}
+
+// Reference moves, all rapids on the block's own axes (FANUC, Mitsubishi):
+//   G28  to the intermediate point the axis words give in the current distance
+//        mode, then to machine zero (G53 zero).
+//   G30  the same, then to the machine's 2nd, 3rd or 4th reference position. One that
+//        isn't set leaves the axis lost (see hasLostAxis): no move is made up.
+//   G29  to the latest G28/G30 intermediate point, then to the axis words.
+//   G27  to the axis words. Whether that's the reference position isn't checked.
+// Returns undefined when the block isn't one; otherwise the steps, with the state
+// left at their end.
 function expandReferenceReturn(words, state, options) {
-	if (!hasGCodeOperation(words, G_CODE_OPERATIONS.REFERENCE_RETURN, options)) return undefined;
+	const match = findReferenceMove(words, options);
+	if (!match) return undefined;
 	const axisFor = options.machineMode === "mill" ? REFERENCE_RETURN_AXES : { ...REFERENCE_RETURN_AXES, ...LATHE_INCREMENTAL_AXES };
 	const axisWords = words.filter(word => axisFor[word.letter] && Number.isFinite(word.value));
 	const axes = [...new Set(axisWords.map(word => axisFor[word.letter]))];
@@ -3729,27 +3778,72 @@ function expandReferenceReturn(words, state, options) {
 		state.positionCoordinateSystem = motionState.positionCoordinateSystem;
 		steps.push({ words: stepWords, motionCode: 0, estimate, phase });
 	};
+	const toWords = values => Object.entries(values).map(([axis, value]) => ({ letter: axis.toUpperCase(), value, raw: String(value) }));
+	const code = formatMatchedWord(match);
+
+	if (match.operation === G_CODE_OPERATIONS.REFERENCE_CHECK) {
+		runStep(axisWords, "check");
+		return steps;
+	}
+	if (match.operation === G_CODE_OPERATIONS.RETURN_FROM_REFERENCE) {
+		const point = Object.fromEntries(axes.filter(axis => Number.isFinite(state.intermediatePoint?.[axis])).map(axis => [axis, state.intermediatePoint[axis]]));
+		if (Object.keys(point).length) runStep(toWords(point), "intermediate", "absolute");
+		runStep(axisWords, "target");
+		if (!state.intermediatePoint) steps.at(-1).estimate.warnings.push(`${code} has no reference return before it, so there is no intermediate point. The control may alarm.`);
+		return steps;
+	}
+
 	runStep(axisWords, "intermediate");
+	// Kept in work coordinates, so a later work offset moves it too.
+	state.intermediatePoint = { ...state.intermediatePoint, ...Object.fromEntries(axes.map(axis => [axis, state.position[axis]])) };
 	const machineCoordinate = getPreferredGCodeBinding(G_CODE_OPERATIONS.MACHINE_COORDINATE, options);
-	if (machineCoordinate) {
-		const homeWords = [
+	const home = readReferencePosition(match, words, options);
+	const known = axes.filter(axis => Number.isFinite(home.position[axis]));
+	if (machineCoordinate && known.length) {
+		runStep([
 			{ letter: machineCoordinate.letter || "G", value: machineCoordinate.code, raw: String(machineCoordinate.code) },
-			...axes.map(axis => ({ letter: axis.toUpperCase(), value: 0, raw: "0" }))
-		];
-		runStep(homeWords, "home", "absolute");
+			...toWords(Object.fromEntries(known.map(axis => [axis, home.position[axis]])))
+		], "home", "absolute");
+		steps.at(-1).to = home.name;
+	}
+	// Without a G53 binding, G28 ends at its intermediate point.
+	const lost = match.operation === G_CODE_OPERATIONS.REFERENCE_RETURN ? [] : axes.filter(axis => !machineCoordinate || !known.includes(axis));
+	if (lost.length) {
+		const start = clonePosition(state.position);
+		state.position = { ...state.position, ...Object.fromEntries(lost.map(axis => [axis, NaN])) };
+		state.positionLostAt = code;
+		const named = lost.map(axis => axis.toUpperCase()).join(" and ");
+		const frame = state.positionCoordinateSystem;
+		const estimate = makeUnavailableEstimate(0, start, clonePosition(state.position), `${home.missing || `This machine's ${home.name} isn't set for ${named} (machine page, Offsets tab)`}, so ${named} ${lost.length > 1 ? "aren't" : "isn't"} known from here.`);
+		steps.push({ words: [], motionCode: 0, estimate: { ...estimate, lost: true, coordinateSystem: frame, startCoordinateSystem: frame, endCoordinateSystem: frame }, phase: "lost", to: home.name });
 	}
 	return steps;
 }
 
+// Where a G28 or G30 ends, in machine coordinates. An axis the machine doesn't
+// have set is missing.
+function readReferencePosition(match, words, options) {
+	if (match.operation === G_CODE_OPERATIONS.REFERENCE_RETURN) return { name: "machine zero", position: { x: 0, y: 0, z: 0 } };
+	const pWord = lastWord(words, "P");
+	if (pWord && !Number.isFinite(pWord.value)) return { name: "a reference position", position: {}, missing: `P${pWord.raw} couldn't be resolved` };
+	// No P, or another number, is the 2nd.
+	const number = pWord && REFERENCE_POSITION_NAMES[pWord.value] ? pWord.value : 2;
+	const name = `${REFERENCE_POSITION_NAMES[number]} reference position`;
+	return { name, position: options.referencePositions?.[number] || {} };
+}
+
 function labelReferenceReturnRow(row, step, words, options) {
-	const code = words.find(word => resolveGCodeOperations([word], options).some(match => match.operation === G_CODE_OPERATIONS.REFERENCE_RETURN));
-	const word = code ? `G${code.raw ?? code.value}` : "G28";
+	const word = formatMatchedWord(findReferenceMove(words, options));
 	row.referenceReturn = step.phase;
-	row.instruction = step.phase === "home" ? `${word} to machine zero` : `${word} to intermediate point`;
+	row.instruction = step.phase === "home" || step.phase === "lost" ? `${word} to ${step.to}`
+		: step.phase === "intermediate" ? `${word} to intermediate point`
+			: step.phase === "check" ? `${word} to the position it checks` : `${word} to its end point`;
 	return row;
 }
 
-function isDrawableReferenceStep(step) {
+// For filter. A run of steps with an unknown axis is one row, the last.
+function isDrawableReferenceStep(step, index, steps) {
+	if (step.estimate.lost) return !steps[index + 1]?.estimate.lost;
 	return Number.isFinite(step.estimate.distance) && step.estimate.distance > 0;
 }
 
@@ -4168,8 +4262,8 @@ function makeVisionMotionRow(lineNumber, words, motionCode, estimate, options, t
 	const machineCoordinateWord = getGCodeWordForOperation(G_CODE_OPERATIONS.MACHINE_COORDINATE, options) || "G53";
 	const coordinateSystem = estimate.endCoordinateSystem || estimate.coordinateSystem || "";
 	const startCoordinateSystem = estimate.startCoordinateSystem || estimate.coordinateSystem || "";
-	const start = clonePosition(estimate.start);
-	const end = clonePosition(estimate.end);
+	const start = readablePosition(clonePosition(estimate.start));
+	const end = readablePosition(clonePosition(estimate.end));
 	const marker = makeVisionEndpointMarker(words);
 
 	return {
@@ -4262,7 +4356,7 @@ function makeVisionEventMarkerRow(lineNumber, words, position, coordinateSystem,
 		instruction: marker.label || "Event",
 		coordinateSystem: coordinateSystem || "",
 		point: toVisionPoint(position, options, coordinateSystem),
-		position: clonePosition(position),
+		position: readablePosition(clonePosition(position)),
 		markerClass: marker.className,
 		markerKind: marker.kind,
 		distance: NaN,
@@ -4288,7 +4382,7 @@ function makeVisionToolChangeRow(lineNumber, toolRange, previousToolRange, posit
 		toolColor,
 		coordinateSystem: coordinateSystem || "",
 		point: toVisionPoint(position, options, coordinateSystem),
-		position: clonePosition(position),
+		position: readablePosition(clonePosition(position)),
 		distance: NaN,
 		points: [],
 		warnings: []
@@ -4368,7 +4462,7 @@ function toVisionPoint(point, options, coordinateSystem, machineCoordinate = fal
 }
 
 function shiftVisionPosition(point, coordinateSystem, options = {}, machineCoordinate = false) {
-	const shifted = clonePosition(point || {});
+	const shifted = readablePosition(clonePosition(point || {}));
 	const offset = getWorkFrameDisplayOffset(machineCoordinate ? "G53" : coordinateSystem, options);
 
 	if (!offset) {

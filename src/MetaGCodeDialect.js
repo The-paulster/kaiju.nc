@@ -30,6 +30,9 @@ const G_CODE_OPERATIONS = Object.freeze({
 	DWELL: "motion.dwell",
 	MACHINE_COORDINATE: "coordinate.machine",
 	REFERENCE_RETURN: "motion.referenceReturn",
+	REFERENCE_RETURN_OTHER: "motion.referenceReturnOther",
+	RETURN_FROM_REFERENCE: "motion.returnFromReference",
+	REFERENCE_CHECK: "motion.referenceCheck",
 	LOCAL_COORDINATE_SHIFT: "coordinate.localShift",
 	POSITION_SET: "coordinate.positionSet",
 	ROTATION_ON: "transform.rotationOn",
@@ -77,7 +80,7 @@ const G_CODE_OPERATION_DEFINITIONS = Object.freeze({
 	[G_CODE_OPERATIONS.CYCLE_CANCEL]: operationDefinition({ statusGroup: "motion", label: "Cycle cancel" }),
 	[G_CODE_OPERATIONS.SPINDLE_CSS]: operationDefinition({ statusGroup: "spindleSpeedMode", label: "CSS" }),
 	[G_CODE_OPERATIONS.SPINDLE_FIXED_RPM]: operationDefinition({ statusGroup: "spindleSpeedMode", label: "Fixed RPM" }),
-	[G_CODE_OPERATIONS.SPINDLE_RPM_LIMIT]: operationDefinition({ statusGroup: "speedLimit", label: "Spindle limit" }),
+	[G_CODE_OPERATIONS.SPINDLE_RPM_LIMIT]: operationDefinition({ statusGroup: "speedLimit", label: "Spindle limit", sharesCodeWith: G_CODE_OPERATIONS.POSITION_SET }),
 	[G_CODE_OPERATIONS.POLAR_INTERPOLATION_ENABLE]: operationDefinition({ statusGroup: "polarInterpolation", label: "Polar interpolation on" }),
 	[G_CODE_OPERATIONS.POLAR_INTERPOLATION_DISABLE]: operationDefinition({ label: "Polar interpolation off" }),
 	[G_CODE_OPERATIONS.C_AXIS_ENABLE]: operationDefinition({ wordLetter: "M", statusGroup: "cAxisMode", label: "C-axis mode on" }),
@@ -85,11 +88,15 @@ const G_CODE_OPERATION_DEFINITIONS = Object.freeze({
 	[G_CODE_OPERATIONS.DWELL]: operationDefinition(),
 	[G_CODE_OPERATIONS.MACHINE_COORDINATE]: operationDefinition(),
 	[G_CODE_OPERATIONS.REFERENCE_RETURN]: operationDefinition({ label: "Reference return (via intermediate point)" }),
+	[G_CODE_OPERATIONS.REFERENCE_RETURN_OTHER]: operationDefinition({ label: "2nd, 3rd or 4th reference return (via intermediate point)" }),
+	[G_CODE_OPERATIONS.RETURN_FROM_REFERENCE]: operationDefinition({ label: "Return from reference (via intermediate point)" }),
+	[G_CODE_OPERATIONS.REFERENCE_CHECK]: operationDefinition({ label: "Reference position check", support: "Drawn, not checked" }),
 	// Non-motion blocks. G52/G92 shift the work frames; the transforms and calls
 	// are recognised but not simulated yet, and moves made while a transform is
 	// on are reported as drawn without it.
 	[G_CODE_OPERATIONS.LOCAL_COORDINATE_SHIFT]: operationDefinition({ label: "Local coordinate shift", nonMotion: true }),
-	[G_CODE_OPERATIONS.POSITION_SET]: operationDefinition({ label: "Position set (coordinate system setting)", nonMotion: true }),
+	// Only a block with an axis word: the same code with S alone is the spindle limit.
+	[G_CODE_OPERATIONS.POSITION_SET]: operationDefinition({ label: "Position set (coordinate system setting)", nonMotion: true, needsAxisWord: "XYZABCUVWH", sharesCodeWith: G_CODE_OPERATIONS.SPINDLE_RPM_LIMIT }),
 	[G_CODE_OPERATIONS.ROTATION_ON]: operationDefinition({ label: "Coordinate rotation on", nonMotion: true, transform: "rotation", transformOn: true, support: "Recognised" }),
 	[G_CODE_OPERATIONS.ROTATION_OFF]: operationDefinition({ label: "Coordinate rotation off", nonMotion: true, transform: "rotation", transformOn: false, support: "Recognised" }),
 	[G_CODE_OPERATIONS.SCALING_ON]: operationDefinition({ label: "Scaling on", nonMotion: true, transform: "scaling", transformOn: true, support: "Recognised" }),
@@ -136,7 +143,10 @@ const COMMON_BINDINGS = Object.freeze({
 	[G_CODE_OPERATIONS.PLANE_XZ]: binding(18),
 	[G_CODE_OPERATIONS.PLANE_YZ]: binding(19),
 	[G_CODE_OPERATIONS.MACHINE_COORDINATE]: binding(53),
+	[G_CODE_OPERATIONS.REFERENCE_CHECK]: binding(27),
 	[G_CODE_OPERATIONS.REFERENCE_RETURN]: binding(28),
+	[G_CODE_OPERATIONS.RETURN_FROM_REFERENCE]: binding(29),
+	[G_CODE_OPERATIONS.REFERENCE_RETURN_OTHER]: binding(30),
 	[G_CODE_OPERATIONS.MOTION_SKIP]: binding(31),
 	[G_CODE_OPERATIONS.LOCAL_COORDINATE_SHIFT]: binding(52),
 	[G_CODE_OPERATIONS.SUBPROGRAM_CALL]: binding(98, { letter: "M" }),
@@ -154,8 +164,8 @@ const COMMON_BINDINGS = Object.freeze({
 	[G_CODE_OPERATIONS.SPINDLE_CSS]: binding(96),
 	[G_CODE_OPERATIONS.SPINDLE_FIXED_RPM]: binding(97)
 });
-// Mill-only defaults: on FANUC lathes G50 is the spindle limit / position set
-// and G92 is the threading cycle (G-code system A), so these stay unbound there.
+// On FANUC lathes (G-code system A) G92 is the threading cycle and G50 is both
+// the position set and the spindle limit, so the lathe table has its own row.
 const MILL_COMMON_BINDINGS = Object.freeze({
 	[G_CODE_OPERATIONS.POSITION_SET]: binding(92),
 	[G_CODE_OPERATIONS.ROTATION_ON]: binding(68),
@@ -168,6 +178,7 @@ const MILL_COMMON_BINDINGS = Object.freeze({
 	[G_CODE_OPERATIONS.POLAR_COORDINATES_OFF]: binding(15)
 });
 const LATHE_COMMON_BINDINGS = Object.freeze({
+	[G_CODE_OPERATIONS.POSITION_SET]: binding(50),
 	[G_CODE_OPERATIONS.SPINDLE_RPM_LIMIT]: binding(50, { requiredWords: ["S"], argumentWord: "S" })
 });
 
@@ -288,7 +299,7 @@ function makeBindingTable(...sources) {
 
 			const triggerKey = getBindingTriggerKey(candidate);
 			for (const [ownedOperation, ownedBinding] of Object.entries(table)) {
-				if (ownedOperation !== operation && ownedBinding && getBindingTriggerKey(ownedBinding) === triggerKey) {
+				if (ownedOperation !== operation && ownedBinding && getBindingTriggerKey(ownedBinding) === triggerKey && !mayShareCode(ownedOperation, operation)) {
 					table[ownedOperation] = null;
 				}
 			}
@@ -462,6 +473,8 @@ function resolveGCodeOperations(words, options = {}) {
 		for (const [operation, candidate] of bindingIndex.get(makeBindingKey(word.letter, word.value)) || []) {
 			if (!sameCode(candidate.code, word.value)) continue;
 			if (!candidate.requiredWords.every(letter => hasFiniteWord(words, letter))) continue;
+			const { needsAxisWord } = G_CODE_OPERATION_DEFINITIONS[operation];
+			if (needsAxisWord && !words.some(item => needsAxisWord.includes(item.letter))) continue;
 
 			const argument = candidate.argumentWord ? lastFiniteWord(words, candidate.argumentWord) : undefined;
 			matches.push({
@@ -544,6 +557,11 @@ function getBindingTriggerKey(candidate) {
 	return `${candidate.letter || "G"}${candidate.code}`;
 }
 
+// Two operations one code can mean, told apart by the block's other words.
+function mayShareCode(first, second) {
+	return G_CODE_OPERATION_DEFINITIONS[first].sharesCodeWith === second;
+}
+
 function validateProfiles(profiles) {
 	for (const profile of Object.values(profiles)) {
 		if (!profile.id || profile.schemaVersion !== 3 || !profile.bindings) {
@@ -563,7 +581,7 @@ function validateProfiles(profiles) {
 				if (candidate === null) continue;
 				const key = getBindingTriggerKey(candidate);
 				const previous = owners.get(key);
-				if (previous && previous !== operation) {
+				if (previous && previous !== operation && !mayShareCode(previous, operation)) {
 					throw new Error(`Conflicting ${profile.label} ${mode} binding for G${candidate.code}: ${previous} / ${operation}`);
 				}
 				owners.set(key, operation);

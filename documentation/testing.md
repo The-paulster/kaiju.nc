@@ -36,6 +36,8 @@ Some suites deserve a note:
   `call-navigation.test.js` where Ctrl+Click on a call goes.
 - `subprogram-folder.test.js` covers the search order and the subprogram folder;
   `skip-moves.test.js` covers G31, and touches in its comment, in every motion consumer.
+- `reference-returns.test.js` covers G27 to G30 and the machine's reference positions, and
+  G50/G92 position setting; its cases follow the Mitsubishi manuals' descriptions.
 - `quick-toggles.test.js` also checks that the Codex page lists every toggle in the menu.
 - `vision-link.test.js` checks which run of its line each move is, what the caret
   marks, and stepping through overlapping moves by clicking, in the page and the panel.

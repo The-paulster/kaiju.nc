@@ -106,10 +106,14 @@ retain their source/destination frames. Non-motion blocks preserve the last
 position's frame, while coordinate writes update the position reading for the
 affected frame.
 
-`MetaGCodeDialect` also defines non-motion operations. Reference return (G28)
-expands, in `MetaMotionEngine.expandReferenceReturn`, into a rapid to the
-intermediate point and a rapid to G53 zero on the named axes. Local coordinate
-shift (G52) and position set (G92) shift every work frame (G54-G59) the way a
+`MetaGCodeDialect` also defines reference moves and non-motion operations.
+`MetaMotionEngine.expandReferenceReturn` expands G28, G30, G29 and G27
+(`findReferenceMove`) into rapids on the named axes: through an intermediate point to
+G53 zero (G28) or to the machine's `referencePositions` (G30), back through it (G29), or
+straight to the position (G27, not checked). A G30 axis whose position isn't set becomes
+NaN in `state.position`: lost, which estimates, rows and `#5001` report as unknown until
+an absolute word gives it again (undefined is an axis never given one). Local coordinate
+shift (G52) and position set (G92, lathe G50) shift every work frame (G54-G59) the way a
 G10 rewrite does, keeping the physical position. They add to `options.frameShift`, so
 `options.workOffsets` stays what the offsets themselves are. Operations marked
 `notSimulated` or `transform` (rotation, scaling, mirror, polar coordinates,
@@ -301,7 +305,8 @@ schema-versioned. Each profile owns separate `bindings.mill` and
 `bindings.lathe` keybinding tables. Canonical operations are the stable rows;
 each cell contains a G/M-word binding or `null` when that function is unbound in
 that mode. Assigning the same word to another operation uses last-assignment
-wins and clears the previous owner's cell. The exported binding/table builders
+wins and clears the previous owner's cell, except for a pair whose definitions name
+each other in `sharesCodeWith` (position set and spindle limit, lathe G50). The exported binding/table builders
 preserve that rule for the profile editor. A C-axis operation requires an M word;
 the existing G operations require G words.
 
@@ -311,8 +316,9 @@ an ID derived from its content; `MetaMachineMode.getMachineCodes(machine)` retur
 a machine's codes. `setCustomGCodeDialectProfiles()` registers extra tables for
 tests only and isn't backed by Settings. A table may have
 only one binding for a numeric G/M word within a mill or lathe table, even when a
-binding needs a companion word. That conservative rule prevents ambiguous
-source blocks such as `G50 S...` from resolving to two operations.
+binding needs a companion word, other than that pair. The block's words tell the two
+apart: the spindle limit needs S, and position set needs an axis word
+(`needsAxisWord`). A block with both resolves to both.
 
 The supported consumer APIs and returned-field meanings are documented in
 [`data-access.md`](data-access.md). Feature code should consume those read

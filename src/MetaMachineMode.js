@@ -52,6 +52,8 @@ const GENERIC_MACHINE_PROFILE = Object.freeze({
 	rapidRates: Object.freeze({ x: null, y: null, z: null, c: null }),
 	workOffsets: Object.freeze({}),
 	workReferenceShift: Object.freeze({ x: 0, y: 0, z: 0 }),
+	// Where G30 P2, P3 and P4 end, in machine coordinates. A missing axis isn't set.
+	referencePositions: Object.freeze({}),
 	cAxisTravel: "direct", rotaryFeedRule: "degrees", rotaryFeedScale: 1,
 	maxSpindleRpm: 0, cssSurfaceSpeedUnit: "mPerMin",
 	// Canned-cycle machine parameters (FANUC-style defaults, program units):
@@ -150,6 +152,7 @@ function normalizeMachineProfiles(value, { validateGCodeProfiles = true } = {}) 
 		profile.rapidRates = {};
 		profile.workOffsets = normalizeMachineWorkOffsets(raw.workOffsets);
 		profile.workReferenceShift = normalizeWorkReferenceShift(raw.workReferenceShift);
+		profile.referencePositions = normalizeReferencePositions(raw.referencePositions);
 		for (const axis of ["x", "y", "z", "c"]) {
 			const rate = raw.rapidRates && raw.rapidRates[axis];
 			profile.rapidRates[axis] = rate === undefined || rate === null ? null : rate;
@@ -260,6 +263,28 @@ function normalizeWorkReferenceShift(value = {}) {
 		if (!Number.isFinite(shift)) throw new Error(`Shared work reference shift ${axis.toUpperCase()} must be a finite number.`);
 		return [axis, shift];
 	}));
+}
+
+// The machine's 2nd to 4th reference positions: { 2: { z: -10 } }. Blank axes are dropped.
+function normalizeReferencePositions(value) {
+	if (value === undefined || value === null) return {};
+	if (typeof value !== "object" || Array.isArray(value) || Object.keys(value).some(number => !["2", "3", "4"].includes(number))) {
+		throw new Error("Reference positions are 2, 3 and 4.");
+	}
+	const positions = {};
+	for (const [number, raw] of Object.entries(value)) {
+		if (!raw || typeof raw !== "object" || Array.isArray(raw) || Object.keys(raw).some(axis => !["x", "y", "z"].includes(axis))) {
+			throw new Error(`Reference position ${number} accepts only X, Y, and Z.`);
+		}
+		const position = {};
+		for (const [axis, coordinate] of Object.entries(raw)) {
+			if (coordinate === null || coordinate === undefined) continue;
+			if (!Number.isFinite(coordinate)) throw new Error(`Reference position ${number} ${axis.toUpperCase()} must be a number or blank.`);
+			position[axis] = coordinate;
+		}
+		if (Object.keys(position).length) positions[number] = position;
+	}
+	return positions;
 }
 
 function getDocumentWorkOffsets(document) {
@@ -628,6 +653,7 @@ function getMachineModeForDocument(document) {
 			cAxisTravel: machineProfile.cAxisTravel, rotaryFeedRule: machineProfile.rotaryFeedRule, rotaryFeedScale: machineProfile.rotaryFeedScale,
 			maxSpindleRpm: machineProfile.maxSpindleRpm, cssSurfaceSpeedUnit: machineProfile.cssSurfaceSpeedUnit,
 			peckClearance: machineProfile.peckClearance, chipBreakRetract: machineProfile.chipBreakRetract,
+			referencePositions: machineProfile.referencePositions,
 			nonMotionCodes: machineProfile.nonMotionCodes,
 			...(getAfterCodeOptions(machineProfile) && { positionAfterCode: getAfterCodeOptions(machineProfile) }),
 			semicolonMode: machineProfile.semicolonMode, emptyMacros: machineProfile.emptyMacros, rapidRateUnits: machineProfile.rapidRateUnits,

@@ -50,7 +50,8 @@ function getBindingTableData() {
 			wordLetter: definition.wordLetter || "G",
 			cycleId: definition.cycleId,
 			mode: definition.mode,
-			support: definition.support
+			support: definition.support,
+			sharesCodeWith: definition.sharesCodeWith
 		}])),
 		cycles: getCannedCycles().map(({ id, label, mode, commonCode, support }) => ({ id, label, mode, commonCode, support })),
 		builtIns: getBuiltInGCodeDialectProfiles().map(profile => serializeProfile(profile, true))
@@ -243,7 +244,7 @@ function bindingTableClient(hooks) {
 		codes.bindings[mode][operation] = binding;
 		if (binding) {
 			for (const [other, otherBinding] of Object.entries(codes.bindings[mode])) {
-				if (other !== operation && triggerKey(otherBinding) === triggerKey(binding)) {
+				if (other !== operation && triggerKey(otherBinding) === triggerKey(binding) && data.operations[other].sharesCodeWith !== operation) {
 					codes.bindings[mode][other] = null;
 					moved.push(data.operations[other].label || other);
 				}
