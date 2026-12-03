@@ -137,6 +137,27 @@ test("physical spindle limit caps fixed and CSS RPM without inventing a program 
 	close(physical.timeSeconds, 10 * Math.PI / 3000 * 60);
 });
 
+test("G96 takes its unit from G20 and G21 unless the machine sets one, and X as the machine does", () => {
+	const rpm = (source, options) => {
+		const { minRpm, maxRpm } = estimate(`${source}\nG96 S300 G99\nG1 X2 Z-1 F.01`, { machineMode: "latheDiameter", xAxisMode: "diameter", initialPosition: { x: 2, y: 0, z: 0 }, cssSurfaceSpeedUnit: "program", ...options });
+		close(minRpm, maxRpm);
+		return Math.round(minRpm);
+	};
+	const inchFeet = Math.round(300 * 12 / (Math.PI * 2)), mmMetres = Math.round(300000 / (Math.PI * 2));
+	assert.equal(rpm("G20"), inchFeet);
+	assert.equal(rpm("G21"), mmMetres);
+	assert.equal(rpm("G90"), mmMetres, "m/min until the program says");
+	assert.equal(rpm("G20", { cssSurfaceSpeedUnit: undefined }), inchFeet);
+	// A set unit holds whatever the program's units, and X is still the program's.
+	assert.equal(rpm("G20", { cssSurfaceSpeedUnit: "mPerMin" }), Math.round(300000 / (Math.PI * 50.8)));
+	assert.equal(rpm("G21", { cssSurfaceSpeedUnit: "sfm" }), Math.round(300 * 12 / (Math.PI * 2 / 25.4)));
+	assert.equal(rpm("G90", { cssSurfaceSpeedUnit: "sfm" }), inchFeet);
+	assert.equal(rpm("G20", { machineMode: "latheRadius", xAxisMode: "radius" }), Math.round(300 * 12 / (Math.PI * 4)), "X2. is a 4 inch diameter");
+	const taper = options => estimate("G20\nG96 S300 G99\nG1 X4 Z-1 F.01", { initialPosition: { x: 2, y: 0, z: 0 }, cssSurfaceSpeedUnit: "program", ...options });
+	close(taper({ xAxisMode: "diameter" }).timeSeconds, Math.hypot(1, 1) / .01 * 60 / (300 * 12 / (Math.PI * 3)));
+	close(taper({ xAxisMode: "radius" }).timeSeconds, Math.hypot(2, 1) / .01 * 60 / (300 * 12 / (Math.PI * 6)));
+});
+
 test("startup modes initialize shared state and explicit commands override them", () => {
 	const initialPosition = { x: 10, y: 0, z: 0 };
 	close(rows("G1 X5 F60", { startupDistanceMode: "incremental", initialPosition })[0].end.x, 15);

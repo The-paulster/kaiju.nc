@@ -30,6 +30,8 @@ All notable changes to the "KAIJU.NC" extension will be documented in this file.
 - **Lathe `G50 X Z` sets the position** instead of being drawn as a move, like `G92` on a mill. `G50 U W` adds to it, and `G50 S` is still the spindle limit. If each tool has its own `G50`, each path is drawn shifted by the difference.
 - `G92` is applied after a `G28`, and where KAIJU doesn't know the position yet it sets it without shifting the work offsets.
 - **Lathes start in X-Z.** Before a `G17`, `G18` or `G19`, arcs on a lathe are now in X-Z. They used to be drawn as straight lines with an arc warning unless the program had a `G18`. On the machine page, **Arc plane** still sets another startup plane.
+- **`G96` follows `G20` and `G21`.** Constant surface speed is ft/min in an inch program and m/min otherwise; it used to be m/min unless you set ft/min, so an inch program's RPM could be far too high. To keep one unit, choose it under **CSS surface-speed units** on the machine page. Machines you've already saved keep the unit they have: check it there if you run inch programs.
+- `G96` RPM on a radius-programmed lathe is no longer twice what it should be.
 - **Ctrl+Click a call** to open what it calls: `M98`, `G65` and `G66` go to the program, in the same file, its folder or the subprogram folder, and `M98 H21` to the N block.
 - **Quick Toggles has a Codex page**, with how Block Delete works.
 - `G10 L2` no longer cancels a `G52` or `G92` shift that is on.

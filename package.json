@@ -768,11 +768,12 @@
           "kaijuNC.sense.cssSurfaceSpeedUnit": {
             "type": "string",
             "enum": [
+              "program",
               "mPerMin",
               "sfm"
             ],
-            "default": "mPerMin",
-            "description": "Unit used by KAIJU Sense for G96 constant surface speed calculations.",
+            "default": "program",
+            "description": "Unit used by KAIJU Sense for G96 constant surface speed calculations: by the program's G20 or G21 (ft/min in an inch program, otherwise m/min), or always m/min or ft/min (sfm).",
             "scope": "resource"
           },
           "kaijuNC.sense.samples": {
@@ -913,11 +914,12 @@
           "kaijuNC.vision.cssSurfaceSpeedUnit": {
             "type": "string",
             "enum": [
+              "program",
               "mPerMin",
               "sfm"
             ],
-            "default": "mPerMin",
-            "description": "Unit used by KAIJU Vision for G96 constant surface speed calculations.",
+            "default": "program",
+            "description": "Unit used by KAIJU Vision for G96 constant surface speed calculations: by the program's G20 or G21 (ft/min in an inch program, otherwise m/min), or always m/min or ft/min (sfm).",
             "scope": "resource"
           },
           "kaijuNC.vision.samples": {
@@ -1379,10 +1381,11 @@
                 "cssSurfaceSpeedUnit": {
                   "type": "string",
                   "enum": [
+                    "program",
                     "mPerMin",
                     "sfm"
                   ],
-                  "default": "mPerMin"
+                  "default": "program"
                 },
                 "startupFeedMode": {
                   "type": "string",
@@ -1491,11 +1494,12 @@
           "kaijuNC.chronoblade.cssSurfaceSpeedUnit": {
             "type": "string",
             "enum": [
+              "program",
               "mPerMin",
               "sfm"
             ],
-            "default": "mPerMin",
-            "description": "Unit used for G96 constant surface speed calculations.",
+            "default": "program",
+            "description": "Unit used for G96 constant surface speed calculations: by the program's G20 or G21 (ft/min in an inch program, otherwise m/min), or always m/min or ft/min (sfm).",
             "scope": "resource"
           },
           "kaijuNC.chronoblade.samples": {
