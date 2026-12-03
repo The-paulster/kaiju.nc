@@ -27,7 +27,7 @@ Stages are in intended order. Sizes: **S** small, **M** medium, **L** large.
   - If Trace stops early, show `250,000+` and where it stopped, and mark the
     affected blocks *not reached*, not *never ran*.
   - Fold numbered lines that have no jumps or comments.
-- [ ] Macro Hunter column for the change from the previously executed line (S).
+- [x] Macro Hunter column for the change from the previously executed line (S).
   Label it separately from the existing red/green, which compares with the
   previous occurrence of the same line.
 

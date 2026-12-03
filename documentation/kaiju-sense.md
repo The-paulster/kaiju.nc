@@ -92,8 +92,9 @@ button or the KAIJU Macro Hunter command. When unpinned, it follows the
 active editor caret; Pin freezes the selected source line until Unpin is used.
 For a repeatedly executed source line, a compact occurrence selector chooses
 the complete resolved macro state after each occurrence; selecting a macro
-opens its all-occurrence history. The main table orders Macro, Value, and Name
-at their natural widths and horizontally scrolls instead of clipping. The
+opens its all-occurrence history. The main table orders Macro, Value, Change
+(since the previously executed line; value colours compare with the previous
+occurrence), and Name at their natural widths and horizontally scrolls instead of clipping. The
 table is not height-capped, so the sidebar continues through its rows rather
 than leaving unused panel space. Its horizontal scrollbar stays immediately
 beneath the toolbar while the macro rows scroll. The occurrence selector also supports mouse-wheel stepping. It builds this richer snapshot only while the
