@@ -7,6 +7,7 @@
 const {
 	G_CODE_OPERATIONS,
 	G_CODE_OPERATION_DEFINITIONS,
+	CODE_NAME_LENGTH,
 	WORK_OFFSET_WRITE_RULES,
 	STANDARD_WORK_OFFSET_TARGETS,
 	getBuiltInGCodeDialectProfiles
@@ -54,6 +55,7 @@ function getBindingTableData() {
 			support: definition.support,
 			sharesCodeWith: definition.sharesCodeWith
 		}])),
+		codeNameLength: CODE_NAME_LENGTH,
 		cycles: getCannedCycles().map(({ id, label, mode, commonCode, support }) => ({ id, label, mode, commonCode, support })),
 		builtIns: getBuiltInGCodeDialectProfiles().map(profile => serializeProfile(profile, true))
 	};
@@ -68,8 +70,9 @@ const BINDING_TABLE_STYLES = `
 .binding-table th { font-weight:600; color:var(--vscode-descriptionForeground); }
 .binding-table { table-layout:fixed; }
 .binding-table th:nth-child(2), .binding-table td:nth-child(2) { width:7.5rem; }
-.binding-table th:nth-child(3), .binding-table td:nth-child(3) { width:5.5rem; color:var(--vscode-descriptionForeground); }
-.binding-table th:nth-child(4), .binding-table td:nth-child(4) { width:4.2rem; }
+.binding-table th:nth-child(3), .binding-table td:nth-child(3) { width:30%; }
+.binding-table th:nth-child(4), .binding-table td:nth-child(4) { width:5.5rem; color:var(--vscode-descriptionForeground); }
+.binding-table th:nth-child(5), .binding-table td:nth-child(5) { width:4.2rem; }
 .fn-name { font-weight:600; overflow-wrap:anywhere; }
 .fn-meta { display:flex; gap:6px; align-items:center; flex-wrap:wrap; margin-top:2px; font-size:.85em; }
 .binding-table tr.changed td:first-child { box-shadow: inset 3px 0 0 var(--vscode-charts-orange, #d18616); }
@@ -96,10 +99,10 @@ ${before}<h2>${title}</h2>
 <span class="binding-mode-tabs" data-binding-modes hidden><button type="button" data-binding-mode="mill">Mill</button><button type="button" data-binding-mode="lathe">Lathe</button></span>
 <button type="button" data-binding-reset-all>Reset ${title.toLowerCase()} to defaults</button></div>
 <div class="binding-notice" data-binding-notice role="status" aria-live="polite"></div>
-<table class="binding-table"><thead><tr><th>Function</th><th title="The code this machine uses; empty means not on this machine">Code</th><th title="The FANUC / ISO default, for comparison">Default</th><th></th></tr></thead><tbody id="${id}Body"></tbody></table>
+<table class="binding-table"><thead><tr><th>Function</th><th title="The code this machine uses; empty means not on this machine">Code</th><th title="What Sense calls this code on this machine; empty keeps the name shown in grey">Name</th><th title="The FANUC / ISO default, for comparison">Default</th><th></th></tr></thead><tbody id="${id}Body"></tbody></table>
 </div>`;
 	return pane("controls", "Controls",
-		"Like a game's controls menu: each row is something KAIJU understands, and you type the code your machine uses for it. Leave a cell empty if your machine doesn't have it; KAIJU then treats that code as not on this machine. Taking a code from another row moves it, and you can undo.")
+		"Like a game's controls menu: each row is something KAIJU understands, and you type the code your machine uses for it. Leave a cell empty if your machine doesn't have it; KAIJU then treats that code as not on this machine. Taking a code from another row moves it, and you can undo. <strong>Name</strong> is what the bottom bar and Sense hovers call the code on this machine.")
 		+ pane("cycles", "Cycles",
 			"Canned cycles and their codes. <strong>Simulated</strong> cycles are drawn and timed move by move; <strong>Recognised</strong> cycles are never drawn as moves, but aren't simulated yet. Each cycle's Codex page explains what KAIJU does. Bind the code your control uses for each behaviour.", beforeCycles);
 }
@@ -160,7 +163,8 @@ function bindingTableClient(hooks) {
 		const ref = reference(mode, operation);
 		const changed = triggerKey(binding) !== triggerKey(ref) || (binding && ref && (binding.requiredWords || []).join() !== (ref.requiredWords || []).join());
 		const label = labelOf(operation, mode);
-		const haystack = (label + " " + formatBinding(binding) + " " + formatBinding(ref) + " " + operation).toLowerCase();
+		const name = (hooks.getMachine().codeNames || {})[operation] || "";
+		const haystack = (label + " " + name + " " + formatBinding(binding) + " " + formatBinding(ref) + " " + operation).toLowerCase();
 		if (search && !haystack.includes(search)) return "";
 		const support = definition.support
 			? "<span class=\"support-badge" + (definition.support === "Recognised" ? " recognised" : "") + "\">" + escapeHtml(definition.support) + "</span>" : "";
@@ -169,6 +173,8 @@ function bindingTableClient(hooks) {
 		return "<tr class=\"" + (changed ? "changed" : "") + "\"><td><div class=\"fn-name\">" + escapeHtml(label) + "</div>" + meta + "</td>"
 			+ "<td><input class=\"binding-input\" data-operation=\"" + escapeHtml(operation) + "\" data-mode=\"" + mode + "\" value=\"" + escapeHtml(formatBinding(binding)) + "\""
 			+ " placeholder=\"not on this machine\"" + (editable ? "" : " disabled") + " aria-label=\"" + escapeHtml(label) + " code\"></td>"
+			+ "<td><input data-code-name=\"" + escapeHtml(operation) + "\" maxlength=\"" + data.codeNameLength + "\" value=\"" + escapeHtml(name) + "\" placeholder=\"" + escapeHtml(label) + "\""
+			+ (editable ? "" : " disabled") + " aria-label=\"" + escapeHtml(label) + " name\"></td>"
 			+ "<td>" + escapeHtml(formatBinding(ref) || "—") + (changed ? "<span class=\"changed-dot\" title=\"Changed from the FANUC / ISO default\">●</span>" : "") + "</td>"
 			+ "<td>" + (changed && editable ? "<button type=\"button\" data-reset=\"" + escapeHtml(operation) + "\" data-mode=\"" + mode + "\">Reset</button>" : "") + "</td></tr>"
 			+ (operation === data.coordinateSetting && binding && binding.workOffsetWrite ? offsetDetailHtml(binding.workOffsetWrite, mode, editable) : "");
@@ -180,7 +186,7 @@ function bindingTableClient(hooks) {
 		const rules = Object.keys(data.workOffsetRules).map(key => "<option value=\"" + escapeHtml(key) + "\"" + (write.rule === key ? " selected" : "") + ">"
 			+ escapeHtml(data.workOffsetRules[key]) + "</option>").join("");
 		const targets = Object.keys(write.targets || data.workOffsetTargets).map(p => "P" + p + "=" + (write.targets || data.workOffsetTargets)[p]).join(", ");
-		return "<tr class=\"binding-detail\"><td colspan=\"4\"><div class=\"offset-fields\">"
+		return "<tr class=\"binding-detail\"><td colspan=\"5\"><div class=\"offset-fields\">"
 			+ "<label>Write rule <select data-offset-field=\"rule\" data-mode=\"" + mode + "\"" + disabled + ">" + rules + "</select></label>"
 			+ "<label>P to work frame <input data-offset-field=\"targets\" data-mode=\"" + mode + "\" value=\"" + escapeHtml(targets) + "\""
 			+ disabled + " aria-label=\"P values and the work frames they write, such as P1=G54, P2=G55\"></label></div></td></tr>";
@@ -235,7 +241,7 @@ function bindingTableClient(hooks) {
 			part(pane, "[data-binding-reset-all]").disabled = !editable;
 			const search = state[pane].search;
 			const rows = operationsFor(pane, state[pane].mode).map(operation => rowHtml(operation, codes, state[pane].mode, editable, search)).join("");
-			document.getElementById(pane + "Body").innerHTML = rows || "<tr><td colspan=\"4\" class=\"help\">Nothing matches “" + escapeHtml(search) + "”.</td></tr>";
+			document.getElementById(pane + "Body").innerHTML = rows || "<tr><td colspan=\"5\" class=\"help\">Nothing matches “" + escapeHtml(search) + "”.</td></tr>";
 		}
 	}
 	function applyBinding(pane, mode, operation, binding) {
@@ -268,6 +274,14 @@ function bindingTableClient(hooks) {
 					noticeFor(pane, error.message, true);
 					render();
 				}
+				return;
+			}
+			const named = event.target && event.target.getAttribute ? event.target.getAttribute("data-code-name") : null;
+			if (named) {
+				const machine = hooks.getMachine();
+				machine.codeNames = Object.assign({}, machine.codeNames, { [named]: event.target.value.trim() });
+				if (!machine.codeNames[named]) delete machine.codeNames[named];
+				hooks.markDirty();
 				return;
 			}
 			const input = event.target.closest ? event.target.closest(".binding-input") : undefined;

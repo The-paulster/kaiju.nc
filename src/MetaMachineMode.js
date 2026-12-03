@@ -7,7 +7,8 @@ const { isDeepStrictEqual } = require("util");
 const {
 	getGCodeDialectProfile,
 	getGCodeDialectProfiles,
-	compileMachineCodes
+	compileMachineCodes,
+	normalizeCodeNames
 } = require("./MetaGCodeDialect");
 const { MACHINE_FILE_FORMAT, getMachinePreset } = require("./MetaMachinePresets");
 const { AFTER_DEFAULTS, normalizeAfterCode, getAfterCodeOptions, parseMachineCommandCodes, checkMachineCommandCodes } = require("./MetaMachineCommands");
@@ -69,6 +70,8 @@ const GENERIC_MACHINE_PROFILE = Object.freeze({
 	subprogramNumbers: "program", m97LocalCall: false,
 	// Searched for a called program that isn't in the program's own folder.
 	subprogramFolder: "",
+	// What Sense calls the machine's codes, by operation.
+	codeNames: Object.freeze({}),
 	// Listed G- and M-codes that aren't moves, such as "G325, M25", and where
 	// the turret is after one of them (see MetaMachineCommands).
 	nonMotionCodes: "", ...AFTER_DEFAULTS,
@@ -128,6 +131,7 @@ function normalizeMachineProfiles(value, { validateGCodeProfiles = true } = {}) 
 				if (codes) profile.bindings = codes.overrides;
 			} else profile.bindings = raw.bindings;
 		}
+		profile.codeNames = normalizeCodeNames(raw.codeNames);
 		for (const key of ["rapidRate", "toolChangeSeconds", "extraStationSeconds"]) {
 			if (typeof raw[key] !== "number" || !Number.isFinite(raw[key]) || raw[key] < 0) throw new Error(`${key} must be a non-negative number.`);
 			profile[key] = raw[key];

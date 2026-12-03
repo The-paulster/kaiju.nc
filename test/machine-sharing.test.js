@@ -93,6 +93,16 @@ test("export and import round-trip a machine with its own bindings and identity"
 	assert.equal(withoutOffsets.machine.workReferenceShift.z, 0);
 });
 
+test("a machine's code names are saved and shared with it, and can't make it unusable", () => {
+	const names = codeNames => machine.normalizeMachineProfiles([{ ...machine.GENERIC_MACHINE_PROFILE, id: "named", label: "Named", codeNames }])[0].codeNames;
+	assert.deepEqual(names({ "spindle.clockwise": " Main  spindle\nforward ", "coolant.flood": "", "motion.rapid": 5, "unknown.operation": "x", "motion.linear": "y".repeat(80) }),
+		{ "spindle.clockwise": "Main spindle forward", "motion.linear": "y".repeat(60) });
+	for (const bad of [undefined, null, "x", 3, []]) assert.deepEqual(names(bad), {});
+	const [saved] = machine.normalizeMachineProfiles([{ ...machine.GENERIC_MACHINE_PROFILE, id: "named", label: "Named", codeNames: { "coolant.flood": "Through spindle" } }]);
+	assert.deepEqual(machine.parseMachineFile(JSON.stringify(machine.makeMachineFile(saved))).machine.codeNames, { "coolant.flood": "Through spindle" });
+	assert.equal(saved.bindings, undefined);
+});
+
 test("importing the same machine again adds a copy or updates it in place", async () => {
 	setup();
 	const document = makeDocument("G0 X0", { uri: "update.nc" });

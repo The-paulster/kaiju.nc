@@ -537,6 +537,20 @@ function getPreferredGCodeBinding(operation, options = {}) {
 	return candidate ? Object.freeze({ operation, ...candidate }) : undefined;
 }
 
+const CODE_NAME_LENGTH = 60;
+
+// A machine's own names for its codes, by operation. A name that can't be used is
+// left out: it's only a label.
+function normalizeCodeNames(source) {
+	const names = {};
+	for (const [operation, value] of Object.entries(source && typeof source === "object" ? source : {})) {
+		const name = typeof value === "string" ? value.replace(/\s+/g, " ").trim().slice(0, CODE_NAME_LENGTH) : "";
+		if (name && Object.hasOwn(G_CODE_OPERATION_DEFINITIONS, operation)) names[operation] = name;
+	}
+	return names;
+}
+
+// KAIJU's name for an operation, on a mill or a lathe.
 function getOperationLabel(operation, options = {}) {
 	const definition = G_CODE_OPERATION_DEFINITIONS[operation] || {};
 	return (options.machineMode !== "mill" && definition.latheLabel) || definition.label || "";
@@ -692,6 +706,8 @@ function validateProfiles(profiles) {
 }
 
 module.exports = {
+	CODE_NAME_LENGTH,
+	normalizeCodeNames,
 	STANDARD_WORK_OFFSET_TARGETS,
 	WORK_OFFSET_WRITE_RULES,
 	G_CODE_OPERATIONS,

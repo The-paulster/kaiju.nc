@@ -111,6 +111,27 @@ test("search, mill/lathe tabs for an automatic machine, and Codex links", () => 
 	assert.equal(typeof table.parseBinding, "function");
 });
 
+test("a name beside a code is the machine's, and leaves its codes alone", () => {
+	const { dom, codeProfiles, events, machine, change, table } = setupTable(millMachine());
+	const rename = (operation, value) => dom.get("controlsPane").listeners.change({ target: { value, getAttribute: name => name === "data-code-name" ? operation : null } });
+	assert.match(dom.get("controlsBody").innerHTML, /data-code-name="spindle\.clockwise" maxlength="60" value="" placeholder="Spindle CW"/);
+	rename("spindle.clockwise", "  Main spindle forward ");
+	rename("motion.rapid", "A");
+	rename("motion.rapid", " ");
+	assert.deepEqual(machine.codeNames, { "spindle.clockwise": "Main spindle forward" });
+	assert.equal(events.dirty, 3);
+	assert.deepEqual([machine.gCodeDialectId, codeProfiles.length], ["fanucIso", 0], "a name isn't a changed code");
+	table.render();
+	assert.match(dom.get("controlsBody").innerHTML, /<tr class=""><td><div class="fn-name">Spindle CW<\/div>[\s\S]*?data-code-name="spindle\.clockwise"[^>]*value="Main spindle forward"/);
+	dom.get("controlsPane").querySelector("[data-binding-search]").listeners.input({ target: { value: "forward" } });
+	assert.match(dom.get("controlsBody").innerHTML, /Spindle CW/);
+	assert.doesNotMatch(dom.get("controlsBody").innerHTML, /Spindle CCW/);
+	change("controls", "spindle.clockwise", "mill", "M203");
+	assert.equal(machine.codeNames["spindle.clockwise"], "Main spindle forward", "it stays with the function");
+	const lathe = setupTable({ id: "nlx", label: "NLX", machineMode: "latheDiameter", gCodeDialectId: "fanucIso" });
+	assert.match(lathe.dom.get("controlsBody").innerHTML, /Nose comp left/);
+});
+
 test("Generic Machine's bindings are read-only", () => {
 	const { dom } = setupTable({ id: "generic", label: "Generic Machine", machineMode: "auto", gCodeDialectId: "fanucIso" });
 	assert.match(dom.get("controlsBody").innerHTML, /value="G28" placeholder="not on this machine" disabled/);

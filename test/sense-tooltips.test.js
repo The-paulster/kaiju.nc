@@ -325,6 +325,20 @@ test("the bottom bar's tooltip lists every code and its meaning", async () => {
 	for (const entry of ["G01 Linear", "G90 <Absolute>", "G94 Feed/min", "M03 Spindle CW"]) assert.ok(tooltip.includes(entry), `${entry}: ${tooltip}`);
 });
 
+test("the machine's own name for a code comes first, then the setting's", async () => {
+	configurationValues.set("kaijuNC.sense.statusBarVerbose", true);
+	configurationValues.set("kaijuNC.sense.statusBarSyntaxColors", false);
+	configurationValues.set("kaijuNC.sense.modalNames", { G90: "Setting 90", M03: "Setting 3" });
+	configurationValues.set("kaijuNC.machineProfiles.customProfiles", [{ ...machine.GENERIC_MACHINE_PROFILE, id: "named", label: "Named", machineMode: "mill", codeNames: { "spindle.clockwise": "<Forward>" } }]);
+	const document = host.makeTextDocument("G90 G00 X1. M3", `tooltips-${documents++}.nc`);
+	await machine.setMachineProfile(document, "named");
+	await host.showEditor(document, 0);
+	const item = host.statusBarItems.find(candidate => candidate.visible && candidate.tooltip && /Modal state/.test(candidate.tooltip.value));
+	assert.match(item.text, /G00 \(Rapid\) G90 \(Setting 90\).* M03 \(<Forward>\)/);
+	assert.match(readable(item.tooltip), /M03 <Forward>/);
+	assertRenders(item.tooltip);
+});
+
 test("program text can't add HTML, icons or a code block to a tooltip", async () => {
 	const document = await open("#500 = 1. (A <img src=x> $[flame] & ```)\nG00 X#500\nM30");
 	const md = await hoverAt(document, 1, "#500");

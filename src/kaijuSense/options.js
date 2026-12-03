@@ -19,6 +19,7 @@ function getSenseOptions(document) {
 		statusVerbose: senseConfig.get("statusBarVerbose", getSettingDefault("kaijuNC.sense.statusBarVerbose")),
 		statusSyntaxColors: senseConfig.get("statusBarSyntaxColors", getSettingDefault("kaijuNC.sense.statusBarSyntaxColors")),
 		modalNames: getModalNames(senseConfig.get("modalNames", getSettingDefault("kaijuNC.sense.modalNames"))),
+		codeNames: machineMode.machineSettings ? machineMode.machineSettings.codeNames : {},
 		syntaxColoredHoverValues: areHoverValuesColored(document),
 		machineMode: profile.id,
 		gCodeDialectId: machineMode.gCodeDialectId,

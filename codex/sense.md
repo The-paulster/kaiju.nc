@@ -93,7 +93,7 @@ The **left-side** status-bar readout follows the caret and shows modal codes act
 
 Every code follows the machine's own bindings (**Controls** and **Cycles** on the machine page); a code the machine doesn't have isn't shown. Rotation, scaling, mirror image, polar coordinates, polar interpolation, C-axis mode and modal macro calls are shown while they're on. A canned cycle is shown while it's active; after `G80` the motion mode before it is shown again.
 
-The labels in this readout can be customized without changing G-code interpretation. For example, this Settings JSON changes the displayed name of `G00`:
+To change a label, type it under **Name** beside the code, on the machine page's **Controls** and **Cycles** tabs. The names belong to that machine, and G-code interpretation doesn't change. The older `kaijuNC.sense.modalNames` setting still names codes the machine has no name for, on every machine:
 
 ```json
 {
@@ -111,7 +111,7 @@ The labels in this readout can be customized without changing G-code interpretat
 | `kaijuNC.sense.labelReferences.enabled` | Enables inline label references, label and `GOTO` hovers, related highlights, and target navigation. |
 | `kaijuNC.sense.statusBarVerbose` | Shows descriptive names beside modal codes in the left status bar. |
 | `kaijuNC.sense.statusBarSyntaxColors` | Colours the modal codes by category in the left status bar. |
-| `kaijuNC.sense.modalNames` | Replaces selected verbose modal labels for display only. |
+| `kaijuNC.sense.modalNames` | Names for codes the machine has no name of its own for. |
 | `kaijuNC.sense.rapidRate` | Sets the rate assumed for rapid-move time estimates, in program units per minute. |
 | `kaijuNC.sense.cssSurfaceSpeedUnit` | Sets the unit of `G96 S`: `program` (ft/min in a `G20` program, otherwise m/min), `mPerMin` or `sfm`. |
 | `kaijuNC.sense.samples` | Sets the sampling count for path and CSS/RPM-limit estimates. |

@@ -97,7 +97,8 @@ The machine page's **Controls** and **Cycles** tabs hold the machine's G-code
 bindings, laid out like a game's key bindings. Each row names a KAIJU function;
 type the controller word that switches it on, for example `G98` for lathe feed
 per minute, or `G50 S` for a spindle limit that reads an S value. The FANUC /
-ISO default sits beside each row, a changed row is marked and can be reset, and
+ISO default sits beside each row, and **Name** is what the bottom bar and Sense hovers
+call the code on this machine (empty keeps the name in grey). A changed row is marked and can be reset, and
 an empty row means the machine doesn't have that function. Typing a code that
 another row already uses moves it there, and a notice offers to undo. The first
 time you change a code on a machine that uses the built-in **FANUC / ISO** or

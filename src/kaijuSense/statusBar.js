@@ -95,7 +95,7 @@ function updateKaijuSenseStatusBar(statusBar, context, retry) {
 		return;
 	}
 	const state = getModalStateAtLine(editor.document, line, options, execution);
-	const namedState = applyModalNames(state, options.modalNames);
+	const namedState = applyModalNames(state, options);
 	const text = formatModalStateStatus(namedState, options.statusVerbose);
 
 	if (!text) {
@@ -140,7 +140,8 @@ function makeModalTooltip(state, options, line, note, stepper) {
 	return card.markdown();
 }
 
-function applyModalNames(state, modalNames) {
+// The machine's own name for a code, or the `modalNames` setting's.
+function applyModalNames(state, { codeNames = {}, modalNames }) {
 	if (!state || !Array.isArray(state.modalGroups)) {
 		return state;
 	}
@@ -149,7 +150,7 @@ function applyModalNames(state, modalNames) {
 		...state,
 		modalGroups: state.modalGroups.map(entry => ({
 			...entry,
-			label: getModalName(entry, modalNames) || entry.label
+			label: codeNames[entry.operation] || getModalName(entry, modalNames) || entry.label
 		}))
 	};
 }

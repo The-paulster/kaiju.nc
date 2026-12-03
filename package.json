@@ -746,7 +746,7 @@
             "additionalProperties": {
               "type": "string"
             },
-            "description": "Optional custom names for modal codes in the verbose KAIJU Sense status bar. Add code-to-name pairs in Settings JSON, for example { \"G00\": \"Positioning\", \"M03\": \"Main spindle forward\", \"G50\": \"Chuck speed cap\" }. G0/G00 and M3/M03 are treated as the same code; G50 applies to G50 S speed-limit entries.",
+            "description": "Optional custom names for modal codes in the verbose KAIJU Sense status bar, used where the machine has no name of its own for a code (Name, beside each code on the machine page's Controls and Cycles tabs). Add code-to-name pairs in Settings JSON, for example { \"G00\": \"Positioning\", \"M03\": \"Main spindle forward\", \"G50\": \"Chuck speed cap\" }. G0/G00 and M3/M03 are treated as the same code; G50 applies to G50 S speed-limit entries.",
             "scope": "resource"
           },
           "kaijuNC.sense.syntaxColoredHoverValues": {
@@ -1139,6 +1139,13 @@
                     "lathe": {
                       "type": "object"
                     }
+                  }
+                },
+                "codeNames": {
+                  "type": "object",
+                  "description": "What Sense calls this machine's codes, by KAIJU function. Edit them beside the codes on the machine page's Controls and Cycles tabs.",
+                  "additionalProperties": {
+                    "type": "string"
                   }
                 },
                 "rapidRate": {
