@@ -138,6 +138,8 @@ Besides motion, planes and work offsets, the tables bind a few more functions:
 | Return from reference | `G29` | Rapid to the last `G28`/`G30` intermediate point, then to its own position |
 | Reference position check | `G27` | Rapid to its position. KAIJU doesn't check that it's the reference position |
 | Skip move (probing) | `G31` | A feed move for its own block, drawn to its end or to the [touch in its comment](subprograms.md#saying-where-the-probe-touches) |
+| Threading | `G33` on mills, `G32` on lathes | A straight feed move. `F` is the lead, per revolution in any feed mode, along the axis that moves furthest |
+| Inverse time feed | `G93` | The block takes 60/F seconds, however long the move. Each feed move needs its own `F` |
 | Local coordinate shift | `G52` | Shifts every work frame; `G52 X0.` cancels |
 | Position set | `G92` on mills, `G50` on lathes | Makes the current position [read as the programmed value](#setting-the-position) |
 | Coordinate rotation, scaling, mirror, polar coordinates | `G68`/`G69`, `G51`/`G50`, `G51.1`/`G50.1`, `G16`/`G15` (mill only) | Recognised: no phantom move; later moves are drawn without the transform and say so |

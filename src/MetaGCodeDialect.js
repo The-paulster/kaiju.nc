@@ -8,12 +8,14 @@ const G_CODE_OPERATIONS = Object.freeze({
 	MOTION_ARC_CW: "motion.arcClockwise",
 	MOTION_ARC_CCW: "motion.arcCounterclockwise",
 	MOTION_SKIP: "motion.skip",
+	MOTION_THREADING: "motion.threading",
 	DISTANCE_ABSOLUTE: "distance.absolute",
 	DISTANCE_INCREMENTAL: "distance.incremental",
 	ARC_CENTER_ABSOLUTE: "arc.centerAbsolute",
 	ARC_CENTER_INCREMENTAL: "arc.centerIncremental",
 	FEED_PER_MINUTE: "feed.perMinute",
 	FEED_PER_REVOLUTION: "feed.perRevolution",
+	FEED_INVERSE_TIME: "feed.inverseTime",
 	PLANE_XY: "plane.xy",
 	PLANE_XZ: "plane.xz",
 	PLANE_YZ: "plane.yz",
@@ -62,6 +64,8 @@ const G_CODE_OPERATION_DEFINITIONS = Object.freeze({
 	[G_CODE_OPERATIONS.MOTION_LINEAR]: operationDefinition({ motionCode: 1, statusGroup: "motion", label: "Linear" }),
 	[G_CODE_OPERATIONS.MOTION_ARC_CW]: operationDefinition({ motionCode: 2, statusGroup: "motion", label: "CW arc" }),
 	[G_CODE_OPERATIONS.MOTION_ARC_CCW]: operationDefinition({ motionCode: 3, statusGroup: "motion", label: "CCW arc" }),
+	// A straight feed move whose F is the lead, per revolution in any feed mode.
+	[G_CODE_OPERATIONS.MOTION_THREADING]: operationDefinition({ motionCode: 1, statusGroup: "motion", label: "Threading" }),
 	// A feed move for its own block only, which a probe can stop early.
 	[G_CODE_OPERATIONS.MOTION_SKIP]: operationDefinition({ motionCode: 1, oneBlock: true, label: "Skip move (probing)", support: "Drawn to its touch or end" }),
 	[G_CODE_OPERATIONS.DISTANCE_ABSOLUTE]: operationDefinition({ statusGroup: "distanceMode", label: "Absolute" }),
@@ -72,6 +76,7 @@ const G_CODE_OPERATION_DEFINITIONS = Object.freeze({
 	[G_CODE_OPERATIONS.ARC_CENTER_INCREMENTAL]: operationDefinition({ statusGroup: "arcCenterMode", label: "Arc centres incremental (I/J/K)" }),
 	[G_CODE_OPERATIONS.FEED_PER_MINUTE]: operationDefinition({ statusGroup: "feedMode", label: "Feed/min" }),
 	[G_CODE_OPERATIONS.FEED_PER_REVOLUTION]: operationDefinition({ statusGroup: "feedMode", label: "Feed/rev" }),
+	[G_CODE_OPERATIONS.FEED_INVERSE_TIME]: operationDefinition({ statusGroup: "feedMode", label: "Inverse time feed" }),
 	[G_CODE_OPERATIONS.CYCLE_RETURN_INITIAL]: operationDefinition({ statusGroup: "cannedCycleReturn", label: "Initial-plane return" }),
 	[G_CODE_OPERATIONS.CYCLE_RETURN_R]: operationDefinition({ statusGroup: "cannedCycleReturn", label: "R-plane return" }),
 	[G_CODE_OPERATIONS.PLANE_XY]: operationDefinition({ statusGroup: "plane", label: "X-Y plane" }),
@@ -161,12 +166,14 @@ const COMMON_BINDINGS = Object.freeze({
 	[G_CODE_OPERATIONS.WORK_COORDINATE_5]: binding(58),
 	[G_CODE_OPERATIONS.WORK_COORDINATE_6]: binding(59),
 	[G_CODE_OPERATIONS.CYCLE_CANCEL]: binding(80),
+	[G_CODE_OPERATIONS.FEED_INVERSE_TIME]: binding(93),
 	[G_CODE_OPERATIONS.SPINDLE_CSS]: binding(96),
 	[G_CODE_OPERATIONS.SPINDLE_FIXED_RPM]: binding(97)
 });
 // On FANUC lathes (G-code system A) G92 is the threading cycle and G50 is both
 // the position set and the spindle limit, so the lathe table has its own row.
 const MILL_COMMON_BINDINGS = Object.freeze({
+	[G_CODE_OPERATIONS.MOTION_THREADING]: binding(33),
 	[G_CODE_OPERATIONS.POSITION_SET]: binding(92),
 	[G_CODE_OPERATIONS.ROTATION_ON]: binding(68),
 	[G_CODE_OPERATIONS.ROTATION_OFF]: binding(69),
@@ -178,6 +185,7 @@ const MILL_COMMON_BINDINGS = Object.freeze({
 	[G_CODE_OPERATIONS.POLAR_COORDINATES_OFF]: binding(15)
 });
 const LATHE_COMMON_BINDINGS = Object.freeze({
+	[G_CODE_OPERATIONS.MOTION_THREADING]: binding(32),
 	[G_CODE_OPERATIONS.POSITION_SET]: binding(50),
 	[G_CODE_OPERATIONS.SPINDLE_RPM_LIMIT]: binding(50, { requiredWords: ["S"], argumentWord: "S" })
 });

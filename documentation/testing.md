@@ -38,6 +38,7 @@ Some suites deserve a note:
   `call-navigation.test.js` where Ctrl+Click on a call goes.
 - `subprogram-folder.test.js` covers the search order and the subprogram folder;
   `skip-moves.test.js` covers G31, and touches in its comment, in every motion consumer.
+- `feed-modes.test.js` covers inverse time feed (G93) and threading (G32/G33).
 - `reference-returns.test.js` covers G27 to G30 and the machine's reference positions, and
   G50/G92 position setting; its cases follow the Mitsubishi manuals' descriptions.
 - `usable-macros.test.js` covers a machine's macro list and Alert's check of it, for named
