@@ -1,4 +1,4 @@
-// Role: the program's own text for where the tool is, so that what Compass writes from
+// Role: the program's own text for where the tool is, so that what Coil writes from
 // there follows the same macros.
 const { getPathStep } = require("../MetaExecutionTrace");
 const { getProgramStateAtLine, maskCodeLine, parseWords } = require("../MetaMotionEngine");
@@ -6,7 +6,7 @@ const { INCREMENTAL_LETTERS } = require("./code");
 const { typed, add, show } = require("./terms");
 
 // GOTO, WHILE, IF, END, calls and program ends: the next line needn't run next.
-const CONTROL_FLOW = /GOTO|WHILE|\bIF|\bEND|\bDO\d|M0*(?:2|30|9[789])(?!\d)|G0*6[56](?!\d)/i;
+const CONTROL_FLOW = /GOTO|WHILE|\bIF|\bELSE|\bEND|\bDO\d|M0*(?:2|30|9[789])(?!\d)|G0*6[56](?!\d)/i;
 // An axis last programmed further back than this is taken as a number.
 const MOST_STEPS = 3000;
 // #101, #101+5. and so on; more moves than this are not added up.
@@ -48,7 +48,7 @@ function readSources(program, state, lineNumber, execution) {
 		if (tooMany) continue;
 		const text = parts.length === 1 && /^#\w+$/.test(parts[0]) ? parts[0] : show(parts.map(part => typed(part, program.evaluate)).reduce(add));
 		// Changed since, or not a plain position.
-		if (Math.abs(program.evaluate(text) - wanted[name]) < 1e-4) result[name] = text;
+		if (Math.abs(program.evaluate(text) - wanted[name]) < (name === "f" ? 1e-7 : 1e-4)) result[name] = text;
 	}
 	return result;
 }

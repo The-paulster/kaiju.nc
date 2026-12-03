@@ -18,6 +18,7 @@ so a comment between two words does not split the block.
 ## Connections
 
 - Decomposition reuses the formatter for its trace output.
+- Coil uses `addSemicolonToLine` for the lines it writes.
 - The Extension Host registers the provider and command.
 - Reads the active machine's `requiresSemicolons` through `MetaMachineMode`
   when building formatting defaults. Legacy `kaijuNC.format.autoSemicolon`

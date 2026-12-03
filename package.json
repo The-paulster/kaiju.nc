@@ -1686,8 +1686,8 @@
         "icon": "$(symbol-variable)"
       },
       {
-        "command": "kaijuNC.compass",
-        "title": "KAIJU Compass",
+        "command": "kaijuNC.coil",
+        "title": "KAIJU Coil",
         "icon": "$(circle-large-outline)"
       },
       {
@@ -1938,7 +1938,7 @@
           "group": "navigation@3"
         },
         {
-          "command": "kaijuNC.compass",
+          "command": "kaijuNC.coil",
           "when": "editorLangId == gcode",
           "group": "navigation@4"
         }
@@ -1986,9 +1986,9 @@
     "viewsContainers": {
       "activitybar": [
         {
-          "id": "kaijuNC-compass",
-          "title": "KAIJU Compass",
-          "icon": "media/compass.svg"
+          "id": "kaijuNC-coil",
+          "title": "KAIJU Coil",
+          "icon": "media/coil.svg"
         }
       ]
     },
@@ -2001,12 +2001,12 @@
           "icon": "$(symbol-variable)"
         }
       ],
-      "kaijuNC-compass": [
+      "kaijuNC-coil": [
         {
-          "id": "kaijuNC.compass",
-          "name": "KAIJU Compass",
+          "id": "kaijuNC.coil",
+          "name": "KAIJU Coil",
           "type": "webview",
-          "icon": "media/compass.svg"
+          "icon": "media/coil.svg"
         }
       ]
     }

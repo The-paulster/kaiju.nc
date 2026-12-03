@@ -28,7 +28,7 @@ flowchart TB
 | [Alert](kaiju-alert.md) | Static editor diagnostics and per-file orphan-alert preferences | Text ranges, Alias state, shared macro inspection |
 | [Alias](kaiju-alias.md) | Alias editing and mode state | Macro engine, text ranges |
 | [Chronoblade](kaiju-chronoblade.md) | Cycle-time report | Motion engine, execution trace, Decomposition line mapping, machine mode |
-| [Compass](kaiju-compass.md) | Sidebar view that draws circles, arcs, helixes and spirals and writes their code | Motion engine, execution trace, dialect, macro engine, machine mode, Sense's chosen occurrence |
+| [Coil](kaiju-coil.md) | Sidebar view that draws circles, arcs, helixes and spirals and writes their code | Motion engine, execution trace, dialect, macro engine, machine mode, formatter, Sense's chosen occurrence |
 | [Decomposition](kaiju-decomposition.md) | Readable execution trace | Macro engine, formatter, text ranges |
 | [N Map](kaiju-n-map.md) | Map of N blocks, jumps and loops, with run counts | Execution trace, Program Sections, report source |
 | [Orphan Killer](kaiju-orphan-killer.md) | Macro definition/reference report | Shared macro inspection |

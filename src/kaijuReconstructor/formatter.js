@@ -907,5 +907,6 @@ function escapeForCharClass(text) {
 module.exports = {
 	registerFormatter,
 	getFormattingOptions,
-	formatDocumentText
+	formatDocumentText,
+	addSemicolonToLine
 };

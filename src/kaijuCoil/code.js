@@ -1,8 +1,8 @@
-// Role: write Compass's G-code. Numbers go out as numbers and whatever macro or
+// Role: write Coil's G-code. Numbers go out as numbers and whatever macro or
 // expression was typed goes out as typed; it never brings in a macro of its own.
 // Works in any plane, absolute or incremental. Drawing and checking the result
 // belong to the shared engine.
-const { num, isNum, symbol, typed, precise, show, scale, add, subtract, multiply, divide, call, word } = require("./terms");
+const { num, isNum, symbol, typed, precise, show, scale, add, subtract, multiply, divide, call, word, feedWord } = require("./terms");
 
 const PLANES = {
 	xy: { u: "X", v: "Y", w: "Z", i: "I", j: "J" },
@@ -14,6 +14,7 @@ const INCREMENTAL_LETTERS = { X: "U", Y: "V", Z: "W" };
 // plane and programPlane, incremental and programIncremental; codes: the machine's words
 // { rapid, linear, cw, ccw, xy, xz, yz, absolute, incremental }; places: decimals;
 // uvw: U, V and W are the incremental words, so no G91 is needed; diameter: X is one.
+// motion and feed: the program's own, to put back after a block.
 
 const getLetter = (setting, axis) => setting.incremental && setting.uvw ? INCREMENTAL_LETTERS[axis] : axis;
 // How much an X word is more than the radius it stands for.
@@ -47,7 +48,11 @@ function writeTurns(block, setting, evaluate) {
 	const lines = [];
 	const field = name => typed(fields[name], evaluate);
 	const write = (letter, term) => word(letter, term, places);
-	const put = (part, ...words) => lines.push({ text: words.filter(Boolean).join(" "), part });
+	let lastFeed = "";
+	const put = (part, ...words) => {
+		lines.push({ text: words.filter(Boolean).join(" "), part });
+		lastFeed = words.filter(item => /^F/.test(item)).pop() || lastFeed;
+	};
 	const minus = term => scale(term, -1);
 
 	const radius = block.given === "radius" ? field("radius") : scale(subtract(field("hole"), field("tool")), 1 / 2);
@@ -62,9 +67,8 @@ function writeTurns(block, setting, evaluate) {
 	const bottom = field("bottom");
 	const depth = incremental ? bottom : subtract(bottom, top);
 	const feed = field("feed");
-	const wallFeed = feedAtWall && shape !== "spiral" ? divide(multiply(feed, scale(radius, 2)), hole) : feed;
-	// F900. reads better than F642.857: the centre's feed needs no more than tenths.
-	const cutFeed = word("F", isNum(wallFeed) ? num(Math.round(wallFeed.value * 10) / 10) : wallFeed, places);
+	// F642.9 reads better than F642.857: a worked-out feed needs no more than tenths.
+	const cutFeed = feedAtWall && shape !== "spiral" ? feedWord(divide(multiply(feed, scale(radius, 2)), hole), 1) : feedWord(feed);
 
 	// A move in the plane: `offset` from the centre when absolute, `travel` when incremental.
 	const moveWord = (axis, offset, travel) => {
@@ -83,7 +87,7 @@ function writeTurns(block, setting, evaluate) {
 		? [axes.u, axes.v].map(axis => isNum(centre[axis]) && centre[axis].value === 0 ? "" : write(getLetter(setting, axis), centre[axis]))
 		: [axes.u, axes.v].map(axis => write(axis, centre[axis]));
 	if (toCentre.some(Boolean)) put("plunge", codes.rapid, ...inOrder(axes, toCentre));
-	put("plunge", codes.linear, heightWord(shape === "helix" ? top : bottom), write("F", feed));
+	put("plunge", codes.linear, heightWord(shape === "helix" ? top : bottom), feedWord(feed));
 
 	if (shape === "spiral") writeSpiral();
 	else {
@@ -98,7 +102,11 @@ function writeTurns(block, setting, evaluate) {
 		if (arcIn) put("exit", arcCode, ...move(zero, back), centreWords(minus(half[0]), minus(half[1])));
 		else put("exit", codes.linear, ...move(zero, back));
 	}
-	if (getReturnWords(setting).length) put("", ...getReturnWords(setting));
+	// What comes next finds the program as it was.
+	const lastCode = shape !== "spiral" && !arcIn ? codes.linear : arcCode;
+	const programFeed = setting.feed ? feedWord(setting.feed) : "";
+	const returns = [...getReturnWords(setting), setting.motion !== lastCode && setting.motion, programFeed !== lastFeed && programFeed].filter(Boolean);
+	if (returns.length) put("", ...returns);
 	put("", "(KAIJU END)");
 	return lines;
 

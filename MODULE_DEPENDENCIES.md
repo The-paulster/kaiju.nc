@@ -27,46 +27,55 @@ flowchart TD
 	nMapModel --> programSections
 	nMapModel --> tool
 	nMapPage --> webviewSecurity
-	extension --> compass[kaijuCompass/index.js]
-	compass --> trace
-	compass --> motion
-	compass --> machine
-	compass --> macro
-	compass --> senseOccurrence
-	compass --> compassReader[kaijuCompass/reader.js]
-	compass --> compassSession[kaijuCompass/session.js]
-	compass --> compassPage[kaijuCompass/page.js]
-	compassPage --> compassClient[kaijuCompass/client.js]
-	compassPage --> webviewSecurity
-	compassSession --> compassReader
-	compassSession --> compassArc[kaijuCompass/arc.js]
-	compassSession --> compassTerms[kaijuCompass/terms.js]
-	compassSession --> compassFormulas[kaijuCompass/formulas.js]
-	compassSession --> compassCode[kaijuCompass/code.js]
-	compassSession --> compassBlock[kaijuCompass/block.js]
-	compassSession --> compassLines[kaijuCompass/lines.js]
-	compassSession --> compassView[kaijuCompass/view.js]
-	compassView --> compassReader
-	compassView --> compassCode
-	compassView --> compassBlock
-	compassView --> compassTerms
-	compassView --> macro
-	compassReader --> trace
-	compassReader --> motion
-	compassReader --> dialect
-	compassReader --> macro
-	compassReader --> macroInspection
-	compassReader --> senseOccurrence
-	compassReader --> compassArc
-	compassReader --> compassCode
-	compassReader --> compassSources[kaijuCompass/sources.js]
-	compassSources --> trace
-	compassSources --> motion
-	compassSources --> compassCode
-	compassSources --> compassTerms
-	compassCode --> compassTerms
-	compassFormulas --> compassTerms
-	compassBlock --> motion
+	extension --> coil[kaijuCoil/index.js]
+	coil --> trace
+	coil --> motion
+	coil --> machine
+	coil --> macro
+	coil --> senseOccurrence
+	coil --> coilReader[kaijuCoil/reader.js]
+	coil --> coilSession[kaijuCoil/session.js]
+	coil --> coilPage[kaijuCoil/page.js]
+	coilPage --> coilClient[kaijuCoil/client.js]
+	coilPage --> webviewSecurity
+	coilSession --> coilReader
+	coilSession --> coilArc[kaijuCoil/arc.js]
+	coilSession --> coilTerms[kaijuCoil/terms.js]
+	coilSession --> coilFormulas[kaijuCoil/formulas.js]
+	coilSession --> coilCode[kaijuCoil/code.js]
+	coilSession --> coilBlock[kaijuCoil/block.js]
+	coilSession --> coilLines[kaijuCoil/lines.js]
+	coilSession --> coilPlace[kaijuCoil/place.js]
+	coilSession --> coilView[kaijuCoil/view.js]
+	coilPlace --> motion
+	coilPlace --> coilReader
+	coilPlace --> coilCode
+	coilPlace --> coilSources
+	coilPlace --> coilTerms
+	coilView --> coilReader
+	coilView --> coilCode
+	coilView --> coilBlock
+	coilView --> coilPlace
+	coilView --> coilTerms
+	coilView --> macro
+	coilReader --> trace
+	coilReader --> motion
+	coilReader --> dialect
+	coilReader --> macro
+	coilReader --> macroInspection
+	coilReader --> machine
+	coilReader --> reconFormatter
+	coilReader --> senseOccurrence
+	coilReader --> coilArc
+	coilReader --> coilCode
+	coilReader --> coilSources[kaijuCoil/sources.js]
+	coilSources --> trace
+	coilSources --> motion
+	coilSources --> coilCode
+	coilSources --> coilTerms
+	coilCode --> coilTerms
+	coilFormulas --> coilTerms
+	coilBlock --> motion
 	extension --> rangefinder[kaijuRangefinder/index.js]
 	extension --> warpaint[kaijuWarpaint/index.js]
 	extension --> quickToggles[kaijuQuickToggles/index.js]
@@ -325,7 +334,7 @@ flowchart LR
 	meta --> utility[Shared parsing helpers]
 
 	entryModules["extension.js"]
-	featureModules["kaijuSense/<br/>kaijuAlert/<br/>kaijuReconstructor/<br/>kaijuChronoblade/<br/>kaijuVision/<br/>kaijuDecomposition/<br/>kaijuMachineMode/<br/>kaijuTrace/<br/>kaijuNMap/<br/>kaijuCompass/<br/>kaijuRangefinder/<br/>kaijuAlias/<br/>kaijuOrphanKiller/<br/>kaijuWarpaint/<br/>kaijuQuickToggles/<br/>kaijuCodex/"]
+	featureModules["kaijuSense/<br/>kaijuAlert/<br/>kaijuReconstructor/<br/>kaijuChronoblade/<br/>kaijuVision/<br/>kaijuDecomposition/<br/>kaijuMachineMode/<br/>kaijuTrace/<br/>kaijuNMap/<br/>kaijuCoil/<br/>kaijuRangefinder/<br/>kaijuAlias/<br/>kaijuOrphanKiller/<br/>kaijuWarpaint/<br/>kaijuQuickToggles/<br/>kaijuCodex/"]
 	metaModules["MetaMotionEngine.js<br/>MetaExecutionTrace.js<br/>MetaMachineMode.js<br/>MetaGCodeDialect.js<br/>MetaCannedCycles/<br/>MetaMacroEngine.js<br/>MetaToolModel.js<br/>MetaProgramSections.js<br/>MetaHumanFormat.js<br/>MetaWebviewSecurity.js<br/>MetaReportSource.js<br/>MetaModalDefs.json"]
 	utilityModules["MetaTextRanges.js"]
 

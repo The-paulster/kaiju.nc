@@ -1,10 +1,10 @@
-# KAIJU Compass
+# KAIJU Coil
 
-**Sources:** `src/kaijuCompass/`
+**Sources:** `src/kaijuCoil/`
 
 ## Responsibility
 
-Compass (`kaijuNC.compass`) is a sidebar view that draws a circle, arc, helix or
+Coil (`kaijuNC.coil`) is a sidebar view that draws a circle, arc, helix or
 spiral at the caret, takes its values, and writes the code. It has its own
 activity-bar icon because VS Code opens a new Explorer section too small to use.
 
@@ -15,6 +15,7 @@ activity-bar icon because VS Code opens a new Explorer section too small to use.
 | `sources.js` | The program's own macros behind the tool's position and feed |
 | `session.js` | What each change does, and the lines that would be written |
 | `arc.js` | The arc solver: five values (three without a line out) give the shape |
+| `place.js` | What is in the way at a place, and what the lines after it would do differently |
 | `terms.js`, `formulas.js` | Macro expressions, and which worked-out words follow the macros |
 | `code.js` | The G-code of each shape |
 | `block.js` | A block's opening comment, and whether its lines still match it |
@@ -24,13 +25,13 @@ activity-bar icon because VS Code opens a new Explorer section too small to use.
 
 ## Rules
 
-- **The caret is the input.** On an arc, Compass edits that arc and the straight line
+- **The caret is the input.** On an arc, Coil edits that arc and the straight line
   after it. In a KAIJU block it edits the block. Anywhere else it shows a new
   shape, which replaces a blank line or goes after the caret's line.
 - **A changed arc or block stays** with its line when the caret leaves, until it is
   written or reset. A new circle, helix or spiral comes along with the caret instead.
 - **What you type is what is written.** A field takes a number, a macro or an
-  expression. Compass never adds a macro, and a loop uses the one typed in **Loop**;
+  expression. Coil never adds a macro, and a loop uses the one typed in **Loop**;
   without one the turns are plain lines.
 - **Macros are followed or it says so.** A worked-out word is a formula only if it
   gives the solver's answer for other macro values too; otherwise it is today's
@@ -45,9 +46,20 @@ activity-bar icon because VS Code opens a new Explorer section too small to use.
   `(KAIJU END)`. Lines that no longer match it are left alone until **Write it again**;
   N numbers, spacing, `G03` for `G3` and `;` don't count as changes.
 - **Absolute or incremental** is the program's own until switched: `G91` on a mill, `U`
-  and `W` on a lathe. A block puts back the plane and mode it changes.
-- **Not written:** polar or cylindrical interpolation, absolute arc centres, and new
-  shapes under inverse time feed.
+  and `W` on a lathe.
+- **The lines after keep their meaning.** A block puts back the plane, the mode, G0 or
+  G1, and the feed. A new arc puts back G0 or G1 when the lines after it need it. The preview
+  runs up to 30 lines after the written ones, up to the next branch, as they are
+  and as they would be. A different G code stops the writing; an arc that no longer fits,
+  a shifted incremental program, another depth or another feed is a note.
+- **Nothing is written** (an error note, with Insert or Replace off) inside a canned
+  cycle, after the end of the program, as a circle, helix or spiral under G41 or G42,
+  as a new shape under inverse time feed, or with a value that makes no sense. Polar
+  and cylindrical interpolation, polar coordinates and absolute arc centres make the
+  page unavailable. Rapids sideways at depth and turned coordinates are notes.
+- **Feeds are written as typed**, to six decimals. One worked out for the wall has tenths, or
+  three digits when it is small, so feed per revolution and inch feeds keep their size.
+- **Lines end in `;`** where the machine requires it or the lines around do it.
 
 ## Connections
 
@@ -60,10 +72,11 @@ activity-bar icon because VS Code opens a new Explorer section too small to use.
   the same pass in both.
 - `MetaGCodeDialect` for the machine's own codes, `MetaMacroEngine` for
   expressions, `MetaMacroInspection` for where a Loop macro is used, and
-  `MetaMachineMode` for usable macros and lathe settings.
+  `MetaMachineMode` for usable macros, lathe settings and the semicolon mode.
+- The Reconstructor's formatter (`getFormattingOptions`, `addSemicolonToLine`) for `;`.
 
 ## Boundary
 
-Compass reads positions, modes and macro values from Meta, and never works out
+Coil reads positions, modes and macro values from Meta, and never works out
 motion or control flow from source. Its own maths is the geometry of a shape
 that isn't in the program yet.

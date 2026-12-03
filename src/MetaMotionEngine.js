@@ -147,6 +147,8 @@ function getProgramStateAtLine(document, lineNumber, options = {}, execution, { 
 		position: clonePosition(state.position),
 		motionCode, arcPlane, distanceMode, coordinateSystem, feed, feedMode, rpm, programUnits, arcCenterMode, polarInterpolation,
 		cylindricalInterpolation: Boolean(state.cylinder),
+		cutterCompensation: state.cutterCompensation, activeTransforms: { ...state.activeTransforms },
+		cannedCycle: state.cannedCycle && `G${state.cannedCycle.code}`,
 		macroValues, macroAliases
 	};
 }

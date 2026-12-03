@@ -21,7 +21,7 @@ Click a program to open it in the editor. Each example includes comments explain
 - [Decomposition — expand the executed path into readable G-code](decomposition.md)
 - [Sense — inspect motion, macros, and modal state at the cursor](sense.md)
 - [Macro Hunter — follow macro values through loop occurrences](macro-hunter.md)
-- [Compass — draw circles, arcs, helixes and spirals, and write their code](compass.md)
+- [Coil — draw circles, arcs, helixes and spirals, and write their code](coil.md)
 - [N Map — see N blocks, jumps and loops at a glance](n-map.md)
 - [Alias — toggle between numbered macros and readable names](alias.md)
 - [Orphan Killer — find undefined uses and unused definitions](orphan-killer.md)

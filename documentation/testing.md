@@ -48,10 +48,10 @@ Some suites deserve a note:
   G50/G92 position setting; its cases follow the Mitsubishi manuals' descriptions.
 - `usable-macros.test.js` covers a machine's macro list and Alert's check of it, for named
   and indirect macros.
-- `compass-code.test.js` runs Compass's written code for every shape and setting through the
-  shared engine and Alert, and its formulas with other macro values. `compass.test.js`
+- `coil-code.test.js` runs Coil's written code for every shape and setting through the
+  shared engine and Alert, and its formulas with other macro values. `coil.test.js`
   drives the panel as a user would: reading arcs and blocks, changing them, loops,
-  lathes, and the view's one edit.
+  lathes, what is around the written lines, refused values, and the view's one edit.
 - `quick-toggles.test.js` also checks that the Codex page lists every toggle in the menu.
 - `vision-link.test.js` checks which run of its line each move is, what the caret
   marks, and stepping through overlapping moves by clicking, in the page and the panel.

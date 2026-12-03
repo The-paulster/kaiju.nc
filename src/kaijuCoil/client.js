@@ -1,7 +1,7 @@
-// Role: the script of the Compass page. It is put into the page as it is (see page.js),
+// Role: the script of the Coil page. It is put into the page as it is (see page.js),
 // so it uses nothing from outside itself. It shows the model the extension sends and
 // reports what the user does; it works nothing out about the code.
-function runCompassPage() {
+function runCoilPage() {
 	const vscode = acquireVsCodeApi();
 	const $ = id => document.getElementById(id);
 	const DEGREES = Math.PI / 180;
@@ -184,9 +184,13 @@ function runCompassPage() {
 			if (event.key === "Enter") { input.blur(); return; }
 			if (event.key !== "ArrowUp" && event.key !== "ArrowDown" || !/^[-+]?(\d+\.?\d*|\.\d+)$/.test(input.value.trim())) return;
 			event.preventDefault();
-			const by = field.name === "turns" ? 1 : (/^(pitch|ramp|step)$/.test(field.name) ? 0.1 : field.name === "feed" ? 10 : 1) * (event.shiftKey ? 10 : 1);
-			const value = Math.round((Number(input.value) + (event.key === "ArrowUp" ? by : -by)) * 1e4) / 1e4;
-			input.value = field.name === "turns" ? String(Math.max(1, value)) : plain(value) + (Number.isInteger(value) ? "." : "");
+			// A feed is hundreds per minute, or hundredths per revolution.
+			const size = Math.abs(Number(input.value));
+			const feedStep = size > 0 ? Math.min(10, 10 ** (Math.floor(Math.log10(size)) - 1)) : 1;
+			const by = field.name === "turns" ? 1 : (/^(pitch|ramp|step)$/.test(field.name) ? 0.1 : field.name === "feed" ? feedStep : 1) * (event.shiftKey ? 10 : 1);
+			const round = field.name === "feed" ? 1e6 : 1e4;
+			const value = Math.round((Number(input.value) + (event.key === "ArrowUp" ? by : -by)) * round) / round;
+			input.value = field.name === "turns" ? String(Math.max(1, value)) : String(value) + (Number.isInteger(value) ? "." : "");
 			send({ type: "input", name: field.name, text: input.value });
 		});
 		node.addEventListener("mouseenter", () => { hot = field.name; draw(); });
@@ -493,4 +497,4 @@ function runCompassPage() {
 	post({ type: "ready" });
 }
 
-module.exports = { runCompassPage };
+module.exports = { runCoilPage };
