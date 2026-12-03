@@ -234,6 +234,33 @@ position is resolved.
 
 C appears in that readout only when the source program commands a C word.
 
+## Linking with the editor
+
+Vision marks the moves of the lines the editor's caret or selection is on, and
+opens the line of a clicked move. `link.js` numbers which run of its line each
+Trace row belongs to (`lineRun` of `lineRuns`) and describes what the caret is on;
+`webview.js` sends, draws and picks.
+
+- The chosen occurrence of a line is Sense's (`kaijuSense/occurrence.js`): Vision
+  reads it, follows its changes, and sets it when a pass is clicked. Runs are
+  counted as Sense counts them, so a pass that moved nothing still counts, and an
+  occurrence past the last run means the last.
+- A row of another file belongs to that file's line and, in the main program, to
+  the calling line. Runs of another file's lines are numbered within the report
+  (`externalRun` of `externalRuns`), so a pass chosen there stays in the page.
+- The chosen run is drawn over the path and the others under it, in opaque
+  strokes in both renderers, so marks stay visible while panning. A row shorter
+  than 3 pixels is ringed. A selection of every move marks none.
+- A click takes the nearest move within 6 pixels; another click at the same place
+  takes the next one there. A node takes its own row, and an entry of a pinned
+  merged node its row.
+- A click on empty space, or Esc, clears the marks, not the chosen occurrence. They
+  stay cleared for those lines, through Live refreshes too, until the caret is
+  elsewhere, another occurrence is chosen or a move is clicked. A click or Esc that
+  releases a pinned list does only that.
+- Linking pauses while the program is newer than the report (Live catches up), and
+  during playback, which has its own position.
+
 ## 3D view
 
 **3D** in the Plane control (value `iso`) draws the same Motion Engine points

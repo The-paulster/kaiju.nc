@@ -130,9 +130,9 @@ fork notifications are `fork.js`; macro hovers are `macro.js`; macro history is
 appearance is `hoverCard.js`.
 
 Cursor status and motion hovers follow Trace's executed path. `occurrence.js`
-picks the occurrence: the first, or the one chosen for that line in a tooltip or
-Macro Hunter (remembered per line until the document is edited). An open Macro
-Hunter follows a choice made in a tooltip. It passes `{ path, step, readStep }` to
+picks the occurrence: the first, or the one chosen for that line in a tooltip,
+Macro Hunter or Vision (remembered per line until the document is edited). An open
+Macro Hunter follows a choice made elsewhere, and Vision marks the chosen run. It passes `{ path, step, readStep }` to
 the Motion Engine, and returns the occurrence, the count and the note shown in the
 hover and status tooltip. Lines Trace didn't reach, every line
 while Trace isn't ready, and moves the chosen occurrence skips are read in

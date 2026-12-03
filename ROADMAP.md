@@ -96,7 +96,7 @@ machine's manual.
 
 ## 7. Vision
 
-- [ ] Two-way linking (M): click a move to jump to its line, or put the caret on
+- [x] Two-way linking (M): click a move to jump to its line, or put the caret on
   a line to highlight its moves. For looped lines, show every pass faintly and
   the selected occurrence brightly.
 - [ ] Section filter (M): N blocks nested under each tool, with **Show only this**

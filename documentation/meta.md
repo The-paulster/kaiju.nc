@@ -27,7 +27,7 @@ rather than replicate its capabilities.
 | `MetaSettingDefaults.js` | Setting defaults, read from `package.json` (`getSettingDefault`); code never repeats a default as a literal | Every configuration reader |
 | `MetaPalette.js` | Rapid, cut, cycle and axis colours; the G0/G1 syntax colours in `package.json` are tested against it | Vision, Chronoblade, Sense status bar, Settings pictures |
 | `MetaWebviewSecurity.js` | Random Content-Security-Policy nonces (`makeWebviewNonce`) and JSON that is safe inside a `<script>` element (`escapeScriptJson`) | Every KAIJU webview: Chronoblade, Vision, Orphan Killer, Warpaint, the G-code profile editor, Macro History, KAIJU Settings |
-| `MetaReportSource.js` | Binds a report panel to the program and selected lines it was opened on (`createReportSource`); never falls back to the active editor | Vision, Chronoblade, N Map |
+| `MetaReportSource.js` | Binds a report panel to the program and selected lines it was opened on (`createReportSource`); never falls back to the active editor. `getSelectedLines` reads a selection's whole lines | Vision, Chronoblade, N Map |
 | `MetaModalDefs.json` | Status-group ordering and non-dialect modal definitions | Motion Engine |
 
 ## Canned cycle ownership

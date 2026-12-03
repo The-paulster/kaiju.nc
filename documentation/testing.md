@@ -37,6 +37,8 @@ Some suites deserve a note:
 - `subprogram-folder.test.js` covers the search order and the subprogram folder;
   `skip-moves.test.js` covers G31, and touches in its comment, in every motion consumer.
 - `quick-toggles.test.js` also checks that the Codex page lists every toggle in the menu.
+- `vision-link.test.js` checks which run of its line each move is, what the caret
+  marks, and stepping through overlapping moves by clicking, in the page and the panel.
 - `machine-picker.test.js` drives the current-machine commands as a user would:
   the picker, presets, the shop folder, export/import and copy/paste.
 - `fuzz-properties.test.js` runs 250 seeded random programs through every

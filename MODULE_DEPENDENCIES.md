@@ -145,6 +145,10 @@ flowchart TD
 	vision --> trace
 	vision --> decomposition
 	vision --> visionOptions[kaijuVision/options.js]
+	vision --> visionLink[kaijuVision/link.js]
+	vision --> senseOccurrence
+	visionLink --> reportSource
+	visionLink --> senseOccurrence
 	vision --> machine
 	vision --> macro
 	vision --> text
