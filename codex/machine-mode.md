@@ -42,8 +42,8 @@ machine; a preset never contains work offsets.
 
 1. Add a machine from a preset, or choose **New** on the machine page.
 2. In **Machine**, check the machine type, startup modes, spindle limits,
-   C-axis behaviour, formatting defaults, and what a `;` in the middle of a
-   line means (see below).
+   C-axis behaviour, formatting defaults, what a `;` in the middle of a line
+   means (see below), and how [subprograms](subprograms.md) are called.
 3. In **Timing**, enter rapid rates, tool-change timings and custom M-code times.
    Set **Rapid rate units** to mm/min or in/min if your machine's rates are
    fixed: KAIJU then converts them for `G20` (inch) and `G21` (metric)
@@ -131,7 +131,8 @@ Besides motion, planes and work offsets, the tables bind a few more functions:
 | Local coordinate shift | `G52` | Shifts every work frame; `G52 X0.` cancels |
 | Position set | `G92` (mill only) | Makes the current position read as the programmed value |
 | Coordinate rotation, scaling, mirror, polar coordinates | `G68`/`G69`, `G51`/`G50`, `G51.1`/`G50.1`, `G16`/`G15` (mill only) | Recognised: no phantom move; later moves are drawn without the transform and say so |
-| Subprogram call, macro call | `M98`, `G65` | Recognised: not followed yet; marked in Vision and timed as unknown |
+| Subprogram call | `M98` | [Followed in Trace](subprograms.md); in As written reports, marked and timed as unknown |
+| Macro call | `G65` | Recognised: not followed yet; marked in Vision and timed as unknown |
 | Arc centres absolute / incremental | unbound (`G90.1`/`G91.1` on controls that have them) | Under absolute, `I`/`J`/`K` name the arc centre itself rather than its offset from the start (mills only) |
 
 Lathe tables leave position set and the transforms unbound, because on FANUC

@@ -13,7 +13,8 @@ const CUT_SHORT = new Set(["capped", "repeating", "error"]);
 // map shows the program as written, without counts.
 function buildNMap(document, trace) {
 	const jumps = trace ? trace.jumps : new Map();
-	const { sections, toolGroups, flow, hiddenLabels } = getProgramSections(document, [...jumps.values()].flatMap(targets => [...targets.keys()]));
+	const calls = trace ? trace.calls : new Map();
+	const { sections, toolGroups, flow, hiddenLabels } = getProgramSections(document, [...jumps.values(), ...calls.values()].flatMap(targets => [...targets.keys()]));
 	const blocks = makeBlocks(sections, toolGroups, flow);
 	const blockAt = makeBlockFinder(blocks);
 	const runsOf = line => (trace && getLineOccurrence(trace, line)?.count) || 0;
@@ -25,13 +26,14 @@ function buildNMap(document, trace) {
 		addLoopRow(loop, blockAt, jumps, runsOf);
 		if (loop.endLine !== undefined) loopEnds.set(loop.endLine, loop);
 	}
+	for (const call of flow.calls) addCallRow(call, blockAt, calls);
 	addOtherJumpRows(document, flow, loopEnds, blockAt, jumps);
 
 	blocks.forEach((block, index) => {
 		block.rows.sort((left, right) => left.line - right.line);
-		if (trace) addCounts(block, blocks[index - 1], { blockAt, jumps, runsOf, cutShort, loopEnds });
+		if (trace) addCounts(block, blocks[index - 1], { blockAt, jumps, calls, runsOf, cutShort, loopEnds });
 	});
-	if (cutShort) markOpenCounts(blocks, jumps, trace.stopLine);
+	if (cutShort) markOpenCounts(blocks, jumps, [trace.stopLine, ...trace.stopCallLines]);
 	return {
 		blocks,
 		hiddenLabels,
@@ -48,7 +50,7 @@ function makeBlocks(sections, toolGroups, flow) {
 	if (hasCodeBefore) blocks.unshift({ id: 0, line: 0, endLine: first - 1, name: "Start", comment: "", rows: [] });
 	for (const block of blocks) {
 		const calls = toolGroups.filter(group => group.lineNumber >= block.line && group.lineNumber <= block.endLine);
-		const active = calls[0] || toolGroups.findLast(group => group.startLine <= block.line);
+		const active = calls[0] || toolGroups.findLast(group => group.startLine <= block.line && group.endLine >= block.line);
 		block.tools = calls.map(group => [group.tool, group.comment].filter(Boolean).join(" "));
 		block.color = active ? TOOL_COLORS[active.colorIndex] : undefined;
 		block.ends = [...new Set(flow.ends.filter(end => end.lineNumber >= block.line && end.lineNumber <= block.endLine).map(end => end.kind))];
@@ -89,6 +91,22 @@ function addGotoRow(goto, blockAt, jumps) {
 	});
 }
 
+// A subprogram call; the way back isn't drawn. One in another file has no arrow.
+function addCallRow(call, blockAt, calls) {
+	const block = blockAt(call.lineNumber);
+	if (!block) return;
+	const taken = calls.get(call.lineNumber) || new Map();
+	const lines = new Set([...taken.keys(), call.targetLine].filter(Number.isInteger));
+	block.rows.push({
+		kind: "call",
+		line: call.lineNumber,
+		target: call.text,
+		names: [...taken.keys()].map(target => Number.isInteger(target) ? blockAt(target)?.name : target).filter(Boolean),
+		count: sum(taken.values()),
+		edges: [...lines].filter(line => blockAt(line)).map(line => ({ to: blockAt(line).id, count: taken.get(line) || 0 }))
+	});
+}
+
 // A pass is each time the loop's body was entered.
 function addLoopRow(loop, blockAt, jumps, runsOf) {
 	const block = blockAt(loop.lineNumber);
@@ -106,7 +124,7 @@ function addLoopRow(loop, blockAt, jumps, runsOf) {
 // END going back to a WHILE in another block, or a skipped IF branch that
 // crosses blocks.
 function addOtherJumpRows(document, flow, loopEnds, blockAt, jumps) {
-	const known = new Set([...flow.gotos, ...flow.loops].map(item => item.lineNumber));
+	const known = new Set([...flow.gotos, ...flow.loops, ...flow.calls].map(item => item.lineNumber));
 	for (const [line, targets] of jumps) {
 		const block = known.has(line) ? undefined : blockAt(line);
 		const edges = block ? makeFlowEdges(targets, block, blockAt) : [];
@@ -123,7 +141,7 @@ function makeFlowEdges(targets, block, blockAt) {
 	}).map(([line, count]) => ({ to: blockAt(line).id, count }));
 }
 
-function addCounts(block, previous, { blockAt, jumps, runsOf, cutShort, loopEnds }) {
+function addCounts(block, previous, { blockAt, jumps, calls, runsOf, cutShort, loopEnds }) {
 	let back = 0;
 	let arrivedByArrow = 0;
 	let loopPasses = 0;
@@ -139,6 +157,7 @@ function addCounts(block, previous, { blockAt, jumps, runsOf, cutShort, loopEnds
 			if (line >= block.line) back += count;
 		}
 	}
+	for (const targets of calls.values()) arrivedByArrow += targets.get(block.line) || 0;
 	block.runs = runsOf(block.line) - loopPasses;
 	const entries = block.runs - back;
 	if (!cutShort && back && entries > 1) block.perEntry = { entries, each: block.runs / entries };
@@ -146,9 +165,9 @@ function addCounts(block, previous, { blockAt, jumps, runsOf, cutShort, loopEnds
 }
 
 // The counts of every block in a loop the run stopped inside could still grow.
-function markOpenCounts(blocks, jumps, stopLine) {
+function markOpenCounts(blocks, jumps, stopLines) {
 	const loops = [];
-	for (const [line, targets] of jumps) for (const target of targets.keys()) if (target <= stopLine && stopLine <= line) loops.push([target, line]);
+	for (const [line, targets] of jumps) for (const target of targets.keys()) if (stopLines.some(stopLine => target <= stopLine && stopLine <= line)) loops.push([target, line]);
 	for (const block of blocks) {
 		block.open = block.runs > 0 && loops.some(([start, end]) => block.line <= end && block.endLine >= start);
 		for (const row of block.rows) row.open = row.count > 0 && loops.some(([start, end]) => row.line >= start && row.line <= end);

@@ -9,9 +9,10 @@ a tab beside the editor. `index.js` owns the command, the panel and navigation;
 `model.js` turns shared results into blocks, rows and arrows; `page.js` lays
 them out.
 
-- **Blocks** are `MetaProgramSections` sections, plus *Start* for code before
+- **Blocks** are `MetaProgramSections` sections (N blocks and subprograms' O numbers), plus *Start* for code before
   the first one. A block's run count is how often its N line ran.
-- **Rows** are its `GOTO`s and `WHILE`s, plus an `END` or skipped `IF` branch that
+- **Rows** are its `GOTO`s, `WHILE`s and subprogram calls (no arrow to another file or
+  for the way back), plus an `END` or skipped `IF` branch that
   crosses blocks. A `WHILE` counts passes. Other ordinary flow inside a block has
   no row.
 - **Arrows** go from a row to a block; the grey arrow is flow straight on into
@@ -25,7 +26,7 @@ them out.
 ## Connections
 
 - Consumes the passive trace (`getExecutionTrace`: `executionPath` through
-  `getLineOccurrence`, `jumps`, `stopLine`, `problems`, `assumptions`),
+  `getLineOccurrence`, `jumps`, `calls`, `stopLine`, `stopCallLines`, `problems`, `assumptions`),
   `MetaProgramSections`, and `TOOL_COLORS`.
 - Follows `onDidChangeExecutionTrace`; until Trace finishes, the last map stays
   up, or the program is shown as written without counts.

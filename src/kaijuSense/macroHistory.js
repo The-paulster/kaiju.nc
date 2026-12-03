@@ -151,7 +151,8 @@ function buildMacroHistoryPayload(document, lineNumber) {
 		problems: trace.problems.map(problem => problem.message),
 		initialMacroValues: trace.initialMacroValues || {},
 		entries: trace.executionEntries.map(entry => ({
-			lineNumber: entry.lineNumber,
+			// A line of another file isn't one of this program's.
+			lineNumber: entry.external ? -1 : entry.lineNumber,
 			macroChanges: entry.macroChanges || [],
 			macroReads: Object.keys(entry.macroValues || {}).filter(macro => /^#\d+$/.test(macro))
 		}))

@@ -11,8 +11,8 @@ const NUMBERED_PROGRAM_SHARE = 0.5;
 const NUMBERED_PROGRAM_MINIMUM = 20;
 
 // { sections, toolGroups, flow, hiddenLabels }.
-// A section { lineNumber, endLine, text, comment } runs from its N line to the
-// line before the next section. A tool group { tool, colorIndex, lineNumber,
+// A section { lineNumber, endLine, text, comment } runs from its N line, or the O
+// number of a subprogram, to the line before the next section. A tool group { tool, colorIndex, lineNumber,
 // startLine, endLine, comment } starts at its tool call, or at an N line just
 // before it. `flow` is MetaExecutionTrace.readProgramFlow's result, and
 // `hiddenLabels` how many N lines a fully numbered program left out. `keepLines`
@@ -28,15 +28,25 @@ function getProgramSections(document, keepLines = []) {
 		text: label.text,
 		comment: readComment(document, label.lineNumber)
 	}));
-	return { sections, toolGroups, flow, hiddenLabels: flow.labels.length - labels.length };
+	return { sections, toolGroups, flow, hiddenLabels: flow.labels.length - labels.filter(label => !label.isProgram).length };
 }
 
 function getSectionLabels(document, flow, toolGroups, keepLines) {
+	const programs = flow.programs.slice(1).map(program => ({
+		lineNumber: program.startLine,
+		text: `O${flow.codeLines[program.startLine].match(/\d+/)[0]}`,
+		isProgram: true
+	}));
+	return [...getShownLabels(document, flow, toolGroups, keepLines), ...programs].sort((left, right) => left.lineNumber - right.lineNumber);
+}
+
+function getShownLabels(document, flow, toolGroups, keepLines) {
 	const codeLineCount = flow.codeLines.reduce((count, line) => count + (line.trim() ? 1 : 0), 0);
 	if (flow.labels.length < NUMBERED_PROGRAM_MINIMUM || flow.labels.length < codeLineCount * NUMBERED_PROGRAM_SHARE) return flow.labels;
 	const kept = new Set([
 		...keepLines,
 		...flow.gotos.map(goto => goto.targetLine),
+		...flow.calls.map(call => call.targetLine),
 		...toolGroups.flatMap(group => [group.startLine, group.lineNumber])
 	]);
 	return flow.labels.filter(({ lineNumber }) => kept.has(lineNumber)
@@ -44,21 +54,24 @@ function getSectionLabels(document, flow, toolGroups, keepLines) {
 		|| readComment(document, lineNumber) !== "");
 }
 
-// Consecutive calls of one tool are one group.
+// Consecutive calls of one tool are one group. A group ends with its program: a
+// subprogram is run with whichever tool it is called with.
 function getToolGroups(document, flow, lastLine) {
 	const labelLines = new Set(flow.labels.map(label => label.lineNumber));
 	const groups = [];
 	for (const range of getToolRanges(document)) {
-		const previous = groups[groups.length - 1];
+		const program = flow.programs.findLast(item => item.startLine <= range.startLine);
+		const last = groups[groups.length - 1];
+		const previous = last && last.lineNumber >= program.startLine ? last : undefined;
 		if (previous && previous.tool === range.tool) continue;
-		const startLine = findLeadingLabel(flow.codeLines, labelLines, range.startLine, previous ? previous.lineNumber : -1);
+		const startLine = findLeadingLabel(flow.codeLines, labelLines, range.startLine, previous ? previous.lineNumber : program.startLine - 1);
 		if (previous) previous.endLine = startLine - 1;
 		groups.push({
 			tool: range.tool,
 			colorIndex: range.colorIndex,
 			lineNumber: range.startLine,
 			startLine,
-			endLine: lastLine,
+			endLine: Math.min(lastLine, program.endLine),
 			comment: readComment(document, range.startLine)
 		});
 	}

@@ -110,7 +110,7 @@ async function notes(source, mode = "mill") {
 
 test("Alert notes recognised-but-not-simulated blocks as information, and can be turned off", async () => {
 	const found = await notes("G90 G0 X0. Y0. Z5.\nG68 X0. Y0. R45.\nG52 X10.\nM98 P1000");
-	assert.deepEqual(found.map(note => note.range.start.line), [1, 3], "G52 is simulated, so it gets no note");
+	assert.deepEqual(found.map(note => note.range.start.line), [1], "G52 is simulated and Trace follows M98, so they get no note");
 	assert.equal(found[0].severity, 2);
 	const latheNotes = await notes("G71 U2. R1.\nG71 P10 Q20 U0.5 W0.1 F0.25", "latheDiameter");
 	assert.equal(latheNotes.length, 2);

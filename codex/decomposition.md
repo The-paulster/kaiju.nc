@@ -41,7 +41,8 @@ Reconstructor. Its short comments explain relevant steps:
 - `/assignment` shows the value assigned to a macro.
 - `/comparison` shows the macro values, numeric test, and result of a loop or
   condition when that comparison is emitted.
-- `/flow` marks jumps, loop returns, and program end.
+- `/flow` marks jumps, loop returns, [subprogram](subprograms.md) calls and returns,
+  and program end. Calls are written out flat.
 
 For example, this single source motion line executes three times:
 

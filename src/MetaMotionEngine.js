@@ -23,6 +23,7 @@ const {
 } = require("./MetaMacroEngine");
 const {
 	TOOL_COLORS,
+	findToolCall,
 	getToolRanges
 } = require("./MetaToolModel");
 const {
@@ -2680,6 +2681,7 @@ function analyzeChronobladeRange(document, range, options) {
 		: undefined;
 	let previousTool;
 	let hasSeenProgramMotion = false;
+	const readTool = makeToolReader(toolRanges, Boolean(executionEntries));
 
 	const blockCount = executionEntries ? executionEntries.length : document.lineCount;
 	const readCornerWords = makeBlockWordReader(document, executionEntries, macroAliases, options);
@@ -2703,10 +2705,11 @@ function analyzeChronobladeRange(document, range, options) {
 		const words = parseWords(codeLine, macroValues, macroAliases);
 		const motionCode = getMotionCode(words, options);
 
+		const { toolRange, startsHere } = readTool(lineNumber, executionEntry, codeLine, macroValues, macroAliases);
+
 		applyModalState(words, motionCode, state, options);
 
 		if (isLineInRange(lineNumber, targetRange)) {
-			const toolRange = getToolRangeAtLine(toolRanges, lineNumber);
 			const labelRow = makeLabelReportRow(lineNumber, line, codeLine);
 
 			if (labelRow) {
@@ -2720,7 +2723,7 @@ function analyzeChronobladeRange(document, range, options) {
 					type: "tool",
 					lineNumber: lineNumber + 1,
 					instruction: toolChange.instruction,
-					toolColor: getToolColor(getToolRangeStartingAtLine(toolRanges, lineNumber) || toolRange),
+					toolColor: getToolColor(startsHere || toolRange),
 					start: "",
 					end: "",
 					distance: NaN,
@@ -2765,14 +2768,14 @@ function analyzeChronobladeRange(document, range, options) {
 			rows.push(attachChronobladeLineData({
 				type: "other", lineNumber: lineNumber + 1, instruction: formatMatchedWord(notSimulated.match),
 				start: "", end: "", distance: NaN, timeSeconds: NaN, feed: NaN, feedMode: "", spindle: "", rpmUsed: "",
-				toolColor: getToolColor(getToolRangeAtLine(toolRanges, lineNumber)), notSimulated: true,
+				toolColor: getToolColor(toolRange), notSimulated: true,
 				warnings: [describeNotSimulated(notSimulated)]
 			}, lineNumber, executionEntry));
 		}
 
 		const referenceSteps = expandReferenceReturn(words, state, options);
 		if (referenceSteps) {
-			const tool = getToolRangeAtLine(toolRanges, lineNumber);
+			const tool = toolRange;
 			// Like any first move, a reference return from an unknown start isn't
 			// timed; it still leaves the axes at a known home position.
 			const fromKnownPosition = hasSeenProgramMotion;
@@ -2785,7 +2788,7 @@ function analyzeChronobladeRange(document, range, options) {
 			positionWasUpdated = true;
 		} else if (hasActiveCannedCycleOperation(words, state, getCannedCycleCode(words, options), options)) {
 			const estimates = expandActiveCycle(words, state, options);
-			const tool = getToolRangeAtLine(toolRanges, lineNumber);
+			const tool = toolRange;
 			if (isLineInRange(lineNumber, targetRange)) {
 				if (estimates) {
 					for (const step of estimates) {
@@ -2819,7 +2822,7 @@ function analyzeChronobladeRange(document, range, options) {
 			positionWasUpdated = true;
 
 			if (isLineInRange(lineNumber, targetRange)) {
-				rows.push(attachChronobladeLineData(makeDwellReportRow(lineNumber, words, getToolRangeAtLine(toolRanges, lineNumber)), lineNumber, executionEntry));
+				rows.push(attachChronobladeLineData(makeDwellReportRow(lineNumber, words, toolRange), lineNumber, executionEntry));
 			}
 		} else if (REPORT_MOTION_CODES.has(activeMotionCode) && hasMotionAxisWords(words, options, state)) {
 			planCornerAhead(words, activeMotionCode, state, options, entryIndex + 1, blockCount, readCornerWords(macroValues));
@@ -2829,9 +2832,9 @@ function analyzeChronobladeRange(document, range, options) {
 			const isFirstProgramMotion = !hasSeenProgramMotion;
 			hasSeenProgramMotion = true;
 			if (!isFirstProgramMotion && isLineInRange(lineNumber, targetRange)) {
-				rows.push(attachChronobladeLineData(makeMotionReportRow(lineNumber, activeMotionCode, estimate, options, getToolRangeAtLine(toolRanges, lineNumber)), lineNumber, executionEntry));
+				rows.push(attachChronobladeLineData(makeMotionReportRow(lineNumber, activeMotionCode, estimate, options, toolRange), lineNumber, executionEntry));
 				if (estimate.corner) {
-					const row = makeMotionReportRow(lineNumber, estimate.corner.motionCode, estimate.corner, options, getToolRangeAtLine(toolRanges, lineNumber));
+					const row = makeMotionReportRow(lineNumber, estimate.corner.motionCode, estimate.corner, options, toolRange);
 					row.instruction = estimate.corner.cornerLabel;
 					rows.push(attachChronobladeLineData(row, lineNumber, executionEntry));
 				}
@@ -2916,6 +2919,7 @@ function attachChronobladeLineData(row, lineNumber, executionEntry) {
 		row.executionIndex = executionEntry.executionIndex;
 		row.traceLine = executionEntry.traceLine;
 		row.decompositionLineNumber = executionEntry.decompositionLineNumber;
+		if (executionEntry.external) row.external = executionEntry.external;
 	}
 	return row;
 }
@@ -2939,6 +2943,7 @@ function analyzeVisionRange(document, range, options) {
 		? options.executionTrace.executionEntries
 		: undefined;
 	let hasSeenProgramMotion = false;
+	const readTool = makeToolReader(toolRanges, Boolean(executionEntries));
 
 	const blockCount = executionEntries ? executionEntries.length : document.lineCount;
 	const readCornerWords = makeBlockWordReader(document, executionEntries, macroAliases, options);
@@ -2961,6 +2966,7 @@ function analyzeVisionRange(document, range, options) {
 
 		const words = parseWords(codeLine, macroValues, macroAliases);
 		const motionCode = getMotionCode(words, options);
+		const { toolRange, startsHere, previous } = readTool(lineNumber, executionEntry, codeLine, macroValues, macroAliases);
 		const cAxisTransition = hasGCodeOperation(words, G_CODE_OPERATIONS.C_AXIS_DISABLE, options)
 			|| (state.cAxisMode === false && hasGCodeOperation(words, G_CODE_OPERATIONS.C_AXIS_ENABLE, options));
 		const resetStart = cAxisTransition ? clonePosition(state.position) : undefined;
@@ -2975,7 +2981,7 @@ function analyzeVisionRange(document, range, options) {
 				cAxisMode: state.cAxisMode,
 				cAxisRetained: options.cAxisResetOnDisable === false,
 				executionIndex: executionEntry && executionEntry.executionIndex,
-				tool: getToolRangeAtLine(toolRanges, lineNumber)?.tool || "",
+				tool: toolRange?.tool || "",
 				coordinateSystem: resetCoordinateSystem,
 				startPoint: toVisionPoint(resetStart, previousProjectionOptions, resetCoordinateSystem),
 				position: clonePosition(state.position),
@@ -2985,7 +2991,6 @@ function analyzeVisionRange(document, range, options) {
 		const startCoordinateSystem = state.positionCoordinateSystem || state.coordinateSystem;
 
 		if (isLineInRange(lineNumber, targetRange)) {
-			const toolRange = getToolRangeAtLine(toolRanges, lineNumber);
 			const labelRow = makeLabelReportRow(lineNumber, line, codeLine);
 
 			if (labelRow) {
@@ -2995,11 +3000,9 @@ function analyzeVisionRange(document, range, options) {
 			}
 		}
 
-		const toolRange = getToolRangeStartingAtLine(toolRanges, lineNumber);
-
-		if (toolRange && isLineInRange(lineNumber, targetRange)) {
+		if (startsHere && isLineInRange(lineNumber, targetRange)) {
 			rows.push(attachVisionLineData(
-				makeVisionToolChangeRow(lineNumber, toolRange, getPreviousToolRange(toolRanges, toolRange), state.position, state.positionCoordinateSystem || state.coordinateSystem, options),
+				makeVisionToolChangeRow(lineNumber, startsHere, previous, state.position, state.positionCoordinateSystem || state.coordinateSystem, options),
 				line,
 				executionEntry
 			));
@@ -3009,7 +3012,7 @@ function analyzeVisionRange(document, range, options) {
 		if ((workOffsetEvent || notSimulated || isProgramStopLine(words) || isCompensationLine(words) || isSpeedChangeLine(words)) && !hasMotionAxisWords(words, options, state) && isLineInRange(lineNumber, targetRange)) {
 			const event = makeVisionEventMarkerRow(lineNumber, words, state.position, startCoordinateSystem, options);
 			if (workOffsetEvent) {
-				Object.assign(event, workOffsetEvent, { markerKind: "workOffset", tool: getToolRangeAtLine(toolRanges, lineNumber)?.tool || "" });
+				Object.assign(event, workOffsetEvent, { markerKind: "workOffset", tool: toolRange?.tool || "" });
 			} else if (notSimulated) {
 				Object.assign(event, {
 					instruction: `${formatMatchedWord(notSimulated.match)} not simulated`,
@@ -3026,13 +3029,17 @@ function analyzeVisionRange(document, range, options) {
 			));
 		}
 
+		// Where the path enters a subprogram and where it comes back: after any move
+		// in the same block, so the marker is placed once the move is done.
+		const call = executionEntry && executionEntry.call;
+
 		const activeMotionCode = Number.isFinite(motionCode) ? motionCode : state.motionCode;
 		const activeCycleCode = getCannedCycleCode(words, options);
 		const hasCycleOperation = hasActiveCannedCycleOperation(words, state, activeCycleCode, options);
 
 		const referenceSteps = expandReferenceReturn(words, state, options);
 		if (referenceSteps) {
-			const tool = getToolRangeAtLine(toolRanges, lineNumber);
+			const tool = toolRange;
 			// Like any first move, a reference return from an unknown start isn't
 			// drawn; it still leaves the axes at a known home position.
 			const fromKnownPosition = hasSeenProgramMotion || hasKnownPosition(options.initialPosition || {});
@@ -3045,7 +3052,7 @@ function analyzeVisionRange(document, range, options) {
 			positionWasUpdated = true;
 		} else if (hasCycleOperation) {
 			const estimates = expandActiveCycle(words, state, options);
-			const tool = getToolRangeAtLine(toolRanges, lineNumber);
+			const tool = toolRange;
 			if (estimates) {
 				for (const step of estimates) {
 					if (step.dwellSeconds !== undefined) continue;
@@ -3072,11 +3079,11 @@ function analyzeVisionRange(document, range, options) {
 			const isFirstProgramMotion = !hasSeenProgramMotion;
 			hasSeenProgramMotion = true;
 			if ((!isFirstProgramMotion || hasKnownPosition(options.initialPosition || {})) && isLineInRange(lineNumber, targetRange)) {
-				const row = makeVisionMotionRow(lineNumber, words, activeMotionCode, estimate, options, getToolRangeAtLine(toolRanges, lineNumber));
+				const row = makeVisionMotionRow(lineNumber, words, activeMotionCode, estimate, options, toolRange);
 				attachVisionLineData(row, line, executionEntry);
 				rows.push(row);
 				if (estimate.corner) {
-					const cornerRow = makeVisionMotionRow(lineNumber, [], estimate.corner.motionCode, estimate.corner, options, getToolRangeAtLine(toolRanges, lineNumber));
+					const cornerRow = makeVisionMotionRow(lineNumber, [], estimate.corner.motionCode, estimate.corner, options, toolRange);
 					cornerRow.instruction = estimate.corner.cornerLabel;
 					rows.push(attachVisionLineData(cornerRow, line, executionEntry));
 				}
@@ -3090,6 +3097,17 @@ function analyzeVisionRange(document, range, options) {
 		const lastRow = rows[rows.length - 1];
 		if (lastRow && (lastRow.type === "motion" || lastRow.type === "cycle") && lastRow.coordinateSystem && !workFrameOrigins[lastRow.coordinateSystem]) {
 			workFrameOrigins[lastRow.coordinateSystem] = getWorkFrameDisplayOffset(lastRow.coordinateSystem, options);
+		}
+
+		if (call && call.kind !== "repeat" && isLineInRange(lineNumber, targetRange)) {
+			const entering = call.kind === "call";
+			rows.push(attachVisionLineData({
+				...makeVisionEventMarkerRow(lineNumber, [], state.position, state.positionCoordinateSystem || state.coordinateSystem, options),
+				instruction: entering ? `Enter ${call.name}${call.repeats > 1 ? ` ×${call.repeats}` : ""}` : `Leave ${call.name}`,
+				markerKind: entering ? "subprogramEnter" : "subprogramLeave",
+				markerClass: entering ? "endpoint endpoint-subprogram-enter" : "endpoint endpoint-subprogram-leave",
+				tool: toolRange?.tool || ""
+			}, line, executionEntry));
 		}
 	}
 
@@ -3108,6 +3126,7 @@ function attachVisionLineData(row, sourceLine, executionEntry) {
 		row.executionIndex = executionEntry.executionIndex;
 		row.traceLine = executionEntry.traceLine;
 		row.decompositionLineNumber = executionEntry.decompositionLineNumber;
+		if (executionEntry.external) row.external = executionEntry.external;
 	}
 	return row;
 }
@@ -3120,6 +3139,33 @@ function getPreviousToolRange(toolRanges, toolRange) {
 	const index = toolRanges.indexOf(toolRange);
 
 	return index > 0 ? toolRanges[index - 1] : undefined;
+}
+
+// The tool range at each block: by line as written, or the tool last called as
+// executed, so a subprogram's moves belong to the tool it is called with.
+// `startsHere` is set when the block calls a tool; `previous` is the one before.
+function makeToolReader(toolRanges, executed) {
+	let active;
+	let last;
+	const otherTools = new Map();
+	return (lineNumber, entry, codeLine, macroValues, macroAliases) => {
+		const found = entry && entry.external ? readExternalTool(codeLine, macroValues, macroAliases) : getToolRangeStartingAtLine(toolRanges, lineNumber);
+		const previous = found ? executed ? last : getPreviousToolRange(toolRanges, found) : undefined;
+		if (found) last = active = found;
+		return { toolRange: executed ? active : getToolRangeAtLine(toolRanges, lineNumber), startsHere: found, previous };
+	};
+
+	// A tool called in another file: the program's own colour for it, if it has one.
+	function readExternalTool(codeLine, macroValues, macroAliases) {
+		const tool = findToolCall(codeLine, macroValues, macroAliases);
+		if (!tool) return undefined;
+		const known = toolRanges.find(range => range.tool === tool) || otherTools.get(tool);
+		if (known) return known;
+		const colors = new Set(toolRanges.map(range => range.tool)).size + otherTools.size;
+		const range = { tool, colorIndex: colors % TOOL_COLORS.length };
+		otherTools.set(tool, range);
+		return range;
+	}
 }
 
 function getToolRangeAtLine(toolRanges, lineNumber) {
@@ -3295,7 +3341,7 @@ function describeNotSimulatedBlock(codeLine, options) {
 	if (!/[GgMm]/.test(codeLine)) return secondBlock;
 	const words = parseWords(codeLine);
 	const found = getNotSimulatedOperation(words, options);
-	if (found) return { message: describeNotSimulated(found), word: found.match.word, kind: found.definition.notSimulated || "transform" };
+	if (found) return { message: describeNotSimulated(found), word: found.match.word, operation: found.match.operation, kind: found.definition.notSimulated || "transform" };
 	return secondBlock;
 }
 
@@ -3325,6 +3371,7 @@ function describeNotSimulated(found) {
 	const { match, definition } = found;
 	const word = formatMatchedWord(match);
 	if (definition.notSimulated === "cycle") return `${word} ${definition.label}: recognised, but KAIJU doesn't simulate this cycle yet. Its passes aren't drawn and its time is unknown.`;
+	if (match.operation === G_CODE_OPERATIONS.SUBPROGRAM_CALL) return `${word} ${definition.label}: followed in Trace mode. As written, the called program's moves aren't drawn or timed here.`;
 	if (definition.notSimulated === "call") return `${word} ${definition.label}: KAIJU doesn't follow calls yet, so moves made by the called program aren't drawn or timed.`;
 	if (definition.transform) return `${word} ${definition.label}: recognised, but not applied yet. Moves while it's on are drawn as programmed.`;
 	return `${word} ${definition.label}: recognised, but KAIJU doesn't apply it yet. Later moves are drawn in the unshifted frame.`;

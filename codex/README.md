@@ -37,4 +37,5 @@ Click a program to open it in the editor. Each example includes comments explain
 
 ## Advanced
 
+- [Subprograms — how M98 calls are followed](subprograms.md)
 - [Conditionals and branches — understand executed IF / THEN / ELSE paths](conditionals.md)

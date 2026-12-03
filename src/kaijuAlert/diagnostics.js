@@ -14,7 +14,8 @@ const {
 } = require("../kaijuAlias");
 const { getAliasOptions } = require("../kaijuAlias/options");
 const { createMotionCheck, parseWords, getMotionCodeForGCode, getMotionCode, getCycleRepeatWordRanges, describeNotSimulatedBlock } = require("../MetaMotionEngine");
-const { buildConditionalStructures, buildExecutionTrace, addTraceObserver, scheduleExecutionTrace } = require("../MetaExecutionTrace");
+const { buildConditionalStructures, buildExecutionTrace, readProgramFlow, addTraceObserver, scheduleExecutionTrace } = require("../MetaExecutionTrace");
+const { G_CODE_OPERATIONS } = require("../MetaGCodeDialect");
 const { onDidChangeMachineMode } = require("../MetaMachineMode");
 const { getAlertOptions } = require("./options");
 const { inspectOrphanMacros } = require("../MetaMacroInspection");
@@ -116,7 +117,9 @@ function updateAlertDiagnostics(document, diagnostics, updateOptions = {}) {
 		options.warnRapidFeed = false;
 		options.warnMissingFeed = false;
 	}
-	const seenSequenceNumbers = new Map();
+	// Each program in the file numbers its own lines.
+	let seenSequenceNumbers = new Map();
+	const programStarts = new Set(readProgramFlow(document).programs.slice(1).map(program => program.startLine));
 	const sequenceNumberOrder = { previous: null };
 	// Live, the trace checks ride on the passive trace and publish separately.
 	if (!updateOptions.motionFromTrace) {
@@ -159,6 +162,10 @@ function updateAlertDiagnostics(document, diagnostics, updateOptions = {}) {
 		warnings.push(...makeAddressInsideBracketWarnings(line, lineNumber, ignoreRanges));
 		if (options.warnMultipleCommentParenthesisWarnings) {
 			warnings.push(...makeMultipleCommentParenthesisWarnings(line, lineNumber));
+		}
+		if (programStarts.has(lineNumber)) {
+			seenSequenceNumbers = new Map();
+			sequenceNumberOrder.previous = null;
 		}
 		if (options.warnDuplicateSequenceNumbers) {
 			warnings.push(...makeDuplicateSequenceNumberWarnings(line, lineNumber, ignoreRanges, seenSequenceNumbers));
@@ -245,7 +252,7 @@ function updateAlertDiagnostics(document, diagnostics, updateOptions = {}) {
 	diagnostics.set(document.uri, warnings);
 }
 
-// What only a run can show: the motion checks, and a GOTO that blocked it.
+// What only a run can show: the motion checks, and a GOTO or call that blocked it.
 function createTraceDiagnosticsCheck(document, options) {
 	const motion = createMotionDiagnosticsCheck(document, options);
 	return {
@@ -253,30 +260,31 @@ function createTraceDiagnosticsCheck(document, options) {
 		visitLine: motion ? motion.visitLine : () => {},
 		finish: trace => [
 			...(motion ? motion.finish() : []),
-			...(options.warnUnresolvedGotos ? makeBlockedGotoWarnings(document, trace) : [])
+			...(options.warnUnresolvedGotos ? makeBlockedWarnings(document, trace) : [])
 		]
 	};
 }
 
 // A GOTO to a number the file lacks is already flagged as written, so this is
 // for a target only known when it runs, or an N block that block delete skips.
-function makeBlockedGotoWarnings(document, trace) {
-	const problem = trace.problems.find(item => item.kind === "blockedGoto");
+function makeBlockedWarnings(document, trace) {
+	const problem = trace.problems.find(item => item.kind === "blockedGoto" || item.kind === "blockedCall");
 	if (!problem) return [];
 	const { lineNumber } = problem;
 	if (makeUnresolvedGotoTargetWarnings(document).some(warning => warning.range.start.line === lineNumber)) return [];
 	const code = maskProtectedRanges(document.lineAt(lineNumber).text);
-	const match = code.match(/GOTO[^;]*/i);
+	const isGoto = problem.kind === "blockedGoto";
+	const match = isGoto ? code.match(/GOTO[^;]*/i) : code.match(/[^\s;][^;]*/);
 	const start = match ? match.index : 0;
 	const end = match ? start + match[0].trimEnd().length : code.length;
 	const assumed = [...trace.assumptions].filter(([, lines]) => lines.has(lineNumber)).map(([macro]) => macro);
 	const diagnostic = new vscode.Diagnostic(
 		new vscode.Range(lineNumber, start, lineNumber, end),
-		`Blocked GOTO. ${problem.message} Trace stops here.${assumed.length ? ` KAIJU used 0 for ${assumed.join(", ")}, which this program doesn't set.` : ""}`,
+		`Blocked ${isGoto ? "GOTO" : "call"}. ${problem.message} Trace stops here.${assumed.length ? ` KAIJU used 0 for ${assumed.join(", ")}, which this program doesn't set.` : ""}`,
 		assumed.length ? vscode.DiagnosticSeverity.Warning : vscode.DiagnosticSeverity.Error
 	);
 	diagnostic.source = DIAGNOSTIC_SOURCE;
-	diagnostic.code = "blockedGoto";
+	diagnostic.code = problem.kind;
 	return [diagnostic];
 }
 
@@ -323,6 +331,8 @@ function makeOrphanMacroWarnings(document) {
 // Information, not a problem: the block is valid, KAIJU just doesn't simulate it.
 function makeNotSimulatedNotes(line, lineNumber, options) {
 	const found = describeNotSimulatedBlock(maskProtectedRanges(line), options);
+	// Trace follows subprogram calls, and the ones it can't are reported there.
+	if (found && found.operation === G_CODE_OPERATIONS.SUBPROGRAM_CALL) return [];
 	return found && found.word ? [makeNotSimulatedNote(lineNumber, found.word, found.message)] : [];
 }
 
@@ -547,9 +557,12 @@ function getNamedMacroRanges(line) {
 
 function makeUnresolvedGotoTargetWarnings(document) {
 	const warnings = [];
-	const labels = getSequenceLabels(document);
+	const programs = readProgramFlow(document).programs;
+	let labels;
 
 	for (let lineNumber = 0; lineNumber < document.lineCount; lineNumber++) {
+		const program = programs.find(item => item.startLine === lineNumber);
+		if (program) labels = getSequenceLabels(document, program);
 		const line = document.lineAt(lineNumber).text;
 		const codeLine = maskProtectedRanges(line);
 		const gotoRegex = /\bGOTO\s*(N?)(\d+)(?![.\d])/gi;
@@ -579,10 +592,10 @@ function makeUnresolvedGotoTargetWarnings(document) {
 	return warnings;
 }
 
-function getSequenceLabels(document) {
+function getSequenceLabels(document, program) {
 	const labels = new Set();
 
-	for (let lineNumber = 0; lineNumber < document.lineCount; lineNumber++) {
+	for (let lineNumber = program.startLine; lineNumber <= program.endLine; lineNumber++) {
 		const codeLine = maskProtectedRanges(document.lineAt(lineNumber).text);
 		const match = codeLine.match(/^\s*[Nn](\d+)(?![.\d])/);
 

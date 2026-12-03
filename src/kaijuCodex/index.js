@@ -25,6 +25,7 @@ const TOPICS = Object.freeze({
 	reconstructor: "reconstructor.md",
 	rangefinder: "rangefinder.md",
 	sense: "sense.md",
+	subprograms: "subprograms.md",
 	syntax: "syntax.md",
 	vision: "vision.md"
 });

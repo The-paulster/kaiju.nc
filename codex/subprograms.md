@@ -1,0 +1,84 @@
+# Subprograms
+
+[Back to KAIJU Codex](README.md)
+
+KAIJU Trace follows `M98` calls: it runs the called program, comes back at `M99`
+and carries on after the call. Vision, Chronoblade, Decomposition, N Map, Macro
+Hunter and Alert all use that run.
+
+KAIJU only reads the other files. It can't see programs stored in the control, so
+keep copies beside the main program.
+
+## What can be called
+
+| Call | What runs |
+| --- | --- |
+| `M98 P1000` | Program `O1000` |
+| `M98 P1000 L3` | `O1000`, three times |
+| `M98 H21` | From `N21` in the same program, to `M99` |
+| `M98 P1000 H21` | From `N21` in `O1000` |
+| `M98 Q21` | As `H21` |
+| `M97 P21` | From `N21` in the same program, if the machine has `M97` |
+| `M99` | Goes back to the block after the call |
+| `M99 P50` | Goes back to `N50` in the calling program |
+
+- **`L`** is how many times to run it. Without `L` it runs once; `L0` doesn't run it.
+- **Numbers** can be macros, such as `M98 P#100`. Leading zeros don't matter.
+- **The rest of the block** runs before the call: `X100. M98 P1000` moves first.
+- **Macros are shared** with the subprogram. `#1`–`#33` aren't saved and restored.
+- Calls can be nested ten deep. Your control may allow fewer.
+- In the main program, `M99` ends the run instead of starting it over, and
+  `M99 P50` jumps to `N50`.
+- `M30` or `M02` ends everything, also inside a subprogram.
+
+**How sure we are:** `P`, `H`, `L`, `M99 P` and the order within a block are from
+Mitsubishi's 700/70 Series programming manual, section 13.3.1. **Not yet checked
+in a manual:** `Q` and the older FANUC long numbers below. Check the form your
+control uses.
+
+## Where KAIJU looks
+
+1. **The same file.** A program runs from its `O` number to the next one, so one
+   file can hold several. Each has its own N numbers.
+2. **The same folder.** A file named for the program, such as `O1000.nc` or
+   `1000.nc`, is tried first. If it says another `O` number, KAIJU looks for a file
+   that says `O1000`: every open file, and the first 64 KB of up to 300 others.
+
+Subfolders aren't searched. A file you have open is read as it is in the editor,
+also before you save it.
+
+## When a call can't be followed
+
+If the program or N number doesn't exist, **Trace stops there** and Alert shows a
+*Blocked call* error on the call. Vision and Chronoblade fall back to the program
+as written. A call that's never reached isn't an error.
+
+## Machine settings
+
+On the machine page's **Machine** tab:
+
+| Setting | What it does |
+| --- | --- |
+| **Subprogram numbers** | `M98 P31000` runs `O31000`, or on older FANUC controls `O1000` three times. It only matters for a `P` of five digits or more. With an `L`, `L` is the count. |
+| **M97** | `M97 P21` calls `N21` in the same program. On in the Haas presets, off elsewhere. |
+
+The call's own code, normally `M98`, is the **Subprogram call** row on the
+**Controls** tab.
+
+## How it looks
+
+- **Vision** marks where the path enters (▼) and leaves (▲) a subprogram. A move
+  from another file has its file and line in the table, and clicking it opens it.
+- **Chronoblade** times every pass, with the tool the subprogram is called with.
+- **N Map** shows each call (`⇄`) and how often it ran. A program or N block in
+  the same file has its own block and arrow; one in another file doesn't.
+- **Decomposition** writes the calls out flat.
+- **Alert** reports a problem in another file on the line that called it.
+
+In **As written** reports, calls aren't followed and their time is unknown.
+
+## Not supported yet
+
+- `G65` and other macro calls: marked, not followed
+- Calls by name (`M98 <POCKET>`), which stop Trace
+- `M198`, `G22`/`G23`, `M99 L`, and calls with `I`/`J`/`K` rotation

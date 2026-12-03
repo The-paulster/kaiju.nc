@@ -32,6 +32,8 @@ background tab; once it is closed, an action warns instead of using another file
   substituted instructions. The Node line control selects that Trace output or
   the authored Source program details, including endpoint and cycle label line
   identifiers; Source program is used for As-written motion.
+- Draws `subprogramEnter`/`subprogramLeave` marker rows as a triangle above or below
+  the point's own marker. Rows with `external` show and open the other file's line.
 - Its options use `MetaMachineMode` defaults.
 - Its motion rows and legend use profile-resolved `instruction` and
   `motionDisplayWords` data returned by `MetaMotionEngine`.

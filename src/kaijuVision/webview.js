@@ -134,7 +134,7 @@ async function showVisionPanel(editor, mode, options) {
 				return;
 			}
 			if (message.type === "revealVisionSourceLine") {
-				await revealVisionSourceLine(message.lineNumber);
+				await revealVisionSourceLine(message.lineNumber, message.externalUri, message.externalLine);
 				return;
 			}
 			if (message.type === "setVisionAnalysis") {
@@ -405,9 +405,16 @@ function getVisionSourceEditor() {
 	return visionSource.get();
 }
 
-async function revealVisionSourceLine(rawLineNumber) {
-	const editor = getVisionSourceEditor();
-	const lineNumber = Math.floor(Number(rawLineNumber));
+async function revealVisionSourceLine(rawLineNumber, externalUri, externalLine) {
+	let editor = getVisionSourceEditor();
+	const lineNumber = Math.floor(Number(externalUri ? externalLine : rawLineNumber));
+
+	// Only a file this program's Trace has run.
+	if (externalUri && editor) {
+		const trace = getDetailedExecutionTrace(editor.document, { includeExecutionEntries: true });
+		if (!trace.executionEntries.some(entry => entry.external && entry.external.uri === externalUri)) return;
+		editor = { document: await vscode.workspace.openTextDocument(vscode.Uri.parse(externalUri)), viewColumn: editor.viewColumn };
+	}
 
 	if (!editor || editor.document.languageId !== "gcode" || !Number.isFinite(lineNumber)) {
 		return;
@@ -2807,9 +2814,10 @@ function renderVisionHtml(document, mode, options, result) {
 				const index = start + offset;
 				const lineNumber = showTrace && Number.isFinite(contextEntry.decompositionLineNumber)
 					? contextEntry.decompositionLineNumber
-					: Number(contextEntry.lineNumber) + 1;
+					: contextEntry.external ? contextEntry.external.name + ":" + (contextEntry.external.lineNumber + 1) : Number(contextEntry.lineNumber) + 1;
+				const external = contextEntry.external ? ' data-external-uri="' + escapeAttribute(contextEntry.external.uri) + '" data-external-line="' + contextEntry.external.lineNumber + '"' : '';
 				const code = showTrace ? (contextEntry.traceLine || contextEntry.sourceLine) : contextEntry.sourceLine;
-				return '<div class="playback-context-line' + (index === playback.cursor ? ' current' : '') + '" data-source-line="' + contextEntry.lineNumber + '" title="Open source line ' + (Number(contextEntry.lineNumber) + 1) + '"><span>' + (showTrace ? 'T' : 'S') + lineNumber + '</span><code>' + svgEscape(code || '') + '</code></div>';
+				return '<div class="playback-context-line' + (index === playback.cursor ? ' current' : '') + '" data-source-line="' + contextEntry.lineNumber + '"' + external + ' title="Open source line ' + (Number(contextEntry.lineNumber) + 1) + '"><span>' + (showTrace ? 'T' : 'S') + svgEscape(lineNumber) + '</span><code>' + svgEscape(code || '') + '</code></div>';
 			}).join("");
 			if (!playbackMacroPanel.classList.contains("open")) return;
 			const aliases = new Map((data.macroVariables || []).map(variable => [variable.macro, variable.label]));
@@ -3007,7 +3015,7 @@ function renderVisionHtml(document, mode, options, result) {
 			const canvasId = viewKey === "primary" ? "vision-canvas" : "vision-canvas-secondary";
 			const overlaySvg = '<svg id="' + svgId + '" class="vision-overlay" xmlns="http://www.w3.org/2000/svg" viewBox="' + [bounds.minX, bounds.minY, bounds.width, bounds.height].map(round).join(" ") + '" preserveAspectRatio="none" role="img" aria-label="KAIJU Vision ' + plane.label + ' path">' +
 				'<style>' +
-					'.zero-line{stroke:#6f6f6f;stroke-width:' + 0.8 * lineScale + ';stroke-dasharray:6 5;vector-effect:non-scaling-stroke;}.position-reset{stroke:#9a9a9a;stroke-width:1;stroke-dasharray:2 4;stroke-opacity:.75;vector-effect:non-scaling-stroke;}.compass{fill:var(--vscode-foreground,#d4d4d4);font-family:Consolas,monospace;font-weight:600;}.endpoint-label,.start-label{fill:var(--vscode-foreground,#d4d4d4);font-family:Consolas,monospace;}.endpoint-label{stroke:#000;stroke-linejoin:round;paint-order:stroke fill;}.tool-change-label{font-family:Consolas,monospace;font-weight:600;stroke:#000;stroke-linejoin:round;paint-order:stroke fill;}.point-label{text-anchor:middle;}.cycle-point{fill:${CYCLE_COLOR};stroke:var(--vscode-editor-background,#1e1e1e);stroke-width:' + 0.85 * lineScale + ';vector-effect:non-scaling-stroke;}.tool-change-dot{fill:#88ff00;stroke:var(--vscode-editor-background,#1e1e1e);stroke-width:' + 0.85 * lineScale + ';vector-effect:non-scaling-stroke;}.endpoint{fill:var(--vscode-foreground,#d4d4d4);stroke:var(--vscode-editor-background,#1e1e1e);stroke-width:' + 0.75 * lineScale + ';vector-effect:non-scaling-stroke;}.endpoint-program-end{fill:#7f1d1d;}.endpoint-optional-stop{fill:#dcdc6b;}.endpoint-speed-change{fill:#ff2b2b;}.endpoint-compensation{fill:#1f7a3a;}.endpoint-compensation-cancel{fill:#8e44ad;}.endpoint-not-simulated{fill:#ffa24c;}.start-point{fill:#6A9955;stroke:var(--vscode-editor-background,#1e1e1e);stroke-width:' + 0.85 * lineScale + ';vector-effect:non-scaling-stroke;}.arrow-rapid{fill:${RAPID_COLOR};}.arrow-cut{fill:${CUT_COLOR};}' +
+					'.zero-line{stroke:#6f6f6f;stroke-width:' + 0.8 * lineScale + ';stroke-dasharray:6 5;vector-effect:non-scaling-stroke;}.position-reset{stroke:#9a9a9a;stroke-width:1;stroke-dasharray:2 4;stroke-opacity:.75;vector-effect:non-scaling-stroke;}.compass{fill:var(--vscode-foreground,#d4d4d4);font-family:Consolas,monospace;font-weight:600;}.endpoint-label,.start-label{fill:var(--vscode-foreground,#d4d4d4);font-family:Consolas,monospace;}.endpoint-label{stroke:#000;stroke-linejoin:round;paint-order:stroke fill;}.tool-change-label{font-family:Consolas,monospace;font-weight:600;stroke:#000;stroke-linejoin:round;paint-order:stroke fill;}.point-label{text-anchor:middle;}.cycle-point{fill:${CYCLE_COLOR};stroke:var(--vscode-editor-background,#1e1e1e);stroke-width:' + 0.85 * lineScale + ';vector-effect:non-scaling-stroke;}.tool-change-dot{fill:#88ff00;stroke:var(--vscode-editor-background,#1e1e1e);stroke-width:' + 0.85 * lineScale + ';vector-effect:non-scaling-stroke;}.endpoint{fill:var(--vscode-foreground,#d4d4d4);stroke:var(--vscode-editor-background,#1e1e1e);stroke-width:' + 0.75 * lineScale + ';vector-effect:non-scaling-stroke;}.endpoint-program-end{fill:#7f1d1d;}.endpoint-optional-stop{fill:#dcdc6b;}.endpoint-speed-change{fill:#ff2b2b;}.endpoint-compensation{fill:#1f7a3a;}.endpoint-compensation-cancel{fill:#8e44ad;}.endpoint-not-simulated{fill:#ffa24c;}.endpoint-subprogram-enter,.endpoint-subprogram-leave{fill:#2ec4b6;}.start-point{fill:#6A9955;stroke:var(--vscode-editor-background,#1e1e1e);stroke-width:' + 0.85 * lineScale + ';vector-effect:non-scaling-stroke;}.arrow-rapid{fill:${RAPID_COLOR};}.arrow-cut{fill:${CUT_COLOR};}' +
 				'</style>' + zeroAxes + resetConnectors + compass + playbackDot + labelsAndMarkers + '</svg>';
 
 			let canvas = document.getElementById(canvasId);
@@ -3421,6 +3429,11 @@ function renderVisionHtml(document, mode, options, result) {
 			return '<tr class="table-spacer"><td colspan="9" style="height:' + Math.max(0, Math.round(height)) + 'px"></td></tr>';
 		}
 
+		// A line of another file is numbered there.
+		function getTableLineLabel(row) {
+			return row.external ? row.external.name + ":" + (row.external.lineNumber + 1) : row.lineNumber;
+		}
+
 		function renderVirtualTableRow(row) {
 			const playbackAttribute = Number.isFinite(row.executionIndex) ? ' data-playback-index="' + row.executionIndex + '"' : "";
 			if (row.type === "label") {
@@ -3429,7 +3442,7 @@ function renderVisionHtml(document, mode, options, result) {
 				return '<tr class="label-row"' + playbackAttribute + '>' +
 					renderTableToolMarkerCell(row) +
 					'<td class="tool-marker-gap"></td>' +
-					'<td>' + svgEscape(row.lineNumber) + '</td>' +
+					'<td>' + svgEscape(getTableLineLabel(row)) + '</td>' +
 					'<td colspan="6"><code>' + svgEscape(row.instruction) + '</code>' + svgEscape(comment) + '</td>' +
 				'</tr>';
 			}
@@ -3437,7 +3450,7 @@ function renderVisionHtml(document, mode, options, result) {
 			return '<tr' + playbackAttribute + '>' +
 				renderTableToolMarkerCell(row) +
 				'<td class="tool-marker-gap"></td>' +
-				'<td>' + svgEscape(row.lineNumber) + '</td>' +
+				'<td>' + svgEscape(getTableLineLabel(row)) + '</td>' +
 				'<td><code>' + svgEscape(row.instruction) + '</code></td>' +
 				'<td>' + svgEscape(getRowWcsLabel(row)) + '</td>' +
 				'<td>' + svgEscape(row.startLabel || "-") + '</td>' +
@@ -3742,6 +3755,14 @@ function renderVisionHtml(document, mode, options, result) {
 				return { key: "notSimulated", color: "#ffa24c" };
 			}
 
+			if (target.kind === "subprogramEnter" || hasClassName(target.pointClass, "endpoint-subprogram-enter")) {
+				return { key: "subprogramEnter", color: "#2ec4b6" };
+			}
+
+			if (target.kind === "subprogramLeave" || hasClassName(target.pointClass, "endpoint-subprogram-leave")) {
+				return { key: "subprogramLeave", color: "#2ec4b6" };
+			}
+
 			return undefined;
 		}
 
@@ -3750,7 +3771,7 @@ function renderVisionHtml(document, mode, options, result) {
 		}
 
 		function chooseRepresentativeTarget(group) {
-			const priority = { programEnd: 8, optionalStop: 7, speedChange: 6, tool: 5, notSimulated: 5, start: 4, compensation: 3, compensationCancel: 3, cycle: 2, endpoint: 1 };
+			const priority = { programEnd: 8, optionalStop: 7, speedChange: 6, tool: 5, notSimulated: 5, subprogramEnter: 5, subprogramLeave: 5, start: 4, compensation: 3, compensationCancel: 3, cycle: 2, endpoint: 1 };
 
 			return group.slice().sort((a, b) => (priority[b.kind] || 0) - (priority[a.kind] || 0))[0] || group[0];
 		}
@@ -3929,7 +3950,23 @@ function renderVisionHtml(document, mode, options, result) {
 			return slice ? [slice.key] : [];
 		}
 
+		// Beside the point's own marker: a triangle above it, pointing in, where the
+		// path enters a subprogram, and one below it where the path leaves.
+		function renderSubprogramMarkers(target, keys, x, y) {
+			const size = (Number(target.pointSize) || 0) * 1.5;
+			const triangle = side => '<path class="endpoint endpoint-subprogram-enter" d="M ' + round(x - size) + ' ' + round(y + side * size * 2.2) + ' H ' + round(x + size) + ' L ' + x + ' ' + round(y + side * size * 0.5) + ' Z" />';
+			return (keys.includes("subprogramEnter") ? triangle(-1) : "") + (keys.includes("subprogramLeave") ? triangle(1) : "");
+		}
+
 		function renderPointMarker(target, x, y) {
+			const keys = getMarkerLegendKeys(target);
+			const isSubprogram = key => key === "subprogramEnter" || key === "subprogramLeave";
+			if (keys.some(isSubprogram)) {
+				const rest = (target.markerSlices || []).filter(slice => !isSubprogram(slice.key));
+				const point = Object.assign({}, target, { kind: "endpoint", pointClass: "endpoint", markerSlices: rest });
+				return '<g>' + renderPointMarker(point, x, y) + renderSubprogramMarkers(target, keys, x, y) + '</g>';
+			}
+
 			if (!target.markerSlices || !target.markerSlices.length) {
 				return '<circle class="' + target.pointClass + '" cx="' + x + '" cy="' + y + '" r="' + target.pointSize + '" />';
 			}
@@ -5003,7 +5040,7 @@ function renderVisionHtml(document, mode, options, result) {
 		}, { passive: false });
 		playbackContext.addEventListener("click", event => {
 			const line = event.target && event.target.closest ? event.target.closest("[data-source-line]") : undefined;
-			if (line) vscode.postMessage({ type: "revealVisionSourceLine", lineNumber: Number(line.getAttribute("data-source-line")) });
+			if (line) vscode.postMessage({ type: "revealVisionSourceLine", lineNumber: Number(line.getAttribute("data-source-line")), externalUri: line.getAttribute("data-external-uri") || undefined, externalLine: Number(line.getAttribute("data-external-line")) });
 		});
 		document.addEventListener("keydown", event => {
 			if (!playback || !playback.active || /^(INPUT|SELECT|TEXTAREA|BUTTON)$/.test(document.activeElement && document.activeElement.tagName)) return;
@@ -5161,7 +5198,7 @@ function renderVisionHtml(document, mode, options, result) {
 		}
 
 		function getCompleteMarkerLegendKeys() {
-			return ["programEnd", "optionalStop", "playbackRapid", "playbackCut", "tool", "playbackMacro", "playbackM", "speedChange", "compensation", "compensationCancel", "notSimulated", "playbackFlow"];
+			return ["programEnd", "optionalStop", "playbackRapid", "playbackCut", "tool", "playbackMacro", "playbackM", "speedChange", "compensation", "compensationCancel", "subprogramEnter", "subprogramLeave", "notSimulated", "playbackFlow"];
 		}
 
 		function getMarkerLegendEntry(key) {
@@ -5176,6 +5213,8 @@ function renderVisionHtml(document, mode, options, result) {
 				playbackM: { color: "#9CDCFE", label: "Current M command" },
 				compensation: { color: "#1f7a3a", label: "Compensation on" },
 				compensationCancel: { color: "#8e44ad", label: "Compensation off" },
+				subprogramEnter: { color: "#2ec4b6", label: "▼ Enter subprogram" },
+				subprogramLeave: { color: "#2ec4b6", label: "▲ Leave subprogram" },
 				notSimulated: { color: "#ffa24c", label: "Recognised, not simulated" },
 				playbackFlow: { color: "#2F6DA5", label: "Current flow / modal" }
 			};

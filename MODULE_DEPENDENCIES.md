@@ -104,6 +104,7 @@ flowchart TD
 	alert --> machine
 	alert --> motion
 	alert --> trace
+	alert --> dialect
 	alert --> alertOptions[kaijuAlert/options.js]
 	alert --> macroInspection[MetaMacroInspection.js]
 	alert --> orphanOptions[kaijuOrphanKiller/options.js]
@@ -188,6 +189,11 @@ flowchart TD
 	trace --> text
 	trace --> macro
 	trace --> machine
+	trace --> subprograms[MetaSubprograms.js]
+	subprograms --> dialect
+	subprograms --> machine
+	subprograms --> macro
+	subprograms --> text
 	macro --> text
 	tool --> macro
 	tool --> text

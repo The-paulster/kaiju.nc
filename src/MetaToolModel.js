@@ -113,5 +113,6 @@ function trackMacroAssignments(codeLine, macroValues, macroAliases) {
 
 module.exports = {
 	TOOL_COLORS,
+	findToolCall,
 	getToolRanges
 };

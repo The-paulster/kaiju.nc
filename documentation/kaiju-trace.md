@@ -63,6 +63,19 @@ resulting execution order to motion consumers. A taken `GOTO`, literal or
 computed, whose target is invalid or missing stops the trace at the branch line
 with a problem of kind `blockedGoto`, which Alert reports.
 
+Subprogram calls run as part of the same pass. `MetaSubprograms` reads the call
+and finds the program: in the document (from its O number to the next), or in a
+file of the same folder. `MetaExecutionTrace` runs it, with a call stack that
+keeps each caller's open loops and branches apart and is part of the repeated
+state key. Another file's lines follow the document's own in the pass; results
+give them the calling line and `external`, so no consumer sees a line the
+document doesn't have. A call that can't be followed (missing program or N
+label, a number that isn't whole, more than 10 deep, no `M99`) stops the trace with
+a problem of kind `blockedCall`. `M99` in the main program ends the run; the
+main program ends at the next O number. A passive or detailed result is kept
+only while the files it looked up are unchanged. The machine's call code,
+`subprogramNumbers` and `m97LocalCall` are part of the run signature.
+
 Structured conditional syntax is interpreted whenever it appears in a program;
 it is not enabled or disabled by the active machine profile. Trace pairs nested
 blocks, executes only the selected branch, and exposes that branch's effective

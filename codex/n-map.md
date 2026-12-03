@@ -24,6 +24,7 @@ The map updates when you edit the program.
 | A block | From one N code to the next, with its comment, tool and lines. Its edge has the tool's colour. |
 | `ran 12×` | How often its N line ran. If it's in a nested loop, point at the count to see how many that is each time. |
 | `→ N400 always 3×` | A `GOTO`, its condition, and how often it was taken. |
+| `⇄ O1000 call 2×` | An `M98` call, and how often the subprogram ran. |
 | `↻ WHILE #1 LT 5 5 passes` | A `WHILE` loop and how often its body ran. |
 | Grey arrow | The program ran straight on into the next block. |
 | Blue arrow | A jump forward. |
@@ -47,4 +48,5 @@ shows where it went in this run.
   in that loop end in `+`, such as `250,000+`, and later blocks say *not reached*.
 - In a program that numbers every line, N numbers that aren't jumped to,
   commented or a tool change are left out.
-- `M98` and `G65` calls aren't followed yet.
+- The way back from a [subprogram](subprograms.md) isn't drawn, and a program in
+  another file has no block. `G65` calls aren't followed yet.

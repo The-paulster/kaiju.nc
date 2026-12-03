@@ -124,7 +124,7 @@ async function decomposeDocument(document, runtimeOptions = {}) {
 		const effectiveLine = entry.effectiveCodeLine === undefined ? line : entry.effectiveCodeLine;
 		context.macroValues = new Map(Object.entries(entry.macroValues || {}));
 
-		const labelLine = makeFirstVisitLabelLine(line, codeLine, lineNumber, context);
+		const labelLine = makeFirstVisitLabelLine(line, codeLine, entry.external ? `${entry.external.uri}:${entry.external.lineNumber}` : lineNumber, context);
 		if (labelLine) outputLines.push(labelLine);
 
 		const controlComment = makeTraceControlComment(entry.control, lineNumber, context);
@@ -152,6 +152,9 @@ async function decomposeDocument(document, runtimeOptions = {}) {
 				outputLines.push(decomposedLine);
 			}
 		}
+
+		const callComment = makeCallComment(entry.call, lineNumber);
+		if (callComment) outputLines.push(callComment);
 
 		if (entry.termination && entry.termination.programEnd) {
 			outputLines.push(makeFlowComment(lineNumber, "Program end, stopped execution"));
@@ -225,6 +228,12 @@ async function buildResolvedDecompositionTrace(document, runtimeOptions, traceIn
 			context.manualInputs.set(macro, value);
 		}
 	}
+}
+
+function makeCallComment(call, lineNumber) {
+	if (!call) return undefined;
+	if (call.kind === "return") return makeFlowComment(lineNumber, `Return from ${call.name}`);
+	return makeFlowComment(lineNumber, `Run ${call.name}${call.repeats > 1 ? `, pass ${call.pass || 1} of ${call.repeats}` : ""}`);
 }
 
 function makeTraceControlComment(control, lineNumber, context) {

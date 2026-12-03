@@ -16,6 +16,7 @@
     "control": "Haas Next Generation Control",
     "machineMode": "latheDiameter",
     "gCodeDialectId": "fanucIso",
+    "m97LocalCall": true,
     "description": "Haas ST/DS lathes: G70-G76 cycles are recognised (Haas documents one-block G71 with D and G76 with K/D/A/P); live-tool radial cycles such as G241 aren't bound yet.",
     "source": "Haas lathe G-codes (official)"
   }
