@@ -87,6 +87,11 @@ it. **Browse…** asks the host for a folder.
 default) or `zero`. Trace reads it with `getEmptyMacros(document)`; motion consumers
 read it from the motion options.
 
+**Usable macros** (`usableMacros`, Machine tab) is text such as `1-33, 100-199, 1001-`,
+or empty for no check. `MetaMacroEngine.parseMacroRanges` owns the format; saving
+rewrites the list in its standard spelling and refuses a part it can't read. Alert
+consumes it.
+
 **Lowest tool change Z** (`toolChangeZ`, Machine tab) is a signed work Z in
 program units, or null (empty) for no check. Alert consumes it.
 

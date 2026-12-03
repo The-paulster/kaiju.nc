@@ -803,8 +803,44 @@ function escapeRegex(text) {
 	return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
+// Macro lists such as "1-33, 100, 1001-", as [{ start, end }]. A part that isn't a
+// macro number or a range is skipped, or an error with `strict`.
+function parseMacroRanges(value, { strict = false } = {}) {
+	if (value === undefined || value === null) return [];
+	if (typeof value !== "string") {
+		if (strict) throw new Error("A macro list must be text, such as 1-33, 100-199, 1001-.");
+		return [];
+	}
+	return value.split(",").map(part => part.trim()).filter(Boolean).map(part => {
+		const range = parseMacroRange(part);
+		if (!range && strict) throw new Error(`"${part.slice(0, 40)}" isn't a macro number or a range. List macros as 1-33, 100-199, 1001-.`);
+		return range;
+	}).filter(Boolean);
+}
+
+function parseMacroRange(part) {
+	const match = /^(?:#?\s*(\d+))?\s*(?:(-)\s*(?:#?\s*(\d+))?)?$/.exec(part);
+	if (!match || (match[1] === undefined && match[3] === undefined)) return undefined;
+	const start = match[1] === undefined ? 0 : Number(match[1]);
+	const end = match[3] !== undefined ? Number(match[3]) : match[2] ? Infinity : start;
+	return start <= end ? { start, end } : { start: end, end: start };
+}
+
+function formatMacroRanges(ranges) {
+	return ranges.map(({ start, end }) => start === end ? `${start}` : `${start}-${end === Infinity ? "" : end}`).join(", ");
+}
+
+// Whether a numbered macro is in the list; undefined for a name without a number.
+function isMacroInRanges(macro, ranges) {
+	const match = /^#(\d+)$/.exec(macro);
+	return match ? ranges.some(range => Number(match[1]) >= range.start && Number(match[1]) <= range.end) : undefined;
+}
+
 module.exports = {
 	isVacantMacro,
+	parseMacroRanges,
+	formatMacroRanges,
+	isMacroInRanges,
 	applyEmptyMacroRule,
 	getEmptyMacroValue,
 	evaluateAssignedValue,

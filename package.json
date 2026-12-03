@@ -521,6 +521,12 @@
             "scope": "resource",
             "description": "Show a caution when a tool change runs below the current machine's lowest tool change Z, set on the machine page. Nothing is checked on a machine without one. KAIJU Quick Toggles > Tool Change Z Alerts switches it."
           },
+          "kaijuNC.alerts.usableMacros.enabled": {
+            "type": "boolean",
+            "default": true,
+            "scope": "resource",
+            "description": "Show a caution when a program uses a macro outside the current machine's usable macros, set on the machine page. Nothing is checked on a machine without a list."
+          },
           "kaijuNC.alerts.illegalArcs.enabled": {
             "type": "boolean",
             "default": true,
@@ -1191,6 +1197,12 @@
                   "default": "",
                   "maxLength": 500,
                   "description": "Folder searched for a called program that isn't in the program's own folder, such as stand-ins for the control's probing macros. A relative path is from the workspace folder."
+                },
+                "usableMacros": {
+                  "type": "string",
+                  "default": "",
+                  "maxLength": 1000,
+                  "description": "The macros programs can use, such as \"1-33, 100-199, 500-999, 1001-\". Empty means not checked."
                 },
                 "toolChangeZ": {
                   "type": [

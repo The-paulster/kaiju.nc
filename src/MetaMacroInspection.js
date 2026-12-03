@@ -1,6 +1,6 @@
 // Shared static macro definition/reference inspection for reports and cautions.
-const { getCommentRanges, getAngleBracketRanges, isInsideRange } = require("./MetaTextRanges");
-const { buildAliasEntries, buildInitialMacroDefaults } = require("./MetaMacroEngine");
+const { getCommentRanges, getAngleBracketRanges, isInsideRange, maskSemicolonComment } = require("./MetaTextRanges");
+const { buildAliasEntries, buildInitialMacroDefaults, parseMacroRanges, isMacroInRanges } = require("./MetaMacroEngine");
 const { getSettingDefault } = require("./MetaSettingDefaults");
 const { getCallSettings, readCall, findPrograms, maskProgramLines } = require("./MetaSubprograms");
 
@@ -16,32 +16,11 @@ function inspectOrphanMacros(document, options = {}) {
 	const ignoredMacros = options.ignoredMacros === undefined
 		? DEFAULT_IGNORED_MACROS
 		: options.ignoredMacros;
-	const ignoredMacroRanges = parseMacroIgnoreRanges(ignoredMacros);
+	const ignoredMacroRanges = parseMacroRanges(ignoredMacros);
 
-	for (let lineNumber = 0; lineNumber < document.lineCount; lineNumber++) {
-		const line = document.lineAt(lineNumber).text;
-		const protectedRanges = [
-			...getCommentRanges(line),
-			...getAngleBracketRanges(line)
-		];
-		const assignmentRanges = findAssignmentRanges(line, protectedRanges);
-
-		for (const assignment of assignmentRanges) {
-			const macro = resolveMacroAlias(assignment.macro, macroAliases);
-
-			if (!isMacroIgnored(macro, ignoredMacroRanges)) {
-				addOccurrence(definitions, macro, lineNumber, assignment);
-			}
-		}
-
-		for (const reference of findMacroReferences(line, protectedRanges, assignmentRanges)) {
-			const macro = resolveMacroAlias(reference.macro, macroAliases);
-
-			if (!isMacroIgnored(macro, ignoredMacroRanges)) {
-				addOccurrence(references, macro, lineNumber, reference);
-			}
-		}
-	}
+	forEachMacroUse(document, macroAliases, ({ macro, lineNumber, token, isAssignment }) => {
+		if (!isMacroInRanges(macro, ignoredMacroRanges)) addOccurrence(isAssignment ? definitions : references, macro, lineNumber, token);
+	});
 
 	return {
 		undefinedUses: [...references.keys()]
@@ -54,6 +33,32 @@ function inspectOrphanMacros(document, options = {}) {
 			.sort(compareMacroNames)
 			.map(macro => makeResultItem(macro, definitions.get(macro), macroAliases))
 	};
+}
+
+// The macros written in the program, set or read, that a machine's list doesn't have.
+// An indirect #[...] isn't known until the program runs. #0 is always empty.
+function inspectUnlistedMacros(document, { ranges, semicolonComments = false }) {
+	const macroAliases = buildMacroAliasMap(document);
+	const uses = new Map();
+	forEachMacroUse(document, macroAliases, ({ macro, lineNumber, token }) => {
+		if (macro !== "#0" && isMacroInRanges(macro, ranges) === false) addOccurrence(uses, macro, lineNumber, token);
+	}, { semicolonComments });
+	return [...uses].map(([macro, occurrences]) => makeResultItem(macro, occurrences.sort((left, right) => left.line - right.line || left.start - right.start), macroAliases));
+}
+
+function forEachMacroUse(document, macroAliases, visit, { semicolonComments = false } = {}) {
+	for (let lineNumber = 0; lineNumber < document.lineCount; lineNumber++) {
+		const text = document.lineAt(lineNumber).text;
+		if (!text.includes("#")) continue;
+		const line = semicolonComments ? maskSemicolonComment(text) : text;
+		const protectedRanges = [
+			...getCommentRanges(line),
+			...getAngleBracketRanges(line)
+		];
+		const assignmentRanges = findAssignmentRanges(line, protectedRanges);
+		for (const token of assignmentRanges) visit({ macro: resolveMacroAlias(token.macro, macroAliases), lineNumber, token, isAssignment: true });
+		for (const token of findMacroReferences(line, protectedRanges, assignmentRanges)) visit({ macro: resolveMacroAlias(token.macro, macroAliases), lineNumber, token, isAssignment: false });
+	}
 }
 
 // Local macros that macro calls (G65) to programs in this file give a value.
@@ -110,66 +115,6 @@ function makeResultItem(macro, occurrences, macroAliases) {
 		lines: [...new Set(occurrences.map(item => item.line + 1))],
 		occurrences
 	};
-}
-
-function parseMacroIgnoreRanges(value) {
-	if (typeof value !== "string") {
-		return [];
-	}
-
-	return value
-		.split(",")
-		.map(part => parseMacroIgnoreRange(part.trim()))
-		.filter(Boolean);
-}
-
-function parseMacroIgnoreRange(part) {
-	if (!part) {
-		return undefined;
-	}
-
-	const match = part.match(/^#?\s*(\d+)?\s*(?:-\s*#?\s*(\d+)?)?$/);
-
-	if (!match) {
-		return undefined;
-	}
-
-	const hasDash = part.includes("-");
-	const start = match[1] === undefined ? undefined : Number(match[1]);
-	const end = match[2] === undefined ? undefined : Number(match[2]);
-
-	if (start === undefined && end === undefined) {
-		return undefined;
-	}
-
-	if (!hasDash && start !== undefined) {
-		return { start, end: start };
-	}
-
-	const rangeStart = start === undefined ? 0 : start;
-	const rangeEnd = end === undefined ? Number.POSITIVE_INFINITY : end;
-
-	if (rangeStart > rangeEnd) {
-		return { start: rangeEnd, end: rangeStart };
-	}
-
-	return { start: rangeStart, end: rangeEnd };
-}
-
-function isMacroIgnored(macro, ignoredMacroRanges) {
-	const number = getNumericMacroNumber(macro);
-
-	if (number === undefined) {
-		return false;
-	}
-
-	return ignoredMacroRanges.some(range => number >= range.start && number <= range.end);
-}
-
-function getNumericMacroNumber(macro) {
-	const match = normalizeMacro(macro).match(/^#(\d+)$/);
-
-	return match ? Number(match[1]) : undefined;
 }
 
 function findAssignmentRanges(line, protectedRanges) {
@@ -245,4 +190,4 @@ function compareMacroNames(left, right) {
 	return left.localeCompare(right);
 }
 
-module.exports = { inspectOrphanMacros, DEFAULT_IGNORED_MACROS };
+module.exports = { inspectOrphanMacros, inspectUnlistedMacros, DEFAULT_IGNORED_MACROS };

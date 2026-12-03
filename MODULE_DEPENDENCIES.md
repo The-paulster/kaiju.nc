@@ -106,6 +106,7 @@ flowchart TD
 	alert --> dialect
 	alert --> alertOptions[kaijuAlert/options.js]
 	alert --> macroInspection[MetaMacroInspection.js]
+	alert --> macro
 	alert --> orphanOptions[kaijuOrphanKiller/options.js]
 	alert --> alertState[kaijuAlert/state.js]
 	alertOptions --> alertState
@@ -208,6 +209,7 @@ flowchart TD
 	tool --> machineCommands[MetaMachineCommands.js]
 	motion --> machineCommands
 	machine --> machineCommands
+	machine --> macro
 	machineProfileEditor --> machineCommands
 	alert --> machineCommands
 	machineCommands --> macro

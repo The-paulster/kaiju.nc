@@ -60,6 +60,13 @@ not produce this caution. It shares Orphan Killer's alias handling, protected
 text exclusions, and ignored ranges (default `1001-`); it performs no execution
 order or cross-file analysis.
 
+The default-on `usableMacros.enabled` caution (`unlistedMacro`) marks the first use of
+each macro outside the machine's `usableMacros`, read or set, and counts its other
+lines. `MetaMacroInspection.inspectUnlistedMacros` finds the ones the program names.
+The trace observer adds those only an indirect `#[...]` reached, from the trace's
+macro histories, unless that line also reads an assumed macro. `#0` is exempt, other
+files' lines aren't checked, and an empty list checks nothing.
+
 `kaijuNC.alerts.orphanAlerts.enabled` supplies the default. Alert's `state.js`
 owns Boolean URI-keyed overrides in workspace state; `getOrphanAlertsEnabled`
 resolves the effective value. Quick Toggles uses `setOrphanAlertOverride` and

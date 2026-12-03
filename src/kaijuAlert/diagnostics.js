@@ -19,7 +19,8 @@ const { G_CODE_OPERATIONS } = require("../MetaGCodeDialect");
 const { isMachineCommandWord } = require("../MetaMachineCommands");
 const { onDidChangeMachineMode } = require("../MetaMachineMode");
 const { getAlertOptions } = require("./options");
-const { inspectOrphanMacros } = require("../MetaMacroInspection");
+const { inspectOrphanMacros, inspectUnlistedMacros } = require("../MetaMacroInspection");
+const { parseMacroRanges, isMacroInRanges, readMacroToken } = require("../MetaMacroEngine");
 const { getOrphanKillerOptions } = require("../kaijuOrphanKiller/options");
 const { initializeAlertState, onDidChangeOrphanAlerts } = require("./state");
 
@@ -138,6 +139,9 @@ function updateAlertDiagnostics(document, diagnostics, updateOptions = {}) {
 	if (options.warnOrphanMacros) {
 		warnings.push(...makeOrphanMacroWarnings(document));
 	}
+	if (options.warnUsableMacros && options.usableMacros) {
+		warnings.push(...makeUnlistedMacroWarnings(findUnlistedMacros(document, options), options));
+	}
 	if (options.warnMixedAliasMode) {
 		warnings.push(...makeMixedAliasModeWarnings(document));
 	}
@@ -253,16 +257,17 @@ function updateAlertDiagnostics(document, diagnostics, updateOptions = {}) {
 	diagnostics.set(document.uri, warnings);
 }
 
-// What only a run can show: the motion checks, a GOTO or call that blocked it, and
-// macro calls it had to skip.
+// What only a run can show: the motion checks, a GOTO or call that blocked it, macro
+// calls it had to skip, and which macro an indirect #[...] is.
 function createTraceDiagnosticsCheck(document, options) {
 	const motion = createMotionDiagnosticsCheck(document, options);
 	return {
-		enabled: Boolean(motion) || options.warnUnresolvedGotos,
+		enabled: Boolean(motion) || options.warnUnresolvedGotos || Boolean(options.warnUsableMacros && options.usableMacros),
 		visitLine: motion ? motion.visitLine : () => {},
 		finish: trace => [
 			...(motion ? motion.finish() : []),
 			...(options.warnNotSimulated ? makeSkippedCallWarnings(document, trace) : []),
+			...(options.warnUsableMacros && options.usableMacros ? makeIndirectUnlistedMacroWarnings(document, trace, options) : []),
 			...(options.warnUnresolvedGotos ? makeBlockedWarnings(document, trace) : [])
 		]
 	};
@@ -341,7 +346,7 @@ function createMotionDiagnosticsCheck(document, options) {
 function getTraceCheckSignature(document) {
 	const options = getAlertOptions(document);
 	return JSON.stringify(Object.entries(options).filter(([name]) => !name.startsWith("warn")
-		|| name === "warnIllegalArcs" || name === "warnMissingFeed" || name === "warnNotSimulated" || name === "warnToolChangeZ" || name === "warnUnresolvedGotos"));
+		|| name === "warnIllegalArcs" || name === "warnMissingFeed" || name === "warnNotSimulated" || name === "warnToolChangeZ" || name === "warnUsableMacros" || name === "warnUnresolvedGotos"));
 }
 
 function makeOrphanMacroWarnings(document) {
@@ -356,6 +361,47 @@ function makeOrphanMacroWarnings(document) {
 		diagnostic.code = "orphanMacro";
 		return diagnostic;
 	});
+}
+
+function findUnlistedMacros(document, options) {
+	return inspectUnlistedMacros(document, { ranges: parseMacroRanges(options.usableMacros), semicolonComments: options.semicolonMode === "comment" });
+}
+
+// Once per macro, where the program first uses it.
+function makeUnlistedMacroWarnings(items, options) {
+	return items.map(({ macro, name, lines, occurrences: [first] }) => {
+		const others = lines.length - 1;
+		const diagnostic = new vscode.Diagnostic(
+			new vscode.Range(first.line, first.start, first.line, first.end),
+			`${macro}${name ? ` (${name})` : ""} isn't in the usable macros of ${options.machineLabel}: ${options.usableMacros}.${others ? ` It is used on ${others} other ${others === 1 ? "line" : "lines"}.` : ""} Change the list on the machine page's Machine tab.`,
+			vscode.DiagnosticSeverity.Warning
+		);
+		diagnostic.source = DIAGNOSTIC_SOURCE;
+		diagnostic.code = "unlistedMacro";
+		return diagnostic;
+	});
+}
+
+// The macros an indirect #[...] turned out to be. One the program also names is
+// already reported, and an address worked out from an assumed macro isn't known.
+function makeIndirectUnlistedMacroWarnings(document, trace, options) {
+	const ranges = parseMacroRanges(options.usableMacros);
+	const linesByMacro = new Map();
+	for (const key of trace.lineMacroHistories.keys()) {
+		const [lineText, macro] = key.split(":");
+		if (macro === "#0" || isMacroInRanges(macro, ranges) !== false || Number(lineText) >= document.lineCount) continue;
+		if ([...trace.assumptions].some(([assumed, lines]) => assumed !== macro && lines.has(Number(lineText)))) continue;
+		if (!linesByMacro.has(macro)) linesByMacro.set(macro, []);
+		linesByMacro.get(macro).push(Number(lineText));
+	}
+	if (!linesByMacro.size) return [];
+	for (const { macro } of findUnlistedMacros(document, options)) linesByMacro.delete(macro);
+	return makeUnlistedMacroWarnings([...linesByMacro].map(([macro, found]) => {
+		const lines = found.sort((left, right) => left - right);
+		const code = maskProtectedRanges(document.lineAt(lines[0]).text);
+		const { start, end } = readMacroToken(code, code.indexOf("#[")) || { start: 0, end: code.length };
+		return { macro, name: "", lines, occurrences: [{ line: lines[0], start, end }] };
+	}), options);
 }
 
 const FOLLOWED_CALLS = new Set([G_CODE_OPERATIONS.SUBPROGRAM_CALL, G_CODE_OPERATIONS.MACRO_CALL,
