@@ -56,7 +56,7 @@ const GENERIC_MACHINE_PROFILE = Object.freeze({
 	// Where G30 P2, P3 and P4 end, in machine coordinates. A missing axis isn't set.
 	referencePositions: Object.freeze({}),
 	cAxisTravel: "direct", rotaryFeedRule: "degrees", rotaryFeedScale: 1,
-	maxSpindleRpm: 0, cssSurfaceSpeedUnit: "mPerMin",
+	maxSpindleRpm: 0, cssSurfaceSpeedUnit: "program",
 	// Canned-cycle machine parameters (FANUC-style defaults, program units):
 	// G83 clearance above the previous peck, G73 chip-break retract.
 	peckClearance: 1, chipBreakRetract: 0.5,
@@ -134,7 +134,7 @@ function normalizeMachineProfiles(value, { validateGCodeProfiles = true } = {}) 
 		}
 		const choices = {
 			turretIndexing: ["shortest", "increasing", "decreasing"], cAxisTravel: ["direct", "shortest", "positive", "negative"],
-			rotaryFeedRule: ["degrees", "scaledDegrees", "physical", "linearOnly"], cssSurfaceSpeedUnit: ["mPerMin", "sfm"],
+			rotaryFeedRule: ["degrees", "scaledDegrees", "physical", "linearOnly"], cssSurfaceSpeedUnit: ["program", "mPerMin", "sfm"],
 			startupFeedMode: ["machine", "perMinute", "perRev"], startupPlane: ["xy", "xz", "yz"],
 			startupDistanceMode: ["absolute", "incremental"], startupSpindleMode: ["fixed", "css"],
 			semicolonMode: ["endOfBlock", "comment"], emptyMacros: ["empty", "zero"], subprogramNumbers: ["program", "repeatsFirst"], rapidRateUnits: ["program", "mm", "inch"]

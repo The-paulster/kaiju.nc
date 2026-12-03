@@ -111,7 +111,7 @@ The labels in this readout can be customized without changing G-code interpretat
 | `kaijuNC.sense.statusBarSyntaxColors` | Colours the modal codes by category in the left status bar. |
 | `kaijuNC.sense.modalNames` | Replaces selected verbose modal labels for display only. |
 | `kaijuNC.sense.rapidRate` | Sets the rate assumed for rapid-move time estimates, in program units per minute. |
-| `kaijuNC.sense.cssSurfaceSpeedUnit` | Sets the unit used for CSS calculations (`mPerMin` or `sfm`). |
+| `kaijuNC.sense.cssSurfaceSpeedUnit` | Sets the unit of `G96 S`: `program` (ft/min in a `G20` program, otherwise m/min), `mPerMin` or `sfm`. |
 | `kaijuNC.sense.samples` | Sets the sampling count for path and CSS/RPM-limit estimates. |
 | `kaijuNC.sense.syntaxColoredHoverValues` | Colours the values in Sense tooltips like the same words in the editor (on by default). Off keeps the layout without those colours. |
 

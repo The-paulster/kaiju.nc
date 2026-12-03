@@ -2791,14 +2791,21 @@ function estimateLinearCssFeedPerRevTime(start, end, distance, state, options) {
 	return distance * 60 / state.feed * inverseRpmIntegral;
 }
 
+// Rpm times X. The surface speed is in ft/min or m/min, as set, or by the
+// program's G20 or G21 (m/min when it has neither). X is in the program's own
+// units, taken as the speed's when the program doesn't say, and is the diameter
+// or, on a radius machine, half of it.
 function getCssRpmConstant(state, options) {
 	if (!Number.isFinite(state.cssSurfaceSpeed) || state.cssSurfaceSpeed <= 0) {
 		return NaN;
 	}
 
-	return options.cssSurfaceSpeedUnit === "sfm"
-		? (state.cssSurfaceSpeed * 12) / Math.PI
-		: (state.cssSurfaceSpeed * 1000) / Math.PI;
+	const speedUnits = options.cssSurfaceSpeedUnit === "sfm" ? "inch"
+		: options.cssSurfaceSpeedUnit === "mPerMin" ? "mm" : state.programUnits || "mm";
+	const programUnits = state.programUnits || speedUnits;
+	const unitsPerMinute = speedUnits === "inch" ? state.cssSurfaceSpeed * 12 : state.cssSurfaceSpeed * 1000;
+	const speedUnitsPerProgramUnit = programUnits === speedUnits ? 1 : speedUnits === "mm" ? MM_PER_INCH : 1 / MM_PER_INCH;
+	return unitsPerMinute / speedUnitsPerProgramUnit / Math.PI / (options.xAxisMode === "diameter" ? 1 : 2);
 }
 
 function integrateLinearInverseCssRpm(startDiameter, endDiameter, cssRpmConstant, rpmLimit) {
@@ -3024,9 +3031,9 @@ function getEffectiveRpm(position, state, options) {
 		return NaN;
 	}
 
-	const diameter = Math.abs(position.x);
+	const x = Math.abs(position.x);
 
-	if (!Number.isFinite(diameter) || diameter <= 0) {
+	if (!Number.isFinite(x) || x <= 0) {
 		if (Number.isFinite(rpmLimit)) {
 			return rpmLimit;
 		}
@@ -3034,9 +3041,7 @@ function getEffectiveRpm(position, state, options) {
 		return NaN;
 	}
 
-	const rawRpm = options.cssSurfaceSpeedUnit === "sfm"
-		? (state.cssSurfaceSpeed * 12) / (Math.PI * diameter)
-		: (state.cssSurfaceSpeed * 1000) / (Math.PI * diameter);
+	const rawRpm = getCssRpmConstant(state, options) / x;
 
 	if (Number.isFinite(rpmLimit)) {
 		return Math.min(rawRpm, rpmLimit);

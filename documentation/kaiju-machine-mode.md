@@ -198,7 +198,8 @@ distance only. Linear-only pure C motion has unknown time. Physical G1 rotary
 length/time integrates the swept path independently of drawing sample count;
 rotary G2/G3 timing remains unknown.
 
-The **Machine** tab includes CSS units (m/min or ft/min), a maximum spindle
+The **Machine** tab includes CSS units (by the program's G20 or G21, m/min, or
+ft/min), a maximum spindle
 RPM (zero means unspecified), and startup feed/plane/distance/spindle modes.
 The machine RPM cap combines with a positive programmed spindle limit using
 the lower value, for both fixed RPM and CSS timing. It does not invent a G50
