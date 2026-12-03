@@ -28,7 +28,7 @@ rather than replicate its capabilities.
 | `MetaPalette.js` | Rapid, cut, cycle and axis colours; the G0/G1 syntax colours in `package.json` are tested against it | Vision, Chronoblade, Sense status bar, Settings pictures |
 | `MetaWebviewSecurity.js` | Random Content-Security-Policy nonces (`makeWebviewNonce`) and JSON that is safe inside a `<script>` element (`escapeScriptJson`) | Every KAIJU webview: Chronoblade, Vision, Orphan Killer, the G-code profile editor, Macro History, KAIJU Settings |
 | `MetaReportSource.js` | Binds a report panel to the program and selected lines it was opened on (`createReportSource`); never falls back to the active editor. `getSelectedLines` reads a selection's whole lines | Vision, Chronoblade, N Map |
-| `MetaModalDefs.json` | Status-group ordering and non-dialect modal definitions | Motion Engine |
+| `MetaModalDefs.json` | The order of the Sense bar's status groups | Motion Engine |
 
 ## Canned cycle ownership
 
@@ -134,8 +134,7 @@ Threading (`motion.threading`, G32/G33) is motion code 1 with `state.threading` 
 next motion or cycle code: `F` per revolution in any feed mode. Inverse time feed
 (`feed.inverseTime`, G93) is `state.feedMode` `inverseTime`: the block's `F` gives its time,
 and `state.feed` doesn't outlive the block.
-Cutter and nose radius compensation (`G41`/`G42`, LinuxCNC `G41.1`/`G42.1`,
-cancelled by `G40`; the non-dialect group in `MetaModalDefs.json`) is kept in
+Cutter and nose radius compensation (the operations with `compensation`) is kept in
 `state.cutterCompensation`. KAIJU never offsets the path; each move made while
 it's on carries a note that the programmed path is drawn, not the tool centre.
 Arc-centre mode (`arc.centerAbsolute`/`arc.centerIncremental`, `G90.1`/`G91.1`
@@ -208,10 +207,12 @@ not create an authored G50 status entry or provide a missing spindle speed.
 It does not infer a spindle limit from a `D` word, whose meaning is
 controller- and context-specific.
 
-Controller-dependent meanings such as `G98`, `G99`, and lathe `G50 S...` exist
-only in `MetaGCodeDialect`. `MetaModalDefs.json` supplies group ordering and
-genuinely non-dialect status codes. Sense may apply a user-provided display
-name without changing either source of modal interpretation.
+The meaning of every modal code, from `G98` to `M08`, exists only in
+`MetaGCodeDialect`: an operation's `statusGroup` is the group it belongs to on the Sense
+bar, `statusOff` takes the group off it, `statusWord` is shown with the code, and
+`latheLabel` is its lathe name (`getOperationLabel`). `MetaModalDefs.json` is only the
+order of the groups. An active cycle (group `cycle`) is shown in place of the motion mode
+under it. Sense may apply a user-provided display name without changing the meaning.
 
 Lathe polar interpolation is also dialect-owned: built-in lathe profiles map
 `G12.1`/`G13.1` to shared polar enable/disable operations. While enabled,

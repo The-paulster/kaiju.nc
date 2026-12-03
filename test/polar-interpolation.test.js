@@ -42,7 +42,7 @@ test("polar interpolation is modal and G13.1 cancels it", () => {
 test("polar interpolation appears in cursor modal groups until cancelled", () => {
 	const document = makeDocument("G12.1\nG1 C20 F100\nG13.1");
 	assert.deepEqual(motion.getModalStateAtLine(document, 1, OPTIONS).modalGroups.find(entry => entry.key === "polarInterpolation"), {
-		key: "polarInterpolation", order: 75, code: "G12.1", label: "Polar interpolation on"
+		key: "polarInterpolation", order: 75, operation: "interpolation.polarEnable", code: "G12.1", label: "Polar interpolation on"
 	});
 	assert.equal(motion.getModalStateAtLine(document, 2, OPTIONS).modalGroups.some(entry => entry.key === "polarInterpolation"), false);
 });

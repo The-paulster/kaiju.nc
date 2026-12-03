@@ -47,6 +47,7 @@ function getBindingTableData() {
 		workOffsetTargets: STANDARD_WORK_OFFSET_TARGETS,
 		operations: Object.fromEntries(Object.entries(G_CODE_OPERATION_DEFINITIONS).map(([operation, definition]) => [operation, {
 			label: definition.label || operation,
+			latheLabel: definition.latheLabel,
 			wordLetter: definition.wordLetter || "G",
 			cycleId: definition.cycleId,
 			mode: definition.mode,
@@ -144,6 +145,7 @@ function bindingTableClient(hooks) {
 		return profile ? profile.bindings[mode][operation] || null : null;
 	};
 	const modesFor = machine => machine.machineMode === "mill" ? ["mill"] : machine.machineMode === "auto" ? ["mill", "lathe"] : ["lathe"];
+	const labelOf = (operation, mode) => mode === "lathe" && data.operations[operation].latheLabel || data.operations[operation].label || operation;
 	const isCycleRow = operation => operation.startsWith("cycle.");
 	function operationsFor(pane, mode) {
 		return Object.keys(data.operations).filter(operation => {
@@ -157,7 +159,7 @@ function bindingTableClient(hooks) {
 		const binding = codes.bindings[mode][operation];
 		const ref = reference(mode, operation);
 		const changed = triggerKey(binding) !== triggerKey(ref) || (binding && ref && (binding.requiredWords || []).join() !== (ref.requiredWords || []).join());
-		const label = definition.label || operation;
+		const label = labelOf(operation, mode);
 		const haystack = (label + " " + formatBinding(binding) + " " + formatBinding(ref) + " " + operation).toLowerCase();
 		if (search && !haystack.includes(search)) return "";
 		const support = definition.support
@@ -246,14 +248,14 @@ function bindingTableClient(hooks) {
 			for (const [other, otherBinding] of Object.entries(codes.bindings[mode])) {
 				if (other !== operation && triggerKey(otherBinding) === triggerKey(binding) && data.operations[other].sharesCodeWith !== operation) {
 					codes.bindings[mode][other] = null;
-					moved.push(data.operations[other].label || other);
+					moved.push(labelOf(other, mode));
 				}
 			}
 		}
 		undo = { pane, mode, codes, bindings: before };
 		hooks.markDirty();
 		render();
-		noticeFor(pane, moved.length ? formatBinding(binding) + " moved from " + moved.join(", ") + " to " + (data.operations[operation].label || operation) + "." : "", false, moved.length > 0);
+		noticeFor(pane, moved.length ? formatBinding(binding) + " moved from " + moved.join(", ") + " to " + labelOf(operation, mode) + "." : "", false, moved.length > 0);
 	}
 	for (const pane of panes) {
 		const root = paneEl(pane);

@@ -22,7 +22,7 @@ machine mode, or the global fallback when it has not been assigned one.
 
 ## Canned cycles
 
-Runtime mill-cycle names and authored words come from the selected dialect bindings. Documented-only lathe G70-G76 retain their label-only status definitions; an actual profile binding takes precedence. Motion hovers after a cycle use the shared cycle completion position. Basic drilling expansion and schematic marker support are defined in [Canned cycles](canned-cycles.md).
+Cycle names and authored words come from the selected dialect bindings. Lathe G70-G76 are for their own block, so they aren't on the bar. Motion hovers after a cycle use the shared cycle completion position. Basic drilling expansion and schematic marker support are defined in [Canned cycles](canned-cycles.md).
 
 ## Connections
 
@@ -34,6 +34,10 @@ Runtime mill-cycle names and authored words come from the selected dialect bindi
 - Machine-profile defaults come from `MetaMachineMode`.
 - Modal meanings come from the active program's shared `MetaGCodeDialect`
   profile, keeping cursor status and motion hovers aligned with reports.
+- Every code on the bar is one of the machine's bindings; none is fixed. Modes that are
+  off by default (polar interpolation, C-axis mode, rotation, scaling, mirror, polar
+  coordinates, modal macro calls) are on it only while they're on. A cycle is shown while
+  it's active, and the motion mode again after its cancel code.
 - When active, lathe polar interpolation appears in the cursor modal strip as
   `G12.1 (Polar interpolation on)` until its dialect-owned cancel command.
 - Profile-bound `M45` appears as `M45 (C-axis mode on)` until `M46` cancels

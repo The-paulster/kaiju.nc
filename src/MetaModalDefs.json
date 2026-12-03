@@ -1,72 +1,25 @@
 [
-  { "key": "motion", "order": 10, "letter": "G", "codes": {
-    "70": { "code": "G70", "millLabel": "Finishing cycle", "latheLabel": "Finishing cycle", "modes": ["lathe"] },
-    "71": { "code": "G71", "millLabel": "Roughing cycle", "latheLabel": "OD/ID roughing", "modes": ["lathe"] },
-    "72": { "code": "G72", "millLabel": "Roughing cycle", "latheLabel": "Facing roughing", "modes": ["lathe"] },
-    "73": { "code": "G73", "millLabel": "High-speed peck", "latheLabel": "Pattern roughing", "modes": ["lathe"] },
-    "74": { "code": "G74", "millLabel": "Reverse tapping", "latheLabel": "Face grooving", "modes": ["lathe"] },
-    "75": { "code": "G75", "millLabel": "Grooving cycle", "latheLabel": "OD/ID grooving", "modes": ["lathe"] },
-    "76": { "code": "G76", "millLabel": "Fine boring", "latheLabel": "Threading cycle", "modes": ["lathe"] }
-  } },
-  { "key": "distanceMode", "order": 20, "letter": "G", "codes": {} },
-  { "key": "arcDistanceMode", "order": 30, "letter": "G", "codes": {
-    "90.1": { "code": "G90.1", "millLabel": "Absolute arc centre", "latheLabel": "Absolute arc centre" },
-    "91.1": { "code": "G91.1", "millLabel": "Incremental arc centre", "latheLabel": "Incremental arc centre" }
-  } },
-  { "key": "arcCenterMode", "order": 25, "letter": "G", "codes": {} },
-  { "key": "feedMode", "order": 40, "letter": "G", "codes": {} },
-  { "key": "cannedCycleReturn", "order": 50, "letter": "G", "codes": {} },
-  { "key": "units", "order": 60, "letter": "G", "codes": {
-    "20": { "code": "G20", "millLabel": "Inch", "latheLabel": "Inch" },
-    "21": { "code": "G21", "millLabel": "Metric", "latheLabel": "Metric" }
-  } },
-  { "key": "plane", "order": 70, "letter": "G", "codes": {} },
-  { "key": "polarInterpolation", "order": 75, "letter": "G", "codes": {} },
-  { "key": "cAxisMode", "order": 76, "letter": "M", "codes": {} },
-  { "key": "cutterCompensation", "order": 80, "letter": "G", "codes": {
-    "40": { "code": "G40", "millLabel": "Cutter comp off", "latheLabel": "Nose comp off" },
-    "41": { "code": "G41", "millLabel": "Cutter comp left", "latheLabel": "Nose comp left" },
-    "42": { "code": "G42", "millLabel": "Cutter comp right", "latheLabel": "Nose comp right" }
-  } },
-  { "key": "toolLengthCompensation", "order": 90, "letter": "G", "codes": {
-    "43": { "code": "G43", "millLabel": "Tool length +", "latheLabel": "Tool length +" },
-    "43.1": { "code": "G43.1", "millLabel": "Dynamic tool length", "latheLabel": "Dynamic tool length" },
-    "43.2": { "code": "G43.2", "millLabel": "Additional tool length", "latheLabel": "Additional tool length" },
-    "49": { "code": "G49", "millLabel": "Tool length off", "latheLabel": "Tool length off" }
-  } },
-  { "key": "spindleDirection", "order": 100, "letter": "M", "codes": {
-    "3": { "code": "M03", "millLabel": "Spindle CW", "latheLabel": "Spindle CW" },
-    "4": { "code": "M04", "millLabel": "Spindle CCW", "latheLabel": "Spindle CCW" },
-    "5": { "code": "M05", "millLabel": "Spindle stop", "latheLabel": "Spindle stop" },
-    "19": { "code": "M19", "millLabel": "Spindle orient", "latheLabel": "Spindle orient" }
-  } },
-  { "key": "spindleSpeedMode", "order": 110, "letter": "G", "codes": {} },
-  { "key": "speedLimit", "order": 120, "letter": "G", "codes": {} },
-  { "key": "scaling", "order": 130, "letter": "G", "codes": {
-    "50": { "code": "G50", "millLabel": "Scaling off", "latheLabel": "Scaling off", "modes": ["mill"] },
-    "51": { "code": "G51", "millLabel": "Scaling", "latheLabel": "Scaling", "modes": ["mill"] }
-  } },
-  { "key": "coordinateSystem", "order": 140, "letter": "G", "codes": {
-  } },
-  { "key": "extendedWorkOffset", "order": 150, "letter": "G", "codes": {
-    "54.1": { "formatter": "extendedWorkOffset", "millLabel": "Extended work offset", "latheLabel": "Extended work offset" }
-  } },
-  { "key": "pathControl", "order": 160, "letter": "G", "codes": {
-    "61": { "code": "G61", "millLabel": "Exact path", "latheLabel": "Exact stop" },
-    "61.1": { "code": "G61.1", "millLabel": "Exact stop", "latheLabel": "Exact stop" },
-    "64": { "code": "G64", "millLabel": "Continuous path", "latheLabel": "Cutting mode" }
-  } },
-  { "key": "rotation", "order": 170, "letter": "G", "codes": {
-    "68": { "code": "G68", "millLabel": "Coordinate rotation", "latheLabel": "Coordinate rotation" },
-    "69": { "code": "G69", "millLabel": "Rotation off", "latheLabel": "Rotation off" }
-  } },
-  { "key": "axisProgramming", "order": 180, "letter": "G", "codes": {
-    "7": { "code": "G07", "millLabel": "Diameter programming", "latheLabel": "Diameter programming", "modes": ["lathe"] },
-    "8": { "code": "G08", "millLabel": "Radius programming", "latheLabel": "Radius programming", "modes": ["lathe"] }
-  } },
-  { "key": "coolant", "order": 190, "letter": "M", "codes": {
-    "7": { "code": "M07", "millLabel": "Mist coolant", "latheLabel": "Mist coolant" },
-    "8": { "code": "M08", "millLabel": "Flood coolant", "latheLabel": "Flood coolant" },
-    "9": { "code": "M09", "millLabel": "Coolant off", "latheLabel": "Coolant off" }
-  } }
+  { "key": "motion", "order": 10 },
+  { "key": "cycle", "order": 10 },
+  { "key": "distanceMode", "order": 20 },
+  { "key": "arcCenterMode", "order": 25 },
+  { "key": "feedMode", "order": 40 },
+  { "key": "cannedCycleReturn", "order": 50 },
+  { "key": "units", "order": 60 },
+  { "key": "plane", "order": 70 },
+  { "key": "polarInterpolation", "order": 75 },
+  { "key": "cAxisMode", "order": 76 },
+  { "key": "cutterCompensation", "order": 80 },
+  { "key": "toolLengthCompensation", "order": 90 },
+  { "key": "spindleDirection", "order": 100 },
+  { "key": "spindleSpeedMode", "order": 110 },
+  { "key": "speedLimit", "order": 120 },
+  { "key": "scaling", "order": 130 },
+  { "key": "mirror", "order": 131 },
+  { "key": "coordinateSystem", "order": 140 },
+  { "key": "pathControl", "order": 160 },
+  { "key": "rotation", "order": 170 },
+  { "key": "polarCoordinates", "order": 175 },
+  { "key": "modalMacro", "order": 180 },
+  { "key": "coolant", "order": 190 }
 ]
