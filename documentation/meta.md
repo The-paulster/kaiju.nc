@@ -112,7 +112,9 @@ affected frame.
 G53 zero (G28) or to the machine's `referencePositions` (G30), back through it (G29), or
 straight to the position (G27, not checked). A G30 axis whose position isn't set becomes
 NaN in `state.position`: lost, which estimates, rows and `#5001` report as unknown until
-an absolute word gives it again (undefined is an axis never given one). Local coordinate
+an absolute word gives it again (undefined is an axis never given one). A hover gets the
+steps as one estimate (`referenceMove`). A dwell's X or U is a time in every pass:
+`applyPositionUpdate` ignores the block. Local coordinate
 shift (G52) and position set (G92, lathe G50) shift every work frame (G54-G59) the way a
 G10 rewrite does, keeping the physical position. They add to `options.frameShift`, so
 `options.workOffsets` stays what the offsets themselves are. Operations marked

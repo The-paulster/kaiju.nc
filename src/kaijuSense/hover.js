@@ -3,17 +3,14 @@
 // in macro.js.
 const vscode = require("vscode");
 const {
-	getCommentRanges,
-	getAngleBracketRanges,
-	isInsideRange
-} = require("../MetaTextRanges");
-const {
 	advancePathWalk,
 	estimateMotionAtLine,
 	formatCompactModalNumber,
 	formatNumber,
 	formatTime,
-	getMotionCodeForGCode
+	getMotionCodeForGCode,
+	maskCodeLine,
+	parseWords
 } = require("../MetaMotionEngine");
 const { createHoverCard, escapeHtml, getHoverStyle } = require("./hoverCard");
 const { getSenseOptions } = require("./options");
@@ -73,33 +70,19 @@ function makeHover(document, position, hoveredMotion, options, { execution, occu
 }
 
 function getMotionAtPosition(document, position, options) {
-	const line = document.lineAt(position.line).text;
-	const protectedRanges = [
-		...getCommentRanges(line),
-		...getAngleBracketRanges(line)
-	];
+	const word = getCodeWordAt(document, position, options);
+	const code = word && word.letter === "G" ? getMotionCodeForGCode(word.value, options) : undefined;
+	return Number.isFinite(code) ? { code, text: `G${word.raw}` } : undefined;
+}
 
-	if (isInsideRange(position.character, protectedRanges)) {
-		return undefined;
-	}
-
-	const motionRegex = /\bG\s*(\d+(?:\.\d+)?)\b/gi;
-	let match;
-
-	while ((match = motionRegex.exec(line)) !== null) {
-		const start = match.index;
-		const end = start + match[0].length;
-
-		const motionCode = getMotionCodeForGCode(match[1], options);
-		if (Number.isFinite(motionCode) && position.character >= start && position.character <= end) {
-			return {
-				code: motionCode,
-				text: match[0].toUpperCase()
-			};
-		}
-	}
-
-	return undefined;
+// The G or M word at a position, as the engine reads the block, so compact code
+// such as N10G90G1X5. is found too.
+function getCodeWordAt(document, position, options) {
+	const { character } = position;
+	const words = parseWords(maskCodeLine(document.lineAt(position.line).text, options))
+		.filter(word => (word.letter === "G" || word.letter === "M") && Number.isFinite(word.value) && character >= word.start && character <= word.end);
+	// Between two words written together, the one that starts there.
+	return words.find(word => character < word.end) || words[0];
 }
 
 const MOTION_TITLES = { 0: "Rapid move", 1: "Linear feed", 2: "Arc", 3: "Arc" };
@@ -112,8 +95,8 @@ function renderKaijuSenseHover(estimate, options, { stepper, note }) {
 	const word = estimate.motionWord || `G${estimate.motionCode}`;
 
 	card.header(card.badge(word, estimate.motionCode === 0 ? "rapid" : "cut"), {
-		title: estimate.skip ? "Skip move (probing)" : MOTION_TITLES[estimate.motionCode],
-		subtitle: describeShape(estimate, geometry),
+		title: estimate.skip ? "Skip move (probing)" : estimate.referenceMove ? estimate.referenceMove.title : MOTION_TITLES[estimate.motionCode],
+		subtitle: estimate.referenceMove ? estimate.referenceMove.to && `to ${estimate.referenceMove.to}` : describeShape(estimate, geometry),
 		stepper,
 		note
 	});
