@@ -72,7 +72,7 @@ Here `N100` has one incoming reference from `GOTO 100`, while `N200` has one fro
 
 ## Tool-range markers
 
-Sense uses the shared tool model to mark the lines belonging to each tool range with a consistent colour in the editor gutter and overview ruler. The colours follow tool identity across the program, helping relate distant blocks to the same tool. These markers are controlled by `kaijuNC.syntax.toolDecorations.enabled`; [Syntax](syntax.md) describes the editor's other colour categories.
+KAIJU marks the lines belonging to each tool range with a consistent colour in the editor gutter. The colours follow tool identity across the program, helping relate distant blocks to the same tool. These markers are controlled by `kaijuNC.syntax.toolDecorations.enabled`; [Syntax](syntax.md) describes the editor's other colour categories.
 
 ## Sticky tool and N code
 

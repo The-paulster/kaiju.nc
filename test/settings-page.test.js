@@ -57,10 +57,9 @@ test("updates are checked before anything is written", () => {
 
 test("pictures draw for their settings and follow the values", () => {
 	const pictures = settingsPictures();
-	const values = { "kaijuNC.vision.lineThickness": 3, "kaijuNC.vision.xzOrientation": "zRightXUp", "kaijuNC.warpaint.backgroundIntensity": 0.2 };
+	const values = { "kaijuNC.vision.lineThickness": 3, "kaijuNC.vision.xzOrientation": "zRightXUp" };
 	assert.match(pictures.pathStyle(values), /stroke-width="6"/);
 	assert.match(pictures.orientation(values, "kaijuNC.vision.xzOrientation"), /aria-label="Z points right, X points up"/);
-	assert.match(pictures.warpaint(values), /fill-opacity="0.2"/);
 	assert.match(pictures.statusBar({ "kaijuNC.sense.statusBarVerbose": false }), />G00</);
 	assert.match(pictures.statusBar({}), /G00 \(Rapid\)/);
 	assert.match(pictures.arcTolerance({ "kaijuNC.alerts.illegalArcs.tolerance": 0.002 }), /up to 0\.002/);
@@ -101,6 +100,7 @@ test("the page renders groups, explanations, pictures and live examples, and sen
 	const page = runPage();
 	const html = page.main.innerHTML;
 	for (const group of ["Machine", "Alerts", "Reconstructor (Format Document)", "Trace", "Vision"]) assert.match(html, new RegExp(`<h2>${group.replace(/[()]/g, "\\$&")}</h2>`));
+	assert.match(html, /Colour tooltips/);
 	assert.match(html, /Impossible arcs<span class="badge core">Core<\/span>/);
 	assert.match(html, /Live example: Format Document with your settings/);
 	assert.match(html, /<div class="picture" data-picture="pathStyle"/);
@@ -110,7 +110,7 @@ test("the page renders groups, explanations, pictures and live examples, and sen
 	assert.equal(page.documentDouble.body.attributes["data-ready"], "true", "the page marks itself ready once handlers are attached");
 	page.search.listeners.input({ target: { value: "rapid" } });
 	assert.match(page.main.innerHTML, /Feed on a rapid/);
-	assert.doesNotMatch(page.main.innerHTML, /Warpaint/);
+	assert.doesNotMatch(page.main.innerHTML, /Colour tooltips/);
 	page.search.listeners.input({ target: { value: "nothing-matches-this" } });
 	assert.match(page.main.innerHTML, /No settings match/);
 	const checkbox = { checked: false, type: "checkbox", getAttribute: name => name === "data-key" ? "kaijuNC.alerts.rapidFeed.enabled" : null };

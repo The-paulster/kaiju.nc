@@ -206,7 +206,7 @@ requires a capability that at least two independent consumers genuinely need
 and that cannot be expressed through an existing owner.
 
 
-File Settings consumes owner-provided `getChronobladeSettingsSnapshot`, `getVisionSettingsSnapshot`, `getOrphanSettingsSnapshot`, and `getWarpaintSettingsSnapshot` functions. Saved feature storage remains private to each owner. `getDocumentMachineSettings` exposes saved machine selections and inherited/overridden work offsets without recreating resolution logic.
+File Settings consumes owner-provided `getChronobladeSettingsSnapshot`, `getVisionSettingsSnapshot`, and `getOrphanSettingsSnapshot` functions. Saved feature storage remains private to each owner. `getDocumentMachineSettings` exposes saved machine selections and inherited/overridden work offsets without recreating resolution logic.
 
 An explicit missing G-code ID returns an unavailable profile with empty binding
 tables, retaining that ID. Only an omitted ID uses the default FANUC profile.

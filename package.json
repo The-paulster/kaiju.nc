@@ -675,69 +675,6 @@
         }
       },
       {
-        "title": "KAIJU.NC: Warpaint",
-        "properties": {
-          "kaijuNC.warpaint.enabled": {
-            "type": "boolean",
-            "default": true,
-            "description": "Enable KAIJU Warpaint section coloring for G-code files.",
-            "scope": "resource"
-          },
-          "kaijuNC.warpaint.markerCompositor.enabled": {
-            "type": "boolean",
-            "default": true,
-            "description": "Use KAIJU Warpaint as the central gutter marker renderer for active tools and Warpaint sections.",
-            "scope": "resource"
-          },
-          "kaijuNC.warpaint.marker.maxSections": {
-            "type": "integer",
-            "default": 2,
-            "minimum": 0,
-            "maximum": 2,
-            "description": "Maximum number of overlapping KAIJU Warpaint sections shown in the gutter marker.",
-            "scope": "resource"
-          },
-          "kaijuNC.warpaint.marker.sectionStripeWidth": {
-            "type": "number",
-            "default": 2,
-            "minimum": 1,
-            "maximum": 12,
-            "description": "Width in pixels for each KAIJU Warpaint section stripe in composited gutter markers.",
-            "scope": "resource"
-          },
-          "kaijuNC.warpaint.marker.toolGap": {
-            "type": "number",
-            "default": 2,
-            "minimum": 0,
-            "maximum": 8,
-            "description": "Gap in pixels between the active-tool stripe and the first KAIJU Warpaint stripe in composited gutter markers.",
-            "scope": "resource"
-          },
-          "kaijuNC.warpaint.marker.verticalOverflow": {
-            "type": "number",
-            "default": 1,
-            "minimum": 0,
-            "maximum": 4,
-            "description": "Extra vertical bleed in pixels for composited gutter markers to reduce visible gaps between painted lines.",
-            "scope": "resource"
-          },
-          "kaijuNC.warpaint.backgroundIntensity": {
-            "type": "number",
-            "default": 0.05,
-            "minimum": 0,
-            "maximum": 0.5,
-            "description": "Opacity used for KAIJU Warpaint background tinting. Lower values keep the editor softer.",
-            "scope": "resource"
-          },
-          "kaijuNC.warpaint.overviewRuler.enabled": {
-            "type": "boolean",
-            "default": true,
-            "description": "Show KAIJU Warpaint section colors in the editor overview ruler.",
-            "scope": "resource"
-          }
-        }
-      },
-      {
         "title": "KAIJU.NC: Display",
         "properties": {
           "kaijuNC.display.minimumDecimalPlaces": {
@@ -1617,10 +1554,6 @@
         "title": "KAIJU Rangefinder"
       },
       {
-        "command": "kaijuNC.warpaint",
-        "title": "KAIJU Warpaint"
-      },
-      {
         "command": "kaijuNC.quickToggle.blockDeleteOn",
         "title": "Block Delete: On"
       },
@@ -1743,12 +1676,6 @@
         "command": "kaijuNC.rangefinder",
         "key": "ctrl+alt+f",
         "mac": "cmd+alt+f",
-        "when": "editorTextFocus && editorLangId == gcode"
-      },
-      {
-        "command": "kaijuNC.warpaint",
-        "key": "ctrl+alt+w",
-        "mac": "cmd+alt+w",
         "when": "editorTextFocus && editorLangId == gcode"
       }
     ],

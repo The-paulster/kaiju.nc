@@ -6,7 +6,6 @@ const { getMachineModeForDocument, getDocumentMachineSettings } = require("../Me
 const { getChronobladeSettingsSnapshot } = require("../kaijuChronoblade/webview");
 const { getVisionSettingsSnapshot } = require("../kaijuVision/webview");
 const { getOrphanSettingsSnapshot } = require("../kaijuOrphanKiller");
-const { getWarpaintSettingsSnapshot } = require("../kaijuWarpaint");
 const { getAliasModeState } = require("../kaijuAlias");
 const { getAliasOptions } = require("../kaijuAlias/options");
 const { getSenseOptions } = require("../kaijuSense/options");
@@ -47,7 +46,6 @@ function buildFileSettingsSnapshot(document) {
 			Chronoblade: getChronobladeSettingsSnapshot(document),
 			Vision: getVisionSettingsSnapshot(document),
 			"Orphan Killer": getOrphanSettingsSnapshot(document),
-			Warpaint: getWarpaintSettingsSnapshot(document),
 			Alias: { effective: alias, state: getAliasModeState(document, alias) },
 			Sense: { effective: getSenseOptions(document) },
 			Alert: { effective: getAlertOptions(document) },

@@ -156,11 +156,8 @@ mill-turn mode.
 
 ## 10. Warpaint strip-down
 
-- [ ] Remove sections, the editor panel and the command (M). Keep the core
-  decoration code as a central point, including the tool stripes shared with Sense.
-- Note the loss of saved sections in the changelog.
-- The Vision section filter doesn't use the N-range parsing; it reads
-  `MetaProgramSections`.
+- [x] Remove sections, the editor panel and the command (M). Warpaint draws only
+  the tool stripes, which look the same as before.
 
 ## 11. Japanese translation
 

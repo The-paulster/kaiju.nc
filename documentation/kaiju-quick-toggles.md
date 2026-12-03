@@ -35,6 +35,4 @@ and preserve its existing workspace-folder, workspace, or global scope.
 
 Quick Toggles owns neither the setting's behavior nor its validation. Add a
 toggle only for an already-owned, useful setting; implement changes to Alert
-behavior in its owning module. Warpaint is intentionally absent here while its
-authoring workflow is being reconsidered; its decoration behavior remains in
-the Warpaint module and is configured through Settings.
+behavior in its owning module.

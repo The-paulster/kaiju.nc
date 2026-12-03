@@ -44,6 +44,7 @@ All notable changes to the "KAIJU.NC" extension will be documented in this file.
   - Label references have one line each with the program text coloured as in the editor; they used to run together on one line.
   - The bottom bar's tooltip lists every active modal code with its meaning, also when the bar shows codes only.
   - `kaijuNC.sense.syntaxColoredHoverValues` (*Colour tooltips*) is no longer experimental and is now on by default. Off keeps the layout without those colours.
+- **Warpaint sections are removed**, with their panel, command, `Ctrl+Alt+W` shortcut and `kaijuNC.warpaint` settings. Sections you saved no longer show. The tool stripes beside the program look the same; `kaijuNC.syntax.toolDecorations.enabled` still switches them.
 
 ## [0.7.2]
 

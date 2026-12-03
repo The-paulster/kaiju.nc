@@ -285,7 +285,7 @@ in the N section its caret is in. It applies together with the Tools and WCS lis
 label rows stay in the table.
 
 - `link.js` decides which lines are meant (`getChosenLines`) and what to call them.
-  N sections are `MetaProgramSections`'; Warpaint's N-range text isn't used.
+  N sections are `MetaProgramSections`'.
 - Rows match lines as linking's do. A row also matches the line of every call it was
   made in (`callLines`, from the Trace's call and return entries), so an N block that
   calls a subprogram has its moves. Linking doesn't use `callLines`.
