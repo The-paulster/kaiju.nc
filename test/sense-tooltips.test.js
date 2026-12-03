@@ -37,26 +37,38 @@ async function hoverAt(document, line, text) {
 	throw new Error(`no hover on ${text}`);
 }
 
-const readable = md => md.value.replace(/<\/td>/g, " ").replace(/<[^>]*>/g, "").replace(/&nbsp;/g, " ")
-	.replace(/&#(\d+);/g, (_, code) => String.fromCharCode(code)).replace(/\s+/g, " ").trim();
+const readable = md => md.value.replace(/<\/td>/g, " ").replace(/<br>/g, " ").replace(/<[^>]*>/g, "").replace(/&nbsp;/g, " ")
+	.replace(/&#(\d+);/g, (_, code) => String.fromCharCode(code)).replace(/\uFE0E/g, "").replace(/\s+/g, " ").trim();
 
 // As in VS Code's markdownRenderer.ts. A span whose style doesn't match loses it.
-const ALLOWED_STYLE = /^(color:(#[0-9a-fA-F]+|var\(--vscode(-[a-zA-Z0-9]+)+\));)?(background-color:(#[0-9a-fA-F]+|var\(--vscode(-[a-zA-Z0-9]+)+\));)?(border-radius:[0-9]+px;)?$/;
+const ALLOWED_STYLE = /^(color:(#[0-9a-fA-F]+|var\(--vscode(-[a-zA-Z0-9]+)+\));)?(background-color:(#[0-9a-fA-F]+|var\(--vscode(-[a-zA-Z0-9]+)+\));)?(display:inline-block;)?(border-radius:[0-9]+px;)?$/;
 const ALLOWED_CLASS = /^codicon codicon-[a-z-]+$/;
-const ALLOWED_TAGS = new Set(["table", "tr", "td", "span", "b", "small", "samp", "hr"]);
-const ALLOWED_ATTRIBUTES = new Set(["align", "colspan", "width", "style", "class"]);
+const ALLOWED_TAGS = new Set(["table", "tr", "td", "span", "b", "small", "samp", "hr", "br", "a"]);
+const ALLOWED_ATTRIBUTES = new Set(["align", "colspan", "width", "style", "class", "href", "title"]);
+const COMMANDS = ["kaijuNC.sense.selectOccurrence", "kaijuNC.sense.openMacroHunter"];
+
+// VS Code decodes a command's arguments twice.
+const getLinks = md => [...md.value.matchAll(/<a href="command:([^?"]*)\?([^"]*)" title="([^"]*)">/g)]
+	.map(([, command, query, title]) => ({ command, title, arguments: JSON.parse(decodeURIComponent(decodeURIComponent(query))) }));
+const clickLink = (md, title) => {
+	const link = getLinks(md).find(candidate => candidate.title.startsWith(title));
+	assert.ok(link, title);
+	return vscode.commands.executeCommand(link.command, ...link.arguments);
+};
 
 function assertRenders(md) {
 	assert.equal(md.supportHtml, true);
-	assert.ok(!md.isTrusted, "tooltips run no commands");
+	const commands = getLinks(md).map(link => link.command);
+	assert.deepEqual(md.isTrusted, commands.length ? { enabledCommands: COMMANDS.filter(command => commands.includes(command)).sort((a, b) => commands.indexOf(a) - commands.indexOf(b)) } : undefined, "only its own commands");
 	const open = [];
 	for (const [, close, tag, attributes] of md.value.matchAll(/<(\/?)([a-z0-9]+)([^>]*)>/g)) {
 		assert.ok(ALLOWED_TAGS.has(tag), `<${tag}>`);
 		if (close) { assert.equal(open.pop(), tag, "tags nest"); continue; }
-		if (tag !== "hr") open.push(tag);
+		if (tag !== "hr" && tag !== "br") open.push(tag);
 		for (const [, name, value] of attributes.matchAll(/([a-z-]+)="([^"]*)"/g)) {
 			assert.ok(ALLOWED_ATTRIBUTES.has(name), `${tag} ${name}`);
 			if (name === "style") assert.ok(tag === "span" && ALLOWED_STYLE.test(value), `${tag} style ${value}`);
+			if (name === "href") assert.ok(tag === "a" && COMMANDS.some(command => value.startsWith(`command:${command}?%5B`)), value);
 			if (name === "class") assert.ok(tag === "span" && ALLOWED_CLASS.test(value), `${tag} class ${value}`);
 		}
 	}
@@ -107,13 +119,58 @@ test("a move lists each axis's start, end and change, then its numbers", async (
 	const document = await open(MILL);
 	assert.equal(readable(await hoverAt(document, 6, "G01")),
 		"G1 Linear feed KAIJU Sense Start End Change X 0.000 10.000 +10.000 Y 0.000 5.000 +5.000 Z 5.000 5.000 0.000 "
-		+ "Path length 11.180 Time 2.80 s Angle from X 26.565° Feed F240.000 per min Spindle G97 S2000");
+		+ "Path length 11.180 Time 2.80 s Angle ↗ 26.565° from X 63.435° from Y Feed F240.000 per min Spindle G97 S2000");
 	const arc = readable(await hoverAt(document, 7, "G03"));
 	assert.match(arc, /^G3 Arc counter-clockwise · XY plane/);
-	assert.match(arc, /Radius R10\.000 Sweep 90\.000° Center X10\.000 Y15\.000 Z5\.000/);
+	assert.match(arc, /Radius R10\.000 Sweep 90\.000° Center X10\.000 Y15\.000 Path length /);
 	assert.doesNotMatch(arc, /Circle length/, "a flat arc's path is its circle length");
-	assert.match(readable(await hoverAt(document, lineOf(document, "G01 X["), "G01")), /Occurrence 1 of 12/);
+	assert.match(readable(await hoverAt(document, lineOf(document, "G01 X["), "G01")), /Linear feed 1\/12 KAIJU Sense/);
 	assert.match(readable(await hoverAt(document, lineOf(document, "G53"), "G00")), /Start G54 End G53 Change/);
+});
+
+// The angle rows of the last line but one, after `setup`.
+async function anglesOf(setup, move, mode = "mill") {
+	const document = await open(`${setup}\n${move}\nM30`, mode);
+	const md = await hoverAt(document, document.lineCount - 2, /G0?[0-3]/.exec(move)[0]);
+	assertRenders(md);
+	return (readable(md).match(/(?:(?:Angle|Taper) [↗↘↙↖](?: [\d.]+° from [XYZC])+|Ramp [↑↓] [\d.]+° (?:up|down|toward [XYC][+-]))/g) || []).join(" ");
+}
+
+test("a mill move has its angle in the plane, and its ramp out of it", async () => {
+	const g17 = "G21 G17 G90 G94\nG00 X0. Y0. Z0.";
+	assert.equal(await anglesOf(g17, "G01 X-10. Y5. F100."), "Angle ↖ 26.565° from X 63.435° from Y");
+	assert.equal(await anglesOf(g17, "G01 X10. Y-10. Z-1. F100."), "Angle ↘ 45.000° from X 45.000° from Y Ramp ↓ 4.045° down");
+	assert.equal(await anglesOf(g17, "G01 Y10. Z1. F100."), "Ramp ↑ 5.711° up");
+	assert.equal(await anglesOf(g17, "G02 I10. Z-2. F100."), "Ramp ↓ 1.823° down", "a helix");
+	for (const flat of ["G01 X10. F100.", "G01 Z-5. F100.", "G02 X10. Y10. I10. J0. F100."]) assert.equal(await anglesOf(g17, flat), "", flat);
+	assert.equal(await anglesOf(g17.replace("G17", "G18"), "G01 X10. Y-1. Z5. F100."), "Angle ↗ 26.565° from X 63.435° from Z Ramp ↓ 5.111° toward Y-");
+	assert.equal(await anglesOf(g17.replace("G17", "G19"), "G01 X1. Y10. F100."), "Ramp ↑ 5.711° toward X+");
+	assert.equal(await anglesOf("G21 G17 G90 G94\nG00 X0.", "G01 X10. Y5. F100."), "", "Y's start is unknown");
+});
+
+test("a lathe move has its taper from Z and X, also with C held still", async () => {
+	const turning = "G21 G18 G40 G98\nG00 X40. Z0.";
+	for (const setup of [turning, `${turning} C90.`]) {
+		assert.equal(await anglesOf(setup, "G01 X44. Z-20. F100.", "latheDiameter"), "Taper ↖ 5.711° from Z 84.289° from X");
+	}
+	assert.equal(await anglesOf(turning, "G01 X42. Z-1. F100.", "latheDiameter"), "Taper ↖ 45.000° from Z 45.000° from X", "X is cut at its radius");
+	assert.equal(await anglesOf(turning, "G01 X42. Z-1. F100.", "latheRadius"), "Taper ↖ 63.435° from Z 26.565° from X");
+	assert.equal(await anglesOf(turning, "G00 X50. Z5.", "latheDiameter"), "Angle ↗ 45.000° from Z 45.000° from X", "a rapid cuts no taper");
+	assert.equal(await anglesOf(turning, "G01 Z-20. F100.", "latheDiameter"), "");
+	assert.equal(await anglesOf("G21 G17 G40 G98\nG00 X40. Y0. Z0.", "G02 I-10. J0. Z-2. F100.", "latheDiameter"), "Ramp ↓ 1.823° down", "a live-tool helix");
+	assert.equal(await anglesOf(`${turning} C0.`, "G01 X44. Z-20. C90. F100.", "latheDiameter"), "");
+	assert.equal(await anglesOf(`${turning.replace("G18", "G17")} Y0.`, "G01 X20. Y10. F100.", "latheDiameter"), "Angle ↖ 45.000° from X 45.000° from Y", "a Y move is a milling move");
+	const arc = await open(`${turning} C0.\nG02 X50. Z-5. R5. F100.\nM30`, "latheDiameter");
+	assert.match(readable(await hoverAt(arc, 2, "G02")), /Radius R5\.000 Sweep 90\.000°/, "an arc keeps its shape with C still");
+});
+
+test("polar interpolation is angled as milling, and its second axis is C", async () => {
+	const polar = "G21 G18 G40 G98\nG00 X40. Z2. C0.\nG12.1";
+	assert.equal(await anglesOf(polar, "G01 X20. C10. Z-1. F100.", "latheDiameter"), "Angle ↖ 45.000° from X 45.000° from C Ramp ↓ 11.977° down");
+	assert.equal(await anglesOf(polar, "G01 C-10. F100.", "latheDiameter"), "");
+	assert.equal(await anglesOf(`${polar}\nG13.1`, "G01 X44. Z-18. F100.", "latheDiameter"), "Taper ↖ 5.711° from Z 84.289° from X");
+	const document = await open(`${polar}\nG03 X20. C10. R30. F100.\nM30`, "latheDiameter");
+	assert.match(readable(await hoverAt(document, 3, "G03")), /· XC plane KAIJU Sense Start End Change X 40\.000 20\.000 -20\.000 C 0\.000 10\.000 \+10\.000 Z .*Center X-11\.231 C-15\.616 Path length /);
 });
 
 test("a rapid has no feed, and an axis the program never set isn't listed", async () => {
@@ -145,11 +202,108 @@ test("warnings come before the positions", async () => {
 test("a macro shows its name, and how its values changed", async () => {
 	const document = await open(MILL);
 	const counter = await hoverAt(document, lineOf(document, "G01 X["), "#110");
-	assert.match(readable(counter), /^#110 PASS KAIJU Sense Trace occurrences 12 1 2 3 4 5 … 8 9 10 11 12 Source Line 3/);
+	assert.match(readable(counter), /^#110 PASS 1\/12 KAIJU Sense Resolved 1 Occurrence Value 1 1 2 2 3 3 4 4 5 5 Occurrence Value 8 8 9 9 10 10 11 11 12 12 Source Line 3/);
 	assert.equal((counter.value.match(/charts-green/g) || []).length, 8, "the first of each run has nothing to compare with");
 	assert.match(readable(await hoverAt(document, lineOf(document, "G01 X["), "#100")), /^#100 STEP OVER/);
 	const unknown = await open("G00 X#999\nM30");
 	assert.match(readable(await hoverAt(unknown, 0, "#999")), /^#999 KAIJU Sense No definition found/);
+});
+
+test("the arrows choose another occurrence and read the tooltip again", async () => {
+	const document = await open(MILL, "mill", 0);
+	const line = lineOf(document, "G01 X[");
+	const first = await hoverAt(document, line, "G01");
+	assert.deepEqual(getLinks(first).map(link => link.title), ["Occurrence 1 of 12. Open in Macro Hunter", "Next occurrence"], "nothing before the first");
+	host.executed.length = 0;
+	await clickLink(first, "Next");
+	assert.deepEqual(host.executed.slice(1).map(({ id }) => id), ["editor.action.hideHover", "editor.action.showHover"]);
+	const { active } = vscode.window.activeTextEditor.selection;
+	assert.deepEqual([active.line, active.character], [line, 1], "the caret is where it was hovered");
+	const second = await hoverAt(document, line, "G01");
+	assert.match(readable(second), /Linear feed 2\/12 KAIJU Sense Start End Change X 5\.000 10\.000/);
+	await clickLink(await hoverAt(document, line, "#110"), "Occurrence 12");
+	const last = await hoverAt(document, line, "G01");
+	assert.deepEqual(getLinks(last).map(link => link.title), ["Previous occurrence", "Occurrence 12 of 12. Open in Macro Hunter"]);
+	const bar = () => host.statusBarItems.find(item => item.visible && item.tooltip && /Modal state/.test(item.tooltip.value)).tooltip;
+	await host.showEditor(document, line);
+	assert.match(readable(bar()), /line 11 12\/12 KAIJU Sense/);
+	host.executed.length = 0;
+	await clickLink(bar(), "Previous");
+	assert.deepEqual(host.executed.map(({ id }) => id), ["kaijuNC.sense.selectOccurrence"], "VS Code refreshes this tooltip itself");
+	assert.match(readable(bar()), /line 11 11\/12 KAIJU Sense/);
+	document.version++;
+	await clickLink(second, "Previous");
+	document.version--;
+	assert.match(readable(await hoverAt(document, line, "G01")), /Linear feed 11\/12/, "a tooltip from before an edit does nothing");
+});
+
+test("the count opens Macro Hunter on the line", async () => {
+	const document = await open(MILL, "mill", 0);
+	const line = lineOf(document, "G01 X[");
+	const other = host.editorFor(document, 0);
+	const md = await hoverAt(document, line, "G01");
+	vscode.window.activeTextEditor = undefined;
+	vscode.window.visibleTextEditors = [other];
+	const { showTextDocument } = vscode.window;
+	vscode.window.showTextDocument = async () => vscode.window.activeTextEditor = other;
+	try {
+		await clickLink(md, "Occurrence 1 of 12");
+	} finally {
+		vscode.window.showTextDocument = showTextDocument;
+	}
+	assert.equal(other.selection.active.line, line);
+	assert.ok(host.executed.some(({ id }) => id === "kaijuNC.macroHistory"));
+	vscode.window.activeTextEditor = undefined;
+	vscode.window.visibleTextEditors = [];
+	await clickLink(md, "Occurrence 1 of 12");
+	await clickLink(md, "Next");
+});
+
+test("a link's arguments survive a % in the file name", async () => {
+	const document = host.makeTextDocument(MILL, "c%3A 50%25 done.nc");
+	const { getOccurrencePlace } = require("../src/kaijuSense/occurrence");
+	const card = createHoverCard(getHoverStyle(true));
+	card.header(card.badge("G1", "cut"), { stepper: { place: getOccurrencePlace(document, 3, 4), occurrence: 1, count: 3 } });
+	for (const link of getLinks(card.markdown())) assert.equal(link.arguments[0].uri, "file:///c%3A 50%25 done.nc");
+});
+
+test("a macro shows the values around the selected occurrence, and the last five", async () => {
+	const document = await open("(#7 depth)\n#7 = 0\nWHILE [#7 LT 40] DO1\n#7 = #7 + 0.5\nG01 Z-#7 F100.\nEND1\nM30");
+	const { selectOccurrence } = require("../src/kaijuSense/occurrence");
+	const numbersAt = async occurrence => {
+		selectOccurrence(document, 4, occurrence - 1);
+		const md = await hoverAt(document, 4, "#7");
+		assertRenders(md);
+		const text = readable(md);
+		const [, resolved] = /Resolved ([\d.]+)/.exec(text);
+		const rows = [...text.matchAll(/Occurrence Value ([\d. ]+)/g)].map(([, row]) => row.trim().split(" ").map(Number));
+		for (const row of rows) row.forEach((value, index) => { if (index % 2) assert.equal(value, row[index - 1] / 2, text); });
+		assert.equal(Number(resolved), occurrence / 2);
+		return rows.map(row => [row[0], row.at(-2)]);
+	};
+	assert.deepEqual(await numbersAt(1), [[1, 5], [76, 80]]);
+	assert.deepEqual(await numbersAt(40), [[38, 42], [76, 80]]);
+	assert.deepEqual(await numbersAt(75), [[71, 75], [76, 80]]);
+	assert.deepEqual(await numbersAt(78), [[1, 5], [76, 80]]);
+	const few = await open("#8 = 0\nWHILE [#8 LT 7] DO1\n#8 = #8 + 1\nEND1\nIF [#8 GT 99] THEN #9 = 1\nM30");
+	assert.match(readable(await hoverAt(few, 2, "#8")), /Occurrence Value 1 1 2 2 3 3 4 4 5 5 Occurrence Value 6 6 7 7 Source/);
+});
+
+test("a value far into a long loop is read without blocking, unless the hover closes", async () => {
+	const document = await open("(#7 pass)\n#7 = 0\nWHILE [#7 LT 30000] DO1\n#7 = #7 + 1\nG01 X#7 F100.\nEND1\nM30");
+	require("../src/kaijuSense/occurrence").selectOccurrence(document, 4, 19999);
+	const provide = token => Promise.all(host.registered.hoverProviders.map(provider => provider.provideHover(document, new Position(4, 6), token)));
+	assert.deepEqual((await provide({ isCancellationRequested: true })).filter(Boolean), []);
+	const [hover] = (await provide({ isCancellationRequested: false })).filter(Boolean);
+	assert.match(readable(hover.contents[0]), /^#7 pass 20000\/30000 KAIJU Sense Resolved 20000 Occurrence Value 19998 19998 19999 19999 20000 20000 20001 20001 20002 20002 Occurrence Value 29996 29996/);
+});
+
+test("a macro resolved on only some occurrences isn't numbered by them", async () => {
+	const document = await open("#1 = 0\nWHILE [#1 LT 4] DO1\n#1 = #1 + 1\nIF [#1 GT 2] THEN #2 = #1\nEND1\nM30");
+	const md = await hoverAt(document, 3, "#2");
+	assertRenders(md);
+	assert.match(readable(md), /^#2 1\/4 KAIJU Sense Resolved in 2 of 4 occurrences 3 4 Source/);
+	assert.equal(getLinks(md).filter(link => /^Occurrence \d+$/.test(link.title)).length, 0);
 });
 
 test("label references have a row each, with the program's own text", async () => {

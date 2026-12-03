@@ -1,6 +1,7 @@
 // Role: own KAIJU Orphan Killer configuration reads. Keep macro inspection and
 // report rendering in index.js.
 const vscode = require("vscode");
+const { getSettingDefault } = require("../MetaSettingDefaults");
 
 const { DEFAULT_IGNORED_MACROS } = require("../MetaMacroInspection");
 
@@ -8,7 +9,7 @@ function getOrphanKillerOptions(document) {
 	const config = vscode.workspace.getConfiguration("kaijuNC.orphanKiller", document.uri);
 
 	return {
-		compactPanelWidth: clampNumber(config.get("compactPanelWidth", 0.3), 0.15, 0.5),
+		compactPanelWidth: clampNumber(config.get("compactPanelWidth", getSettingDefault("kaijuNC.orphanKiller.compactPanelWidth")), 0.15, 0.5),
 		ignoredMacros: config.get("ignoredMacros", DEFAULT_IGNORED_MACROS)
 	};
 }

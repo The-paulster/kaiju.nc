@@ -1,6 +1,7 @@
 // Role: own KAIJU Reconstructor document formatting rules. Keep default options
 // in options.js and command-palette option UI in command.js.
 const vscode = require("vscode");
+const { getSettingDefault } = require("../MetaSettingDefaults");
 const { getMachineModeForDocument } = require("../MetaMachineMode");
 const { getCycleRepeatWordRanges } = require("../MetaMotionEngine");
 const {
@@ -51,15 +52,15 @@ function getFormattingOptions(document, overrides = {}) {
 		// Word meanings that depend on the machine (canned-cycle repeat counts).
 		machineMode: machineMode.profile && machineMode.profile.id,
 		gCodeDialectId: machineMode.gCodeDialectId,
-		enabled: config.get("enabled", true),
-		decimalPlaces: clampNumber(config.get("decimalPlaces", 3), 0, 9),
-		addMissingDecimal: config.get("addMissingDecimal", true),
-		decimalAddressLetters: config.get("decimalAddressLetters", "XYZUVWABCHIJKRF"),
-		autoSemicolon: machineSettings ? machineSettings.requiresSemicolons : config.get("autoSemicolon", false),
+		enabled: config.get("enabled", getSettingDefault("kaijuNC.format.enabled")),
+		decimalPlaces: clampNumber(config.get("decimalPlaces", getSettingDefault("kaijuNC.format.decimalPlaces")), 0, 9),
+		addMissingDecimal: config.get("addMissingDecimal", getSettingDefault("kaijuNC.format.addMissingDecimal")),
+		decimalAddressLetters: config.get("decimalAddressLetters", getSettingDefault("kaijuNC.format.decimalAddressLetters")),
+		autoSemicolon: machineSettings ? machineSettings.requiresSemicolons : config.get("autoSemicolon", getSettingDefault("kaijuNC.format.autoSemicolon")),
 		addPercentDelimiters: !!(machineSettings && machineSettings.requiresPercentDelimiters),
-		normalizeToolCodes: config.get("normalizeToolCodes", true),
-		leadingWhitespace: config.get("leadingWhitespace", "preserveTabs"),
-		softTabSize: config.get("softTabSize", 4),
+		normalizeToolCodes: config.get("normalizeToolCodes", getSettingDefault("kaijuNC.format.normalizeToolCodes")),
+		leadingWhitespace: config.get("leadingWhitespace", getSettingDefault("kaijuNC.format.leadingWhitespace")),
+		softTabSize: config.get("softTabSize", getSettingDefault("kaijuNC.format.softTabSize")),
 		...overrides
 	};
 

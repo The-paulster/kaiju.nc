@@ -1,6 +1,7 @@
 // Role: execute deterministic macro control flow once per settled document
 // version and expose a shared, read-only trace cache. Product UI belongs in
 // the consuming feature modules.
+const { getSettingDefault } = require("./MetaSettingDefaults");
 const vscode = require("vscode");
 const { EventEmitter } = require("events");
 const {
@@ -30,10 +31,10 @@ const {
 	memoizeByText
 } = require("./MetaMacroEngine");
 
-const DEFAULT_DEBOUNCE_MS = 350;
-const DEFAULT_MAX_EXECUTION_STEPS = 1000000;
+const DEFAULT_DEBOUNCE_MS = getSettingDefault("kaijuNC.trace.debounceMs");
+const DEFAULT_MAX_EXECUTION_STEPS = getSettingDefault("kaijuNC.trace.maxExecutionSteps");
 const MAX_EXECUTION_STEPS_LIMIT = 10000000;
-const DEFAULT_COMPARISON_TOLERANCE = 1e-7;
+const DEFAULT_COMPARISON_TOLERANCE = getSettingDefault("kaijuNC.trace.comparisonTolerance");
 const traceCache = new Map();
 const pendingRuns = new Map();
 const traceEvents = new EventEmitter();

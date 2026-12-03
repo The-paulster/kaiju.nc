@@ -4,13 +4,26 @@ All notable changes to the "KAIJU.NC" extension will be documented in this file.
 
 ## [Unreleased]
 
+- **New warning: tool change too low.** Set **Lowest tool change Z** on the machine page (Machine tab) and Alert cautions on any tool change run below it. Switch it with **Quick Toggles > Tool Change Z Alerts** (`kaijuNC.alerts.toolChangeZ.enabled`). Nothing is checked until the machine has a Z.
 - **Sense tooltips are easier to read.** Motion, macro, N-label, GOTO and bottom-bar tooltips now have a coloured badge, separate blocks and aligned columns. X, Y, Z, C, F, S and R have the colours they have in the editor, including ones you've customised, and adapt to light and high-contrast themes.
+  - A line that runs more than once shows `‹ 1/12 ›`. Click the arrows to step through its occurrences, or the count to open the line in Macro Hunter, which stays on the same occurrence. This replaces "Occurrence 1 of 12".
   - A move lists each axis with its start, end and change. Axes that were never set are left out, a move that turns C shows it, and a move between work frames (such as `G53`) says which frame each position is in.
+  - *Angle from X* is replaced by angles that suit the machine. On a mill, and in polar interpolation, **Angle** is measured from both axes of the working plane, with an arrow for its direction, and **Ramp** is the angle out of it, also on a helix. On a lathe, **Taper** is measured from Z and from X. Moves along one axis have no angle.
+  - Polar interpolation's second axis is called C, as programmed, instead of Y.
+  - On a lathe, a move with C held still keeps its angle, and an arc its radius and sweep, after the program has set a C position.
   - Arc tooltips fit without scrolling, and warnings come first so they're never scrolled out of sight.
-  - Macro tooltips show the macro's name, and its traced values in green where they went up and red where they went down.
+  - Macro tooltips show the macro's name and its value at the chosen occurrence, then each occurrence's number boxed with its value, in green where it went up and red where it went down. Click a number to choose that occurrence.
   - Label references have one line each with the program text coloured as in the editor; they used to run together on one line.
   - The bottom bar's tooltip lists every active modal code with its meaning, also when the bar shows codes only.
   - `kaijuNC.sense.syntaxColoredHoverValues` (*Colour tooltips*) is no longer experimental and is now on by default. Off keeps the layout without those colours.
+
+## [0.7.2]
+
+- **Vision's Isometric view is now 3D, with SolidWorks-style camera controls.** Middle-drag rotates about the screen's axes with the model following the mouse, so the part can tumble freely. Ctrl+middle-drag or left-drag pans, Shift+middle-drag zooms, and the wheel zooms at the cursor. The **Free rotate** switch is gone.
+- **The 3D view picker is a box with a dot on each of its eight corners:** upper dots view from above, lower dots from below, replacing the Above/Below switch. The bottom-left corner's edges are coloured X, Y and Z in the same colours as the compass.
+- **Illegal-arc tolerance now defaults to 0.02 mm** (was 0.001 program units), so CAM rounding of an arc's centre offset, such as `I-7.199` on a 7.200 radius helix, isn't flagged. `kaijuNC.alerts.illegalArcs.tolerance` is now in millimetres and is converted in G20 programs; if you set it in inches, multiply it by 25.4.
+- **Turning Vision's Live on refreshes the report straight away.** It used to wait for your next edit.
+- **Vision rapid moves stay cleanly dashed where they overlap.** An approach and its retract over the same line, or several rapids from a tool-change point, used to interleave their dashes into a near-solid smear that changed as you zoomed; they now dash in step.
 
 ## [0.7.1]
 

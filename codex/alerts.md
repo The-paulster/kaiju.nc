@@ -59,6 +59,28 @@ counts as a feed. A subprogram that ends in `M99` without `M30` is skipped,
 since the caller sets its feed. Turn the check off with
 `kaijuNC.alerts.missingFeed.enabled`.
 
+## Tool change too low
+
+Set **Lowest tool change Z** on the machine page's **Machine** tab, in work
+coordinates and program units. With 100 set:
+
+```gcode
+G00 Z2.
+T0202
+```
+
+`T0202` gets a yellow caution: "Tool change at Z2, below this machine's lowest
+tool change Z of 100." A mill is checked at `M6`; a lathe at a `T` word that
+selects another station, using Z before that block moves. `T0` and offset
+changes such as `T0100` aren't tool changes.
+
+Nothing is reported when KAIJU can't tell where Z is: before the first Z move,
+after a call (`M98`, `G65`) or `G30`, or at `G28`/`G53` when the work offset has
+no Z on the machine page. Once the program moves Z again, checking resumes.
+
+Switch it from the right-click menu, **KAIJU Quick Toggles > Tool Change Z
+Alerts**, or with `kaijuNC.alerts.toolChangeZ.enabled`.
+
 ## Address used twice in one block
 
 `G01 X10. X20. F100.` shows a yellow caution under `X20.`: "X appears twice in

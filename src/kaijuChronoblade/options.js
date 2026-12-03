@@ -1,13 +1,14 @@
 // Role: own KAIJU Chronoblade configuration reads. Keep report rendering and
 // webview behavior in webview.js.
 const vscode = require("vscode");
+const { getHumanFormatOptions } = require("../MetaHumanFormat");
+const { getSettingDefault } = require("../MetaSettingDefaults");
 const {
 	getMachineModeForDocument
 } = require("../MetaMachineMode");
 
 function getChronobladeOptions(document, rawOptions = {}) {
 	const reportConfig = vscode.workspace.getConfiguration("kaijuNC.chronoblade", document.uri);
-	const displayConfig = vscode.workspace.getConfiguration("kaijuNC.display", document.uri);
 	const machineMode = getMachineModeForDocument(document);
 	const profile = machineMode.profile;
 	const machine = machineMode.machineProfile;
@@ -23,21 +24,18 @@ function getChronobladeOptions(document, rawOptions = {}) {
 		xAxisMode: machineMode.xAxisMode,
 		cAxisCoordinates: machineMode.machineSettings && machineMode.machineSettings.cAxisCoordinates,
 		cAxisResetOnDisable: machineMode.machineSettings && machineMode.machineSettings.cAxisResetOnDisable,
-		cssSurfaceSpeedUnit: reportConfig.get("cssSurfaceSpeedUnit", "mPerMin"),
-		samples: clampNumber(reportConfig.get("samples", 96), 12, 500),
-		compactPanelWidth: clampNumber(reportConfig.get("compactPanelWidth", 0.45), 0.2, 0.7),
+		cssSurfaceSpeedUnit: reportConfig.get("cssSurfaceSpeedUnit", getSettingDefault("kaijuNC.chronoblade.cssSurfaceSpeedUnit")),
+		samples: clampNumber(reportConfig.get("samples", getSettingDefault("kaijuNC.chronoblade.samples")), 12, 500),
+		compactPanelWidth: clampNumber(reportConfig.get("compactPanelWidth", getSettingDefault("kaijuNC.chronoblade.compactPanelWidth")), 0.2, 0.7),
 		machineProfileLabel: machine.label,
 		rapidRate: machine.rapidRate,
 		toolChangeSeconds: machine.toolChangeSeconds,
 		extraStationSeconds: machine.extraStationSeconds,
 		customEventTimes: machine.customTimes,
 		...machineMode.motionOptions,
-		significantFiguresOnly: reportConfig.get("significantFiguresOnly", false) === true,
-		hideZeroTimeLabels: reportConfig.get("hideZeroTimeLabels", true) !== false,
-		humanFormat: {
-			minimumDecimalPlaces: clampNumber(displayConfig.get("minimumDecimalPlaces", 3), 0, 9),
-			maximumDecimalPlaces: clampNumber(displayConfig.get("maximumDecimalPlaces", 3), 0, 9)
-		}
+		significantFiguresOnly: reportConfig.get("significantFiguresOnly", getSettingDefault("kaijuNC.chronoblade.significantFiguresOnly")) === true,
+		hideZeroTimeLabels: reportConfig.get("hideZeroTimeLabels", getSettingDefault("kaijuNC.chronoblade.hideZeroTimeLabels")) !== false,
+		humanFormat: getHumanFormatOptions(document)
 	};
 }
 

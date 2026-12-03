@@ -2,6 +2,7 @@
 // change notifications. Commands and status-bar presentation belong to the
 // kaijuMachineMode feature.
 const vscode = require("vscode");
+const { getSettingDefault } = require("./MetaSettingDefaults");
 const { isDeepStrictEqual } = require("util");
 const {
 	getGCodeDialectProfile,
@@ -39,7 +40,7 @@ const MACHINE_MODE_PROFILES = {
 };
 
 const MACHINE_MODE_STORAGE_KEY = "kaijuMachineMode.profilesByDocument";
-const DEFAULT_G_CODE_DIALECT_ID = "fanucIso";
+const DEFAULT_G_CODE_DIALECT_ID = getSettingDefault("kaijuNC.gCodeDialect.defaultProfile");
 const GENERIC_MACHINE_PROFILE = Object.freeze({
 	id: "generic", label: "Generic Machine", description: "General-purpose machine with automatic Mill/Lathe detection.",
 	machineMode: "auto", gCodeDialectId: "fanucIso", rapidRate: 10000,
@@ -55,6 +56,8 @@ const GENERIC_MACHINE_PROFILE = Object.freeze({
 	// Canned-cycle machine parameters (FANUC-style defaults, program units):
 	// G83 clearance above the previous peck, G73 chip-break retract.
 	peckClearance: 1, chipBreakRetract: 0.5,
+	// The lowest work Z (program units) for a tool change; null is not set.
+	toolChangeZ: null,
 	// What ";" means mid-line: the end of a block (FANUC, Haas) or the start
 	// of a comment (LinuxCNC, Mach).
 	semicolonMode: "endOfBlock",
@@ -129,6 +132,8 @@ function normalizeMachineProfiles(value, { validateGCodeProfiles = true } = {}) 
 			profile[key] = raw[key] === undefined ? GENERIC_MACHINE_PROFILE[key] : raw[key];
 			if (typeof profile[key] !== "number" || !Number.isFinite(profile[key]) || profile[key] < 0) throw new Error(`${key} must be a non-negative number.`);
 		}
+		profile.toolChangeZ = raw.toolChangeZ === undefined ? null : raw.toolChangeZ;
+		if (profile.toolChangeZ !== null && (typeof profile.toolChangeZ !== "number" || !Number.isFinite(profile.toolChangeZ))) throw new Error("Tool change Z must be a number or blank.");
 		if (!Number.isSafeInteger(profile.turretStationCount)) throw new Error("Turret station count must be a whole number.");
 		if (profile.rotaryFeedRule === "scaledDegrees" && profile.rotaryFeedScale <= 0) throw new Error("Angular feed scale must be greater than zero.");
 		if (raw.rapidRates !== undefined && (!raw.rapidRates || typeof raw.rapidRates !== "object" || Array.isArray(raw.rapidRates))) throw new Error("Rapid rates must contain axis rates.");
@@ -176,7 +181,7 @@ function normalizeMachineIdentity(raw, label) {
 function getMachineProfiles(document) {
 	const config = vscode.workspace.getConfiguration("kaijuNC.machineProfiles", document && document.uri);
 	// Keep machines editable if their controller profile has since been removed.
-	return [{ ...GENERIC_MACHINE_PROFILE }, ...normalizeMachineProfiles(config.get("customProfiles", []), { validateGCodeProfiles: false })];
+	return [{ ...GENERIC_MACHINE_PROFILE }, ...normalizeMachineProfiles(config.get("customProfiles", getSettingDefault("kaijuNC.machineProfiles.customProfiles")), { validateGCodeProfiles: false })];
 }
 
 // Resolve independently so a malformed, unrelated entry cannot replace a valid
@@ -278,11 +283,11 @@ function keepUntouchedUnavailableMachines(profiles, stored) {
 
 async function saveMachineProfiles(document, profiles) {
 	const config = vscode.workspace.getConfiguration("kaijuNC.machineProfiles", document && document.uri);
-	const next = keepUntouchedUnavailableMachines(profiles, config.get("customProfiles", []));
+	const next = keepUntouchedUnavailableMachines(profiles, config.get("customProfiles", getSettingDefault("kaijuNC.machineProfiles.customProfiles")));
 	await config.update("customProfiles", next, machineProfileConfigurationTarget(config, "customProfiles"));
 	const effectiveConfig = vscode.workspace.getConfiguration("kaijuNC.machineProfiles", document && document.uri);
 	const readBack = value => JSON.stringify(normalizeMachineProfiles(value, { validateGCodeProfiles: false }));
-	if (readBack(effectiveConfig.get("customProfiles", [])) !== readBack(next)) throw new Error("Saved machine profiles are overridden by another Settings layer. Review Workspace and language-specific Settings.");
+	if (readBack(effectiveConfig.get("customProfiles", getSettingDefault("kaijuNC.machineProfiles.customProfiles"))) !== readBack(next)) throw new Error("Saved machine profiles are overridden by another Settings layer. Review Workspace and language-specific Settings.");
 	notifyMachineProfilesChanged();
 }
 
@@ -438,7 +443,7 @@ function parseMachineFile(input) {
 async function saveMachineFromFile(document, parsed, { replaceId } = {}) {
 	const scope = document && document.uri;
 	const machineConfig = vscode.workspace.getConfiguration("kaijuNC.machineProfiles", scope);
-	const existingMachines = machineConfig.get("customProfiles", []) || [];
+	const existingMachines = machineConfig.get("customProfiles", getSettingDefault("kaijuNC.machineProfiles.customProfiles")) || [];
 	const keptMachines = existingMachines.filter(profile => profile && profile.id !== replaceId);
 	const machine = { ...parsed.machine };
 	machine.id = replaceId || makeMachineId(machine.id, new Set(keptMachines.map(profile => profile.id)));
@@ -543,7 +548,7 @@ function getMachineModeForDocument(document) {
 	const explicitDefault = getConfiguredValue(machineConfig, "defaultProfile", undefined) !== undefined;
 	const useMachineSettings = Boolean(stored && stored.machineProfileId) || (!stored && (defaultId !== "generic" || explicitDefault));
 	const config = vscode.workspace.getConfiguration("kaijuNC.chronoblade", document && document.uri);
-	const configuredProfileId = useMachineSettings ? machineProfile.machineMode : config.get("machineMode", "auto");
+	const configuredProfileId = useMachineSettings ? machineProfile.machineMode : config.get("machineMode", getSettingDefault("kaijuNC.chronoblade.machineMode"));
 	const inferred = !(stored && stored.profileId) && configuredProfileId === "auto" ? inferMachineModeForDocument(document) : undefined;
 	const profile = getMachineModeProfile(stored && stored.profileId || inferred && inferred.profileId || configuredProfileId);
 	const gCodeDialect = stored && stored.gCodeDialectId ? getGCodeDialectProfile(stored.gCodeDialectId)

@@ -2,7 +2,7 @@
   "name": "kaiju-nc",
   "displayName": "KAIJU.NC",
   "description": "VSCode extension for working with .nc files. Provides syntax highlighting, warnings, automatic formatting, and basic diagnostic tools.",
-  "version": "0.7.1",
+  "version": "0.7.2",
   "scripts": {
     "test": "node --test test/*.test.js",
     "test:examples": "node --test test/examples.test.js",
@@ -69,7 +69,10 @@
     "languages": [
       {
         "id": "gcode",
-        "aliases": ["GCode", "gcode"],
+        "aliases": [
+          "GCode",
+          "gcode"
+        ],
         "extensions": [
           ".nc",
           ".nd",
@@ -101,277 +104,277 @@
     "configurationDefaults": {
       "editor.tokenColorCustomizations": {
         "textMateRules": [
-            {
-                "name": "Normal comments",
-                "scope": "comment.line.gcode",
-                "settings": {
-                    "foreground": "#67825e"
-                }
-            },
-            {
-                "name": "Title comments",
-                "scope": "comment.title.gcode",
-                "settings": {
-                    "foreground": "#f2ad0c",
-                    "fontStyle": "bold"
-                }
-            },
-            {
-                "name": "Equals comments",
-                "scope": "comment.equals.gcode",
-                "settings": {
-                    "foreground": "#C4F20C"
-                }
-            },
-            {
-                "name": "Meta comments",
-                "scope": "comment.meta.gcode",
-                "settings": {
-                    "foreground": "#95b8bf"
-                }
-            },
-            {
-                "name": "Macro variables",
-                "scope": "variable.parameter.gcode",
-                "settings": {
-                    "foreground": "#ffffff"
-                }
-            },
-            {
-                "name": "Program number",
-                "scope": "entity.name.program.gcode",
-                "settings": {
-                    "foreground": "#FFD866",
-                    "fontStyle": "bold"
-                }
-            },
-            {
-                "name": "Block number",
-                "scope": "entity.block.number.gcode",
-                "settings": {
-                    "foreground": "#c4c4c4"
-                }
-            },
-            {
-                "name": "Rapid motion G0",
-                "scope": "keyword.motion.rapid.gcode",
-                "settings": {
-                    "foreground": "#ff8800"
-                }
-            },
-            {
-                "name": "Cutting motion G1/G2/G3",
-                "scope": "keyword.motion.cut.gcode",
-                "settings": {
-                    "foreground": "#ffd500"
-                }
-            },
-            {
-                "name": "Other G-codes",
-                "scope": "keyword.control.gcode",
-                "settings": {
-                    "foreground": "#29c718"
-                }
-            },
-            {
-                "name": "M-codes",
-                "scope": "keyword.control.mcode.gcode",
-                "settings": {
-                    "foreground": "#9CDCFE"
-                }
-            },
-            {
-                "name": "X axis",
-                "scope": "support.axis.x.gcode",
-                "settings": {
-                    "foreground": "#D65D5D"
-                }
-            },
-            {
-                "name": "U axis / X incremental",
-                "scope": "support.axis.u.gcode",
-                "settings": {
-                    "foreground": "#FF8A8A"
-                }
-            },
-            {
-                "name": "Y axis",
-                "scope": "support.axis.y.gcode",
-                "settings": {
-                    "foreground": "#6A9955"
-                }
-            },
-            {
-                "name": "V axis / Y incremental",
-                "scope": "support.axis.v.gcode",
-                "settings": {
-                    "foreground": "#9CDC7C"
-                }
-            },
-            {
-                "name": "Z axis",
-                "scope": "support.axis.z.gcode",
-                "settings": {
-                    "foreground": "#4A90E2"
-                }
-            },
-            {
-                "name": "W axis / Z incremental",
-                "scope": "support.axis.w.gcode",
-                "settings": {
-                    "foreground": "#8CC8FF"
-                }
-            },
-            {
-                "name": "Radius R",
-                "scope": "support.radius.r.gcode",
-                "settings": {
-                    "foreground": "#D19A66"
-                }
-            },
-            {
-                "name": "Feed F",
-                "scope": "support.feed.f.gcode",
-                "settings": {
-                    "foreground": "#ffd84d"
-                }
-            },
-            {
-                "name": "L code",
-                "scope": "support.code.l.gcode",
-                "settings": {
-                    "foreground": "#B5CEA8"
-                }
-            },
-            {
-                "name": "P code",
-                "scope": "support.code.p.gcode",
-                "settings": {
-                    "foreground": "#D7BA7D"
-                }
-            },
-            {
-                "name": "Q code",
-                "scope": "support.code.q.gcode",
-                "settings": {
-                    "foreground": "#CE9178"
-                }
-            },
-            {
-                "name": "S code",
-                "scope": "support.code.s.gcode",
-                "settings": {
-                    "foreground": "#ff0037"
-                }
-            },
-            {
-                "name": "T code",
-                "scope": "support.code.t.gcode",
-                "settings": {
-                    "foreground": "#88ff00",
-                    "fontStyle": "bold"
-                }
-            },
-            {
-                "name": "H code / C incremental",
-                "scope": "support.code.h.gcode",
-                "settings": {
-                    "foreground": "#DEA6EE"
-                }
-            },
-            {
-                "name": "H tool-length offset after G43/G44",
-                "scope": "meta.tool-length-offset.gcode support.code.h.gcode",
-                "settings": {
-                    "foreground": "#A6E66A",
-                    "fontStyle": "bold"
-                }
-            },
-            {
-                "name": "Math symbol operators",
-                "scope": "keyword.operator.math.symbol.gcode",
-                "settings": {
-                    "foreground": "#ABB2BF"
-                }
-            },
-            {
-                "name": "Math word operators",
-                "scope": "keyword.operator.math.word.gcode",
-                "settings": {
-                    "foreground": "#eb17e4"
-                }
-            },
-            {
-                "name": "Logic Word Operators",
-                "scope": "keyword.control.logic.gcode",
-                "settings": {
-                    "foreground": "#eb17e4"
-                }
-            },
-            {
-                "name": "Double comment",
-                "scope": "comment.double.gcode",
-                "settings": {
-                    "foreground": "#94709c"
-                }
-            },
-            {
-                "name": "Curly brace comment",
-                "scope": "comment.brace.gcode",
-                "settings": {
-                    "foreground": "#81aec4"
-                }
-            },
-            {
-                "name": "A rotary axis",
-                "scope": "support.axis.a.gcode",
-                "settings": {
-                    "foreground": "#8E6BB8"
-                }
-            },
-            {
-                "name": "B rotary axis",
-                "scope": "support.axis.b.gcode",
-                "settings": {
-                    "foreground": "#A878D6"
-                }
-            },
-            {
-                "name": "C rotary axis",
-                "scope": "support.axis.c.gcode",
-                "settings": {
-                    "foreground": "#C678DD"
-                }
-            },
-            {
-                "name": "I arc / X arc component",
-                "scope": "support.arc.i.gcode",
-                "settings": {
-                    "foreground": "#B94F5A"
-                }
-            },
-            {
-                "name": "J arc / Y arc component",
-                "scope": "support.arc.j.gcode",
-                "settings": {
-                    "foreground": "#5F8F4E"
-                }
-            },
-            {
-                "name": "K arc / Z arc component",
-                "scope": "support.arc.k.gcode",
-                "settings": {
-                    "foreground": "#4B82C2"
-                }
-            },
-            {
-                "name": "Main title comment",
-                "scope": "comment.maintitle.gcode",
-                "settings": {
-                    "foreground": "#D0FF00",
-                    "fontStyle": "bold"
-                }
+          {
+            "name": "Normal comments",
+            "scope": "comment.line.gcode",
+            "settings": {
+              "foreground": "#67825e"
             }
+          },
+          {
+            "name": "Title comments",
+            "scope": "comment.title.gcode",
+            "settings": {
+              "foreground": "#f2ad0c",
+              "fontStyle": "bold"
+            }
+          },
+          {
+            "name": "Equals comments",
+            "scope": "comment.equals.gcode",
+            "settings": {
+              "foreground": "#C4F20C"
+            }
+          },
+          {
+            "name": "Meta comments",
+            "scope": "comment.meta.gcode",
+            "settings": {
+              "foreground": "#95b8bf"
+            }
+          },
+          {
+            "name": "Macro variables",
+            "scope": "variable.parameter.gcode",
+            "settings": {
+              "foreground": "#ffffff"
+            }
+          },
+          {
+            "name": "Program number",
+            "scope": "entity.name.program.gcode",
+            "settings": {
+              "foreground": "#FFD866",
+              "fontStyle": "bold"
+            }
+          },
+          {
+            "name": "Block number",
+            "scope": "entity.block.number.gcode",
+            "settings": {
+              "foreground": "#c4c4c4"
+            }
+          },
+          {
+            "name": "Rapid motion G0",
+            "scope": "keyword.motion.rapid.gcode",
+            "settings": {
+              "foreground": "#ff8800"
+            }
+          },
+          {
+            "name": "Cutting motion G1/G2/G3",
+            "scope": "keyword.motion.cut.gcode",
+            "settings": {
+              "foreground": "#ffd500"
+            }
+          },
+          {
+            "name": "Other G-codes",
+            "scope": "keyword.control.gcode",
+            "settings": {
+              "foreground": "#29c718"
+            }
+          },
+          {
+            "name": "M-codes",
+            "scope": "keyword.control.mcode.gcode",
+            "settings": {
+              "foreground": "#9CDCFE"
+            }
+          },
+          {
+            "name": "X axis",
+            "scope": "support.axis.x.gcode",
+            "settings": {
+              "foreground": "#D65D5D"
+            }
+          },
+          {
+            "name": "U axis / X incremental",
+            "scope": "support.axis.u.gcode",
+            "settings": {
+              "foreground": "#FF8A8A"
+            }
+          },
+          {
+            "name": "Y axis",
+            "scope": "support.axis.y.gcode",
+            "settings": {
+              "foreground": "#6A9955"
+            }
+          },
+          {
+            "name": "V axis / Y incremental",
+            "scope": "support.axis.v.gcode",
+            "settings": {
+              "foreground": "#9CDC7C"
+            }
+          },
+          {
+            "name": "Z axis",
+            "scope": "support.axis.z.gcode",
+            "settings": {
+              "foreground": "#4A90E2"
+            }
+          },
+          {
+            "name": "W axis / Z incremental",
+            "scope": "support.axis.w.gcode",
+            "settings": {
+              "foreground": "#8CC8FF"
+            }
+          },
+          {
+            "name": "Radius R",
+            "scope": "support.radius.r.gcode",
+            "settings": {
+              "foreground": "#D19A66"
+            }
+          },
+          {
+            "name": "Feed F",
+            "scope": "support.feed.f.gcode",
+            "settings": {
+              "foreground": "#ffd84d"
+            }
+          },
+          {
+            "name": "L code",
+            "scope": "support.code.l.gcode",
+            "settings": {
+              "foreground": "#B5CEA8"
+            }
+          },
+          {
+            "name": "P code",
+            "scope": "support.code.p.gcode",
+            "settings": {
+              "foreground": "#D7BA7D"
+            }
+          },
+          {
+            "name": "Q code",
+            "scope": "support.code.q.gcode",
+            "settings": {
+              "foreground": "#CE9178"
+            }
+          },
+          {
+            "name": "S code",
+            "scope": "support.code.s.gcode",
+            "settings": {
+              "foreground": "#ff0037"
+            }
+          },
+          {
+            "name": "T code",
+            "scope": "support.code.t.gcode",
+            "settings": {
+              "foreground": "#88ff00",
+              "fontStyle": "bold"
+            }
+          },
+          {
+            "name": "H code / C incremental",
+            "scope": "support.code.h.gcode",
+            "settings": {
+              "foreground": "#DEA6EE"
+            }
+          },
+          {
+            "name": "H tool-length offset after G43/G44",
+            "scope": "meta.tool-length-offset.gcode support.code.h.gcode",
+            "settings": {
+              "foreground": "#A6E66A",
+              "fontStyle": "bold"
+            }
+          },
+          {
+            "name": "Math symbol operators",
+            "scope": "keyword.operator.math.symbol.gcode",
+            "settings": {
+              "foreground": "#ABB2BF"
+            }
+          },
+          {
+            "name": "Math word operators",
+            "scope": "keyword.operator.math.word.gcode",
+            "settings": {
+              "foreground": "#eb17e4"
+            }
+          },
+          {
+            "name": "Logic Word Operators",
+            "scope": "keyword.control.logic.gcode",
+            "settings": {
+              "foreground": "#eb17e4"
+            }
+          },
+          {
+            "name": "Double comment",
+            "scope": "comment.double.gcode",
+            "settings": {
+              "foreground": "#94709c"
+            }
+          },
+          {
+            "name": "Curly brace comment",
+            "scope": "comment.brace.gcode",
+            "settings": {
+              "foreground": "#81aec4"
+            }
+          },
+          {
+            "name": "A rotary axis",
+            "scope": "support.axis.a.gcode",
+            "settings": {
+              "foreground": "#8E6BB8"
+            }
+          },
+          {
+            "name": "B rotary axis",
+            "scope": "support.axis.b.gcode",
+            "settings": {
+              "foreground": "#A878D6"
+            }
+          },
+          {
+            "name": "C rotary axis",
+            "scope": "support.axis.c.gcode",
+            "settings": {
+              "foreground": "#C678DD"
+            }
+          },
+          {
+            "name": "I arc / X arc component",
+            "scope": "support.arc.i.gcode",
+            "settings": {
+              "foreground": "#B94F5A"
+            }
+          },
+          {
+            "name": "J arc / Y arc component",
+            "scope": "support.arc.j.gcode",
+            "settings": {
+              "foreground": "#5F8F4E"
+            }
+          },
+          {
+            "name": "K arc / Z arc component",
+            "scope": "support.arc.k.gcode",
+            "settings": {
+              "foreground": "#4B82C2"
+            }
+          },
+          {
+            "name": "Main title comment",
+            "scope": "comment.maintitle.gcode",
+            "settings": {
+              "foreground": "#D0FF00",
+              "fontStyle": "bold"
+            }
+          }
         ]
       },
       "[gcode]": {
@@ -414,15 +417,15 @@
           "kaijuNC.syntax.toolDecorations.enabled": {
             "type": "boolean",
             "default": true,
-            "description": "Show KAIJU.NC tool-range gutter markers beside G-code programs."
-          ,
-            "scope": "resource"},
+            "description": "Show KAIJU.NC tool-range gutter markers beside G-code programs.",
+            "scope": "resource"
+          },
           "kaijuNC.syntax.unresolvedGotos.enabled": {
             "type": "boolean",
             "default": true,
-            "description": "Show an error when a GOTO target does not have a matching N label."
-          ,
-            "scope": "resource"}
+            "description": "Show an error when a GOTO target does not have a matching N label.",
+            "scope": "resource"
+          }
         }
       },
       {
@@ -431,51 +434,51 @@
           "kaijuNC.alerts.nonAscii.enabled": {
             "type": "boolean",
             "default": true,
-            "description": "Warn when a G-code file contains non-ASCII characters that some lathe controls may not read reliably."
-          ,
-            "scope": "resource"},
+            "description": "Warn when a G-code file contains non-ASCII characters that some lathe controls may not read reliably.",
+            "scope": "resource"
+          },
           "kaijuNC.alerts.multipleCommentParenthesisWarnings.enabled": {
             "type": "boolean",
             "default": true,
-            "description": "Warn when there is more than one parenthesis-comment pair per line."
-          ,
-            "scope": "resource"},
+            "description": "Warn when there is more than one parenthesis-comment pair per line.",
+            "scope": "resource"
+          },
           "kaijuNC.alerts.duplicateSequenceNumbers.enabled": {
             "type": "boolean",
             "default": true,
-            "description": "Show an error when the same N sequence number appears more than once in a G-code file."
-          ,
-            "scope": "resource"},
+            "description": "Show an error when the same N sequence number appears more than once in a G-code file.",
+            "scope": "resource"
+          },
           "kaijuNC.alerts.sequenceNumberOrder.enabled": {
             "type": "boolean",
             "default": true,
-            "description": "Show an error when N sequence numbers decrease instead of staying in order."
-          ,
-            "scope": "resource"},
+            "description": "Show an error when N sequence numbers decrease instead of staying in order.",
+            "scope": "resource"
+          },
           "kaijuNC.alerts.unmatchedLoops.enabled": {
             "type": "boolean",
             "default": true,
-            "description": "Show an error when WHILE DO / END loop markers or IF THEN / ELSE / ENDIF markers are not matched."
-          ,
-            "scope": "resource"},
+            "description": "Show an error when WHILE DO / END loop markers or IF THEN / ELSE / ENDIF markers are not matched.",
+            "scope": "resource"
+          },
           "kaijuNC.alerts.adjacentOperators.enabled": {
             "type": "boolean",
             "default": true,
-            "description": "Show an error when two symbolic math operators are adjacent, such as 1.00*-2.00."
-          ,
-            "scope": "resource"},
+            "description": "Show an error when two symbolic math operators are adjacent, such as 1.00*-2.00.",
+            "scope": "resource"
+          },
           "kaijuNC.alerts.mixedAliasMode.enabled": {
             "type": "boolean",
             "default": true,
-            "description": "Show an error when a G-code file mixes KAIJU Alias names and their original numeric macros."
-          ,
-            "scope": "resource"},
+            "description": "Show an error when a G-code file mixes KAIJU Alias names and their original numeric macros.",
+            "scope": "resource"
+          },
           "kaijuNC.alerts.undefinedAliases.enabled": {
             "type": "boolean",
             "default": true,
-            "description": "Show an error when a named KAIJU Alias macro is used without a matching alias definition before the first G/M block."
-          ,
-            "scope": "resource"},
+            "description": "Show an error when a named KAIJU Alias macro is used without a matching alias definition before the first G/M block.",
+            "scope": "resource"
+          },
           "kaijuNC.alerts.unboundGCodes.enabled": {
             "type": "boolean",
             "default": false,
@@ -512,20 +515,26 @@
             "scope": "resource",
             "description": "Show a caution on the first feed move (G01/G02/G03 or a canned cycle) run before any F word, or with F0, following jumps, loops and IF branches. Subprograms that end in M99 without M30 are skipped, since their feed comes from the caller."
           },
+          "kaijuNC.alerts.toolChangeZ.enabled": {
+            "type": "boolean",
+            "default": true,
+            "scope": "resource",
+            "description": "Show a caution when a tool change runs below the current machine's lowest tool change Z, set on the machine page. Nothing is checked on a machine without one. KAIJU Quick Toggles > Tool Change Z Alerts switches it."
+          },
           "kaijuNC.alerts.illegalArcs.enabled": {
             "type": "boolean",
             "default": true,
-            "description": "Show an error when an explicit G2/G3 arc is geometrically impossible or has no usable arc definition."
-          ,
-            "scope": "resource"},
+            "description": "Show an error when an explicit G2/G3 arc is geometrically impossible or has no usable arc definition.",
+            "scope": "resource"
+          },
           "kaijuNC.alerts.illegalArcs.tolerance": {
             "type": "number",
-            "default": 0.001,
+            "default": 0.02,
             "minimum": 0,
             "maximum": 10,
-            "description": "Maximum permitted arc radius mismatch in program units before KAIJU Alert reports an explicit G2/G3 centre-offset or R-radius error."
-          ,
-            "scope": "resource"}
+            "description": "Maximum permitted arc radius mismatch in millimetres (converted to inches after G20) before KAIJU Alert reports an explicit G2/G3 centre-offset or R-radius error.",
+            "scope": "resource"
+          }
         }
       },
       {
@@ -534,29 +543,29 @@
           "kaijuNC.format.enabled": {
             "type": "boolean",
             "default": true,
-            "description": "Enable KAIJU.NC document formatting for G-code files."
-          ,
-            "scope": "resource"},
+            "description": "Enable KAIJU.NC document formatting for G-code files.",
+            "scope": "resource"
+          },
           "kaijuNC.format.decimalPlaces": {
             "type": "integer",
             "default": 3,
             "minimum": 0,
             "maximum": 9,
-            "description": "Default number of decimal places used by KAIJU Reconstructor."
-          ,
-            "scope": "resource"},
+            "description": "Default number of decimal places used by KAIJU Reconstructor.",
+            "scope": "resource"
+          },
           "kaijuNC.format.addMissingDecimal": {
             "type": "boolean",
             "default": true,
-            "description": "Add a decimal point to configured address values when one is missing."
-          ,
-            "scope": "resource"},
+            "description": "Add a decimal point to configured address values when one is missing.",
+            "scope": "resource"
+          },
           "kaijuNC.format.decimalAddressLetters": {
             "type": "string",
             "default": "XYZUVWABCHIJKRF",
-            "description": "Address letters whose numeric values should be formatted with decimal places. H follows this setting for motion; an H after same-block G43/G44 retains its tool-length offset spelling."
-          ,
-            "scope": "resource"},
+            "description": "Address letters whose numeric values should be formatted with decimal places. H follows this setting for motion; an H after same-block G43/G44 retains its tool-length offset spelling.",
+            "scope": "resource"
+          },
           "kaijuNC.format.autoSemicolon": {
             "type": "boolean",
             "default": false,
@@ -566,9 +575,9 @@
           "kaijuNC.format.normalizeToolCodes": {
             "type": "boolean",
             "default": true,
-            "description": "Normalize numeric T codes without inventing offsets, such as T1 to T01 and T606 to T0606."
-          ,
-            "scope": "resource"},
+            "description": "Normalize numeric T codes without inventing offsets, such as T1 to T01 and T606 to T0606.",
+            "scope": "resource"
+          },
           "kaijuNC.format.leadingWhitespace": {
             "type": "string",
             "default": "preserveTabs",
@@ -582,17 +591,17 @@
               "Preserve all leading spaces and tabs, except when auto-indenting WHILE/END blocks using the detected indent style.",
               "Normalize leading whitespace across the document using WHILE/END block depth and the detected indent style."
             ],
-            "description": "Controls how KAIJU Reconstructor handles leading whitespace."
-          ,
-            "scope": "resource"},
+            "description": "Controls how KAIJU Reconstructor handles leading whitespace.",
+            "scope": "resource"
+          },
           "kaijuNC.format.softTabSize": {
             "type": "integer",
             "default": 4,
             "minimum": 1,
             "maximum": 16,
-            "description": "Number of leading spaces KAIJU Reconstructor treats as one intentional soft-tab indentation unit."
-          ,
-            "scope": "resource"}
+            "description": "Number of leading spaces KAIJU Reconstructor treats as one intentional soft-tab indentation unit.",
+            "scope": "resource"
+          }
         }
       },
       {
@@ -601,9 +610,9 @@
           "kaijuNC.alias.caseSensitive": {
             "type": "boolean",
             "default": false,
-            "description": "Match KAIJU Alias macro names case-sensitively when toggling aliases. Disabled by default so #PART_OD can still toggle back to #100."
-          ,
-            "scope": "resource"}
+            "description": "Match KAIJU Alias macro names case-sensitively when toggling aliases. Disabled by default so #PART_OD can still toggle back to #100.",
+            "scope": "resource"
+          }
         }
       },
       {
@@ -614,15 +623,15 @@
             "default": 0.3,
             "minimum": 0.15,
             "maximum": 0.5,
-            "description": "Target width fraction for the KAIJU Orphan Killer side editor group when VS Code has a simple two-column layout."
-          ,
-            "scope": "resource"},
+            "description": "Target width fraction for the KAIJU Orphan Killer side editor group when VS Code has a simple two-column layout.",
+            "scope": "resource"
+          },
           "kaijuNC.orphanKiller.ignoredMacros": {
             "type": "string",
             "default": "1001-",
-            "description": "Comma-separated macro numbers or ranges ignored by KAIJU Orphan Killer, such as 100, 123, 3000-4000, or 1001- for all macros above #1000. Clear this setting to inspect every numeric macro."
-          ,
-            "scope": "resource"}
+            "description": "Comma-separated macro numbers or ranges ignored by KAIJU Orphan Killer, such as 100, 123, 3000-4000, or 1001- for all macros above #1000. Clear this setting to inspect every numeric macro.",
+            "scope": "resource"
+          }
         }
       },
       {
@@ -632,9 +641,9 @@
             "type": "number",
             "default": 1e-7,
             "minimum": 0,
-            "description": "Numeric tolerance used by KAIJU Decomposition when evaluating macro comparisons such as EQ, NE, GT, GE, LT, and LE."
-          ,
-            "scope": "resource"}
+            "description": "Numeric tolerance used by KAIJU Decomposition when evaluating macro comparisons such as EQ, NE, GT, GE, LT, and LE.",
+            "scope": "resource"
+          }
         }
       },
       {
@@ -645,24 +654,24 @@
             "default": 350,
             "minimum": 50,
             "maximum": 5000,
-            "description": "How long KAIJU waits after an edit before refreshing the passive execution trace."
-          ,
-            "scope": "resource"},
+            "description": "How long KAIJU waits after an edit before refreshing the passive execution trace.",
+            "scope": "resource"
+          },
           "kaijuNC.trace.maxExecutionSteps": {
             "type": "integer",
             "default": 1000000,
             "minimum": 1,
             "maximum": 10000000,
-            "description": "Maximum execution steps for KAIJU Trace, Decomposition, Vision, Chronoblade, and Macro Hunter before a safety stop. One step is one executed line, so a 100,000-line program needs at least 100,000 steps. Loops that can never end are stopped early, whatever this limit is."
-          ,
-            "scope": "resource"},
+            "description": "Maximum execution steps for KAIJU Trace, Decomposition, Vision, Chronoblade, and Macro Hunter before a safety stop. One step is one executed line, so a 100,000-line program needs at least 100,000 steps. Loops that can never end are stopped early, whatever this limit is.",
+            "scope": "resource"
+          },
           "kaijuNC.trace.comparisonTolerance": {
             "type": "number",
             "default": 1e-7,
             "minimum": 0,
-            "description": "Numeric tolerance used by KAIJU Trace when evaluating macro comparisons."
-          ,
-            "scope": "resource"}
+            "description": "Numeric tolerance used by KAIJU Trace when evaluating macro comparisons.",
+            "scope": "resource"
+          }
         }
       },
       {
@@ -671,61 +680,61 @@
           "kaijuNC.warpaint.enabled": {
             "type": "boolean",
             "default": true,
-            "description": "Enable KAIJU Warpaint section coloring for G-code files."
-          ,
-            "scope": "resource"},
+            "description": "Enable KAIJU Warpaint section coloring for G-code files.",
+            "scope": "resource"
+          },
           "kaijuNC.warpaint.markerCompositor.enabled": {
             "type": "boolean",
             "default": true,
-            "description": "Use KAIJU Warpaint as the central gutter marker renderer for active tools and Warpaint sections."
-          ,
-            "scope": "resource"},
+            "description": "Use KAIJU Warpaint as the central gutter marker renderer for active tools and Warpaint sections.",
+            "scope": "resource"
+          },
           "kaijuNC.warpaint.marker.maxSections": {
             "type": "integer",
             "default": 2,
             "minimum": 0,
             "maximum": 2,
-            "description": "Maximum number of overlapping KAIJU Warpaint sections shown in the gutter marker."
-          ,
-            "scope": "resource"},
+            "description": "Maximum number of overlapping KAIJU Warpaint sections shown in the gutter marker.",
+            "scope": "resource"
+          },
           "kaijuNC.warpaint.marker.sectionStripeWidth": {
             "type": "number",
             "default": 2,
             "minimum": 1,
             "maximum": 12,
-            "description": "Width in pixels for each KAIJU Warpaint section stripe in composited gutter markers."
-          ,
-            "scope": "resource"},
+            "description": "Width in pixels for each KAIJU Warpaint section stripe in composited gutter markers.",
+            "scope": "resource"
+          },
           "kaijuNC.warpaint.marker.toolGap": {
             "type": "number",
             "default": 2,
             "minimum": 0,
             "maximum": 8,
-            "description": "Gap in pixels between the active-tool stripe and the first KAIJU Warpaint stripe in composited gutter markers."
-          ,
-            "scope": "resource"},
+            "description": "Gap in pixels between the active-tool stripe and the first KAIJU Warpaint stripe in composited gutter markers.",
+            "scope": "resource"
+          },
           "kaijuNC.warpaint.marker.verticalOverflow": {
             "type": "number",
             "default": 1,
             "minimum": 0,
             "maximum": 4,
-            "description": "Extra vertical bleed in pixels for composited gutter markers to reduce visible gaps between painted lines."
-          ,
-            "scope": "resource"},
+            "description": "Extra vertical bleed in pixels for composited gutter markers to reduce visible gaps between painted lines.",
+            "scope": "resource"
+          },
           "kaijuNC.warpaint.backgroundIntensity": {
             "type": "number",
             "default": 0.05,
             "minimum": 0,
             "maximum": 0.5,
-            "description": "Opacity used for KAIJU Warpaint background tinting. Lower values keep the editor softer."
-          ,
-            "scope": "resource"},
+            "description": "Opacity used for KAIJU Warpaint background tinting. Lower values keep the editor softer.",
+            "scope": "resource"
+          },
           "kaijuNC.warpaint.overviewRuler.enabled": {
             "type": "boolean",
             "default": true,
-            "description": "Show KAIJU Warpaint section colors in the editor overview ruler."
-          ,
-            "scope": "resource"}
+            "description": "Show KAIJU Warpaint section colors in the editor overview ruler.",
+            "scope": "resource"
+          }
         }
       },
       {
@@ -736,23 +745,23 @@
             "default": 3,
             "minimum": 0,
             "maximum": 9,
-            "description": "Minimum decimal places shown in human-facing KAIJU numeric readouts."
-          ,
-            "scope": "resource"},
+            "description": "Minimum decimal places shown in human-facing KAIJU numeric readouts.",
+            "scope": "resource"
+          },
           "kaijuNC.display.maximumDecimalPlaces": {
             "type": "integer",
             "default": 3,
             "minimum": 0,
             "maximum": 9,
-            "description": "Maximum decimal places shown in human-facing KAIJU numeric readouts. Set this above the minimum to allow extra precision in display text."
-          ,
-            "scope": "resource"},
+            "description": "Maximum decimal places shown in human-facing KAIJU numeric readouts. Set this above the minimum to allow extra precision in display text.",
+            "scope": "resource"
+          },
           "kaijuNC.display.statusBarModeColors": {
             "type": "boolean",
             "default": true,
-            "description": "Color the right-side KAIJU machine-mode and alias-mode status bar indicators."
-          ,
-            "scope": "resource"}
+            "description": "Color the right-side KAIJU machine-mode and alias-mode status bar indicators.",
+            "scope": "resource"
+          }
         }
       },
       {
@@ -761,42 +770,42 @@
           "kaijuNC.sense.enabled": {
             "type": "boolean",
             "default": true,
-            "description": "Enable KAIJU Sense motion hovers on G0, G1, G2, and G3 moves."
-          ,
-            "scope": "resource"},
+            "description": "Enable KAIJU Sense motion hovers on G0, G1, G2, and G3 moves.",
+            "scope": "resource"
+          },
           "kaijuNC.sense.labelReferences.enabled": {
             "type": "boolean",
             "default": true,
-            "description": "Show inline reference markers after N labels targeted by GOTO statements."
-          ,
-            "scope": "resource"},
+            "description": "Show inline reference markers after N labels targeted by GOTO statements.",
+            "scope": "resource"
+          },
           "kaijuNC.sense.statusBarVerbose": {
             "type": "boolean",
             "default": true,
-            "description": "Show verbose labels in the left-side KAIJU Sense cursor-state status bar, such as G00 (Rapid), instead of only modal codes. This does not affect the right-side machine-mode indicator."
-          ,
-            "scope": "resource"},
+            "description": "Show verbose labels in the left-side KAIJU Sense cursor-state status bar, such as G00 (Rapid), instead of only modal codes. This does not affect the right-side machine-mode indicator.",
+            "scope": "resource"
+          },
           "kaijuNC.sense.statusBarSyntaxColors": {
             "type": "boolean",
             "default": true,
-            "description": "Color the left-side KAIJU Sense cursor-state status bar codes with colors matching KAIJU.NC syntax highlighting. VS Code applies this by splitting the readout into adjacent status bar items."
-          ,
-            "scope": "resource"},
+            "description": "Color the left-side KAIJU Sense cursor-state status bar codes with colors matching KAIJU.NC syntax highlighting. VS Code applies this by splitting the readout into adjacent status bar items.",
+            "scope": "resource"
+          },
           "kaijuNC.sense.modalNames": {
             "type": "object",
             "default": {},
             "additionalProperties": {
               "type": "string"
             },
-            "description": "Optional custom names for modal codes in the verbose KAIJU Sense status bar. Add code-to-name pairs in Settings JSON, for example { \"G00\": \"Positioning\", \"M03\": \"Main spindle forward\", \"G50\": \"Chuck speed cap\" }. G0/G00 and M3/M03 are treated as the same code; G50 applies to G50 S speed-limit entries."
-          ,
-            "scope": "resource"},
+            "description": "Optional custom names for modal codes in the verbose KAIJU Sense status bar. Add code-to-name pairs in Settings JSON, for example { \"G00\": \"Positioning\", \"M03\": \"Main spindle forward\", \"G50\": \"Chuck speed cap\" }. G0/G00 and M3/M03 are treated as the same code; G50 applies to G50 S speed-limit entries.",
+            "scope": "resource"
+          },
           "kaijuNC.sense.syntaxColoredHoverValues": {
             "type": "boolean",
             "default": true,
-            "description": "Colour the values in KAIJU Sense tooltips like the same words in the editor, so X, Y, Z, F and S are easy to tell apart. Off keeps the layout without those colours."
-          ,
-            "scope": "resource"},
+            "description": "Colour the values in KAIJU Sense tooltips like the same words in the editor, so X, Y, Z, F and S are easy to tell apart. Off keeps the layout without those colours.",
+            "scope": "resource"
+          },
           "kaijuNC.sense.xAxisMode": {
             "type": "string",
             "enum": [
@@ -804,9 +813,9 @@
               "radius"
             ],
             "default": "diameter",
-            "description": "How KAIJU Sense interprets X-axis values. Diameter mode uses X for CSS diameter and half-X for physical X travel."
-          ,
-            "scope": "resource"},
+            "description": "How KAIJU Sense interprets X-axis values. Diameter mode uses X for CSS diameter and half-X for physical X travel.",
+            "scope": "resource"
+          },
           "kaijuNC.sense.cssSurfaceSpeedUnit": {
             "type": "string",
             "enum": [
@@ -814,24 +823,24 @@
               "sfm"
             ],
             "default": "mPerMin",
-            "description": "Unit used by KAIJU Sense for G96 constant surface speed calculations."
-          ,
-            "scope": "resource"},
+            "description": "Unit used by KAIJU Sense for G96 constant surface speed calculations.",
+            "scope": "resource"
+          },
           "kaijuNC.sense.samples": {
             "type": "integer",
             "default": 96,
             "minimum": 12,
             "maximum": 500,
-            "description": "Number of samples used for KAIJU Sense path and CSS/RPM-limit estimates."
-          ,
-            "scope": "resource"},
+            "description": "Number of samples used for KAIJU Sense path and CSS/RPM-limit estimates.",
+            "scope": "resource"
+          },
           "kaijuNC.sense.rapidRate": {
             "type": "number",
             "default": 10000,
             "minimum": 0,
-            "description": "Default G0 rapid rate used by KAIJU Sense hovers, in program units per minute."
-          ,
-            "scope": "resource"}
+            "description": "Default G0 rapid rate used by KAIJU Sense hovers, in program units per minute.",
+            "scope": "resource"
+          }
         }
       },
       {
@@ -849,9 +858,9 @@
               "zy"
             ],
             "default": "auto",
-            "description": "2D plane used by KAIJU Vision. Auto uses the configured default plane for the current machine profile."
-          ,
-            "scope": "resource"},
+            "description": "2D plane used by KAIJU Vision. Auto uses the configured default plane for the current machine profile.",
+            "scope": "resource"
+          },
           "kaijuNC.vision.defaultPlaneMill": {
             "type": "string",
             "enum": [
@@ -863,9 +872,9 @@
               "zy"
             ],
             "default": "xy",
-            "description": "Default KAIJU Vision plane for the Mill machine profile when Vision plane is Auto."
-          ,
-            "scope": "resource"},
+            "description": "Default KAIJU Vision plane for the Mill machine profile when Vision plane is Auto.",
+            "scope": "resource"
+          },
           "kaijuNC.vision.defaultPlaneLatheRadius": {
             "type": "string",
             "enum": [
@@ -877,9 +886,9 @@
               "zy"
             ],
             "default": "zx",
-            "description": "Default KAIJU Vision plane for the Lathe (Radius) machine profile when Vision plane is Auto."
-          ,
-            "scope": "resource"},
+            "description": "Default KAIJU Vision plane for the Lathe (Radius) machine profile when Vision plane is Auto.",
+            "scope": "resource"
+          },
           "kaijuNC.vision.defaultPlaneLatheDiameter": {
             "type": "string",
             "enum": [
@@ -891,9 +900,9 @@
               "zy"
             ],
             "default": "zx",
-            "description": "Default KAIJU Vision plane for the Lathe (Diameter) machine profile when Vision plane is Auto."
-          ,
-            "scope": "resource"},
+            "description": "Default KAIJU Vision plane for the Lathe (Diameter) machine profile when Vision plane is Auto.",
+            "scope": "resource"
+          },
           "kaijuNC.vision.xAxisMode": {
             "type": "string",
             "enum": [
@@ -901,9 +910,9 @@
               "radius"
             ],
             "default": "diameter",
-            "description": "How KAIJU Vision interprets X-axis values. Diameter mode uses half-X for physical X arc and distance calculations."
-          ,
-            "scope": "resource"},
+            "description": "How KAIJU Vision interprets X-axis values. Diameter mode uses half-X for physical X arc and distance calculations.",
+            "scope": "resource"
+          },
           "kaijuNC.vision.xyOrientation": {
             "type": "string",
             "enum": [
@@ -917,9 +926,9 @@
               "yLeftXDown"
             ],
             "default": "xRightYUp",
-            "description": "Controls how KAIJU Vision orients the X-Y plane."
-          ,
-            "scope": "resource"},
+            "description": "Controls how KAIJU Vision orients the X-Y plane.",
+            "scope": "resource"
+          },
           "kaijuNC.vision.xzOrientation": {
             "type": "string",
             "enum": [
@@ -933,9 +942,9 @@
               "xLeftZDown"
             ],
             "default": "zRightXUp",
-            "description": "Controls how KAIJU Vision orients the X-Z plane."
-          ,
-            "scope": "resource"},
+            "description": "Controls how KAIJU Vision orients the X-Z plane.",
+            "scope": "resource"
+          },
           "kaijuNC.vision.zyOrientation": {
             "type": "string",
             "enum": [
@@ -949,9 +958,9 @@
               "yLeftZDown"
             ],
             "default": "zRightYUp",
-            "description": "Controls how KAIJU Vision orients the Z-Y plane."
-          ,
-            "scope": "resource"},
+            "description": "Controls how KAIJU Vision orients the Z-Y plane.",
+            "scope": "resource"
+          },
           "kaijuNC.vision.cssSurfaceSpeedUnit": {
             "type": "string",
             "enum": [
@@ -959,125 +968,125 @@
               "sfm"
             ],
             "default": "mPerMin",
-            "description": "Unit used by KAIJU Vision for G96 constant surface speed calculations."
-          ,
-            "scope": "resource"},
+            "description": "Unit used by KAIJU Vision for G96 constant surface speed calculations.",
+            "scope": "resource"
+          },
           "kaijuNC.vision.samples": {
             "type": "integer",
             "default": 96,
             "minimum": 12,
             "maximum": 500,
-            "description": "Number of samples used by KAIJU Vision for arc path drawing."
-          ,
-            "scope": "resource"},
+            "description": "Number of samples used by KAIJU Vision for arc path drawing.",
+            "scope": "resource"
+          },
           "kaijuNC.vision.compactPanelWidth": {
             "type": "number",
             "default": 0.55,
             "minimum": 0.25,
             "maximum": 0.8,
-            "description": "Target width fraction for the KAIJU Vision side editor group when VS Code has a simple two-column layout."
-          ,
-            "scope": "resource"},
+            "description": "Target width fraction for the KAIJU Vision side editor group when VS Code has a simple two-column layout.",
+            "scope": "resource"
+          },
           "kaijuNC.vision.zoomStep": {
             "type": "number",
             "default": 1.75,
             "minimum": 1.01,
             "maximum": 5,
-            "description": "Multiplier used by KAIJU Vision zoom buttons. The default is three times larger than the previous button step."
-          ,
-            "scope": "resource"},
+            "description": "Multiplier used by KAIJU Vision zoom buttons. The default is three times larger than the previous button step.",
+            "scope": "resource"
+          },
           "kaijuNC.vision.wheelZoomStep": {
             "type": "number",
             "default": 1.36,
             "minimum": 1.01,
             "maximum": 5,
-            "description": "Multiplier used by KAIJU Vision mouse-wheel zoom. The default is three times larger than the previous wheel step."
-          ,
-            "scope": "resource"},
+            "description": "Multiplier used by KAIJU Vision mouse-wheel zoom. The default is three times larger than the previous wheel step.",
+            "scope": "resource"
+          },
           "kaijuNC.vision.lineThickness": {
             "type": "number",
             "default": 1,
             "minimum": 0.1,
             "maximum": 5,
-            "description": "Scale factor for KAIJU Vision path line thickness."
-          ,
-            "scope": "resource"},
+            "description": "Scale factor for KAIJU Vision path line thickness.",
+            "scope": "resource"
+          },
           "kaijuNC.vision.arrowSize": {
             "type": "number",
             "default": 1,
             "minimum": 0.1,
             "maximum": 5,
-            "description": "Scale factor for KAIJU Vision path direction arrow size."
-          ,
-            "scope": "resource"},
+            "description": "Scale factor for KAIJU Vision path direction arrow size.",
+            "scope": "resource"
+          },
           "kaijuNC.vision.endpointSize": {
             "type": "number",
             "default": 4,
             "minimum": 1,
             "maximum": 24,
-            "description": "Endpoint marker radius in KAIJU Vision, in screen pixels."
-          ,
-            "scope": "resource"},
+            "description": "Endpoint marker radius in KAIJU Vision, in screen pixels.",
+            "scope": "resource"
+          },
           "kaijuNC.vision.mergedSemanticEndpointScale": {
             "type": "number",
             "default": 1.5,
             "minimum": 1,
             "maximum": 4,
-            "description": "Scale multiplier for KAIJU Vision merged endpoint markers that contain multiple semantic colors."
-          ,
-            "scope": "resource"},
+            "description": "Scale multiplier for KAIJU Vision merged endpoint markers that contain multiple semantic colors.",
+            "scope": "resource"
+          },
           "kaijuNC.vision.startPointSize": {
             "type": "number",
             "default": 4,
             "minimum": 1,
             "maximum": 24,
-            "description": "Start-point marker radius in KAIJU Vision, in screen pixels."
-          ,
-            "scope": "resource"},
+            "description": "Start-point marker radius in KAIJU Vision, in screen pixels.",
+            "scope": "resource"
+          },
           "kaijuNC.vision.labelFontSize": {
             "type": "number",
             "default": 11,
             "minimum": 5,
             "maximum": 32,
-            "description": "Endpoint and start label font size in KAIJU Vision, in screen pixels."
-          ,
-            "scope": "resource"},
+            "description": "Endpoint and start label font size in KAIJU Vision, in screen pixels.",
+            "scope": "resource"
+          },
           "kaijuNC.vision.labelOffset": {
             "type": "number",
             "default": 5,
             "minimum": 0,
             "maximum": 80,
-            "description": "Distance between KAIJU Vision point markers and their labels, in screen pixels."
-          ,
-            "scope": "resource"},
+            "description": "Distance between KAIJU Vision point markers and their labels, in screen pixels.",
+            "scope": "resource"
+          },
           "kaijuNC.vision.trimLabelTrailingZeros": {
             "type": "boolean",
             "default": true,
-            "description": "Trim insignificant trailing zeros from visible KAIJU Vision coordinate labels. Hover details keep the configured display precision."
-          ,
-            "scope": "resource"},
+            "description": "Trim insignificant trailing zeros from visible KAIJU Vision coordinate labels. Hover details keep the configured display precision.",
+            "scope": "resource"
+          },
           "kaijuNC.vision.playbackMacroSignificantFiguresOnly": {
             "type": "boolean",
             "default": false,
-            "description": "In KAIJU Vision playback's Macro values panel, trim insignificant trailing zeros. When off, values use three decimal places unless their executed assignment explicitly specifies more, up to six."
-          ,
-            "scope": "resource"},
+            "description": "In KAIJU Vision playback's Macro values panel, trim insignificant trailing zeros. When off, values use three decimal places unless their executed assignment explicitly specifies more, up to six.",
+            "scope": "resource"
+          },
           "kaijuNC.vision.pointMergeDistance": {
             "type": "number",
             "default": 20,
             "minimum": 0,
             "maximum": 80,
-            "description": "Screen-pixel distance used by KAIJU Vision to merge endpoint and tool-change markers into one visual point. Use 0 for exact-coordinate merging only; zooming in can split near-overlapping points."
-          ,
-            "scope": "resource"},
+            "description": "Screen-pixel distance used by KAIJU Vision to merge endpoint and tool-change markers into one visual point. Use 0 for exact-coordinate merging only; zooming in can split near-overlapping points.",
+            "scope": "resource"
+          },
           "kaijuNC.vision.labelCacheMB": {
             "type": "number",
             "default": 128,
             "minimum": 0,
             "maximum": 512,
-            "description": "Approximate memory limit for KAIJU Vision merged-label zoom cache, in MB. Use 0 to disable label caching."
-          ,
-            "scope": "resource"},
+            "description": "Approximate memory limit for KAIJU Vision merged-label zoom cache, in MB. Use 0 to disable label caching.",
+            "scope": "resource"
+          },
           "kaijuNC.vision.renderer": {
             "type": "string",
             "enum": [
@@ -1086,38 +1095,39 @@
             ],
             "default": "webgl",
             "description": "Renderer used for KAIJU Vision motion paths. WebGL retains path geometry for responsive panning and playback; Canvas remains available as a compatibility fallback.",
-            "scope": "resource"},
+            "scope": "resource"
+          },
           "kaijuNC.vision.compassSize": {
             "type": "number",
             "default": 78,
             "minimum": 24,
             "maximum": 220,
-            "description": "KAIJU Vision compass size in screen pixels."
-          ,
-            "scope": "resource"},
+            "description": "KAIJU Vision compass size in screen pixels.",
+            "scope": "resource"
+          },
           "kaijuNC.vision.compassOffsetX": {
             "type": "number",
             "default": 14,
             "minimum": 0,
             "maximum": 240,
-            "description": "KAIJU Vision compass horizontal offset from the left edge, in screen pixels."
-          ,
-            "scope": "resource"},
+            "description": "KAIJU Vision compass horizontal offset from the left edge, in screen pixels.",
+            "scope": "resource"
+          },
           "kaijuNC.vision.compassOffsetY": {
             "type": "number",
             "default": 14,
             "minimum": 0,
             "maximum": 240,
-            "description": "KAIJU Vision compass vertical offset from the top edge, in screen pixels."
-          ,
-            "scope": "resource"},
+            "description": "KAIJU Vision compass vertical offset from the top edge, in screen pixels.",
+            "scope": "resource"
+          },
           "kaijuNC.vision.rapidRate": {
             "type": "number",
             "default": 10000,
             "minimum": 0,
-            "description": "Default G0 rapid rate used by KAIJU Vision timing context, in program units per minute."
-          ,
-            "scope": "resource"}
+            "description": "Default G0 rapid rate used by KAIJU Vision timing context, in program units per minute.",
+            "scope": "resource"
+          }
         }
       },
       {
@@ -1171,11 +1181,27 @@
                 "bindings": {
                   "type": "object",
                   "description": "This machine's own codes, as differences from its built-in codes. Edit them on the machine page's Controls and Cycles tabs.",
-                  "properties": { "mill": { "type": "object" }, "lathe": { "type": "object" } }
+                  "properties": {
+                    "mill": {
+                      "type": "object"
+                    },
+                    "lathe": {
+                      "type": "object"
+                    }
+                  }
                 },
-                "rapidRate": { "type": "number", "minimum": 0 },
-                "toolChangeSeconds": { "type": "number", "minimum": 0 },
-                "extraStationSeconds": { "type": "number", "minimum": 0 },
+                "rapidRate": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "toolChangeSeconds": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "extraStationSeconds": {
+                  "type": "number",
+                  "minimum": 0
+                },
                 "cAxisCoordinates": {
                   "type": "string",
                   "enum": [
@@ -1193,6 +1219,14 @@
                 "requiresPercentDelimiters": {
                   "type": "boolean",
                   "default": false
+                },
+                "toolChangeZ": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "default": null,
+                  "description": "Lowest work Z for a tool change, in program units. Null means not checked."
                 },
                 "turretStationCount": {
                   "type": "integer",
@@ -1244,12 +1278,25 @@
                 },
                 "workReferenceShift": {
                   "type": "object",
-                  "default": { "x": 0, "y": 0, "z": 0 },
+                  "default": {
+                    "x": 0,
+                    "y": 0,
+                    "z": 0
+                  },
                   "description": "Signed X/Y/Z shift in machine units for the shared touch-off reference used by G54 through G59.",
                   "properties": {
-                    "x": { "type": "number", "default": 0 },
-                    "y": { "type": "number", "default": 0 },
-                    "z": { "type": "number", "default": 0 }
+                    "x": {
+                      "type": "number",
+                      "default": 0
+                    },
+                    "y": {
+                      "type": "number",
+                      "default": 0
+                    },
+                    "z": {
+                      "type": "number",
+                      "default": 0
+                    }
                   },
                   "additionalProperties": false
                 },
@@ -1395,9 +1442,9 @@
           "kaijuNC.gCodeDialect.defaultProfile": {
             "type": "string",
             "default": "fanucIso",
-            "description": "The G-code bindings KAIJU uses while the current machine is Generic Machine: fanucIso for FANUC / ISO or dmgMori for DMG MORI. Your own machines carry their own bindings."
-          ,
-            "scope": "resource"}
+            "description": "The G-code bindings KAIJU uses while the current machine is Generic Machine: fanucIso for FANUC / ISO or dmgMori for DMG MORI. Your own machines carry their own bindings.",
+            "scope": "resource"
+          }
         }
       },
       {
@@ -1412,9 +1459,9 @@
               "latheDiameter"
             ],
             "default": "auto",
-            "description": "Automatic mode conservatively infers Mill or Lathe from unassigned program code, otherwise retaining the Lathe (Diameter) fallback. Choose a specific mode to override detection. Mill uses radius X and feed-per-minute defaults; lathe modes use feed-per-rev defaults."
-          ,
-            "scope": "resource"},
+            "description": "Automatic mode conservatively infers Mill or Lathe from unassigned program code, otherwise retaining the Lathe (Diameter) fallback. Choose a specific mode to override detection. Mill uses radius X and feed-per-minute defaults; lathe modes use feed-per-rev defaults.",
+            "scope": "resource"
+          },
           "kaijuNC.chronoblade.xAxisMode": {
             "type": "string",
             "enum": [
@@ -1422,9 +1469,9 @@
               "radius"
             ],
             "default": "diameter",
-            "description": "Legacy compatibility setting. KAIJU Machine Mode now determines X-axis interpretation: Mill and Lathe Radius use radius X; Lathe Diameter halves X for physical travel."
-          ,
-            "scope": "resource"},
+            "description": "Legacy compatibility setting. KAIJU Machine Mode now determines X-axis interpretation: Mill and Lathe Radius use radius X; Lathe Diameter halves X for physical travel.",
+            "scope": "resource"
+          },
           "kaijuNC.chronoblade.cssSurfaceSpeedUnit": {
             "type": "string",
             "enum": [
@@ -1432,37 +1479,37 @@
               "sfm"
             ],
             "default": "mPerMin",
-            "description": "Unit used for G96 constant surface speed calculations."
-          ,
-            "scope": "resource"},
+            "description": "Unit used for G96 constant surface speed calculations.",
+            "scope": "resource"
+          },
           "kaijuNC.chronoblade.samples": {
             "type": "integer",
             "default": 96,
             "minimum": 12,
             "maximum": 500,
-            "description": "Number of samples used for KAIJU Chronoblade path and CSS/RPM-limit estimates."
-          ,
-            "scope": "resource"},
+            "description": "Number of samples used for KAIJU Chronoblade path and CSS/RPM-limit estimates.",
+            "scope": "resource"
+          },
           "kaijuNC.chronoblade.compactPanelWidth": {
             "type": "number",
             "default": 0.45,
             "minimum": 0.2,
             "maximum": 0.7,
-            "description": "Target width fraction for the KAIJU Chronoblade side editor group when VS Code has a simple two-column layout."
-          ,
-            "scope": "resource"},
+            "description": "Target width fraction for the KAIJU Chronoblade side editor group when VS Code has a simple two-column layout.",
+            "scope": "resource"
+          },
           "kaijuNC.chronoblade.significantFiguresOnly": {
             "type": "boolean",
             "default": false,
-            "description": "Show Chronoblade report values without insignificant trailing fractional zeros, while retaining a decimal point."
-          ,
-            "scope": "resource"},
+            "description": "Show Chronoblade report values without insignificant trailing fractional zeros, while retaining a decimal point.",
+            "scope": "resource"
+          },
           "kaijuNC.chronoblade.hideZeroTimeLabels": {
             "type": "boolean",
             "default": true,
-            "description": "Hide Chronoblade N-label sections whose total estimated time is zero when the report opens."
-          ,
-            "scope": "resource"}
+            "description": "Hide Chronoblade N-label sections whose total estimated time is zero when the report opens.",
+            "scope": "resource"
+          }
         }
       }
     ],
@@ -1541,6 +1588,14 @@
       {
         "command": "kaijuNC.quickToggle.blockDeleteOff",
         "title": "Block Delete: Off"
+      },
+      {
+        "command": "kaijuNC.quickToggle.toolChangeZOn",
+        "title": "Tool Change Z Alerts: On"
+      },
+      {
+        "command": "kaijuNC.quickToggle.toolChangeZOff",
+        "title": "Tool Change Z Alerts: Off"
       },
       {
         "command": "kaijuNC.quickToggle.orphanAlertsOn",
@@ -1809,6 +1864,16 @@
           "command": "kaijuNC.quickToggle.sequenceNumberOrderOff",
           "when": "editorLangId == gcode && !kaijuNC.quickToggle.sequenceNumberOrderEnabled",
           "group": "navigation@1"
+        },
+        {
+          "command": "kaijuNC.quickToggle.toolChangeZOn",
+          "when": "editorLangId == gcode && kaijuNC.quickToggle.toolChangeZEnabled",
+          "group": "navigation@4"
+        },
+        {
+          "command": "kaijuNC.quickToggle.toolChangeZOff",
+          "when": "editorLangId == gcode && !kaijuNC.quickToggle.toolChangeZEnabled",
+          "group": "navigation@4"
         }
       ],
       "kaijuNC.machineModeMenu": [

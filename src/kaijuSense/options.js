@@ -2,6 +2,8 @@
 // defaults. Keep UI rendering, hovers, status bars, and modal interpretation out
 // of this file.
 const vscode = require("vscode");
+const { getHumanFormatOptions } = require("../MetaHumanFormat");
+const { getSettingDefault } = require("../MetaSettingDefaults");
 const {
 	getMachineModeForDocument
 } = require("../MetaMachineMode");
@@ -9,15 +11,14 @@ const {
 function getSenseOptions(document) {
 	const senseConfig = vscode.workspace.getConfiguration("kaijuNC.sense", document.uri);
 	const chronobladeConfig = vscode.workspace.getConfiguration("kaijuNC.chronoblade", document.uri);
-	const displayConfig = vscode.workspace.getConfiguration("kaijuNC.display", document.uri);
 	const machineMode = getMachineModeForDocument(document);
 	const profile = machineMode.profile;
 
 	return {
 		enabled: senseConfig.get("enabled", chronobladeConfig.get("enabled", true)),
-		statusVerbose: senseConfig.get("statusBarVerbose", true),
-		statusSyntaxColors: senseConfig.get("statusBarSyntaxColors", false),
-		modalNames: getModalNames(senseConfig.get("modalNames", {})),
+		statusVerbose: senseConfig.get("statusBarVerbose", getSettingDefault("kaijuNC.sense.statusBarVerbose")),
+		statusSyntaxColors: senseConfig.get("statusBarSyntaxColors", getSettingDefault("kaijuNC.sense.statusBarSyntaxColors")),
+		modalNames: getModalNames(senseConfig.get("modalNames", getSettingDefault("kaijuNC.sense.modalNames"))),
 		syntaxColoredHoverValues: areHoverValuesColored(document),
 		machineMode: profile.id,
 		gCodeDialectId: machineMode.gCodeDialectId,
@@ -25,19 +26,16 @@ function getSenseOptions(document) {
 		xAxisMode: machineMode.xAxisMode,
 		cAxisCoordinates: machineMode.machineSettings && machineMode.machineSettings.cAxisCoordinates,
 		cAxisResetOnDisable: machineMode.machineSettings && machineMode.machineSettings.cAxisResetOnDisable,
-		cssSurfaceSpeedUnit: senseConfig.get("cssSurfaceSpeedUnit", chronobladeConfig.get("cssSurfaceSpeedUnit", "mPerMin")),
-		samples: clampNumber(senseConfig.get("samples", chronobladeConfig.get("samples", 96)), 12, 500),
+		cssSurfaceSpeedUnit: senseConfig.get("cssSurfaceSpeedUnit", chronobladeConfig.get("cssSurfaceSpeedUnit", getSettingDefault("kaijuNC.chronoblade.cssSurfaceSpeedUnit"))),
+		samples: clampNumber(senseConfig.get("samples", chronobladeConfig.get("samples", getSettingDefault("kaijuNC.chronoblade.samples"))), 12, 500),
 		rapidRate: machineMode.machineSettings ? machineMode.machineSettings.rapidRate : clampNumber(senseConfig.get("rapidRate", machineMode.machineProfile.rapidRate), 0, Number.POSITIVE_INFINITY),
 		...machineMode.motionOptions,
-		humanFormat: {
-			minimumDecimalPlaces: clampNumber(displayConfig.get("minimumDecimalPlaces", 3), 0, 9),
-			maximumDecimalPlaces: clampNumber(displayConfig.get("maximumDecimalPlaces", 3), 0, 9)
-		}
+		humanFormat: getHumanFormatOptions(document)
 	};
 }
 
 function areHoverValuesColored(document) {
-	return vscode.workspace.getConfiguration("kaijuNC.sense", document.uri).get("syntaxColoredHoverValues", true);
+	return vscode.workspace.getConfiguration("kaijuNC.sense", document.uri).get("syntaxColoredHoverValues", getSettingDefault("kaijuNC.sense.syntaxColoredHoverValues"));
 }
 
 function getModalNames(value) {

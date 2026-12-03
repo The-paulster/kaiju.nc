@@ -54,6 +54,7 @@ flowchart TD
 	sense --> senseStatus[kaijuSense/statusBar.js]
 	sense --> senseFork[kaijuSense/fork.js]
 	sense --> senseMacroHistory[kaijuSense/macroHistory.js]
+	sense --> senseOccurrence
 	senseMacro --> text[MetaTextRanges.js]
 	senseMacro --> macro[MetaMacroEngine.js]
 	senseTool --> tool[MetaToolModel.js]
@@ -74,8 +75,11 @@ flowchart TD
 	senseMacro --> senseOptions
 	senseMacro --> senseHoverCard
 	senseMacro --> trace
+	senseMacro --> motion
+	senseMacro --> senseOccurrence
 	senseLabels --> senseOptions
 	senseLabels --> senseHoverCard
+	senseHoverCard --> senseOccurrence
 	senseStatus --> senseHoverCard
 	senseFork --> text
 	senseMacroHistory --> trace
@@ -90,8 +94,10 @@ flowchart TD
 	alert --> orphanOptions[kaijuOrphanKiller/options.js]
 	alert --> alertState[kaijuAlert/state.js]
 	alertOptions --> alertState
+	alertOptions --> motion
 	quickToggles --> alertOptions
 	quickToggles --> alertState
+	quickToggles --> machine
 
 	alias --> text
 	alias --> aliasOptions[kaijuAlias/options.js]
@@ -200,6 +206,31 @@ flowchart TD
 	manualBoring --> cycleCommon
 	dwellBoring --> cycleCommon
 
+	%% shared defaults, palette and display format
+	alertOptions --> settingDefaults[MetaSettingDefaults.js]
+	aliasOptions --> settingDefaults
+	chronobladeOptions --> settingDefaults
+	chronobladeOptions --> humanFormat
+	machineFeature --> settingDefaults
+	orphanOptions --> settingDefaults
+	reconFormatter --> settingDefaults
+	senseLabels --> settingDefaults
+	senseOptions --> settingDefaults
+	senseOptions --> humanFormat
+	settingsPage --> palette[MetaPalette.js]
+	visionOptions --> settingDefaults
+	visionOptions --> humanFormat
+	vision --> palette
+	chronoblade --> palette
+	senseStatus --> palette
+	warpaintOptions --> settingDefaults
+	decompositionOptions --> settingDefaults
+	machine --> settingDefaults
+	trace --> settingDefaults
+	motion --> settingDefaults
+	macroInspection --> settingDefaults
+	humanFormat --> settingDefaults
+	senseTool --> warpaintOptions
 ```
 
 ## Layered View

@@ -251,14 +251,15 @@ function updateAlertDiagnostics(document, diagnostics, updateOptions = {}) {
 // Arc and feed diagnostics for the lines a trace executes: GOTO, WHILE and the
 // branch taken, up to M30.
 function createMotionDiagnosticsCheck(document, options) {
-	if (options.profileError || !(options.warnIllegalArcs || options.warnMissingFeed || options.warnNotSimulated)) return undefined;
-	const check = createMotionCheck(document, options, { arcs: options.warnIllegalArcs, feed: options.warnMissingFeed, corners: options.warnNotSimulated });
+	if (options.profileError || !(options.warnIllegalArcs || options.warnMissingFeed || options.warnNotSimulated || options.warnToolChangeZ)) return undefined;
+	const check = createMotionCheck(document, options, { arcs: options.warnIllegalArcs, feed: options.warnMissingFeed, corners: options.warnNotSimulated, toolChanges: options.warnToolChangeZ });
 	return {
 		visitLine: check.visitLine,
 		finish: () => {
-			const { arcs, missingFeeds, corners } = check.finish();
+			const { arcs, missingFeeds, corners, lowToolChanges } = check.finish();
 			return [
 				...missingFeeds.map(makeMissingFeedWarning),
+				...lowToolChanges.map(item => makeToolChangeZWarning(item, options.toolChangeZ)),
 				...corners.map(corner => makeNotSimulatedNote(corner.lineNumber, corner.word, corner.message)),
 				...[...arcs].flatMap(([lineNumber, arc]) => makeIllegalArcWarnings(lineNumber, arc))
 			];
@@ -270,7 +271,7 @@ function createMotionDiagnosticsCheck(document, options) {
 function getMotionSignature(document) {
 	const options = getAlertOptions(document);
 	return JSON.stringify(Object.entries(options).filter(([name]) => !name.startsWith("warn")
-		|| name === "warnIllegalArcs" || name === "warnMissingFeed" || name === "warnNotSimulated"));
+		|| name === "warnIllegalArcs" || name === "warnMissingFeed" || name === "warnNotSimulated" || name === "warnToolChangeZ"));
 }
 
 function makeOrphanMacroWarnings(document) {
@@ -350,6 +351,19 @@ function makeMissingFeedWarning(item) {
 	);
 	diagnostic.source = DIAGNOSTIC_SOURCE;
 	diagnostic.code = "missingFeed";
+	return diagnostic;
+}
+
+function makeToolChangeZWarning(item, limit) {
+	const range = item.word || { start: 0, end: 1 };
+	const number = value => String(Number(value.toFixed(4)));
+	const diagnostic = new vscode.Diagnostic(
+		new vscode.Range(item.lineNumber, range.start, item.lineNumber, range.end),
+		`Tool change at Z${number(item.z)}, below this machine's lowest tool change Z of ${number(limit)}. Retract first, or change the limit on the machine page.`,
+		vscode.DiagnosticSeverity.Warning
+	);
+	diagnostic.source = DIAGNOSTIC_SOURCE;
+	diagnostic.code = "toolChangeZ";
 	return diagnostic;
 }
 

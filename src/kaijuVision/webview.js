@@ -29,6 +29,7 @@ const {
 	normalizeVisionWorkOffsets
 } = require("./options");
 
+const { AXIS_COLORS, CUT_COLOR, CYCLE_COLOR, RAPID_COLOR } = require("../MetaPalette");
 const { createReportSource } = require("../MetaReportSource");
 
 const visionSource = createReportSource();
@@ -183,7 +184,12 @@ async function showVisionPanel(editor, mode, options) {
 					await saveDocumentVisionSettings(editor.document, message.options || {});
 					const options = makeVisionOptions(editor.document, message.options || {});
 					visionState = { documentUriText: editor.document.uri.toString(), mode: visionState.mode, options };
-					if (options.live) scheduleExecutionTrace(editor.document);
+					if (options.live) {
+						// An unchanged program is not traced again, so no trace event
+						// would arrive: refresh now to catch up with edits made while off.
+						scheduleExecutionTrace(editor.document);
+						await refreshLiveVision(editor.document);
+					}
 				}
 			}
 			if (message.type === "saveVisionSettings") {
@@ -715,11 +721,11 @@ function renderVisionHtml(document, mode, options, result) {
 	<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-${nonce}';">
 	<style>
 		:root {
-			--rapid: #ff8800;
-			--cut: #ffd500;
-			--axis-x: #D65D5D;
-			--axis-y: #6A9955;
-			--axis-z: #4A90E2;
+			--rapid: ${RAPID_COLOR};
+			--cut: ${CUT_COLOR};
+			--axis-x: ${AXIS_COLORS.x};
+			--axis-y: ${AXIS_COLORS.y};
+			--axis-z: ${AXIS_COLORS.z};
 			--vision-row-height: 26px;
 		}
 
@@ -1086,23 +1092,15 @@ function renderVisionHtml(document, mode, options, result) {
 		}
 		.iso-control > * { flex-shrink: 0; }
 		.iso-control[hidden] { display: none !important; }
-		.iso-square { position: relative; width: 112px; height: 112px; margin: 0 auto; }
-		.iso-square::before {
-			content: "";
-			position: absolute;
-			inset: 28px;
-			border: 1px solid var(--vscode-descriptionForeground, #9ca3af);
-			border-radius: 2px;
-			background:
-				linear-gradient(currentColor, currentColor) center / 100% 1px no-repeat,
-				linear-gradient(currentColor, currentColor) center / 1px 100% no-repeat;
-			color: var(--vscode-panel-border, #3c3c3c);
-		}
-		.iso-square > span { position: absolute; transform: translate(-50%, -50%); font: 600 11px Consolas, monospace; pointer-events: none; }
+		.iso-cube { position: relative; width: 128px; height: 114px; margin: 0 auto; }
+		.iso-cube-lines { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+		.iso-cube-lines polygon { fill: none; stroke: var(--vscode-descriptionForeground, #9ca3af); stroke-opacity: .55; stroke-width: 1; }
+		.iso-cube-lines .iso-axis { stroke-width: 2; stroke-linecap: round; }
+		.iso-cube-lines text { font: 600 10px Consolas, monospace; text-anchor: middle; }
 		.iso-control .iso-corner {
 			position: absolute;
-			width: 26px;
-			height: 26px;
+			width: 20px;
+			height: 20px;
 			min-width: 0;
 			padding: 0;
 			transform: translate(-50%, -50%);
@@ -1114,16 +1112,16 @@ function renderVisionHtml(document, mode, options, result) {
 		.iso-corner::before {
 			content: "";
 			position: absolute;
-			inset: 8px;
+			inset: 5px;
 			box-sizing: border-box;
 			border: 1.5px solid var(--vscode-descriptionForeground, #9ca3af);
 			border-radius: 50%;
 			background: var(--vscode-editorHoverWidget-background, #252526);
 			transition: inset .1s;
 		}
-		.iso-corner:hover::before { inset: 6px; border-color: var(--vscode-focusBorder, #007fd4); }
+		.iso-corner:hover::before { inset: 3px; border-color: var(--vscode-focusBorder, #007fd4); }
 		.iso-corner[aria-pressed="true"]::before {
-			inset: 6px;
+			inset: 3px;
 			border-color: var(--vscode-button-background, #0e639c);
 			background: var(--vscode-button-background, #0e639c);
 			box-shadow: 0 0 0 2px var(--vscode-editorHoverWidget-background, #252526), 0 0 0 3px var(--vscode-button-background, #0e639c);
@@ -1131,7 +1129,7 @@ function renderVisionHtml(document, mode, options, result) {
 		.iso-corner:focus-visible { outline: 1px solid var(--vscode-focusBorder, #007fd4); }
 		.iso-section { display: flex; flex-direction: column; gap: 5px; padding-top: 7px; border-top: 1px solid var(--vscode-panel-border, #3c3c3c); }
 		.iso-heading { display: flex; justify-content: space-between; color: var(--vscode-descriptionForeground, #9ca3af); }
-		.iso-side { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+		.iso-hint { color: var(--vscode-descriptionForeground, #9ca3af); line-height: 1.35; }
 		.iso-grid-toggles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
 		.iso-control .iso-chip { position: relative; display: block; margin: 0; cursor: pointer; }
 		.iso-chip input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
@@ -1265,9 +1263,9 @@ function renderVisionHtml(document, mode, options, result) {
 			white-space: nowrap;
 		}
 
-		.axis-x { color: #D65D5D; }
-		.axis-y { color: #6A9955; }
-		.axis-z { color: #4A90E2; }
+		.axis-x { color: ${AXIS_COLORS.x}; }
+		.axis-y { color: ${AXIS_COLORS.y}; }
+		.axis-z { color: ${AXIS_COLORS.z}; }
 		.axis-c { color: #C678DD; }
 		.table-wrap {
 			display: none;
@@ -1372,7 +1370,7 @@ function renderVisionHtml(document, mode, options, result) {
 				<option value="zx"${options.plane === "zx" ? " selected" : ""}>Z-X</option>
 				<option value="yz"${options.plane === "yz" ? " selected" : ""}>Y-Z</option>
 				<option value="zy"${options.plane === "zy" ? " selected" : ""}>Z-Y</option>
-				<option value="iso"${options.plane === "iso" ? " selected" : ""}>Isometric</option>
+				<option value="iso"${options.plane === "iso" ? " selected" : ""}>3D</option>
 			</select>
 		</label>
 		<button id="viewToggle">View</button>
@@ -1429,21 +1427,27 @@ function renderVisionHtml(document, mode, options, result) {
 			<div id="secondaryViewer" class="viewer secondary-viewer" data-view-key="secondary" hidden></div>
 		</div>
 		<div id="isoControl" class="iso-control" hidden>
-			<div class="iso-square" role="group" aria-label="Isometric viewpoint">
-				<span id="isoEdgeRight" style="left:100px;top:56px"></span>
-				<span id="isoEdgeLeft" style="left:12px;top:56px"></span>
-				<span id="isoEdgeTop" style="left:56px;top:12px"></span>
-				<span id="isoEdgeBottom" style="left:56px;top:100px"></span>
-				<button id="isoCorner_np" class="iso-corner" type="button" style="left:28px;top:28px"></button>
-				<button id="isoCorner_pp" class="iso-corner" type="button" style="left:84px;top:28px"></button>
-				<button id="isoCorner_nn" class="iso-corner" type="button" style="left:28px;top:84px"></button>
-				<button id="isoCorner_pn" class="iso-corner" type="button" style="left:84px;top:84px"></button>
+			<div class="iso-cube" role="group" aria-label="3D viewpoint">
+				<svg class="iso-cube-lines" viewBox="0 0 128 114" aria-hidden="true">
+					<polygon points="72,10 118,36 72,62 26,36" />
+					<polygon points="56,52 102,78 56,104 10,78" />
+					<line id="isoAxisAcross" class="iso-axis" x1="10" y1="78" x2="56" y2="104" />
+					<line id="isoAxisAway" class="iso-axis" x1="10" y1="78" x2="56" y2="52" />
+					<line id="isoAxisVertical" class="iso-axis" x1="10" y1="78" x2="26" y2="36" />
+					<text id="isoAxisAcrossLabel" x="28" y="102"></text>
+					<text id="isoAxisAwayLabel" x="26" y="60"></text>
+					<text id="isoAxisVerticalLabel" x="9" y="54"></text>
+				</svg>
+				<button id="isoCorner_np" class="iso-corner" type="button" style="left:72px;top:10px"></button>
+				<button id="isoCorner_pp" class="iso-corner" type="button" style="left:118px;top:36px"></button>
+				<button id="isoCorner_pn" class="iso-corner" type="button" style="left:72px;top:62px"></button>
+				<button id="isoCorner_nn" class="iso-corner" type="button" style="left:26px;top:36px"></button>
+				<button id="isoCorner_np_below" class="iso-corner" type="button" style="left:56px;top:52px"></button>
+				<button id="isoCorner_pp_below" class="iso-corner" type="button" style="left:102px;top:78px"></button>
+				<button id="isoCorner_pn_below" class="iso-corner" type="button" style="left:56px;top:104px"></button>
+				<button id="isoCorner_nn_below" class="iso-corner" type="button" style="left:10px;top:78px"></button>
 			</div>
-			<div class="iso-side" role="radiogroup" aria-label="Viewing side">
-				<label class="iso-chip" title="Look down from the upper corners"><input id="isoAbove" name="isoSide" type="radio"><span>Above</span></label>
-				<label class="iso-chip" title="Look up from the lower corners"><input id="isoBelow" name="isoSide" type="radio"><span>Below</span></label>
-			</div>
-			<label class="iso-chip" title="Drag to rotate; Shift-drag to pan. Click a corner to snap back."><input id="isoFree" type="checkbox"><span>Free rotate</span></label>
+			<div class="iso-hint">Middle-drag rotates. Drag or Ctrl+middle-drag pans; Shift+middle-drag zooms. Click a dot to view from that corner.</div>
 			<div class="iso-section">
 				<div class="iso-heading"><span>Grid planes</span><span id="isoGridStep" title="Program units between grid lines. Set Size in the View panel; it is widened when the lines would be too dense."></span></div>
 				<div class="iso-grid-toggles" role="group" aria-label="Plane grids">
@@ -1539,9 +1543,8 @@ function renderVisionHtml(document, mode, options, result) {
 		document.getElementById("isoGridMode").innerHTML = '<option value="box">Box</option>'
 			+ isoWcsCodes.map(code => '<option value="' + escapeAttribute(code) + '">' + svgEscape(getIsoWcsLabel(code)) + '</option>').join("");
 		let isoBelow = savedWebviewState.isoBelow === true;
-		let isoFreeRotate = savedWebviewState.isoFreeRotate === true;
-		let isoAngles = savedWebviewState.isoAngles && ["azimuth", "elevation"].every(key => Number.isFinite(savedWebviewState.isoAngles[key]))
-			? savedWebviewState.isoAngles : { azimuth: -Math.PI / 4, elevation: Math.asin(1 / Math.sqrt(3)) };
+		// The free 3D camera: right, up and toward the viewer, in world axes.
+		let isoCamera = readSavedIsoCamera(savedWebviewState.isoCamera);
 		let isoRevision = 0;
 		const isoExtentsCache = new Map();
 		const positionLineCache = new WeakMap();
@@ -1589,8 +1592,7 @@ function renderVisionHtml(document, mode, options, result) {
 				isoCorner,
 				isoBelow,
 				isoGridMode,
-				isoFreeRotate,
-				isoAngles,
+				isoCamera,
 				isoGrid
 			}));
 		}
@@ -1679,22 +1681,21 @@ function renderVisionHtml(document, mode, options, result) {
 			isoControl.hidden = dualView || planeSelect.value !== "iso";
 			const plane = planes["iso_" + isoCorner];
 			const signedAxis = (entry, sign) => (entry.sign * sign > 0 ? "+" : "-") + entry.axis.toUpperCase();
-			for (const [id, entry, sign] of [["Right", plane.across, 1], ["Left", plane.across, -1], ["Top", plane.away, 1], ["Bottom", plane.away, -1]]) {
-				const label = document.getElementById("isoEdge" + id);
-				label.textContent = signedAxis(entry, sign);
-				label.className = "axis-" + entry.axis;
+			// The bottom-left corner's edges use the compass's axis colours.
+			for (const [id, axis] of [["Across", plane.across.axis], ["Away", plane.away.axis], ["Vertical", isoLathe ? "x" : "z"]]) {
+				document.getElementById("isoAxis" + id).style.stroke = "var(--axis-" + axis + ")";
+				const label = document.getElementById("isoAxis" + id + "Label");
+				label.textContent = axis.toUpperCase();
+				label.style.fill = "var(--axis-" + axis + ")";
 			}
-			for (const corner of isoCorners) {
-				const button = document.getElementById("isoCorner_" + corner);
-				const title = "View from " + signedAxis(plane.across, corner[0] === "p" ? 1 : -1) + " " + signedAxis(plane.away, corner[1] === "p" ? 1 : -1) + (isoBelow ? ", below" : ", above");
+			for (const corner of isoCorners) for (const below of [false, true]) {
+				const button = document.getElementById("isoCorner_" + corner + (below ? "_below" : ""));
+				const title = "View from " + signedAxis(plane.across, corner[0] === "p" ? 1 : -1) + " " + signedAxis(plane.away, corner[1] === "p" ? 1 : -1) + (below ? ", below" : ", above");
 				button.title = title;
 				button.setAttribute("aria-label", title);
-				button.setAttribute("aria-pressed", String(corner === isoCorner));
+				button.setAttribute("aria-pressed", String(corner === isoCorner && below === isoBelow));
 			}
 			for (const key of isoGridPlanes) document.getElementById("isoGrid_" + key).checked = isoGrid[key] !== false;
-			document.getElementById("isoAbove").checked = !isoBelow;
-			document.getElementById("isoBelow").checked = isoBelow;
-			document.getElementById("isoFree").checked = isoFreeRotate;
 			document.getElementById("isoGridMode").value = isoGridMode;
 		}
 
@@ -1927,7 +1928,7 @@ function renderVisionHtml(document, mode, options, result) {
 				[vertical]: upValue / length
 			});
 			return {
-				label: "Isometric",
+				label: "3D",
 				iso: true,
 				across,
 				away,
@@ -1939,38 +1940,60 @@ function renderVisionHtml(document, mode, options, result) {
 
 		function makeFreePlane() {
 			const base = makeIsoPlane("pn", isoLathe);
-			const { azimuth, elevation } = isoAngles;
-			const vertical = isoLathe ? "x" : "z";
-			const vector = (a, b, c) => ({ [base.across.axis]: a * base.across.sign, [base.away.axis]: b * base.away.sign, [vertical]: c });
+			if (!isoCamera) isoCamera = makeIsoCamera(base.right, base.up);
 			return Object.assign(base, {
-				label: "Free rotation",
+				label: "3D",
 				free: true,
 				revision: ++isoRevision,
-				right: vector(-Math.sin(azimuth), Math.cos(azimuth), 0),
-				up: vector(-Math.sin(elevation) * Math.cos(azimuth), -Math.sin(elevation) * Math.sin(azimuth), Math.cos(elevation)),
-				toward: vector(Math.cos(elevation) * Math.cos(azimuth), Math.cos(elevation) * Math.sin(azimuth), Math.sin(elevation))
+				right: isoCamera.right,
+				up: isoCamera.up,
+				toward: isoCamera.toward
 			});
 		}
 
-		function beginIsoRotation(event) {
-			const corner = isoCorner;
-			if (corner !== "free") isoAngles = {
-				azimuth: Math.atan2(corner[1] === "p" ? 1 : -1, corner[0] === "p" ? 1 : -1),
-				elevation: (isoBelow ? -1 : 1) * Math.asin(1 / Math.sqrt(3))
+		// Right-handed and orthonormal: toward = right x up, as in makeIsoPlane.
+		function makeIsoCamera(right, up) {
+			const unit = v => {
+				const length = Math.hypot(v.x, v.y, v.z) || 1;
+				return { x: v.x / length, y: v.y / length, z: v.z / length };
 			};
-			return { startX: event.clientX, startY: event.clientY, startAngles: isoAngles };
+			const r = unit(right);
+			const along = up.x * r.x + up.y * r.y + up.z * r.z;
+			const u = unit({ x: up.x - along * r.x, y: up.y - along * r.y, z: up.z - along * r.z });
+			return { right: r, up: u, toward: { x: r.y * u.z - r.z * u.y, y: r.z * u.x - r.x * u.z, z: r.x * u.y - r.y * u.x } };
 		}
 
+		function readSavedIsoCamera(saved) {
+			const valid = v => v && ["x", "y", "z"].every(axis => Number.isFinite(v[axis]));
+			if (!saved || !valid(saved.right) || !valid(saved.up)) return undefined;
+			const camera = makeIsoCamera(saved.right, saved.up);
+			return ["x", "y", "z"].every(axis => Number.isFinite(camera.toward[axis])) && Math.hypot(camera.toward.x, camera.toward.y, camera.toward.z) > 0.5 ? camera : undefined;
+		}
+
+		function beginIsoRotation(event) {
+			if (isoCorner !== "free") {
+				const plane = planes["iso_" + isoCorner + (isoBelow ? "_below" : "")];
+				isoCamera = makeIsoCamera(plane.right, plane.up);
+			}
+			return { lastX: event.clientX, lastY: event.clientY };
+		}
+
+		// SolidWorks-style: the model turns about the screen's own axes and follows
+		// the mouse. Horizontal drags turn about the screen's vertical, vertical
+		// drags about its horizontal, so the part can tumble past any pole.
 		function rotateIso(state, event) {
-			const limit = Math.PI / 2 - 0.01;
-			isoAngles = {
-				azimuth: state.startAngles.azimuth - (event.clientX - state.startX) * 0.008,
-				elevation: Math.max(-limit, Math.min(limit, state.startAngles.elevation + (event.clientY - state.startY) * 0.008))
-			};
+			const turn = (event.clientX - state.lastX) * 0.008;
+			const tilt = -(event.clientY - state.lastY) * 0.008;
+			state.lastX = event.clientX;
+			state.lastY = event.clientY;
+			const mix = (a, b, cos, sin) => ({ x: a.x * cos + b.x * sin, y: a.y * cos + b.y * sin, z: a.z * cos + b.z * sin });
+			let { right, up, toward } = isoCamera;
+			[right, toward] = [mix(right, toward, Math.cos(turn), Math.sin(turn)), mix(toward, right, Math.cos(turn), -Math.sin(turn))];
+			[up, toward] = [mix(up, toward, Math.cos(tilt), Math.sin(tilt)), mix(toward, up, Math.cos(tilt), -Math.sin(tilt))];
+			isoCamera = makeIsoCamera(right, up);
 			planes.iso_free = makeFreePlane();
 			projectedPlaneCache.delete("iso_free");
-			const below = isoAngles.elevation < 0;
-			if (isoCorner !== "free" || below !== isoBelow) { isoCorner = "free"; isoBelow = below; updateIsoControl(); }
+			if (isoCorner !== "free") { isoCorner = "free"; updateIsoControl(); }
 			if (!previewIsoRotation()) render();
 		}
 
@@ -2041,7 +2064,7 @@ function renderVisionHtml(document, mode, options, result) {
 				const points = row.points || [];
 				if (points.length < 2) continue;
 				const cycle = row.type === "cycle", rapid = !cycle && row.motionCode === 0;
-				const color = webglColor(cycle ? (state.useToolColors && row.toolColor ? boostToolColor(row.toolColor) : "#4fc3ff") : getMotionStrokeColor(row, state.useToolColors));
+				const color = webglColor(cycle ? (state.useToolColors && row.toolColor ? boostToolColor(row.toolColor) : "${CYCLE_COLOR}") : getMotionStrokeColor(row, state.useToolColors));
 				const motion = getWebglMotionIndex(row, state);
 				const width = (cycle ? 1.45 : rapid ? 1.1 : 1.4) * state.lineScale;
 				for (let index = 1; index < points.length; index++) {
@@ -2984,7 +3007,7 @@ function renderVisionHtml(document, mode, options, result) {
 			const canvasId = viewKey === "primary" ? "vision-canvas" : "vision-canvas-secondary";
 			const overlaySvg = '<svg id="' + svgId + '" class="vision-overlay" xmlns="http://www.w3.org/2000/svg" viewBox="' + [bounds.minX, bounds.minY, bounds.width, bounds.height].map(round).join(" ") + '" preserveAspectRatio="none" role="img" aria-label="KAIJU Vision ' + plane.label + ' path">' +
 				'<style>' +
-					'.zero-line{stroke:#6f6f6f;stroke-width:' + 0.8 * lineScale + ';stroke-dasharray:6 5;vector-effect:non-scaling-stroke;}.position-reset{stroke:#9a9a9a;stroke-width:1;stroke-dasharray:2 4;stroke-opacity:.75;vector-effect:non-scaling-stroke;}.compass{fill:var(--vscode-foreground,#d4d4d4);font-family:Consolas,monospace;font-weight:600;}.endpoint-label,.start-label{fill:var(--vscode-foreground,#d4d4d4);font-family:Consolas,monospace;}.endpoint-label{stroke:#000;stroke-linejoin:round;paint-order:stroke fill;}.tool-change-label{font-family:Consolas,monospace;font-weight:600;stroke:#000;stroke-linejoin:round;paint-order:stroke fill;}.point-label{text-anchor:middle;}.cycle-point{fill:#4fc3ff;stroke:var(--vscode-editor-background,#1e1e1e);stroke-width:' + 0.85 * lineScale + ';vector-effect:non-scaling-stroke;}.tool-change-dot{fill:#88ff00;stroke:var(--vscode-editor-background,#1e1e1e);stroke-width:' + 0.85 * lineScale + ';vector-effect:non-scaling-stroke;}.endpoint{fill:var(--vscode-foreground,#d4d4d4);stroke:var(--vscode-editor-background,#1e1e1e);stroke-width:' + 0.75 * lineScale + ';vector-effect:non-scaling-stroke;}.endpoint-program-end{fill:#7f1d1d;}.endpoint-optional-stop{fill:#dcdc6b;}.endpoint-speed-change{fill:#ff2b2b;}.endpoint-compensation{fill:#1f7a3a;}.endpoint-compensation-cancel{fill:#8e44ad;}.endpoint-not-simulated{fill:#ffa24c;}.start-point{fill:#6A9955;stroke:var(--vscode-editor-background,#1e1e1e);stroke-width:' + 0.85 * lineScale + ';vector-effect:non-scaling-stroke;}.arrow-rapid{fill:#ff8800;}.arrow-cut{fill:#ffd500;}' +
+					'.zero-line{stroke:#6f6f6f;stroke-width:' + 0.8 * lineScale + ';stroke-dasharray:6 5;vector-effect:non-scaling-stroke;}.position-reset{stroke:#9a9a9a;stroke-width:1;stroke-dasharray:2 4;stroke-opacity:.75;vector-effect:non-scaling-stroke;}.compass{fill:var(--vscode-foreground,#d4d4d4);font-family:Consolas,monospace;font-weight:600;}.endpoint-label,.start-label{fill:var(--vscode-foreground,#d4d4d4);font-family:Consolas,monospace;}.endpoint-label{stroke:#000;stroke-linejoin:round;paint-order:stroke fill;}.tool-change-label{font-family:Consolas,monospace;font-weight:600;stroke:#000;stroke-linejoin:round;paint-order:stroke fill;}.point-label{text-anchor:middle;}.cycle-point{fill:${CYCLE_COLOR};stroke:var(--vscode-editor-background,#1e1e1e);stroke-width:' + 0.85 * lineScale + ';vector-effect:non-scaling-stroke;}.tool-change-dot{fill:#88ff00;stroke:var(--vscode-editor-background,#1e1e1e);stroke-width:' + 0.85 * lineScale + ';vector-effect:non-scaling-stroke;}.endpoint{fill:var(--vscode-foreground,#d4d4d4);stroke:var(--vscode-editor-background,#1e1e1e);stroke-width:' + 0.75 * lineScale + ';vector-effect:non-scaling-stroke;}.endpoint-program-end{fill:#7f1d1d;}.endpoint-optional-stop{fill:#dcdc6b;}.endpoint-speed-change{fill:#ff2b2b;}.endpoint-compensation{fill:#1f7a3a;}.endpoint-compensation-cancel{fill:#8e44ad;}.endpoint-not-simulated{fill:#ffa24c;}.start-point{fill:#6A9955;stroke:var(--vscode-editor-background,#1e1e1e);stroke-width:' + 0.85 * lineScale + ';vector-effect:non-scaling-stroke;}.arrow-rapid{fill:${RAPID_COLOR};}.arrow-cut{fill:${CUT_COLOR};}' +
 				'</style>' + zeroAxes + resetConnectors + compass + playbackDot + labelsAndMarkers + '</svg>';
 
 			let canvas = document.getElementById(canvasId);
@@ -4157,13 +4180,11 @@ function renderVisionHtml(document, mode, options, result) {
 				x: sceneBounds.minX + sceneBounds.width / 2,
 				y: sceneBounds.minY + sceneBounds.height / 2
 			} : { x: 0, y: 0 };
-			const rapidPath = { distance: 0, end: undefined };
 			for (const row of state.sceneRows || []) {
 				const rapid = row.motionCode === 0;
-				if (!rapid) { rapidPath.distance = 0; rapidPath.end = undefined; }
-				appendWebglPolyline(values, row, getMotionStrokeColor(row, state.useToolColors), (rapid ? 1.1 : 1.4) * state.lineScale, rapid, state, rapidPath, renderer.origin);
+				appendWebglPolyline(values, row, getMotionStrokeColor(row, state.useToolColors), (rapid ? 1.1 : 1.4) * state.lineScale, rapid, state, renderer.origin);
 			}
-			for (const cycle of state.sceneCycles || []) appendWebglPolyline(values, cycle, state.useToolColors && cycle.toolColor ? boostToolColor(cycle.toolColor) : "#4fc3ff", 1.45 * state.lineScale, false, state, undefined, renderer.origin);
+			for (const cycle of state.sceneCycles || []) appendWebglPolyline(values, cycle, state.useToolColors && cycle.toolColor ? boostToolColor(cycle.toolColor) : "${CYCLE_COLOR}", 1.45 * state.lineScale, false, state, renderer.origin);
 			const gl = renderer.gl;
 			gl.bindBuffer(gl.ARRAY_BUFFER, renderer.lineBuffer);
 			gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(values), gl.STATIC_DRAW);
@@ -4173,20 +4194,27 @@ function renderVisionHtml(document, mode, options, result) {
 			renderer.dashScaleKey = undefined;
 		}
 
-		function appendWebglPolyline(values, row, color, width, rapid, state, rapidPath = { distance: 0, end: undefined }, origin = { x: 0, y: 0 }) {
+		// Rapid dashes are measured along the line from a fixed scene point, in one
+		// direction whichever way the move runs. Moves over the same line (an
+		// approach and its retract) then dash in step instead of filling each
+		// other's gaps, and near-parallel moves stay close to in step.
+		function appendWebglPolyline(values, row, color, width, rapid, state, origin = { x: 0, y: 0 }) {
 			const points = row && row.projectedPoints;
 			if (!points || points.length < 2) return;
 			const rgba = webglColor(color);
 			const motion = getWebglMotionIndex(row, state);
-			if (rapid && rapidPath.end && getPointDistance(rapidPath.end, points[0]) > 0.000001) rapidPath.distance = 0;
 			for (let index = 1; index < points.length; index++) {
-				const start = points[index - 1], end = points[index];
+				let start = points[index - 1], end = points[index];
 				if (!start || !end) continue;
-				const dashOffset = rapid ? rapidPath.distance : 0;
+				let dashOffset = 0;
+				if (rapid) {
+					if (end.x < start.x || (end.x === start.x && end.y < start.y)) [start, end] = [end, start];
+					const dx = end.x - start.x, dy = end.y - start.y;
+					const length = Math.hypot(dx, dy);
+					if (length > 0) dashOffset = ((start.x - origin.x) * dx + (start.y - origin.y) * dy) / length;
+				}
 				values.push(start.x - origin.x, start.y - origin.y, end.x - origin.x, end.y - origin.y, rgba[0], rgba[1], rgba[2], rgba[3], motion, width, rapid ? 1 : 0, dashOffset);
-				if (rapid) rapidPath.distance += getPointDistance(start, end);
 			}
-			if (rapid) rapidPath.end = points[points.length - 1];
 		}
 
 		function uploadWebglArrows(renderer, state) {
@@ -4427,7 +4455,7 @@ function renderVisionHtml(document, mode, options, result) {
 		function getPlaybackDotColor(entry, motionRow) {
 			const code = String(entry && entry.sourceLine || "");
 			if (/\\bT\\d+/i.test(code)) return "#88ff00";
-			if (motionRow) return motionRow.motionCode === 0 ? "#ff8800" : "#ffd500";
+			if (motionRow) return motionRow.motionCode === 0 ? "${RAPID_COLOR}" : "${CUT_COLOR}";
 			if (/#(?:\\d+|[A-Za-z_][A-Za-z0-9_]*)\\s*=/i.test(code)) return "#eb17e4";
 			if (/\\bS[-+]?\\d/i.test(code)) return "#ff2b2b";
 			if (/\\bM\\d+/i.test(code)) return "#9CDCFE";
@@ -4490,7 +4518,7 @@ function renderVisionHtml(document, mode, options, result) {
 			for (const cycle of cycles) {
 				const alpha = getPlaybackRowAlpha(cycle, state.playback);
 				if (alpha <= 0) continue;
-				const color = state.useToolColors && cycle.toolColor ? boostToolColor(cycle.toolColor) : "#4fc3ff";
+				const color = state.useToolColors && cycle.toolColor ? boostToolColor(cycle.toolColor) : "${CYCLE_COLOR}";
 				const width = 1.45 * state.lineScale;
 				const key = color + "|" + width + "|" + alpha;
 				const bucket = buckets.get(key) || {
@@ -4660,7 +4688,7 @@ function renderVisionHtml(document, mode, options, result) {
 				return boostToolColor(row.toolColor);
 			}
 
-			return row.motionCode === 0 ? "#ff8800" : "#ffd500";
+			return row.motionCode === 0 ? "${RAPID_COLOR}" : "${CUT_COLOR}";
 		}
 
 		function getPlaybackRowAlpha(row, playbackState) {
@@ -4696,7 +4724,7 @@ function renderVisionHtml(document, mode, options, result) {
 				return boostToolColor(row.toolColor);
 			}
 
-			return row.motionCode === 0 ? "#ff8800" : "#ffd500";
+			return row.motionCode === 0 ? "${RAPID_COLOR}" : "${CUT_COLOR}";
 		}
 
 		function makeDirectionArrowSegment(points, endpointSize, arrowSize, unitsPerPixel) {
@@ -4909,9 +4937,10 @@ function renderVisionHtml(document, mode, options, result) {
 			return "hsl(" + Math.round(hue) + " " + boostedSaturation + "% " + boostedLightness + "%)";
 		}
 
-		for (const corner of isoCorners) {
-			document.getElementById("isoCorner_" + corner).addEventListener("click", () => {
+		for (const corner of isoCorners) for (const below of [false, true]) {
+			document.getElementById("isoCorner_" + corner + (below ? "_below" : "")).addEventListener("click", () => {
 				isoCorner = corner;
+				isoBelow = below;
 				clearPinnedTooltip();
 				hideTooltip();
 				updateIsoControl();
@@ -4921,24 +4950,6 @@ function renderVisionHtml(document, mode, options, result) {
 		document.getElementById("isoGridMode").addEventListener("change", event => {
 			isoGridMode = isoWcsCodes.includes(event.target.value) ? event.target.value : "box";
 			resetView();
-		});
-		for (const id of ["isoAbove", "isoBelow"]) {
-			document.getElementById(id).addEventListener("change", () => {
-				isoBelow = id === "isoBelow";
-				if (isoCorner === "free") {
-					isoAngles = { azimuth: isoAngles.azimuth, elevation: Math.abs(isoAngles.elevation) * (isoBelow ? -1 : 1) };
-					planes.iso_free = makeFreePlane();
-					projectedPlaneCache.delete("iso_free");
-				}
-				clearPinnedTooltip();
-				hideTooltip();
-				updateIsoControl();
-				resetView();
-			});
-		}
-		document.getElementById("isoFree").addEventListener("change", event => {
-			isoFreeRotate = event.target.checked;
-			saveViewport();
 		});
 		for (const key of isoGridPlanes) {
 			const input = document.getElementById("isoGrid_" + key);
@@ -5157,8 +5168,8 @@ function renderVisionHtml(document, mode, options, result) {
 			const entries = {
 				programEnd: { color: "#7f1d1d", label: "Program end" },
 				optionalStop: { color: "#dcdc6b", label: "M00 / M01 stop" },
-				playbackRapid: { color: "#ff8800", label: "Current G00 rapid" },
-				playbackCut: { color: "#ffd500", label: "Current G01/G02/G03 cut" },
+				playbackRapid: { color: "${RAPID_COLOR}", label: "Current G00 rapid" },
+				playbackCut: { color: "${CUT_COLOR}", label: "Current G01/G02/G03 cut" },
 				speedChange: { color: "#ff2b2b", label: "Spindle speed change" },
 				tool: { color: "#88ff00", label: "Tool change" },
 				playbackMacro: { color: "#eb17e4", label: "Current macro maths" },
@@ -5189,13 +5200,22 @@ function renderVisionHtml(document, mode, options, result) {
 				flushIsoSettle();
 				setZoom(zoom * (event.deltaY < 0 ? wheelZoomStep : 1 / wheelZoomStep), event, viewKey);
 			}, { passive: false });
+			// Keep the browser's middle-button autoscroll out of the viewer.
+			targetViewer.addEventListener("mousedown", event => {
+				if (event.button === 1) event.preventDefault();
+			});
 			targetViewer.addEventListener("pointerdown", event => {
 				let state = viewStateByKey.get(viewKey);
-				if (!state || !state.bounds || event.button !== 0) return;
-				if (event.target && event.target.closest && event.target.closest(".point-label-hit[data-tooltip-merged='true']")) return;
+				if (!state || !state.bounds || (event.button !== 0 && event.button !== 1)) return;
 				const planeKey = viewKey === "secondary" ? getSecondaryPlaneKey() : getPrimaryPlaneKey();
 				const plane = planes[planeKey] || planes.xz;
-				const rotating = plane.iso && isoFreeRotate && !event.shiftKey;
+				// SolidWorks-style camera: middle-drag rotates the 3D view, Ctrl+middle
+				// pans and Shift+middle zooms. The left button pans, as before.
+				const middle = event.button === 1;
+				const zooming = middle && event.shiftKey;
+				const rotating = middle && plane.iso && !event.ctrlKey && !zooming;
+				if (!middle && event.target && event.target.closest && event.target.closest(".point-label-hit[data-tooltip-merged='true']")) return;
+				if (middle) event.preventDefault();
 				const settlePending = isoSettleTimer !== undefined;
 				if (rotating) {
 					window.clearTimeout(isoSettleTimer);
@@ -5207,12 +5227,18 @@ function renderVisionHtml(document, mode, options, result) {
 				targetViewer.classList.add("dragging");
 				dragState = { pointerId: event.pointerId, viewer: targetViewer, viewKey, plane, startX: event.clientX, startY: event.clientY, startWorldPan: Object.assign({}, worldPan), startProjectedPan: getProjectedPan(plane), bounds: state.bounds };
 				if (rotating) Object.assign(dragState, { rotation: beginIsoRotation(event), settlePending });
+				if (zooming) dragState.zoomDrag = { startZoom: zoom, anchor: { clientX: event.clientX, clientY: event.clientY } };
 			});
 			targetViewer.addEventListener("pointermove", event => {
 				if (!dragState || dragState.viewer !== targetViewer || dragState.pointerId !== event.pointerId) return;
 				if (dragState.rotation) {
 					rotateIso(dragState.rotation, event);
 					dragState.rotated = true;
+					return;
+				}
+				if (dragState.zoomDrag) {
+					// Drag up to zoom in, about the point where the drag started.
+					setZoom(dragState.zoomDrag.startZoom * Math.exp(-(event.clientY - dragState.startY) * 0.01), dragState.zoomDrag.anchor, dragState.viewKey);
 					return;
 				}
 				const rect = targetViewer.getBoundingClientRect();

@@ -145,6 +145,9 @@ ${BINDING_TABLE_STYLES}
 <div class="field"><label for="rotaryFeedScale">Units per C degree</label><input id="rotaryFeedScale" type="number" min="0" step="any" required></div>
 <p id="rotaryFeedHelp" class="help"></p>
 <p class="help">Disengagement uses the machine's C-axis mode-off binding.</p>
+<h2>Tool change</h2>
+<div class="field"><label for="toolChangeZ">Lowest tool change Z</label><input id="toolChangeZ" type="number" step="any" placeholder="Not checked" aria-describedby="toolChangeZHelp"></div>
+<p id="toolChangeZHelp" class="help">Alert warns when a tool change happens below this Z. Enter it in work coordinates (the active G54 to G59), in program units. Leave it empty for no check. Turn the warning on and off in KAIJU Quick Toggles.</p>
 <h2>Startup modes</h2>
 <div class="field"><label for="startupFeedMode">Feed mode</label><select id="startupFeedMode"><option value="machine">Machine type default</option><option value="perMinute">Feed per minute</option><option value="perRev">Feed per revolution</option></select></div>
 <div class="field"><label for="startupPlane">Arc plane</label><select id="startupPlane"><option value="xy">X-Y</option><option value="xz">X-Z</option><option value="yz">Y-Z</option></select></div>
@@ -196,7 +199,7 @@ const byId = id => document.getElementById(id);
 const copy = value => JSON.parse(JSON.stringify(value));
 let profiles = copy(initial.profiles), selectedId = initial.currentId, defaultId = initial.defaultId, currentId = initial.currentId;
 let dirty = false, busy = false;
-const keys = ['label','shortName','control','source','description','peckClearance','chipBreakRetract','semicolonMode','rapidRateUnits','machineMode','gCodeDialectId','rapidRate','toolChangeSeconds','extraStationSeconds','cAxisCoordinates','cAxisResetOnDisable','requiresSemicolons','requiresPercentDelimiters','cssSurfaceSpeedUnit','maxSpindleRpm','cAxisTravel','rotaryFeedRule','rotaryFeedScale','startupFeedMode','startupPlane','startupDistanceMode','startupSpindleMode','turretStationCount','turretIndexing','rapidX','rapidY','rapidZ','rapidC'];
+const keys = ['label','shortName','control','source','description','peckClearance','chipBreakRetract','toolChangeZ','semicolonMode','rapidRateUnits','machineMode','gCodeDialectId','rapidRate','toolChangeSeconds','extraStationSeconds','cAxisCoordinates','cAxisResetOnDisable','requiresSemicolons','requiresPercentDelimiters','cssSurfaceSpeedUnit','maxSpindleRpm','cAxisTravel','rotaryFeedRule','rotaryFeedScale','startupFeedMode','startupPlane','startupDistanceMode','startupSpindleMode','turretStationCount','turretIndexing','rapidX','rapidY','rapidZ','rapidC'];
 const axisKeys = { rapidX: 'x', rapidY: 'y', rapidZ: 'z', rapidC: 'c' };
 const shiftKeys = { workShiftX: 'x', workShiftY: 'y', workShiftZ: 'z' };
 keys.push(...Object.keys(shiftKeys));
@@ -204,6 +207,8 @@ const offsetKeys = {};
 for (const code of ['G54','G55','G56','G57','G58','G59']) for (const axis of ['x','y','z','c']) { const id = 'offset-' + code + '-' + axis; offsetKeys[id] = { code, axis }; keys.push(id); }
 const checkboxes = new Set(['cAxisResetOnDisable','requiresSemicolons','requiresPercentDelimiters']);
 const numeric = new Set(['rapidRate','toolChangeSeconds','extraStationSeconds','maxSpindleRpm','rotaryFeedScale','turretStationCount','peckClearance','chipBreakRetract']);
+// Numbers that may be empty.
+const optionalNumeric = new Set(['toolChangeZ']);
 const timingDrafts = new Map();
 const selected = () => profiles.find(profile => profile.id === selectedId) || profiles[0];
 function option(select, value, label) { const node = document.createElement('option'); node.value = value; node.textContent = label; select.append(node); }
@@ -345,7 +350,7 @@ for (const key of keys) byId(key).addEventListener('input', () => {
  if (offsetKeys[key]) { const {code, axis} = offsetKeys[key]; selected().workOffsets = { ...selected().workOffsets, [code]: { ...selected().workOffsets?.[code], [axis]: byId(key).value === '' ? null : Number(byId(key).value) } }; }
  else if (shiftKeys[key]) selected().workReferenceShift = { ...selected().workReferenceShift, [shiftKeys[key]]: byId(key).value === '' ? null : Number(byId(key).value) };
  else if (axisKeys[key]) { selected().rapidRates = { ...selected().rapidRates, [axisKeys[key]]: byId(key).value === '' ? null : Number(byId(key).value) }; }
- else selected()[key] = checkboxes.has(key) ? byId(key).checked : numeric.has(key) ? (byId(key).value === '' ? null : Number(byId(key).value)) : byId(key).value;
+ else selected()[key] = checkboxes.has(key) ? byId(key).checked : numeric.has(key) || optionalNumeric.has(key) ? (byId(key).value === '' ? null : Number(byId(key).value)) : byId(key).value;
  if (key === 'rotaryFeedRule') feedHelp();
  if (key === 'gCodeDialectId') notice('Now using the ' + (builtInCodes(selected())?.label || '') + ' codes' + (ownCodes.has(codesKey(selected())) ? ' with the changes made on this machine.' : '. Choose the previous set again before saving to get changed codes back.'));
  if (key === 'gCodeDialectId' || key === 'machineMode' || key === 'label') bindingTable.render();

@@ -3,6 +3,7 @@
 // MetaMachineMode.js.
 const { makeWebviewNonce, escapeScriptJson } = require("../MetaWebviewSecurity");
 const vscode = require("vscode");
+const { AXIS_COLORS } = require("../MetaPalette");
 const {
 	analyzeChronobladeRange,
 	formatNumber,
@@ -582,15 +583,15 @@ function renderChronobladeHtml(options, result) {
 		}
 
 		.position-cell .axis-x {
-			color: #D65D5D;
+			color: ${AXIS_COLORS.x};
 		}
 
 		.position-cell .axis-y {
-			color: #6A9955;
+			color: ${AXIS_COLORS.y};
 		}
 
 		.position-cell .axis-z {
-			color: #4A90E2;
+			color: ${AXIS_COLORS.z};
 		}
 
 		.position-cell .axis-c {

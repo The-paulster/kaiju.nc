@@ -404,6 +404,21 @@ test("the Cycles tab edits the machine's peck clearance and chip-break retract",
 	assert.deepEqual(machine.normalizeMachineProfiles([sent])[0].chipBreakRetract, 0.25);
 });
 
+test("the Machine tab's lowest tool change Z can be negative or blank", () => {
+	setup();
+	for (const [typed, saved] of [["-50", -50], ["", null]]) {
+		const page = runPage({ profiles: [machine.GENERIC_MACHINE_PROFILE, profile("vf2", { toolChangeZ: 100 })],
+			dialects: [{ id: "dmgMori", label: "DMG" }], currentId: "vf2", defaultId: "vf2" });
+		const node = page.elements.get('toolChangeZ');
+		assert.equal(node.value, 100);
+		node.value = typed; node.handlers.input();
+		page.elements.get('use').onclick();
+		const sent = page.messages.at(-1).profiles.find(entry => entry.id === "vf2");
+		assert.equal(sent.toolChangeZ, saved);
+		assert.equal(machine.normalizeMachineProfiles([sent])[0].toolChangeZ, saved);
+	}
+});
+
 test("on the page, editing a duplicate's codes leaves the original's alone, and switching built-in sets back restores edits", () => {
 	setup();
 	const source = profile("source", { machineMode: "mill", gCodeDialectId: "fanucIso", bindings: { mill: { "transform.rotationOn": { letter: "G", code: 168, requiredWords: [] } } } });

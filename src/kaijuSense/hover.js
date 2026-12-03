@@ -17,7 +17,7 @@ const {
 } = require("../MetaMotionEngine");
 const { createHoverCard, escapeHtml, getHoverStyle } = require("./hoverCard");
 const { getSenseOptions } = require("./options");
-const { getSenseExecution } = require("./occurrence");
+const { getOccurrencePlace, getSenseExecution, readAfterWalk } = require("./occurrence");
 
 const WALK_SLICE_MS = 12;
 
@@ -47,39 +47,29 @@ function provideKaijuSenseHover(document, position, token) {
 		return undefined;
 	}
 
-	const { execution, note } = getSenseExecution(document, position.line);
+	const reading = getSenseExecution(document, position.line);
+	const { execution } = reading;
 	const advance = () => advancePathWalk(document, options, "motion", execution, WALK_SLICE_MS);
-	const render = () => makeHover(document, position, hoveredMotion, options, execution, note);
+	const render = () => makeHover(document, position, hoveredMotion, options, reading);
 
-	return advance() ? render() : finishWalk(document, token, advance, render);
+	return readAfterWalk(document, token, advance, render);
 }
 
-// A line reached only after a long loop takes a while: let other work run.
-async function finishWalk(document, token, advance, render) {
-	const version = document.version;
-	do {
-		await new Promise(resolve => setImmediate(resolve));
-		if (document.version !== version || (token && token.isCancellationRequested)) return undefined;
-	} while (!advance());
-	return render();
-}
-
-function makeHover(document, position, hoveredMotion, options, execution, note) {
+function makeHover(document, position, hoveredMotion, options, { execution, occurrence, count, note }) {
 	let estimate = estimateMotionAtLine(document, position.line, hoveredMotion, options, execution);
-	let executed = Boolean(execution);
 
 	if (!estimate && execution) {
 		// Such as an inline IF whose move this occurrence skips.
 		estimate = estimateMotionAtLine(document, position.line, hoveredMotion, options);
-		executed = false;
-		note = `${note ? `${note}: move` : "Move"} not made; read top to bottom`;
+		note = "Move not made; read top to bottom";
 	}
 
 	if (!estimate) {
 		return undefined;
 	}
 
-	return new vscode.Hover(renderKaijuSenseHover(estimate, options, note, executed));
+	const place = getOccurrencePlace(document, position.line, position.character);
+	return new vscode.Hover(renderKaijuSenseHover(estimate, options, { stepper: { place, occurrence, count }, note }));
 }
 
 function getMotionAtPosition(document, position, options) {
@@ -115,7 +105,7 @@ function getMotionAtPosition(document, position, options) {
 const MOTION_TITLES = { 0: "Rapid move", 1: "Linear feed", 2: "Arc", 3: "Arc" };
 const DIRECTION_NAMES = { CW: "clockwise", CCW: "counter-clockwise" };
 
-function renderKaijuSenseHover(estimate, options = {}, note, executed) {
+function renderKaijuSenseHover(estimate, options, { stepper, note }) {
 	const geometry = estimate.geometry || {};
 	const humanFormat = options.humanFormat;
 	const card = createHoverCard(getHoverStyle(options.syntaxColoredHoverValues));
@@ -123,29 +113,66 @@ function renderKaijuSenseHover(estimate, options = {}, note, executed) {
 
 	card.header(card.badge(word, estimate.motionCode === 0 ? "rapid" : "cut"), {
 		title: MOTION_TITLES[estimate.motionCode],
-		subtitle: describeShape(geometry),
-		note,
-		noteIcon: executed ? "history" : "info"
+		subtitle: describeShape(estimate, geometry),
+		stepper,
+		note
 	});
 	card.warnings(estimate.warnings || []);
 	card.rule();
 	card.table(makePositionRows(card, estimate, geometry, humanFormat));
 	card.rule();
+	const angles = makeAngleFacts(card, estimate, geometry, humanFormat);
 	card.facts([
-		...makeArcFacts(card, estimate, geometry, humanFormat),
+		...makeArcFacts(card, estimate, geometry, angles.ramp, humanFormat),
 		{ icon: "symbol-ruler", label: "Path length", value: `<b>${card.number(formatNumber(estimate.distance, humanFormat))}</b>` },
 		{ icon: "watch", label: "Time", value: `<b>${card.number(formatTime(estimate.timeSeconds))}</b>` },
-		Number.isFinite(geometry.angleFromXDegrees) && { icon: "compass", label: "Angle from X", value: card.number(formatDegrees(geometry.angleFromXDegrees, humanFormat)) },
+		angles.plane,
+		geometry.kind !== "arc" && angles.ramp,
 		...makeCuttingFacts(card, estimate, humanFormat)
 	]);
 
 	return card.markdown();
 }
 
-function describeShape(geometry) {
-	return [DIRECTION_NAMES[geometry.direction] || geometry.direction, geometry.plane && `${geometry.plane} plane`]
+function describeShape(estimate, geometry) {
+	const plane = geometry.plane && [...geometry.plane.toLowerCase()].map(axis => getAxisName(estimate, axis).toUpperCase()).join("");
+	return [DIRECTION_NAMES[geometry.direction] || geometry.direction, plane && `${plane} plane`]
 		.filter(Boolean)
 		.join(" · ");
+}
+
+// Polar interpolation's second axis is programmed as C.
+function getAxisName(estimate, axis) {
+	return estimate.polarInterpolation && axis === "y" ? "c" : axis;
+}
+
+// The arrow points as in Vision: a plane's first axis to the right, its second up.
+const ARROWS = { "++": "↗", "+-": "↘", "-+": "↖", "--": "↙", "+": "↑", "-": "↓" };
+
+function makeAngleFacts(card, estimate, geometry, humanFormat) {
+	if (!geometry.angles) return {};
+	const { turning, plane, ramp } = geometry.angles;
+	const signOf = ({ travel }) => travel > 0 ? "+" : "-";
+	// The selector keeps the arrow text, not an emoji.
+	const arrow = angles => card.paint(`<b>${ARROWS[angles.map(signOf).join("")]}&#65038;</b>`, estimate.motionCode === 0 ? "rapid" : "cut");
+	const degrees = angle => card.number(formatDegrees(angle.degrees, humanFormat));
+	const letter = (angle, sign = "") => {
+		const axis = getAxisName(estimate, angle.axis);
+		return card.paint(`${axis.toUpperCase()}${sign}`, axis);
+	};
+	return {
+		plane: plane && {
+			icon: "compass",
+			label: turning && estimate.motionCode !== 0 ? "Taper" : "Angle",
+			value: `${arrow(plane)}&nbsp;${plane.map(angle => `${degrees(angle)} ${card.dim("from")} ${letter(angle)}`).join("&nbsp;&nbsp; ")}`,
+			wide: true
+		},
+		ramp: ramp && {
+			icon: "graph-line",
+			label: "Ramp",
+			value: `${arrow([ramp])}&nbsp;${degrees(ramp)} ${ramp.axis === "z" ? card.dim(ramp.travel > 0 ? "up" : "down") : `${card.dim("toward")} ${letter(ramp, signOf(ramp))}`}`
+		}
+	};
 }
 
 // Axis by axis: where the move starts, where it ends and what changes.
@@ -158,7 +185,7 @@ function makePositionRows(card, estimate, geometry, humanFormat) {
 	const [startFrame, endFrame] = estimate.startCoordinateSystem !== estimate.endCoordinateSystem
 		? [estimate.startCoordinateSystem, estimate.endCoordinateSystem]
 		: [];
-	const value = (axis, number, format) => Number.isFinite(number) ? card.number(format(number, humanFormat), axis) : card.dim("unknown");
+	const value = (axis, number, format) => Number.isFinite(number) ? card.number(format(number, humanFormat), getAxisName(estimate, axis)) : card.dim("unknown");
 	const isZero = number => Number(formatNumber(number, humanFormat)) === 0;
 	const change = (axis, number) => Number.isFinite(number) && isZero(number)
 		? card.dim(card.number(formatNumber(0, humanFormat)))
@@ -172,7 +199,7 @@ function makePositionRows(card, estimate, geometry, humanFormat) {
 	if (!axes.length) return [[card.dim("Position unknown")]];
 
 	const rows = axes.map(axis => [
-		card.chip(axis.toUpperCase(), axis),
+		card.chip(getAxisName(estimate, axis).toUpperCase(), getAxisName(estimate, axis)),
 		cell(value(axis, start[axis], formatNumber)),
 		cell(value(axis, end[axis], formatNumber)),
 		cell(change(axis, changes[axis]))
@@ -184,15 +211,16 @@ function withFrame(label, frame) {
 	return frame ? `${label} ${escapeHtml(frame)}` : label;
 }
 
-function makeArcFacts(card, estimate, geometry, humanFormat) {
+function makeArcFacts(card, estimate, geometry, ramp, humanFormat) {
 	if (geometry.kind !== "arc") return [];
 	// A flat arc's path is the same length, apart from sampling; a helix's isn't.
 	const isHelix = Number.isFinite(geometry.arcLength) && Math.abs(estimate.distance - geometry.arcLength) > geometry.arcLength * 0.005;
 	return [
 		Number.isFinite(geometry.radius) && { icon: "circle-large-outline", label: "Radius", value: card.number(`R${formatNumber(geometry.radius, humanFormat)}`, "radius") },
 		Number.isFinite(geometry.sweepDegrees) && { icon: geometry.direction === "CCW" ? "discard" : "redo", label: "Sweep", value: card.number(formatDegrees(geometry.sweepDegrees, humanFormat)) },
-		geometry.center && { icon: "target", label: "Center", value: formatAxes(card, geometry.center, humanFormat), wide: true },
-		isHelix && { icon: "circle-outline", label: "Circle length", value: card.number(formatNumber(geometry.arcLength, humanFormat)), wide: true }
+		geometry.center && { icon: "target", label: "Center", value: formatCenter(card, estimate, geometry, humanFormat), wide: !ramp },
+		ramp,
+		isHelix && { icon: "circle-outline", label: "Circle length", value: card.number(formatNumber(geometry.arcLength, humanFormat)) }
 	];
 }
 
@@ -226,10 +254,14 @@ function formatRpmRange(card, estimate) {
 	return low === high ? card.number(low, "spindle") : `${card.number(low, "spindle")} ${card.dim("to")} ${card.number(high, "spindle")}`;
 }
 
-function formatAxes(card, position, humanFormat) {
-	return ["x", "y", "z"]
-		.filter(axis => Number.isFinite(position[axis]))
-		.map(axis => card.number(`${axis.toUpperCase()}${formatNumber(position[axis], humanFormat)}`, axis))
+// In the arc's plane: along the third axis an arc has no centre.
+function formatCenter(card, estimate, { center, plane }, humanFormat) {
+	return [...plane.toLowerCase()]
+		.filter(axis => Number.isFinite(center[axis]))
+		.map(axis => {
+			const name = getAxisName(estimate, axis);
+			return card.number(`${name.toUpperCase()}${formatNumber(center[axis], humanFormat)}`, name);
+		})
 		.join(" ");
 }
 

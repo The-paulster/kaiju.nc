@@ -1,8 +1,9 @@
 // Role: own KAIJU Decomposition configuration reads. Keep decomposition
 // execution and output rendering in index.js.
+const { getSettingDefault } = require("../MetaSettingDefaults");
 const vscode = require("vscode");
 
-const DEFAULT_COMPARISON_TOLERANCE = 1e-7;
+const DEFAULT_COMPARISON_TOLERANCE = getSettingDefault("kaijuNC.decomposition.comparisonTolerance");
 
 function getDecompositionOptions(document) {
 	const config = vscode.workspace.getConfiguration("kaijuNC.decomposition", document.uri);

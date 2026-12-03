@@ -4,7 +4,7 @@
 const vscode = require("vscode");
 const { buildAliasEntries } = require("../MetaMacroEngine");
 const { getDetailedExecutionTrace } = require("../MetaExecutionTrace");
-const { getSelectedOccurrence, selectOccurrence } = require("./occurrence");
+const { getSelectedOccurrence, onDidChangeSelectedOccurrence, selectOccurrence } = require("./occurrence");
 const { makeWebviewNonce } = require("../MetaWebviewSecurity");
 
 const VIEW_ID = "kaijuNC.macroHistory";
@@ -27,7 +27,8 @@ function registerKaijuSenseMacroHistory(context) {
 		vscode.workspace.onDidChangeTextDocument(event => {
 			if (event.document === getActiveGCodeDocument() || provider.isPinnedTo(event.document)) provider.refresh();
 		}),
-		vscode.workspace.onDidCloseTextDocument(document => provider.clearPinnedDocument(document))
+		vscode.workspace.onDidCloseTextDocument(document => provider.clearPinnedDocument(document)),
+		onDidChangeSelectedOccurrence((document, lineNumber) => provider.showOccurrence(document, lineNumber))
 	);
 }
 
@@ -69,7 +70,8 @@ class MacroHistoryViewProvider {
 			// Ignore a choice made on a line or version the view has since left.
 			const target = this.pinned ? getPinnedTarget(this.pinned) : getActiveTarget();
 			if (target && target.document.uri.toString() === message.documentUri && target.document.version === message.version) {
-				selectOccurrence(target.document, message.lineNumber, message.occurrence);
+				this.selecting = true;
+				try { selectOccurrence(target.document, message.lineNumber, message.occurrence); } finally { this.selecting = false; }
 			}
 			return;
 		}
@@ -83,6 +85,18 @@ class MacroHistoryViewProvider {
 			this.pinned = undefined;
 		}
 		this.sendCurrentState();
+	}
+
+	// A choice made in a tooltip. One made here is already shown.
+	showOccurrence(document, lineNumber) {
+		if (this.selecting || !this.view || !this.view.visible) return;
+		this.view.webview.postMessage({
+			type: "occurrence",
+			documentUri: document.uri.toString(),
+			version: document.version,
+			lineNumber,
+			occurrence: getSelectedOccurrence(document, lineNumber)
+		});
 	}
 
 	sendCurrentState() {
@@ -179,7 +193,8 @@ function renderMacroHistoryHtml(nonce = makeWebviewNonce()) {
 	</style></head><body><header id="toolbar"></header><main id="content" class="note">Move the caret through a G-code program.</main><script nonce="${nonce}">
 		const vscode = acquireVsCodeApi(); let state; let selectedOccurrence = 0; let selectedMacro; let accessCheckpointCache; let tableResizeObserver;
 		const toolbar = document.getElementById("toolbar"), content = document.getElementById("content");
-		window.addEventListener("message", event => { if (event.data.type !== "state") return; state = event.data; selectedOccurrence = state.selectedOccurrence || 0; selectedMacro = undefined; accessCheckpointCache = undefined; render(); });
+		window.addEventListener("message", event => { if (event.data.type === "occurrence") { showOccurrence(event.data); return; } if (event.data.type !== "state") return; state = event.data; selectedOccurrence = state.selectedOccurrence || 0; selectedMacro = undefined; accessCheckpointCache = undefined; render(); });
+		function showOccurrence(choice) { if (!state || state.unavailable || choice.documentUri !== state.documentUri || choice.version !== state.version || choice.lineNumber !== state.lineNumber || choice.occurrence === selectedOccurrence) return; selectedOccurrence = choice.occurrence; render(); }
 		function choose(index) { selectedOccurrence = index; vscode.postMessage({ type: 'selectOccurrence', documentUri: state.documentUri, version: state.version, lineNumber: state.lineNumber, occurrence: index }); render(); }
 		function apply(values, changes) { for (const change of changes || []) { if (Number.isFinite(change.current)) values.set(change.macro, change.current); else values.delete(change.macro); } }
 		function checkpoints() { const result = new Map([[0, new Map(Object.entries(state.initialMacroValues || {}))]]), values = new Map(Object.entries(state.initialMacroValues || {})); state.entries.forEach((entry, index) => { apply(values, entry.macroChanges); if ((index + 1) % ${CHECKPOINT_INTERVAL} === 0) result.set(index + 1, new Map(values)); }); return result; }

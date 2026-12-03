@@ -1,6 +1,7 @@
 // Role: render KAIJU Sense tool-range editor decorations. Keep tool parsing and
 // range calculation in ../MetaToolModel.js.
 const vscode = require("vscode");
+const { areToolDecorationsEnabled, getWarpaintOptions } = require("../kaijuWarpaint/options");
 const { TOOL_COLORS, getToolRanges } = require("../MetaToolModel");
 
 function registerKaijuSenseTool(context) {
@@ -61,7 +62,7 @@ function updateToolDecorations(editor, decorationTypes) {
 	const canShowToolDecorations = editor.document.languageId === "gcode"
 		&& areToolDecorationsEnabled(editor.document);
 	const warpaintOwnsMarkers = canShowToolDecorations
-		&& isWarpaintMarkerCompositorEnabled(editor.document);
+		&& getWarpaintOptions(editor.document).markerCompositorEnabled;
 
 	if (canShowToolDecorations) {
 		for (const range of getToolRanges(editor.document)) {
@@ -80,18 +81,6 @@ function updateToolDecorations(editor, decorationTypes) {
 	for (let i = 0; i < decorationTypes.length; i++) {
 		editor.setDecorations(decorationTypes[i], groupedDecorations[i]);
 	}
-}
-
-function areToolDecorationsEnabled(document) {
-	const config = vscode.workspace.getConfiguration("kaijuNC.syntax", document.uri);
-
-	return config.get("toolDecorations.enabled", true);
-}
-
-function isWarpaintMarkerCompositorEnabled(document) {
-	const config = vscode.workspace.getConfiguration("kaijuNC.warpaint", document.uri);
-
-	return config.get("markerCompositor.enabled", true);
 }
 
 function makeToolMarkerUri(color) {

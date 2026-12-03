@@ -44,10 +44,11 @@ const LOOP = "G90 G0 X0. Y0. Z0.\n#1=0\nWHILE [#1 LT 3] DO1\n#1=#1+1\nG1 X[#1*10
 
 test("a looped line shows its first occurrence unless another is selected", async () => {
 	const document = await traced(LOOP, "loop.nc");
-	assert.equal(getSenseExecution(document, 4).note, "Occurrence 1 of 3");
+	const shown = () => { const { occurrence, count, note } = getSenseExecution(document, 4); return [occurrence, count, note]; };
+	assert.deepEqual(shown(), [0, 3, undefined]);
 	assert.deepEqual([hover(document, 4).start.x, hover(document, 4).end.x], [0, 10]);
 	selectOccurrence(document, 4, 2);
-	assert.match(getSenseExecution(document, 4).note, /^Occurrence 3 of 3/);
+	assert.deepEqual(shown(), [2, 3, undefined]);
 	assert.deepEqual([hover(document, 4).start.x, hover(document, 4).end.x], [20, 30]);
 	selectOccurrence(document, 4, 0);
 	assert.equal(hover(document, 4).end.x, 10);
@@ -75,6 +76,23 @@ test("execution-order motion matches Vision's traced rows on every occurrence", 
 	});
 });
 
+test("a macro's value after any occurrence is the one Trace ran with", async () => {
+	const source = "#1=0\n#2=0\nWHILE [#1 LT 30] DO1\n#1=#1+1\nIF [#1 GT 20] THEN #2=#2+#1 ELSE #2=#1*2\nG1 X#2 F100.\nEND1\nM30";
+	const document = await traced(source, "macro-values.nc");
+	const state = trace.getExecutionTrace(document);
+	const valueAt = (line, macro, occurrence) => motion.getMacroValueAtLine(document, line, macro, options, getSenseExecution(document, line, occurrence).execution);
+	for (const line of [3, 4, 5]) {
+		for (const macro of ["#1", "#2"]) {
+			const history = trace.getMacroHistory(state, line, macro);
+			if (!history) continue;
+			history.first.forEach((value, index) => assert.equal(valueAt(line, macro, index), value));
+			history.last.forEach((value, index) => assert.equal(valueAt(line, macro, 25 + index), value));
+		}
+	}
+	assert.deepEqual([valueAt(5, "#2", 12), valueAt(5, "#2", 20)], [26, 61]);
+	assert.ok(Number.isNaN(valueAt(5, "#3", 0)));
+});
+
 test("a long loop is walked in slices and gives the same state", async () => {
 	const source = "G90 G0 X0. Y0. Z0.\n#1=0\nWHILE [#1 LT 30000] DO1\n#1=#1+1\nG1 X#1 F100.\nEND1\nG91 G1 X1.\nM30";
 	const document = await traced(source, "long.nc");
@@ -96,9 +114,9 @@ test("the hover provider shows the count and selected occurrence", async () => {
 		const { provideKaijuSenseHover } = require("../src/kaijuSense/hover");
 		const document = await traced(LOOP, "provider.nc");
 		const read = async () => (await provideKaijuSenseHover(document, { line: 4, character: 1 })).contents.value;
-		assert.match(await read(), /Occurrence 1 of 3/);
+		assert.match(await read(), /<samp>1\/3<\/samp>/);
 		selectOccurrence(document, 4, 1);
-		assert.match(await read(), /Occurrence 2 of 3 \(selected in Macro Hunter\)[\s\S]*>10\.000<[\s\S]*>20\.000</);
+		assert.match(await read(), /<samp>2\/3<\/samp>[\s\S]*>10\.000<[\s\S]*>20\.000</);
 	} finally {
 		vscode.Hover = Hover;
 	}

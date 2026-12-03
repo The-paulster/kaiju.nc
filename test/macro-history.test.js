@@ -1,7 +1,13 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { makeDocument } = require("./helpers");
+const vm = require("node:vm");
+const { makeDocument, vscode } = require("./helpers");
+const { installFakeHost } = require("./fake-vscode-host");
+const { selectOccurrence } = require("../src/kaijuSense/occurrence");
+
+const host = installFakeHost();
 const {
+	registerKaijuSenseMacroHistory,
 	buildMacroHistoryPayload,
 	makeMacroStateCheckpoints,
 	restoreMacroState,
@@ -51,4 +57,57 @@ test("Macro History webview exposes pinning and all-occurrence values", () => {
 	assert.ok(scripts.length > 0 && scripts.every(([, attributes]) => attributes.includes(`nonce="${nonce}"`)), "every script carries the page nonce");
 	assert.notEqual(renderMacroHistoryHtml().match(/nonce-([A-Za-z0-9_-]+)/)[1], nonce, "each render gets a fresh nonce");
 	new Function(scripts[0][2]);
+});
+
+const LOOP = "#1=0\nWHILE [#1 LT 3] DO1\n#1=[#1+1]\nEND1\nM30";
+
+test("Macro Hunter follows an occurrence chosen in a tooltip, but not its own again", async () => {
+	let provider;
+	vscode.window.registerWebviewViewProvider = (id, value) => { provider = value; return { dispose() {} }; };
+	registerKaijuSenseMacroHistory({ subscriptions: [] });
+	const posted = [];
+	let receive;
+	const webview = { postMessage: message => posted.push(message), onDidReceiveMessage: handler => { receive = handler; } };
+	provider.resolveWebviewView({ visible: true, webview, onDidChangeVisibility() {} });
+	const document = host.makeTextDocument(LOOP, "hunter.nc");
+	await host.showEditor(document, 2);
+	await host.waitFor(() => posted.some(message => message.type === "state"), "state");
+	posted.length = 0;
+	selectOccurrence(document, 2, 1);
+	assert.deepEqual(posted, [{ type: "occurrence", documentUri: document.uri.toString(), version: 1, lineNumber: 2, occurrence: 1 }]);
+	posted.length = 0;
+	receive({ type: "selectOccurrence", documentUri: document.uri.toString(), version: 1, lineNumber: 2, occurrence: 2 });
+	assert.deepEqual(posted, []);
+	provider.view.visible = false;
+	selectOccurrence(document, 2, 0);
+	assert.deepEqual(posted, []);
+});
+
+test("the Macro Hunter page shows a chosen occurrence of its line, keeping the open history", () => {
+	const script = /<script[^>]*>([\s\S]*?)<\/script>/.exec(renderMacroHistoryHtml())[1];
+	const element = () => ({ innerHTML: "", addEventListener(type, listener) { this[type] = listener; }, querySelector: element, querySelectorAll: () => [], style: {} });
+	const elements = { toolbar: element(), content: element(), history: element() };
+	const macroCell = { dataset: { macro: "#1" }, addEventListener(type, listener) { this[type] = listener; } };
+	elements.content.querySelectorAll = () => [macroCell];
+	const posted = [];
+	let receive;
+	vm.runInNewContext(script, {
+		document: { getElementById: id => elements[id] },
+		window: { addEventListener: (type, listener) => { receive = data => listener({ data }); } },
+		requestAnimationFrame() {},
+		acquireVsCodeApi: () => ({ postMessage: message => posted.push(message) })
+	});
+	const document = makeDocument(LOOP, { uri: "page.nc" });
+	const choice = { type: "occurrence", documentUri: "page.nc", version: 1, lineNumber: 2, occurrence: 1 };
+	const shown = () => Number(/value="(\d+)" selected/.exec(elements.toolbar.innerHTML)[1]);
+	receive(choice);
+	receive({ type: "state", documentUri: "page.nc", version: 1, selectedOccurrence: 0, ...buildMacroHistoryPayload(document, 2) });
+	macroCell.click();
+	assert.equal(shown(), 0);
+	receive(choice);
+	assert.equal(shown(), 1);
+	assert.match(elements.content.innerHTML, /id="history"/);
+	for (const other of [{ lineNumber: 1 }, { version: 2 }, { documentUri: "other.nc" }]) receive({ ...choice, occurrence: 2, ...other });
+	assert.equal(shown(), 1);
+	assert.deepEqual(posted, [], "nothing is sent back");
 });

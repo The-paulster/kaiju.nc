@@ -1,6 +1,19 @@
 // Role: format numeric values for human-facing KAIJU UI. Keep calculation and
 // machine-state math in the owning meta engines; this file only formats display text.
 
+const vscode = require("vscode");
+const { getSettingDefault } = require("./MetaSettingDefaults");
+
+// The one reader of the kaijuNC.display decimal-place settings.
+function getHumanFormatOptions(document) {
+	const config = vscode.workspace.getConfiguration("kaijuNC.display", document && document.uri);
+	const places = key => {
+		const value = Number(config.get(key, getSettingDefault("kaijuNC.display." + key)));
+		return Number.isFinite(value) ? Math.max(0, Math.min(9, value)) : 0;
+	};
+	return { minimumDecimalPlaces: places("minimumDecimalPlaces"), maximumDecimalPlaces: places("maximumDecimalPlaces") };
+}
+
 function formatHumanNumber(value, options = {}) {
 	if (!Number.isFinite(value)) {
 		return "unknown";
@@ -74,6 +87,7 @@ function clampInteger(value, min, max, fallback) {
 }
 
 module.exports = {
+	getHumanFormatOptions,
 	formatHumanNumber,
 	formatHumanPosition,
 	formatHumanTime,

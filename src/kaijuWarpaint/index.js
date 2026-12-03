@@ -5,9 +5,10 @@ const path = require("path");
 const vscode = require("vscode");
 const { TOOL_COLORS, getToolRanges } = require("../MetaToolModel");
 const { buildLabelItems } = require("../kaijuRangefinder");
-const { getWarpaintOptions } = require("./options");
+const { areToolDecorationsEnabled, getWarpaintOptions } = require("./options");
 
 const STORAGE_KEY = "kaijuWarpaint.sectionsByDocument";
+const DEFAULT_PAINT_COLOR = "#4fc3ff";
 const TOOL_MARKER_WIDTH = 4;
 const SEEDED_COLOR_SATURATION = 0.72;
 const SEEDED_COLOR_LIGHTNESS = 0.58;
@@ -467,12 +468,6 @@ function resolveLineTools(toolRanges, lineCount) {
 	return lineTools;
 }
 
-function areToolDecorationsEnabled(document) {
-	const config = vscode.workspace.getConfiguration("kaijuNC.syntax", document.uri);
-
-	return config.get("toolDecorations.enabled", true);
-}
-
 function getMarkerDecorationType(tool, sections, options) {
 	const visibleSections = sections.slice(0, options.markerMaxSections);
 	const key = [
@@ -801,7 +796,7 @@ function mergeSpans(spans) {
 function normalizeColor(color) {
 	const text = String(color || "").trim();
 
-	return /^#[0-9A-Fa-f]{6}$/.test(text) ? text.toLowerCase() : "#4fc3ff";
+	return /^#[0-9A-Fa-f]{6}$/.test(text) ? text.toLowerCase() : DEFAULT_PAINT_COLOR;
 }
 
 function makeRgba(color, alpha) {
@@ -922,7 +917,7 @@ function renderWarpaintHtml(sections, documentName) {
 			height: 100%;
 			min-height: 134px;
 			border: 0;
-			background: var(--paint-color, #4fc3ff);
+			background: var(--paint-color, ${DEFAULT_PAINT_COLOR});
 			padding: 0;
 			cursor: pointer;
 		}
@@ -1031,9 +1026,9 @@ function renderWarpaintHtml(sections, documentName) {
 			state.sections.forEach((section, index) => {
 				const el = document.createElement("section");
 				el.className = "section";
-				el.style.setProperty("--paint-color", section.color || "#4fc3ff");
+				el.style.setProperty("--paint-color", section.color || "${DEFAULT_PAINT_COLOR}");
 				el.innerHTML = [
-					'<input class="paint-color" type="color" data-field="color" value="' + escapeAttribute(section.color || "#4fc3ff") + '" title="Paint color">',
+					'<input class="paint-color" type="color" data-field="color" value="' + escapeAttribute(section.color || "${DEFAULT_PAINT_COLOR}") + '" title="Paint color">',
 					'<div class="section-body">',
 					'<div class="section-head">',
 					'<input type="text" data-field="name" value="' + escapeAttribute(section.name || "") + '" placeholder="Section name">',
@@ -1064,7 +1059,7 @@ function renderWarpaintHtml(sections, documentName) {
 					const field = input.getAttribute("data-field");
 					section[field] = input.type === "checkbox" ? input.checked : input.value;
 					if (field === "color") {
-						el.style.setProperty("--paint-color", section.color || "#4fc3ff");
+						el.style.setProperty("--paint-color", section.color || "${DEFAULT_PAINT_COLOR}");
 					}
 					queueUpdate();
 				});
@@ -1072,7 +1067,7 @@ function renderWarpaintHtml(sections, documentName) {
 					const field = input.getAttribute("data-field");
 					section[field] = input.type === "checkbox" ? input.checked : input.value;
 					if (field === "color") {
-						el.style.setProperty("--paint-color", section.color || "#4fc3ff");
+						el.style.setProperty("--paint-color", section.color || "${DEFAULT_PAINT_COLOR}");
 					}
 					queueUpdate();
 				});

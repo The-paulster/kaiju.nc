@@ -14,7 +14,7 @@ Sense presents program context at the editor cursor. It combines motion and macr
 
 Sense attaches motion hovers to explicit motion `G` words recognized by the active G-code profile, including `G00`, `G01`, `G02`, and `G03`. A line that continues a modal move without repeating its `G` word still contributes to program motion, but has no motion word to hover. The hover is calculated using preceding program state in execution order, following Trace through `GOTO`, `IF` and `WHILE`, including position, feed mode, spindle mode, and the selected machine profile.
 
-A line that runs more than once shows its first occurrence, with the count (`Occurrence 1 of 8`). Select another occurrence for that line in [Macro Hunter](macro-hunter.md) to see that one instead; the choice lasts until you edit the program. A line Trace didn't reach is read top to bottom, and the hover says so.
+A line that runs more than once shows its first occurrence, with the count (`1/8`). Click the arrows beside the count to step through the occurrences, or the count itself to open that line in [Macro Hunter](macro-hunter.md), which shows the same occurrence. The choice lasts until you edit the program. Stepping moves the caret to the word you hovered. A line Trace didn't reach is read top to bottom, and the hover says so.
 
 The badge is the motion word in its editor colour, and each axis, feed and spindle value has the colour its word has in the editor. Colours you have changed are followed too.
 
@@ -23,8 +23,10 @@ The badge is the motion word in its editor colour, and each axis, feed and spind
 | Start, End, Change | Resolved positions before and after the move, and the signed change, one row per axis. An axis the program hasn't set is left out, and C is shown when the move turns it. If the move starts and ends in different frames, as with `G53`, the headings name them. |
 | Path length | Distance used for the move estimate. |
 | Time | Time calculated for this move, not a measured machine time. |
-| Angle from X | Direction of a linear move when an angle can be calculated. |
-| Arc direction, plane, center, radius, sweep | Arc geometry when the corresponding values can be resolved. *Circle length* is added when it differs from the path, as on a helix. |
+| Angle | On a mill, the angle from each axis of the working plane (`G17`, `G18` or `G19`) when both move. The arrow shows the way the move goes, with the first axis to the right and the second up. Polar interpolation (`G12.1` or your profile's code) is shown this way too, with C as the second axis, and so is a lathe move along Y. |
+| Ramp | The angle out of the working plane when the tool axis moves as well, also on a helix, and whether it goes up or down. |
+| Taper | On a lathe, the angle from Z and from X when both move, measured as cut: a diameter X counts as its radius. The arrow has Z to the right and X up. A rapid calls it *Angle*. |
+| Arc direction, plane, center, radius, sweep | Arc geometry when the corresponding values can be resolved. The center is in the plane of the arc. *Circle length* is added when it differs from the path, as on a helix. |
 | Feed, Spindle, RPM used | Available feed and spindle state. A rapid has no feed. A CSS move shows the RPM range used for the estimate. |
 
 Warnings come first, under the heading. If an arc can't be drawn as programmed, the warning says it is shown as a straight line. Unresolved expressions or missing position and cutting data can limit which fields are available. The rapid rate, CSS surface-speed unit, and sampling settings affect estimates; the [Chronoblade guide](chronoblade.md) covers program-level timing.
@@ -33,7 +35,7 @@ Warnings come first, under the heading. If an arc can't be drawn as programmed, 
 
 Hovering a numbered macro such as `#120` or a KAIJU Alias name such as `#current_x` shows the macro's name and source, and its value at the hovered source line. Sense prefers the first Alias-style naming source when one exists; otherwise it uses the first assignment found in the document. The source block is shown in the hover, and Ctrl+Click (Cmd+Click on macOS) navigates to that source.
 
-When passive Trace has executed the hovered line once, Sense shows its resolved value. When a loop executes that source line repeatedly, the hover shows the occurrence count and a compact value history. Long histories include the first five and last five values. As in Macro Hunter, a value is green where it went up from the one before and red where it went down. These values describe executions of that line, so a macro on a loop body can have several values even though it appears only once in the editor. [Macro Hunter](macro-hunter.md) provides the complete per-occurrence state and the values between those endpoints.
+When passive Trace has executed the hovered line once, Sense shows its resolved value. When a loop executes that source line repeatedly, the hover shows the value at the chosen occurrence, with the same arrows as a motion hover. Below it, each box pairs an occurrence's number with its value; click a number to choose that occurrence. Up to ten are all shown. With more, the boxes are the five around the chosen occurrence and the last five. If the macro has no value on some occurrences, the values are listed without numbers. As in Macro Hunter, a value is green where it went up from the one before and red where it went down. These values describe executions of that line, so a macro on a loop body can have several values even though it appears only once in the editor. [Macro Hunter](macro-hunter.md) provides the complete per-occurrence state.
 
 If Trace is still running, Sense can display a statically evaluated value with a `Trace running` note. If the line has no executed value, it reports that condition and uses a static value when one is available. A macro with no recognized definition receives a `No definition found above or in document` hover. These conditions indicate limits of the available analysis; the hover does not prove that a controller will resolve the expression.
 
@@ -63,7 +65,7 @@ Sense uses the shared tool model to mark the lines belonging to each tool range 
 
 ## Cursor modal status
 
-The **left-side** status-bar readout follows the caret and shows modal codes active at that source line, for the same occurrence as the motion hover. Its tooltip lists every active code with its meaning, and gives the occurrence and count. In verbose mode it includes descriptions, for example `G00 (Rapid)` and `M08 (Coolant on)`; compact mode shows codes only. The readout can include the active profile's additional modal states, such as lathe polar interpolation. The machine-profile indicator on the right side of the status bar shows the selected or inferred machine configuration.
+The **left-side** status-bar readout follows the caret and shows modal codes active at that source line, for the same occurrence as the motion hover. Its tooltip lists every active code with its meaning, and has the same arrows and count when the line runs more than once. In verbose mode it includes descriptions, for example `G00 (Rapid)` and `M08 (Coolant on)`; compact mode shows codes only. The readout can include the active profile's additional modal states, such as lathe polar interpolation. The machine-profile indicator on the right side of the status bar shows the selected or inferred machine configuration.
 
 The labels in this readout can be customized without changing G-code interpretation. For example, this Settings JSON changes the displayed name of `G00`:
 

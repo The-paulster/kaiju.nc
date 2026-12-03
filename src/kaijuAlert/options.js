@@ -1,10 +1,12 @@
 // Role: own KAIJU Alert configuration reads. Keep diagnostic construction in
 // diagnostics.js.
 const vscode = require("vscode");
+const { getSettingDefault } = require("../MetaSettingDefaults");
 const { getOrphanAlertOverride } = require("./state");
 const {
 	getMachineModeForDocument
 } = require("../MetaMachineMode");
+const { DEFAULT_ARC_RADIUS_TOLERANCE } = require("../MetaMotionEngine");
 
 function getAlertOptions(document) {
 	const config = vscode.workspace.getConfiguration("kaijuNC.alerts", document.uri);
@@ -14,23 +16,25 @@ function getAlertOptions(document) {
 	const profile = machineMode.profile;
 
 	return {
-		warnNonAscii: config.get("nonAscii.enabled", true),
-		warnMultipleCommentParenthesisWarnings: config.get("multipleCommentParenthesisWarnings.enabled", true),
-		warnDuplicateSequenceNumbers: config.get("duplicateSequenceNumbers.enabled", true),
-		warnSequenceNumberOrder: config.get("sequenceNumberOrder.enabled", true),
-		warnUnmatchedLoops: config.get("unmatchedLoops.enabled", true),
-		warnAdjacentOperators: config.get("adjacentOperators.enabled", true),
-		warnMixedAliasMode: config.get("mixedAliasMode.enabled", true),
-		warnUndefinedAliases: config.get("undefinedAliases.enabled", true),
-		warnUnresolvedGotos: syntaxConfig.get("unresolvedGotos.enabled", true),
-		warnIllegalArcs: config.get("illegalArcs.enabled", true),
-		warnUnboundGCodes: config.get("unboundGCodes.enabled", false),
-		warnRapidFeed: config.get("rapidFeed.enabled", true),
-		warnNotSimulated: config.get("notSimulated.enabled", true),
-		warnDuplicateAddresses: config.get("duplicateAddresses.enabled", true),
-		warnMissingFeed: config.get("missingFeed.enabled", true),
+		warnNonAscii: config.get("nonAscii.enabled", getSettingDefault("kaijuNC.alerts.nonAscii.enabled")),
+		warnMultipleCommentParenthesisWarnings: config.get("multipleCommentParenthesisWarnings.enabled", getSettingDefault("kaijuNC.alerts.multipleCommentParenthesisWarnings.enabled")),
+		warnDuplicateSequenceNumbers: config.get("duplicateSequenceNumbers.enabled", getSettingDefault("kaijuNC.alerts.duplicateSequenceNumbers.enabled")),
+		warnSequenceNumberOrder: config.get("sequenceNumberOrder.enabled", getSettingDefault("kaijuNC.alerts.sequenceNumberOrder.enabled")),
+		warnUnmatchedLoops: config.get("unmatchedLoops.enabled", getSettingDefault("kaijuNC.alerts.unmatchedLoops.enabled")),
+		warnAdjacentOperators: config.get("adjacentOperators.enabled", getSettingDefault("kaijuNC.alerts.adjacentOperators.enabled")),
+		warnMixedAliasMode: config.get("mixedAliasMode.enabled", getSettingDefault("kaijuNC.alerts.mixedAliasMode.enabled")),
+		warnUndefinedAliases: config.get("undefinedAliases.enabled", getSettingDefault("kaijuNC.alerts.undefinedAliases.enabled")),
+		warnUnresolvedGotos: syntaxConfig.get("unresolvedGotos.enabled", getSettingDefault("kaijuNC.syntax.unresolvedGotos.enabled")),
+		warnIllegalArcs: config.get("illegalArcs.enabled", getSettingDefault("kaijuNC.alerts.illegalArcs.enabled")),
+		warnUnboundGCodes: config.get("unboundGCodes.enabled", getSettingDefault("kaijuNC.alerts.unboundGCodes.enabled")),
+		warnRapidFeed: config.get("rapidFeed.enabled", getSettingDefault("kaijuNC.alerts.rapidFeed.enabled")),
+		warnNotSimulated: config.get("notSimulated.enabled", getSettingDefault("kaijuNC.alerts.notSimulated.enabled")),
+		warnDuplicateAddresses: config.get("duplicateAddresses.enabled", getSettingDefault("kaijuNC.alerts.duplicateAddresses.enabled")),
+		warnMissingFeed: config.get("missingFeed.enabled", getSettingDefault("kaijuNC.alerts.missingFeed.enabled")),
+		warnToolChangeZ: config.get("toolChangeZ.enabled", getSettingDefault("kaijuNC.alerts.toolChangeZ.enabled")),
+		toolChangeZ: machineMode.machineSettings ? machineMode.machineSettings.toolChangeZ : null,
 		warnOrphanMacros: getOrphanAlertsEnabled(document),
-		arcTolerance: clampNumber(config.get("illegalArcs.tolerance", 0.001), 0, 10, 0.001),
+		arcTolerance: clampNumber(config.get("illegalArcs.tolerance", DEFAULT_ARC_RADIUS_TOLERANCE), 0, 10, DEFAULT_ARC_RADIUS_TOLERANCE),
 		machineMode: profile.id,
 		cAxisCoordinates: machineMode.machineSettings && machineMode.machineSettings.cAxisCoordinates,
 		cAxisResetOnDisable: machineMode.machineSettings && machineMode.machineSettings.cAxisResetOnDisable,

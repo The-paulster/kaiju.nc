@@ -17,8 +17,16 @@ const {
 	getExecutionTrace,
 	getMacroHistory
 } = require("../MetaExecutionTrace");
+const { advancePathWalk, getMacroValueAtLine } = require("../MetaMotionEngine");
 const { createHoverCard, escapeHtml, getHoverStyle } = require("./hoverCard");
-const { areHoverValuesColored } = require("./options");
+const { areHoverValuesColored, getSenseOptions } = require("./options");
+const { getOccurrencePlace, getSenseExecution, readAfterWalk } = require("./occurrence");
+
+const WALK_SLICE_MS = 12;
+// Trace records every value a macro had on a line up to ten, or else this many
+// at each end.
+const RECORDED_AT_ENDS = 5;
+const VALUES_IN_ROW = 5;
 
 function registerKaijuSenseMacro(context) {
 	context.subscriptions.push(
@@ -28,8 +36,8 @@ function registerKaijuSenseMacro(context) {
 			}
 		}),
 		vscode.languages.registerHoverProvider({ language: "gcode", scheme: "*" }, {
-			provideHover(document, position) {
-				return provideMacroHover(document, position);
+			provideHover(document, position, token) {
+				return provideMacroHover(document, position, token);
 			}
 		})
 	);
@@ -65,7 +73,7 @@ function provideMacroDefinition(document, position) {
 	return new vscode.Location(document.uri, range);
 }
 
-function provideMacroHover(document, position) {
+function provideMacroHover(document, position, token) {
 	if (document.languageId !== "gcode") {
 		return undefined;
 	}
@@ -90,49 +98,121 @@ function provideMacroHover(document, position) {
 	}
 
 	const resolvedNumber = resolvedMacro !== normalizeMacro(hoveredMacro) ? resolvedMacro : "";
-	card.header(badge, { title: definition.name, subtitle: resolvedNumber });
-	card.rule();
-	addMacroValues(card, getMacroReading(document, position.line, hoveredMacro, macroAliases, definition.numericValue));
-	card.rule();
-	card.facts([{ icon: "symbol-variable", label: "Source", value: escapeHtml(definition.identityLabel) }]);
-	if (definition.identityLineText.trim()) card.code(definition.identityLineText);
+	const render = reading => {
+		card.header(badge, { title: definition.name, subtitle: resolvedNumber, stepper: reading.stepper });
+		card.rule();
+		addMacroValues(card, reading);
+		card.rule();
+		card.facts([{ icon: "symbol-variable", label: "Source", value: escapeHtml(definition.identityLabel) }]);
+		if (definition.identityLineText.trim()) card.code(definition.identityLineText);
+		return new vscode.Hover(card.markdown());
+	};
 
-	return new vscode.Hover(card.markdown());
+	const reading = getMacroReading(document, position, hoveredMacro, macroAliases, definition.numericValue);
+	const unread = reading.history ? getShownOccurrences(reading).flat().filter(index => getRecordedValue(reading.history, index) === undefined) : [];
+	if (!unread.length) return render(reading);
+	return readMacroValues(document, position.line, resolvedMacro, unread, token)
+		.then(walked => walked && render({ ...reading, walked }));
 }
 
-// The macro's values where it is hovered: { history }, or { value, reason } when
-// Trace has none.
-function getMacroReading(document, lineNumber, macro, macroAliases, staticValue) {
+// The macro's values where it is hovered: { history, stepper }, or { value, reason }
+// when Trace has none.
+function getMacroReading(document, position, macro, macroAliases, staticValue) {
 	const trace = getExecutionTrace(document);
-	const history = trace && getMacroHistory(trace, lineNumber, macro, macroAliases);
-	return history ? { history } : { value: staticValue, reason: trace ? "No executed value" : "Trace running" };
+	const history = trace && getMacroHistory(trace, position.line, macro, macroAliases);
+	if (!history) return { value: staticValue, reason: trace ? "No executed value" : "Trace running" };
+	const { occurrence = 0, count } = getSenseExecution(document, position.line);
+	return {
+		history,
+		// An occurrence that left the macro without a value isn't in its history.
+		numbered: count === history.count,
+		stepper: { place: getOccurrencePlace(document, position.line, position.character), occurrence, count }
+	};
 }
 
-function addMacroValues(card, { history, value, reason }) {
+function getRecordedValue(history, index) {
+	if (history.values) return history.values[index];
+	return index < RECORDED_AT_ENDS ? history.first[index] : history.last[index - (history.count - RECORDED_AT_ENDS)];
+}
+
+// Occurrences to show, by row: all up to ten, or else those around the selected
+// one and the last ones.
+function getShownOccurrences({ history: { count }, numbered, stepper }) {
+	const row = start => Array.from({ length: Math.min(VALUES_IN_ROW, count - start) }, (_, index) => start + index);
+	if (count <= VALUES_IN_ROW) return [row(0)];
+	if (count <= 2 * VALUES_IN_ROW) return [row(0), row(VALUES_IN_ROW)];
+	const last = count - VALUES_IN_ROW;
+	const selected = numbered ? stepper.occurrence : 0;
+	const first = selected >= last ? 0 : Math.max(0, Math.min(selected - Math.floor(VALUES_IN_ROW / 2), last - VALUES_IN_ROW));
+	return [row(first), row(last)];
+}
+
+// Values between the recorded ones, by occurrence.
+async function readMacroValues(document, lineNumber, macro, occurrences, token) {
+	const options = getSenseOptions(document);
+	const values = new Map();
+	for (const occurrence of occurrences) {
+		const { execution } = getSenseExecution(document, lineNumber, occurrence);
+		if (!execution) return undefined;
+		const value = await readAfterWalk(document, token,
+			() => advancePathWalk(document, options, "status", execution, WALK_SLICE_MS),
+			() => getMacroValueAtLine(document, lineNumber, macro, options, execution));
+		if (value === undefined) return undefined;
+		values.set(occurrence, value);
+	}
+	return values;
+}
+
+function addMacroValues(card, reading) {
+	const { history, value, reason, numbered, stepper, walked } = reading;
 	const bigNumber = number => `<b>${card.number(formatMacroNumber(number))}</b>`;
 
 	if (!history) {
 		const note = card.paint(escapeHtml(reason), "info");
-		card.facts([{ icon: "symbol-numeric", label: "Resolved", value: Number.isFinite(value) ? `${bigNumber(value)}&nbsp;&nbsp;${note}` : note }]);
+		card.facts([{ icon: "pass", label: "Resolved", value: Number.isFinite(value) ? `${bigNumber(value)}&nbsp;&nbsp;${note}` : note }]);
 		return;
 	}
-	if (history.count === 1) {
-		card.facts([{ icon: "symbol-numeric", label: "Resolved", value: (history.values || history.first).map(bigNumber).join(" ") }]);
+	const valueAt = index => walked && walked.has(index) ? walked.get(index) : getRecordedValue(history, index);
+	if (history.count === 1 && !(stepper.count > 1)) {
+		card.facts([{ icon: "pass", label: "Resolved", value: bigNumber(valueAt(0)) }]);
 		return;
 	}
-	const values = history.values
-		? makeHistoryChips(card, history.values)
-		: [...makeHistoryChips(card, history.first), card.dim("…"), ...makeHistoryChips(card, history.last)];
-	card.facts([{ icon: "history", label: "Trace occurrences", value: `<b>${card.number(String(history.count))}</b>` }]);
-	card.line(values.join(" "));
+	if (!numbered) {
+		const of = stepper.count ? `of ${stepper.count} occurrences` : "occurrences";
+		card.facts([{ icon: "history", label: "Resolved in", value: `${card.number(String(history.count))}&nbsp;${card.dim(of)}` }]);
+	}
+
+	// Each occurrence's number is boxed with its value.
+	const rows = getShownOccurrences(reading);
+	const width = Math.max(...rows.flat().map(index => formatMacroValue(valueAt(index)).length));
+	card.table([
+		...(numbered ? [[card.label("pass", "Resolved"), { html: bigNumber(valueAt(stepper.occurrence)), colspan: VALUES_IN_ROW }]] : []),
+		...rows.map((indexes, row) => [
+			...(numbered ? [`${card.label(row ? "blank" : "history", "Occurrence")}<br>${card.label("blank", "Value")}`] : []),
+			...indexes.map(index => ({
+				html: card.box([
+					...(numbered ? [makeOccurrenceNumber(card, stepper, index)] : []),
+					makeMacroValue(card, valueAt(index), valueAt(index - 1), width)
+				]),
+				align: "center"
+			}))
+		])
+	]);
+}
+
+function makeOccurrenceNumber(card, { place, occurrence }, index) {
+	const text = String(index + 1);
+	return index === occurrence ? card.badge(text, "macro") : card.occurrenceLink(card.number(text), place, index, `Occurrence ${text}`);
 }
 
 // As in Macro Hunter: green went up from the occurrence before, red went down.
-function makeHistoryChips(card, values) {
-	return values.map((value, index) => {
-		const previous = values[index - 1];
-		return card.chip(formatMacroNumber(value), value > previous ? "increased" : value < previous ? "decreased" : undefined);
-	});
+function makeMacroValue(card, value, previous, width) {
+	const color = value > previous ? "increased" : value < previous ? "decreased" : undefined;
+	return card.number(formatMacroValue(value), color, width);
+}
+
+function formatMacroValue(value) {
+	return Number.isFinite(value) ? formatMacroNumber(value) : "—";
 }
 
 function getMacroAtPosition(document, position) {

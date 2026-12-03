@@ -1,6 +1,8 @@
 // Role: own KAIJU Vision configuration reads. Keep report rendering and webview
 // behavior in webview.js.
 const vscode = require("vscode");
+const { getHumanFormatOptions } = require("../MetaHumanFormat");
+const { getSettingDefault } = require("../MetaSettingDefaults");
 const {
 	getConfiguredValue,
 	getMachineModeForDocument
@@ -14,7 +16,6 @@ const ISOMETRIC_VISION_PLANE = "iso";
 function getVisionOptions(document, rawOptions = {}) {
 	const config = vscode.workspace.getConfiguration("kaijuNC.vision", document.uri);
 	const chronobladeConfig = vscode.workspace.getConfiguration("kaijuNC.chronoblade", document.uri);
-	const displayConfig = vscode.workspace.getConfiguration("kaijuNC.display", document.uri);
 	const machineMode = getMachineModeForDocument(document);
 	const profile = machineMode.profile;
 	const defaultPlane = getDefaultVisionPlane(config, profile);
@@ -37,36 +38,33 @@ function getVisionOptions(document, rawOptions = {}) {
 		xAxisMode: machineMode.xAxisMode,
 		cAxisCoordinates: machineMode.machineSettings && machineMode.machineSettings.cAxisCoordinates,
 		cAxisResetOnDisable: machineMode.machineSettings && machineMode.machineSettings.cAxisResetOnDisable,
-		xzOrientation: config.get("xzOrientation", "zRightXUp"),
-		xyOrientation: config.get("xyOrientation", "xRightYUp"),
-		zyOrientation: config.get("zyOrientation", "zRightYUp"),
-		cssSurfaceSpeedUnit: config.get("cssSurfaceSpeedUnit", chronobladeConfig.get("cssSurfaceSpeedUnit", "mPerMin")),
-		samples: clampNumber(config.get("samples", chronobladeConfig.get("samples", 96)), 12, 500),
-		compactPanelWidth: clampNumber(config.get("compactPanelWidth", 0.55), 0.25, 0.8),
-		zoomStep: clampNumber(config.get("zoomStep", 1.75), 1.01, 5),
-		wheelZoomStep: clampNumber(config.get("wheelZoomStep", 1.36), 1.01, 5),
+		xzOrientation: config.get("xzOrientation", getSettingDefault("kaijuNC.vision.xzOrientation")),
+		xyOrientation: config.get("xyOrientation", getSettingDefault("kaijuNC.vision.xyOrientation")),
+		zyOrientation: config.get("zyOrientation", getSettingDefault("kaijuNC.vision.zyOrientation")),
+		cssSurfaceSpeedUnit: config.get("cssSurfaceSpeedUnit", chronobladeConfig.get("cssSurfaceSpeedUnit", getSettingDefault("kaijuNC.chronoblade.cssSurfaceSpeedUnit"))),
+		samples: clampNumber(config.get("samples", chronobladeConfig.get("samples", getSettingDefault("kaijuNC.chronoblade.samples"))), 12, 500),
+		compactPanelWidth: clampNumber(config.get("compactPanelWidth", getSettingDefault("kaijuNC.vision.compactPanelWidth")), 0.25, 0.8),
+		zoomStep: clampNumber(config.get("zoomStep", getSettingDefault("kaijuNC.vision.zoomStep")), 1.01, 5),
+		wheelZoomStep: clampNumber(config.get("wheelZoomStep", getSettingDefault("kaijuNC.vision.wheelZoomStep")), 1.01, 5),
 		rapidRate: machineMode.machineSettings ? machineMode.machineSettings.rapidRate : clampNumber(config.get("rapidRate", machineMode.machineProfile.rapidRate), 0, Number.POSITIVE_INFINITY),
 		...machineMode.motionOptions,
 		workOffsets: normalizeVisionWorkOffsets(rawOptions.workOffsets ?? machineMode.motionOptions.workOffsets),
-		lineThickness: clampNumber(config.get("lineThickness", 1), 0.1, 5),
-		arrowSize: clampNumber(config.get("arrowSize", 1), 0.1, 5),
-		endpointSize: clampNumber(config.get("endpointSize", 4), 1, 24),
-		mergedSemanticEndpointScale: clampNumber(config.get("mergedSemanticEndpointScale", 1.5), 1, 4),
-		startPointSize: clampNumber(config.get("startPointSize", 4), 1, 24),
-		labelFontSize: clampNumber(config.get("labelFontSize", 11), 5, 32),
-		labelOffset: clampNumber(config.get("labelOffset", 5), 0, 80),
-		trimLabelTrailingZeros: config.get("trimLabelTrailingZeros", true) !== false,
-		playbackMacroSignificantFiguresOnly: config.get("playbackMacroSignificantFiguresOnly", false) === true,
-		pointMergeDistance: clampNumber(config.get("pointMergeDistance", 20), 0, 80),
-		labelCacheMB: clampNumber(config.get("labelCacheMB", 128), 0, 512),
-		renderer: normalizeVisionRenderer(config.get("renderer", "webgl")),
-		compassSize: clampNumber(config.get("compassSize", 78), 24, 220),
-		compassOffsetX: clampNumber(config.get("compassOffsetX", 14), 0, 240),
-		compassOffsetY: clampNumber(config.get("compassOffsetY", 14), 0, 240),
-		humanFormat: {
-			minimumDecimalPlaces: clampNumber(displayConfig.get("minimumDecimalPlaces", 3), 0, 9),
-			maximumDecimalPlaces: clampNumber(displayConfig.get("maximumDecimalPlaces", 3), 0, 9)
-		}
+		lineThickness: clampNumber(config.get("lineThickness", getSettingDefault("kaijuNC.vision.lineThickness")), 0.1, 5),
+		arrowSize: clampNumber(config.get("arrowSize", getSettingDefault("kaijuNC.vision.arrowSize")), 0.1, 5),
+		endpointSize: clampNumber(config.get("endpointSize", getSettingDefault("kaijuNC.vision.endpointSize")), 1, 24),
+		mergedSemanticEndpointScale: clampNumber(config.get("mergedSemanticEndpointScale", getSettingDefault("kaijuNC.vision.mergedSemanticEndpointScale")), 1, 4),
+		startPointSize: clampNumber(config.get("startPointSize", getSettingDefault("kaijuNC.vision.startPointSize")), 1, 24),
+		labelFontSize: clampNumber(config.get("labelFontSize", getSettingDefault("kaijuNC.vision.labelFontSize")), 5, 32),
+		labelOffset: clampNumber(config.get("labelOffset", getSettingDefault("kaijuNC.vision.labelOffset")), 0, 80),
+		trimLabelTrailingZeros: config.get("trimLabelTrailingZeros", getSettingDefault("kaijuNC.vision.trimLabelTrailingZeros")) !== false,
+		playbackMacroSignificantFiguresOnly: config.get("playbackMacroSignificantFiguresOnly", getSettingDefault("kaijuNC.vision.playbackMacroSignificantFiguresOnly")) === true,
+		pointMergeDistance: clampNumber(config.get("pointMergeDistance", getSettingDefault("kaijuNC.vision.pointMergeDistance")), 0, 80),
+		labelCacheMB: clampNumber(config.get("labelCacheMB", getSettingDefault("kaijuNC.vision.labelCacheMB")), 0, 512),
+		renderer: normalizeVisionRenderer(config.get("renderer", getSettingDefault("kaijuNC.vision.renderer"))),
+		compassSize: clampNumber(config.get("compassSize", getSettingDefault("kaijuNC.vision.compassSize")), 24, 220),
+		compassOffsetX: clampNumber(config.get("compassOffsetX", getSettingDefault("kaijuNC.vision.compassOffsetX")), 0, 240),
+		compassOffsetY: clampNumber(config.get("compassOffsetY", getSettingDefault("kaijuNC.vision.compassOffsetY")), 0, 240),
+		humanFormat: getHumanFormatOptions(document)
 	};
 }
 
