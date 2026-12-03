@@ -37,6 +37,19 @@ test("activation registers every contributed command, once", () => {
 	assert.ok(host.context.subscriptions.length > 20);
 });
 
+test("the right-click menu stays short, and every submenu it opens has items", () => {
+	const { menus, submenus } = packageJson.contributes;
+	const top = menus["editor/context"];
+	assert.ok(top.length <= 7, `${top.length} items`);
+	assert.deepEqual(submenus.map(entry => entry.id).filter(id => !menus[id]?.length || !top.some(item => item.submenu === id)), []);
+	assert.ok(top.every(item => !item.submenu || submenus.some(entry => entry.id === item.submenu)));
+	assert.equal(top.at(-1).submenu, "kaijuNC.quickTogglesMenu");
+	const reachable = new Set([...top, ...submenus.flatMap(entry => menus[entry.id])].map(item => item.command));
+	for (const command of ["formatDocument", "aliasMacros", "rangefinder", "macroHistory", "decompose", "orphanKiller", "vision", "chronoblade", "codex", "settings", "machineProfiles.manage"]) {
+		assert.ok(reachable.has(`kaijuNC.${command}`), command);
+	}
+});
+
 test("Sense hovers a move with its distance and time, and a macro with its value", async () => {
 	const document = makeTextDocument("G90 G17 G94\nG0 X0 Y0 Z0\nG1 X10. F100.\n#100=2.5 (DEPTH)\nG1 Z-#100", "hover.nc");
 	await machine.setMachineMode(document, "mill");

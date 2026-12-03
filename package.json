@@ -407,7 +407,7 @@
             "type": "boolean",
             "default": false,
             "scope": "window",
-            "description": "Show KAIJU File Settings below Machine Profile in the editor context menu. The read-only viewer is always available from the Command Palette."
+            "description": "Show KAIJU File Settings under KAIJU More in the editor context menu. The read-only viewer is always available from the Command Palette."
           }
         }
       },
@@ -1715,8 +1715,20 @@
     ],
     "submenus": [
       {
+        "id": "kaijuNC.editMenu",
+        "label": "KAIJU Edit"
+      },
+      {
+        "id": "kaijuNC.inspectMenu",
+        "label": "KAIJU Inspect"
+      },
+      {
         "id": "kaijuNC.machineModeMenu",
-        "label": "KAIJU Machine Mode"
+        "label": "KAIJU Machine"
+      },
+      {
+        "id": "kaijuNC.moreMenu",
+        "label": "KAIJU More"
       },
       {
         "id": "kaijuNC.quickTogglesMenu",
@@ -1752,69 +1764,39 @@
       ],
       "editor/context": [
         {
-          "command": "kaijuNC.formatDocument",
+          "command": "kaijuNC.vision",
           "when": "editorLangId == gcode",
           "group": "0_kaiju@1"
         },
         {
-          "command": "kaijuNC.aliasMacros",
+          "command": "kaijuNC.chronoblade",
           "when": "editorLangId == gcode",
           "group": "0_kaiju@2"
         },
         {
-          "command": "kaijuNC.orphanKiller",
+          "submenu": "kaijuNC.editMenu",
           "when": "editorLangId == gcode",
           "group": "0_kaiju@3"
         },
         {
-          "command": "kaijuNC.chronoblade",
+          "submenu": "kaijuNC.inspectMenu",
           "when": "editorLangId == gcode",
           "group": "0_kaiju@4"
         },
         {
-          "command": "kaijuNC.vision",
-          "when": "editorLangId == gcode",
-          "group": "0_kaiju@5"
-        },
-        {
-          "command": "kaijuNC.decompose",
-          "when": "editorLangId == gcode",
-          "group": "0_kaiju@6"
-        },
-        {
-          "command": "kaijuNC.rangefinder",
-          "when": "editorLangId == gcode",
-          "group": "0_kaiju@7"
-        },
-        {
-          "command": "kaijuNC.macroHistory",
-          "when": "editorLangId == gcode",
-          "group": "0_kaiju@8"
-        },
-        {
-          "command": "kaijuNC.codex",
-          "when": "editorLangId == gcode",
-          "group": "0_kaiju@9"
-        },
-        {
           "submenu": "kaijuNC.machineModeMenu",
           "when": "editorLangId == gcode",
-          "group": "z_kaijuMachineMode"
+          "group": "z_kaiju@1"
         },
         {
-          "command": "kaijuNC.machineProfiles.manage",
+          "submenu": "kaijuNC.moreMenu",
           "when": "editorLangId == gcode",
-          "group": "z_kaijuGCodeDialect@1"
-        },
-        {
-          "command": "kaijuNC.fileSettings",
-          "when": "editorLangId == gcode && config.kaijuNC.fileSettings.showInContextMenu",
-          "group": "z_kaijuGCodeDialect@3"
+          "group": "z_kaiju@2"
         },
         {
           "submenu": "kaijuNC.quickTogglesMenu",
           "when": "editorLangId == gcode",
-          "group": "z_kaijuQuickToggles"
+          "group": "z_kaiju@3"
         }
       ],
       "editor/title": [
@@ -1911,11 +1893,57 @@
           "command": "kaijuNC.machine.paste",
           "when": "editorLangId == gcode",
           "group": "2_share@5"
+        }
+      ],
+      "kaijuNC.editMenu": [
+        {
+          "command": "kaijuNC.formatDocument",
+          "when": "editorLangId == gcode",
+          "group": "navigation@1"
+        },
+        {
+          "command": "kaijuNC.aliasMacros",
+          "when": "editorLangId == gcode",
+          "group": "navigation@2"
+        },
+        {
+          "command": "kaijuNC.rangefinder",
+          "when": "editorLangId == gcode",
+          "group": "navigation@3"
+        }
+      ],
+      "kaijuNC.inspectMenu": [
+        {
+          "command": "kaijuNC.macroHistory",
+          "when": "editorLangId == gcode",
+          "group": "navigation@1"
+        },
+        {
+          "command": "kaijuNC.decompose",
+          "when": "editorLangId == gcode",
+          "group": "navigation@2"
+        },
+        {
+          "command": "kaijuNC.orphanKiller",
+          "when": "editorLangId == gcode",
+          "group": "navigation@3"
+        }
+      ],
+      "kaijuNC.moreMenu": [
+        {
+          "command": "kaijuNC.codex",
+          "when": "editorLangId == gcode",
+          "group": "navigation@1"
         },
         {
           "command": "kaijuNC.settings",
           "when": "editorLangId == gcode",
-          "group": "3_settings@1"
+          "group": "navigation@2"
+        },
+        {
+          "command": "kaijuNC.fileSettings",
+          "when": "editorLangId == gcode && config.kaijuNC.fileSettings.showInContextMenu",
+          "group": "navigation@3"
         }
       ]
     },

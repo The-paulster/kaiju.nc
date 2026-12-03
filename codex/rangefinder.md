@@ -11,7 +11,7 @@ VS Code editor selection that remains adjustable.
 
 1. Open a file recognized by VS Code as G-code. Put the caret in the section
    you want if you plan to use a **Current** action.
-2. Run **KAIJU Rangefinder** from the editor context menu or Command Palette.
+2. Run **KAIJU Rangefinder** from right-click **KAIJU Edit** or the Command Palette.
    The shortcut is **Ctrl+Alt+F** on Windows/Linux or **Cmd+Alt+F** on macOS.
 3. Choose one of its four actions from the menu. Rangefinder selects the
    corresponding complete lines and brings them into view.

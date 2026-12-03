@@ -32,7 +32,7 @@ KAIJU.NC isn’t intended as a replacement for CAM. Instead by exposing loops, m
 - Machines — choose the machine you're on from the bottom bar, start from presets for popular controls, set its codes like game keybindings, and share it with your shop
 - KAIJU Settings — every setting explained, with live examples and pictures
 
-For in-depth explanations of all the tools, including example code, open KAIJU Codex from the editor context menu or the Command Palette.
+For in-depth explanations of all the tools, including example code, open KAIJU Codex from **KAIJU More** in the editor context menu, or from the Command Palette.
 
 Some highlights as follows:
 

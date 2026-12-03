@@ -7,7 +7,7 @@ KAIJU Reconstructor formats the active G-code document. It standardizes code spa
 ## Quick start
 
 1. Open a file recognized by VS Code as G-code.
-2. Run **KAIJU Reconstructor** from the editor context menu or Command Palette. The shortcut is **Ctrl+Alt+R** on Windows/Linux or **Cmd+Alt+R** on macOS.
+2. Run **KAIJU Reconstructor** from right-click **KAIJU Edit** or the Command Palette. The shortcut is **Ctrl+Alt+R** on Windows/Linux or **Cmd+Alt+R** on macOS.
 3. In **KAIJU.NC Format Options**, select one decimal-place choice and optionally **Auto semicolon inserter**, then press Enter. Escape cancels without formatting.
 4. Review the changed document, especially address values, tool codes, comments, and indentation.
 
