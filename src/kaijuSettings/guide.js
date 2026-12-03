@@ -112,7 +112,7 @@ const GUIDE = {
 	"kaijuNC.alerts.multipleCommentParenthesisWarnings.enabled": { title: "Nested comment brackets", summary: "Flags a ( inside a comment, which some controls treat as the end of the comment." },
 	"kaijuNC.alerts.mixedAliasMode.enabled": { title: "Mixed named and numbered macros", summary: "Warns when a file mixes Alias names (#DEPTH) with the numbered macros they stand for (#100)." },
 	"kaijuNC.alerts.undefinedAliases.enabled": { title: "Unknown macro names", summary: "Warns about a #NAME that no Alias comment defines. Checked a moment after you stop typing, so half-typed names don't flash." },
-	"kaijuNC.syntax.unresolvedGotos.enabled": { title: "GOTO targets that don't exist", core: true, summary: "Flags a GOTO whose N number isn't in the file.", example: "IF [#1 LT 0] GOTO999   →  GOTO target \"999\" has no matching N label." },
+	"kaijuNC.syntax.unresolvedGotos.enabled": { title: "GOTO targets that don't exist", core: true, summary: "Flags a GOTO whose N number isn't in the file, including a computed one such as GOTO[#1*100] when Trace reaches it. A blocked GOTO stops Trace.", example: "IF [#1 LT 0] GOTO999   →  GOTO target \"999\" has no matching N label." },
 	"kaijuNC.format.decimalPlaces": {
 		title: "Decimal places", core: true,
 		summary: "How many decimal places Format Document writes for axis, arc and feed values. Values that already have more places are never rounded away.",
@@ -158,7 +158,7 @@ const GUIDE = {
 	"kaijuNC.sense.enabled": { title: "Sense", core: true, summary: "Hovers over moves and macros, N-label links and the modal status on the left of the bottom bar." },
 	"kaijuNC.sense.stickySections.enabled": {
 		title: "Sticky tool and N code", core: true,
-		summary: "Keeps the tool and N code you're in pinned at the top of the editor while you scroll, which helps in long CAM programs. It uses VS Code's own Sticky Scroll, so that must be on too (it is by default).",
+		summary: "Keeps the tool and N code you're in pinned at the top of the editor while you scroll, which helps in long CAM programs. It uses VS Code's own Sticky Scroll, so that must be on too (it is by default). The same list fills Outline and Ctrl+Shift+O.",
 		example: "T0202 (FINISH TURN)\nN200 (PROFILE)   ← stay in view while the moves scroll under them"
 	},
 	"kaijuNC.sense.statusBarVerbose": { title: "Explain modal codes", summary: "Shows \"G00 (Rapid)\" instead of just \"G00\" in the bottom bar.", picture: "statusBar" },

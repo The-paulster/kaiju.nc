@@ -38,12 +38,12 @@ function registerDiagnostics(context) {
 	// Published when the passive trace finishes, so it has its own collection.
 	const motionDiagnostics = vscode.languages.createDiagnosticCollection("gcode-motion");
 	context.subscriptions.push(motionDiagnostics, addTraceObserver(document => {
-		const check = createMotionDiagnosticsCheck(document, getAlertOptions(document));
+		const check = createTraceDiagnosticsCheck(document, getAlertOptions(document));
 		return {
-			visitLine: check ? check.visitLine : () => {},
-			finish: () => motionDiagnostics.set(document.uri, check ? check.finish() : [])
+			visitLine: check.visitLine,
+			finish: trace => motionDiagnostics.set(document.uri, check.finish(trace))
 		};
-	}, { getSignature: getMotionSignature }));
+	}, { getSignature: getTraceCheckSignature }));
 	const updateDiagnostics = (document, collection) => updateAlertDiagnostics(document, collection, { motionFromTrace: true });
 	// Reruns only when the settings the motion checks use have changed.
 	const retrace = document => scheduleExecutionTrace(document);
@@ -118,13 +118,10 @@ function updateAlertDiagnostics(document, diagnostics, updateOptions = {}) {
 	}
 	const seenSequenceNumbers = new Map();
 	const sequenceNumberOrder = { previous: null };
-	// Live, the motion checks ride on the passive trace and publish separately.
+	// Live, the trace checks ride on the passive trace and publish separately.
 	if (!updateOptions.motionFromTrace) {
-		const check = createMotionDiagnosticsCheck(document, options);
-		if (check) {
-			buildExecutionTrace(document, { visitLine: check.visitLine });
-			warnings.push(...check.finish());
-		}
+		const check = createTraceDiagnosticsCheck(document, options);
+		if (check.enabled) warnings.push(...check.finish(buildExecutionTrace(document, { visitLine: check.visitLine })));
 	}
 	const bindingMode = options.machineMode === "mill" ? "mill" : "lathe";
 	const boundGCodes = options.warnUnboundGCodes
@@ -248,6 +245,41 @@ function updateAlertDiagnostics(document, diagnostics, updateOptions = {}) {
 	diagnostics.set(document.uri, warnings);
 }
 
+// What only a run can show: the motion checks, and a GOTO that blocked it.
+function createTraceDiagnosticsCheck(document, options) {
+	const motion = createMotionDiagnosticsCheck(document, options);
+	return {
+		enabled: Boolean(motion) || options.warnUnresolvedGotos,
+		visitLine: motion ? motion.visitLine : () => {},
+		finish: trace => [
+			...(motion ? motion.finish() : []),
+			...(options.warnUnresolvedGotos ? makeBlockedGotoWarnings(document, trace) : [])
+		]
+	};
+}
+
+// A GOTO to a number the file lacks is already flagged as written, so this is
+// for a target only known when it runs, or an N block that block delete skips.
+function makeBlockedGotoWarnings(document, trace) {
+	const problem = trace.problems.find(item => item.kind === "blockedGoto");
+	if (!problem) return [];
+	const { lineNumber } = problem;
+	if (makeUnresolvedGotoTargetWarnings(document).some(warning => warning.range.start.line === lineNumber)) return [];
+	const code = maskProtectedRanges(document.lineAt(lineNumber).text);
+	const match = code.match(/GOTO[^;]*/i);
+	const start = match ? match.index : 0;
+	const end = match ? start + match[0].trimEnd().length : code.length;
+	const assumed = [...trace.assumptions].filter(([, lines]) => lines.has(lineNumber)).map(([macro]) => macro);
+	const diagnostic = new vscode.Diagnostic(
+		new vscode.Range(lineNumber, start, lineNumber, end),
+		`Blocked GOTO. ${problem.message} Trace stops here.${assumed.length ? ` KAIJU used 0 for ${assumed.join(", ")}, which this program doesn't set.` : ""}`,
+		assumed.length ? vscode.DiagnosticSeverity.Warning : vscode.DiagnosticSeverity.Error
+	);
+	diagnostic.source = DIAGNOSTIC_SOURCE;
+	diagnostic.code = "blockedGoto";
+	return [diagnostic];
+}
+
 // Arc and feed diagnostics for the lines a trace executes: GOTO, WHILE and the
 // branch taken, up to M30.
 function createMotionDiagnosticsCheck(document, options) {
@@ -267,11 +299,11 @@ function createMotionDiagnosticsCheck(document, options) {
 	};
 }
 
-// Settings the motion checks depend on; other alert switches don't need a trace.
-function getMotionSignature(document) {
+// Settings the trace checks depend on; other alert switches don't need a trace.
+function getTraceCheckSignature(document) {
 	const options = getAlertOptions(document);
 	return JSON.stringify(Object.entries(options).filter(([name]) => !name.startsWith("warn")
-		|| name === "warnIllegalArcs" || name === "warnMissingFeed" || name === "warnNotSimulated" || name === "warnToolChangeZ"));
+		|| name === "warnIllegalArcs" || name === "warnMissingFeed" || name === "warnNotSimulated" || name === "warnToolChangeZ" || name === "warnUnresolvedGotos"));
 }
 
 function makeOrphanMacroWarnings(document) {

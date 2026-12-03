@@ -226,6 +226,11 @@ The numeric macro remains available without an alias definition.
 > N200 G01 X10. F200.
 > ```
 
+A `GOTO` taken to a missing N number stops Trace, so Vision and Chronoblade fall
+back to the program as written. Computed targets such as `GOTO[#1*100]` are
+checked when Trace reaches them. If the target depends on a macro the program
+doesn't set, KAIJU uses 0 and shows a warning instead of an error.
+
 ### Duplicate N sequence number
 
 > **Bad — N100 appears twice**

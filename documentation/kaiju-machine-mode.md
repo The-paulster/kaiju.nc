@@ -293,7 +293,7 @@ stay in Meta. Adding another consumer must not add feature-specific UI back to
 `MetaMachineMode`.
 
 
-When enabled through `kaijuNC.fileSettings.showInContextMenu` (default off), **KAIJU File Settings** appears under **KAIJU More** in the editor context menu. Its separate feature presents a read-only snapshot of the program configuration and remains available from the Command Palette; see [File Settings](kaiju-file-settings.md).
+When enabled through `kaijuNC.fileSettings.showInContextMenu` (default off), **KAIJU File Settings** appears under **KAIJU Help & Settings** in the editor context menu. Its separate feature presents a read-only snapshot of the program configuration and remains available from the Command Palette; see [File Settings](kaiju-file-settings.md).
 
 ## Profile errors and save scope
 

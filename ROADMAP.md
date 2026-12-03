@@ -12,7 +12,7 @@ Stages are in intended order. Sizes: **S** small, **M** medium, **L** large.
   Ask for the control model, a sample program and manual references.
 - [x] Sticky Scroll showing the current tool and N code (S)
   - Optional, and off by default.
-  - Nothing is listed in the Explorer's Outline.
+  - The same switch also fills VS Code's Outline and Ctrl+Shift+O.
   - An N line just before a tool change belongs to the new tool.
 - [x] N map (M): a tab showing N blocks and the jumps between them
   - One box per N block: comment, tool, lines and how often it ran. Each `GOTO`

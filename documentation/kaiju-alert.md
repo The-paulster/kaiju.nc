@@ -35,7 +35,9 @@ balanced nested comments are left to the multiple-parenthesis check.
   the active machine's X radius/diameter mode. There is no second trace or
   source-order pass. Findings are published when the trace finishes, in their
   own diagnostic collection; a settings or machine change the motion checks use
-  starts a new trace (`getMotionSignature`).
+  starts a new trace (`getTraceCheckSignature`). The same observer reports the
+  GOTO that blocked the trace, unless the static check already flags that line.
+  It is a warning rather than an error when the line reads an assumed zero.
   Lines that don't execute (an untaken branch, after M30, after a trace stop,
   `M98` subprograms) are not checked. Unknown macros stay unresolved, but the
   branch taken follows Trace's assumed zeros.

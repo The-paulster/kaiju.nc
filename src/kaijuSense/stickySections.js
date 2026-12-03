@@ -1,7 +1,6 @@
 // Role: give VS Code the program's tools and N codes as document symbols, which
-// pins them in Sticky Scroll. Their two symbol kinds are hidden from the
-// Explorer's Outline by package.json's [gcode] defaults. The sections
-// themselves come from ../MetaProgramSections.js.
+// pins them in Sticky Scroll and lists them in Outline and Ctrl+Shift+O. The
+// sections themselves come from ../MetaProgramSections.js.
 const vscode = require("vscode");
 const { getProgramSections } = require("../MetaProgramSections");
 const { areStickySectionsEnabled } = require("./options");

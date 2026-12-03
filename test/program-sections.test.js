@@ -61,16 +61,6 @@ test("a program numbering every line keeps only the N lines that mean something"
 	assert.equal(getProgramSections(makeDocument(lines.slice(0, 10).join("\n"))).hiddenLabels, 0, "a short program shows them all");
 });
 
-test("sticky symbols stay out of the Explorer's Outline", () => {
-	const kinds = new Set();
-	const visit = symbol => { kinds.add(symbol.kind); symbol.children.forEach(visit); };
-	provideDocumentSymbols(makeDocument("N1\nT1 M6\nN2\nM30")).forEach(visit);
-	const { SymbolKind } = require("vscode");
-	assert.deepEqual([...kinds].sort((left, right) => left - right), [SymbolKind.Module, SymbolKind.Key]);
-	const defaults = require("../package.json").contributes.configurationDefaults["[gcode]"];
-	assert.deepEqual([defaults["outline.showModules"], defaults["outline.showKeys"]], [false, false]);
-});
-
 test("sticky sections are off until switched on, and switch off again", async () => {
 	registerKaijuSenseStickySections({ subscriptions: [] });
 	const providers = host.registered.symbolProviders;

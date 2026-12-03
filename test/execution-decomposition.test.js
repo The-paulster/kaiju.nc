@@ -136,11 +136,13 @@ M30`);
 	assert.equal(trace.executionEntries[5].sourceLine, "N0200 G00 X20");
 });
 
-test("invalid or missing computed GOTO targets stop at the branch", () => {
+test("invalid or missing GOTO targets stop at the branch, when taken", () => {
 	for (const [target, message] of [
 		["#198", /non-negative whole sequence number/],
 		["#[1.5]", /non-negative whole sequence number/],
-		["[500 - 1]", /Could not find target N499/]
+		["[500 - 1]", /Could not find target N499/],
+		[" 999", /Could not find target N999/],
+		[" N999", /Could not find target N999/]
 	]) {
 		const document = makeDocument(`#198=111.5\nGOTO${target}\nG00 X999\nN111\nM30`);
 		const trace = buildExecutionTrace(document, { includeDecompositionData: true });
@@ -149,7 +151,10 @@ test("invalid or missing computed GOTO targets stop at the branch", () => {
 		assert.equal(trace.problems.length, 1);
 		assert.equal(trace.problems[0].lineNumber, 1);
 		assert.match(trace.problems[0].message, message);
+		assert.equal(trace.problems[0].kind, "blockedGoto");
 	}
+	assert.equal(buildExecutionTrace(makeDocument("#1=0\nIF[#1EQ1]GOTO999\nM30")).status, "ready");
+	assert.equal(buildExecutionTrace(makeDocument("#1=1\nIF[#1EQ1]GOTO999\nM30")).stopLine, 1);
 });
 
 test("a computed GOTO records a missing input and accepts an explicit value", () => {
