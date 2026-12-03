@@ -82,6 +82,21 @@ test("comment and trailing-blank edits reuse the result; code, columns and heade
 	});
 });
 
+test("where a skip move's comment says the probe touches is an input", async () => {
+	const source = "G0 X50.\nG31 X-10. F100. (TOUCH {-3.})\n#1=#5061\nM30";
+	const document = makeEditable(source, "reuse-touch.nc");
+	await withObserver(document, () => "", async log => {
+		const first = await settle(document);
+		document.edit(source.replace("M30", "M30 (END)"));
+		await settle(document);
+		assert.equal(log.starts, 1);
+		document.edit(source.replace("-3.", "-4."));
+		const second = await settle(document);
+		assert.equal(log.starts, 2);
+		assert.deepEqual([first, second].map(state => trace.getMacroHistory(state, 2, "#1").values), [[-3], [-4]]);
+	});
+});
+
 test("a changed observer or trace setting reruns without force", async () => {
 	const document = makeEditable(SOURCE, "reuse-settings.nc");
 	let signature = "a";

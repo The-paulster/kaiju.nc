@@ -109,15 +109,16 @@ works these out from the program so far:
 | `#4107`, `#4109`, `#4111`, `#4113`, `#4114`, `#4119`, `#4120` | The last `D`, `F`, `H`, `M`, `N`, `S` and `T` |
 | `#5001`–`#5003` | Last programmed X, Y, Z in the work offset (lathe: `#5001` X, `#5002` Z) |
 | `#5041`–`#5043` | The same; KAIJU applies no tool compensation |
+| `#5061`–`#5063` | Where the last `G31` stopped, if its comment [says where](#saying-where-the-probe-touches) |
 
 Each reads what was in effect **before** its block. So `#10=#4003`, `G91`, … `G#10`
 goes back to the caller's `G90` or `G91`.
 
-**Any other `#4001`–`#4999` or `#5001`–`#5199`** (probe positions, machine positions,
-tool offsets) is read as **empty** and marked as assumed, so `X#5061` is ignored
+**Any other `#4001`–`#4999` or `#5001`–`#5199`** (machine positions, tool
+offsets) is read as **empty** and marked as assumed, so `X#5021` is ignored
 instead of moving to X0. So is a position KAIJU can't work out: before the first move,
-after `G54.1`, or after `G28`/`G53` with no work offsets entered. To try a value for one,
-add a header comment such as `(#5061 [@12.500])`.
+after `G54.1`, after `G28`/`G53` with no work offsets entered, or where a probe touched. To
+try a value for one, add a header comment such as `(#5021 [@12.500])`.
 
 **How sure we are:** the numbers are from Mitsubishi's 700/70 Series programming manual,
 section 13.5.6. Work offsets are `#4012` there and `#4014` on FANUC; KAIJU reads both
@@ -152,6 +153,14 @@ M99
 ```
 
 ```gcode
+O9811 (STAND-IN: Z SURFACE)
+G31 Z[#26-5.] F100. (TOUCH [@#26])
+#137=#5063 (MEASURED Z)
+G0 Z50.
+M99
+```
+
+```gcode
 O9814 (STAND-IN: BORE)
 #135=#5001 (X CENTRE)
 #136=#5002 (Y CENTRE)
@@ -163,16 +172,38 @@ M99
   machine. Loaded into the control, a stand-in could replace the real cycle.
 - Which macros a cycle sets differs between probes. **The numbers above are only an
   example**: take them from your probe's manual.
-- To try a part that's out of size, change the number in the stand-in.
+- To try a part that's out of size, change the number in the stand-in, or add to the
+  touch: `(TOUCH [@#26+0.1])`.
 
 **`G31`** (skip move) is a feed move for its own block: the mode after it is what it
-was before. KAIJU draws and times it **to its end**, because it can't know where the
-probe touches. The skip position, `#5061` and up, is empty and marked as assumed. To
-try a value, add a header comment such as `(#5061 [@12.500])`.
+was before.
+
+### Saying where the probe touches
+
+End a comment in the `G31` block with the position, as `[@value]` or `{value}`. KAIJU
+stops the move there, and `#5061` and up read it:
+
+| Block | What KAIJU does |
+| --- | --- |
+| `G31 Z-10. F100. (TOUCH [@-3.2])` | Stops at Z-3.2. `#5063` is -3.2 |
+| `G31 Z-10. F100. ({-3.2})` | The same |
+| `G31 Z[#26-5.] F100. (TOUCH [@#26])` | A macro, or a sum such as `[@#26+0.1]` |
+| `G31 X80. Y40. F100. (TOUCH [@X20.])` | With two axes, the letter says which. Stops on the line, where X is 20 |
+| `G31 Z-10. F100. (TOUCH [@-99.])` | **A miss**: not on the move, so it goes to its end, and `#5063` is -10 |
+| `G31 Z-10. F100.` | Goes to its end. `#5063` is empty and marked as assumed |
+
+- The value is the position in the work offset, also in `G91`. On a lathe in diameter,
+  `X` is a diameter.
+- An axis the `G31` doesn't command keeps its skip position from before.
+- The control ignores the comment, so the same program still runs with the real probe.
+- `#5061`–`#5063` are X, Y and Z (lathe: `#5061` X, `#5062` Z).
+- To try one value in the whole program instead, add a header comment such as
+  `(#5061 [@12.500])`. A touch in a `G31` block comes first.
 
 **How sure we are:** that `G31` is a straight feed move, only lasts its block and goes
 to its end without a skip signal is from Mitsubishi's 700/70 Series programming
-manual, section 15.2. That manual also says `F` in a `G31` block isn't kept for
+manual, section 15.2; that `#5061` and up then read the end, and that an axis not
+commanded keeps its position, from section 13.5.6. Haas says the same of the end. That manual also says `F` in a `G31` block isn't kept for
 later moves; KAIJU keeps it, as for `G1`. **Not yet checked in a FANUC manual.**
 
 ## When an M98 can't be followed

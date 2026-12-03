@@ -8,7 +8,8 @@ const {
 	maskDeletedBlock,
 	maskProtectedRanges,
 	maskSemicolonComment,
-	findBlockSemicolon
+	findBlockSemicolon,
+	findCommentValue
 } = require("./MetaTextRanges");
 const {
 	buildMacroAliasMap,
@@ -462,6 +463,7 @@ function readSystemMacro(macro, state, options) {
 	if (number < 5000) return readModalCode(number - 4000, state, options);
 	// #5041 is the current position, with tool compensation; KAIJU applies none.
 	const axes = options.machineMode === "mill" ? ["x", "y", "z"] : ["x", "z"];
+	if (axes[number - 5061]) return state.skipPosition?.[axes[number - 5061]];
 	const axis = axes[number - 5001] || axes[number - 5041];
 	return axis && readWorkPosition(axis, state, options);
 }
@@ -591,6 +593,7 @@ function parseAllWords(codeLine, macroValues = new Map(), macroAliases = new Map
 		if (codeLine[index] === "[") {
 			const expression = readBracketToken(codeLine, index);
 			if (expression) {
+				if (expression.text[1] === "@") words.push(makeTouchWord(expression, macroValues, macroAliases));
 				index = expression.end;
 				continue;
 			}
@@ -672,9 +675,42 @@ function readMachineCommands(allWords, options, macroValues, macroAliases) {
 // Comments and angle-bracket text are masked everywhere; on machines where ";"
 // starts a comment, so is everything after it.
 function maskCodeLine(line, options = {}) {
-	const protectedMasked = maskProtectedRanges(line);
+	const protectedMasked = keepTouch(maskProtectedRanges(line), line, options);
 	const masked = options && options.blockDelete === true ? maskDeletedBlock(protectedMasked) : protectedMasked;
 	return options && options.semicolonMode === "comment" ? maskSemicolonComment(masked) : masked;
+}
+
+// A skip move's comment can say where the probe touches, (TOUCH {-3.2}) or
+// (TOUCH [@-3.2]). It stays in the masked block, as [@-3.2] where the comment was.
+function keepTouch(masked, line, options) {
+	const found = findCommentValue(line);
+	if (!found || !TOUCH_VALUE.test(found.text) || !getSkipCodeTest(options).test(masked)) return masked;
+	const kept = `[@${found.text}]`;
+	return masked.slice(0, found.commentEnd + 1 - kept.length) + kept + masked.slice(found.commentEnd + 1);
+}
+
+// Not a note in braces: a number, macro or expression, after an optional axis.
+const TOUCH_VALUE = /^\s*(?:[XYZ]\s*)?[-+]?\s*(?:[\d.#[]|[A-Z]+\[)/i;
+const skipCodeTests = new Map();
+
+function getSkipCodeTest(options) {
+	const code = getMotionProfileError(options) ? undefined : getPreferredGCodeBinding(G_CODE_OPERATIONS.MOTION_SKIP, options)?.code;
+	if (!skipCodeTests.has(code)) {
+		skipCodeTests.set(code, code === undefined ? /(?!)/ : new RegExp(`G\\s*0*${String(code).replace(".", "\\.")}(?!\\d|\\.\\d*[1-9])`, "i"));
+	}
+	return skipCodeTests.get(code);
+}
+
+function makeTouchWord(token, macroValues, macroAliases) {
+	const [, axis, text] = /^\[@\s*([XYZ])?([^]*)\]$/i.exec(token.text);
+	const macro = /^\s*([-+]?#\w+)\s*$/.exec(text);
+	const raw = macro ? macro[1] : `[${text}]`;
+	return {
+		letter: "@", raw, start: token.start, end: token.end,
+		value: evaluateNumericExpression(raw, macroValues, macroAliases),
+		...(axis ? { axis: axis.toLowerCase() } : {}),
+		...(isEmptyValue(raw, macroValues, macroAliases) ? { empty: true } : {})
+	};
 }
 
 function previousNonSpaceIndex(text, index) {
@@ -1551,7 +1587,10 @@ function estimateMotion(words, motionCode, state, options) {
 	if (compensationNote) warnings.push(compensationNote);
 	const motionWord = getMotionWord(motionCode, options, words);
 	const skip = isSkipMove(words, options);
-	if (skip) warnings.push(`${motionWord} stops where the probe touches. It's drawn and timed to its end.`);
+	if (skip) {
+		const touch = readTouch(words, start, makeProgrammedEnd(start, words, state.distanceMode, options, state.polarInterpolation), options);
+		warnings.push(touch ? touch.note : `${motionWord} stops where the probe touches. It's drawn and timed to its end.`);
+	}
 	if (path.usedArcFallback && (motionCode === 2 || motionCode === 3)) {
 		warnings.push("This arc can't be drawn as programmed (its radius or centre doesn't fit the end point), so it's shown as a straight line. The control would alarm.");
 	} else if (motionCode === 2 || motionCode === 3) {
@@ -1952,11 +1991,45 @@ function applyPositionUpdate(words, state, options) {
 	if (!hasMotionAxisWords(words, options, state)) return;
 	const coordinateSystem = hasGCodeOperation(words, G_CODE_OPERATIONS.MACHINE_COORDINATE, options) ? "G53" : state.coordinateSystem;
 	rebaseVisionPositionForCoordinateSystem(state, coordinateSystem, options);
-	state.position = normalizeRotaryPosition(
-		makeEndPosition(state.position, words, state.distanceMode, options, state.polarInterpolation),
-		options,
-		state.polarInterpolation
-	);
+	const programmedEnd = makeProgrammedEnd(state.position, words, state.distanceMode, options, state.polarInterpolation);
+	const touch = readTouch(words, state.position, programmedEnd, options);
+	state.position = normalizeRotaryPosition(touch && touch.end || programmedEnd, options, state.polarInterpolation);
+	if (isSkipMove(words, options)) noteSkipPosition(words, touch && touch.known && coordinateSystem !== "G53", state);
+}
+
+// #5061 and up, for the axes a skip move commands: where it stopped, or no value
+// when that depends on the probe. The others keep theirs.
+function noteSkipPosition(words, known, state) {
+	state.skipPosition = { ...state.skipPosition };
+	for (const word of words) {
+		const axis = SKIP_AXES[word.letter];
+		if (axis) state.skipPosition[axis] = known && Number.isFinite(state.position[axis]) ? state.position[axis] : NaN;
+	}
+}
+
+const SKIP_AXES = Object.freeze({ X: "x", Y: "y", Z: "z", U: "x", V: "y", W: "z" });
+
+// What the touch in a skip move's comment does: { end, known, note }. `end` is where
+// the move stops, undefined when it goes on to its programmed end; `known` is
+// whether that is then where the control would be too.
+function readTouch(words, start, programmedEnd, options) {
+	const word = lastWord(words, "@");
+	if (!word || !isSkipMove(words, options)) return undefined;
+	const unused = why => ({ known: false, note: `The touch in the comment isn't used: ${why}. The move is drawn and timed to its end.` });
+	if (!Number.isFinite(word.value)) return unused("its value couldn't be resolved");
+	const moving = ["x", "y", "z", "c"].filter(key => Number.isFinite(programmedEnd[key]) && !(Math.abs(programmedEnd[key] - start[key]) < 1e-9));
+	const linear = moving.filter(key => key !== "c");
+	const axis = word.axis || (linear.length === 1 ? linear[0] : undefined);
+	if (!axis) return unused(linear.length ? "this move has more than one axis, so it needs a letter, as in [@X5.]" : "this move has no distance");
+	const label = `${axis.toUpperCase()}${Number(word.value.toFixed(4))}`;
+	const part = Number.isFinite(start[axis]) ? (word.value - start[axis]) / (programmedEnd[axis] - start[axis]) : 1;
+	if (!moving.includes(axis) || part < -1e-9 || part > 1 + 1e-9) {
+		return { known: true, note: `The touch in the comment, ${label}, isn't on this move, so it goes to its end.` };
+	}
+	const end = { ...programmedEnd };
+	for (const key of moving) if (Number.isFinite(start[key])) end[key] = start[key] + (programmedEnd[key] - start[key]) * part;
+	end[axis] = word.value;
+	return { end, known: true, note: `Stops at ${label}, the touch in the comment.` };
 }
 
 // One of the machine's own commands left the turret somewhere else: no move.
@@ -1995,7 +2068,13 @@ function collectUnresolvedWordWarnings(words, letters) {
 	return warnings;
 }
 
-function makeEndPosition(start, words, distanceMode = "absolute", options = {}, polarInterpolation = false) {
+function makeEndPosition(start, words, distanceMode, options = {}, polarInterpolation = false) {
+	const end = makeProgrammedEnd(start, words, distanceMode, options, polarInterpolation);
+	const touch = readTouch(words, start, end, options);
+	return touch && touch.end || end;
+}
+
+function makeProgrammedEnd(start, words, distanceMode = "absolute", options = {}, polarInterpolation = false) {
 	const end = clonePosition(start);
 	const axisWords = [
 		{ position: "X", incremental: "U", key: "x" },
@@ -4415,6 +4494,7 @@ module.exports = {
 	analyzeArcsInDocument,
 	createMotionCheck,
 	isMoveBlock,
+	maskCodeLine,
 	createSystemMacroReader,
 	refreshSystemMacros,
 	// Read-only modal snapshot for the KAIJU Sense status bar.

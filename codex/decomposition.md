@@ -142,6 +142,7 @@ has not yet been assigned in the program.
 The value must be a plain finite decimal number such as `{0}`, `{-2}`, or
 `{12.5}` (equivalently `[@0]`, `[@-2]`, or `[@12.5]`). The marker must end the
 comment, which must be in the initial header.
+(In a `G31` block the same markers say [where the probe touches](subprograms.md#saying-where-the-probe-touches).)
 `{UNKNOWN}` or a comment placed after the first executable G/M block does not
 provide an initial value. If the macro is needed and has no other known value,
 the interactive Decomposition command prompts for a number instead. Values

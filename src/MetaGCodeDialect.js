@@ -60,7 +60,7 @@ const G_CODE_OPERATION_DEFINITIONS = Object.freeze({
 	[G_CODE_OPERATIONS.MOTION_ARC_CW]: operationDefinition({ motionCode: 2, statusGroup: "motion", label: "CW arc" }),
 	[G_CODE_OPERATIONS.MOTION_ARC_CCW]: operationDefinition({ motionCode: 3, statusGroup: "motion", label: "CCW arc" }),
 	// A feed move for its own block only, which a probe can stop early.
-	[G_CODE_OPERATIONS.MOTION_SKIP]: operationDefinition({ motionCode: 1, oneBlock: true, label: "Skip move (probing)", support: "Drawn to its end" }),
+	[G_CODE_OPERATIONS.MOTION_SKIP]: operationDefinition({ motionCode: 1, oneBlock: true, label: "Skip move (probing)", support: "Drawn to its touch or end" }),
 	[G_CODE_OPERATIONS.DISTANCE_ABSOLUTE]: operationDefinition({ statusGroup: "distanceMode", label: "Absolute" }),
 	[G_CODE_OPERATIONS.DISTANCE_INCREMENTAL]: operationDefinition({ statusGroup: "distanceMode", label: "Incremental" }),
 	// G90.1/G91.1 on LinuxCNC and Mach: whether I/J/K name the arc centre itself
