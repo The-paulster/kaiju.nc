@@ -36,3 +36,29 @@ test("unbound G-code quick toggle updates setting, context and reacts to configu
 		}
 	} finally { configurationValues.delete(key); }
 });
+
+test("the Codex page lists every toggle in the menu, and its setting", () => {
+	const page = require("node:fs").readFileSync(require("node:path").join(__dirname, "..", "codex", "quick-toggles.md"), "utf8");
+	const titles = manifest.contributes.menus["kaijuNC.quickTogglesMenu"]
+		.map(item => manifest.contributes.commands.find(entry => entry.command === item.command).title.replace(/: O(?:n|ff)$/, ""));
+	const settings = manifest.contributes.configuration.flatMap(section => Object.keys(section.properties));
+	for (const title of new Set(titles)) {
+		const row = page.match(new RegExp(`\\| \\*\\*${title}\\*\\* \\| \`(.+?)\``));
+		assert.ok(row, title);
+		assert.ok(settings.includes(row[1]), row[1]);
+	}
+	assert.equal(page.match(/^\| \*\*/gm).length, new Set(titles).size * 2, "and nothing else");
+});
+
+test("Block Delete skips the blocks the Codex page says it does", () => {
+	const { buildExecutionTrace } = require("../src/MetaExecutionTrace");
+	const key = "kaijuNC.machineProfiles.blockDelete";
+	const page = require("node:fs").readFileSync(require("node:path").join(__dirname, "..", "codex", "quick-toggles.md"), "utf8").replace(/\r/g, "");
+	const document = makeDocument(page.match(/```gcode\n([^]*?)\n```/)[1]);
+	const run = () => buildExecutionTrace(document, { includeExecutionEntries: true }).executionEntries.filter(entry => /[GM]\d/.test(entry.effectiveCodeLine)).map(entry => entry.lineNumber + 1);
+	try {
+		assert.deepEqual(run(), [1, 2, 3, 4, 5]);
+		configurationValues.set(key, true);
+		assert.deepEqual(run(), [1, 5]);
+	} finally { configurationValues.delete(key); }
+});

@@ -7,8 +7,8 @@ Stages are in intended order. Sizes: **S** small, **M** medium, **L** large.
 
 ## 1. Quick wins
 
-- [ ] Codex page for Quick Toggles (S)
-- [ ] GitHub/store page invitation to help make KAIJU work with other machines (S).
+- [x] Codex page for Quick Toggles (S)
+- [x] GitHub/store page invitation to help make KAIJU work with other machines (S).
   Ask for the control model, a sample program and manual references.
 - [x] Sticky Scroll showing the current tool and N code (S)
   - Optional, and off by default.

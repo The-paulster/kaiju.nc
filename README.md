@@ -30,6 +30,7 @@ KAIJU.NC isn’t intended as a replacement for CAM. Instead by exposing loops, m
 - Alert — diagnostics and error detection
 - Reconstructor — automatic formatting
 - Rangefinder — selection tool
+- Quick Toggles — block delete and common alerts, switched from the right-click menu
 - Machines — choose the machine you're on from the bottom bar, start from presets for popular controls, set its codes like game keybindings, and share it with your shop
 - KAIJU Settings — every setting explained, with live examples and pictures
 
@@ -83,6 +84,19 @@ Hover over a macro or motion line to see its value and context where you’re wo
 <p align="center">
   <img src="examples/kaiju_sense_example_2.png" alt="KAIJU Sense macro hover" width="300">
 </p>
+
+## Help KAIJU work with your machine
+
+KAIJU is made for Fanuc-style controls, but controls differ, even between models from the same maker. Support for more of them is added when someone with the machine can help check it.
+
+If yours does something KAIJU doesn't know, or gets wrong, please [tell us about it](https://github.com/The-paulster/kaiju.nc/issues/new?template=machine.yml). These help most:
+
+- **The control's maker and model**, such as FANUC 0i-MF or Mitsubishi M730, and whether it's a mill or a lathe
+- **A short sample program**, and what the machine does with it
+- **What the manual says**: its name or number and the section, with the few lines that matter. Please don't upload whole manuals.
+- **Your KAIJU machine**, if you've set one up: run **KAIJU: Copy the Current Machine as Text** from the Command Palette and paste it
+
+Issues are public, so take out customer names, part numbers and anything else you shouldn't share.
 
 ## Supported File Types
 

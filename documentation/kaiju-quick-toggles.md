@@ -28,6 +28,9 @@ and preserve its existing workspace-folder, workspace, or global scope.
 - Writes settings owned by Alert and `MetaMachineMode`.
 - Is registered by the Extension Host and represented in `package.json` menus.
 
+- `codex/quick-toggles.md` lists every toggle and its setting; a test checks it
+  against the menu.
+
 ## Boundary
 
 Quick Toggles owns neither the setting's behavior nor its validation. Add a
