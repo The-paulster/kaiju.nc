@@ -32,16 +32,28 @@ const {
 
 const { AXIS_COLORS, CUT_COLOR, CYCLE_COLOR, RAPID_COLOR } = require("../MetaPalette");
 const { createReportSource } = require("../MetaReportSource");
+const { onDidChangeSelectedOccurrence, selectOccurrence } = require("../kaijuSense/occurrence");
+const { makeLinkTarget, numberLineRuns } = require("./link");
 
 const visionSource = createReportSource();
 let visionPanel;
 let visionState;
 let visionContext;
+// The program version the panel shows.
+let shownVersion;
 
 function registerKaijuVisionWebview(context) {
 	visionContext = context;
 	context.subscriptions.push(
-		vscode.workspace.onDidChangeTextDocument(event => visionSource.noteEdit(event)),
+		vscode.workspace.onDidChangeTextDocument(event => {
+			visionSource.noteEdit(event);
+			if (isVisionSource(event.document)) sendLinkTarget(findVisibleEditor(event.document));
+		}),
+		vscode.window.onDidChangeTextEditorSelection(event => sendLinkTarget(event.textEditor)),
+		vscode.window.onDidChangeActiveTextEditor(editor => sendLinkTarget(editor)),
+		onDidChangeSelectedOccurrence(document => {
+			if (isVisionSource(document)) sendLinkTarget(findVisibleEditor(document));
+		}),
 		vscode.commands.registerCommand("kaijuNC.vision", async () => {
 			await runKaijuVision();
 		}),
@@ -105,6 +117,11 @@ async function showVisionPanel(editor, mode, options) {
 			if (!message) {
 				return;
 			}
+			if (message.type === "visionReady") {
+				const current = getVisionSourceEditor();
+				if (current) sendLinkTarget(findVisibleEditor(current.document));
+				return;
+			}
 			if (!getVisionSourceEditor() && message.type !== "offsetDraft") {
 				vscode.window.showWarningMessage("The program this Vision report shows is closed. Open it and run KAIJU Vision again.");
 				return;
@@ -136,6 +153,10 @@ async function showVisionPanel(editor, mode, options) {
 			}
 			if (message.type === "revealVisionSourceLine") {
 				await revealVisionSourceLine(message.lineNumber, message.externalUri, message.externalLine);
+				return;
+			}
+			if (message.type === "openVisionMove") {
+				await openVisionMove(message);
 				return;
 			}
 			if (message.type === "setVisionAnalysis") {
@@ -406,6 +427,34 @@ function getVisionSourceEditor() {
 	return visionSource.get();
 }
 
+function isVisionSource(document) {
+	const current = visionPanel && getVisionSourceEditor();
+	return Boolean(current) && current.document === document;
+}
+
+function findVisibleEditor(document) {
+	const shows = editor => editor && editor.document === document;
+	return shows(vscode.window.activeTextEditor) ? vscode.window.activeTextEditor : (vscode.window.visibleTextEditors || []).find(shows);
+}
+
+// Tells the report which lines the caret is on. Once the program is edited, its
+// lines may no longer be the report's.
+function sendLinkTarget(editor) {
+	const current = visionPanel && getVisionSourceEditor();
+	if (!current || !editor || editor.document.languageId !== "gcode") return;
+	const stale = current.document.version !== shownVersion;
+	void visionPanel.webview.postMessage({ type: "linkTarget", stale, target: stale ? undefined : makeLinkTarget(editor, current.document) });
+}
+
+// Goes to the line of a move clicked in the report, at the run of it that made
+// the move. Ignores a click on a report the program has since left.
+async function openVisionMove({ lineNumber, run, externalUri, externalLine }) {
+	const { document } = getVisionSourceEditor();
+	if (document.version !== shownVersion) return;
+	if (!externalUri) selectOccurrence(document, lineNumber, run);
+	await revealVisionSourceLine(lineNumber, externalUri, externalLine);
+}
+
 async function revealVisionSourceLine(rawLineNumber, externalUri, externalLine) {
 	let editor = getVisionSourceEditor();
 	const lineNumber = Math.floor(Number(externalUri ? externalLine : rawLineNumber));
@@ -446,6 +495,7 @@ async function renderVisionPanel(editor, mode, options) {
 		return;
 	}
 
+	const version = editor.document.version;
 	const traceResult = options.analysisMode === "trace" ? await getVisionTrace(editor.document, options.playbackAutoStart === true) : undefined;
 	if (options.preserveOnUnusableTrace && traceResult && !isUsableVisionTrace(traceResult.trace)) {
 		showLiveTraceWarning(makeLiveTraceWarning(traceResult.trace));
@@ -462,8 +512,10 @@ async function renderVisionPanel(editor, mode, options) {
 		? traceResult.trace
 		: undefined;
 	result.traceWarning = traceResult && traceResult.warning;
+	if (analysisOptions.executionTrace) numberLineRuns(result.rows, analysisOptions.executionTrace.executionEntries);
 
 	visionPanel.title = "KAIJU Vision";
+	shownVersion = version;
 	visionPanel.webview.html = renderVisionHtml(editor.document, mode, options, result);
 	await compactVisionPanelEditorGroup(options);
 	return true;
@@ -1196,6 +1248,9 @@ function renderVisionHtml(document, mode, options, result) {
 			padding-right: 6px;
 		}
 
+		.pinned-tooltip-entry { cursor: pointer; }
+		.pinned-tooltip-entry:hover { background: var(--vscode-list-hoverBackground, rgba(128, 128, 128, .2)); }
+
 		.vision-marker-legend {
 			position: absolute;
 			display: none;
@@ -1425,6 +1480,7 @@ function renderVisionHtml(document, mode, options, result) {
 		<span>${escapeHtml(formatNumber(summary.totalDistance, options.humanFormat))} total distance</span>
 		${summary.unknownRows ? `<span>${escapeHtml(summary.unknownRows)} row(s) have incomplete path data</span>` : ""}
 		<span class="legend"><span><span class="swatch" style="background: var(--rapid)"></span>${escapeHtml(rapidMotionLabel)}</span><span><span class="swatch" style="background: var(--cut)"></span>${escapeHtml(cuttingMotionLabel)}</span><span id="zoomLabel" class="zoom-readout" title="View zoom">100%</span></span>
+		<span id="linkReadout" class="zoom-readout" hidden></span>
 		${hasWorkOffsetWarnings ? '<span class="trace-warning" title="Open Motion table to see which offset writes were skipped.">Work-offset warning</span>' : ""}
 		${result.traceWarning ? `<span class="trace-warning" title="${escapeAttribute(result.traceWarning)}">⚠ TRACE WARNING</span>` : ""}
 		<span id="liveWarning" class="trace-warning" hidden></span>
@@ -1591,6 +1647,18 @@ function renderVisionHtml(document, mode, options, result) {
 		let dragState;
 		let pinnedTooltip;
 		let playbackMacroSortMode = "number";
+		// The lines the editor's caret or selection is on; undefined when the program
+		// has changed since the report.
+		let linkTarget;
+		let linkStale = false;
+		let linkRevision = 0;
+		// The lines whose marks were cleared, until the target is another place.
+		let clearedLinkPlace = savedWebviewState.clearedLinkPlace;
+		let linkPress;
+		let linkClick;
+		// The chosen run of each line of another file, which only the report numbers.
+		const externalLinkRuns = new Map();
+		const linkIndexes = new WeakMap();
 
 		function saveViewport() {
 			vscode.setState(Object.assign({}, vscode.getState() || {}, {
@@ -1602,7 +1670,8 @@ function renderVisionHtml(document, mode, options, result) {
 				isoBelow,
 				isoGridMode,
 				isoCamera,
-				isoGrid
+				isoGrid,
+				clearedLinkPlace
 			}));
 		}
 		function makePlaybackMotionState(rows) {
@@ -2073,7 +2142,7 @@ function renderVisionHtml(document, mode, options, result) {
 				const points = row.points || [];
 				if (points.length < 2) continue;
 				const cycle = row.type === "cycle", rapid = !cycle && row.motionCode === 0;
-				const color = webglColor(cycle ? (state.useToolColors && row.toolColor ? boostToolColor(row.toolColor) : "${CYCLE_COLOR}") : getMotionStrokeColor(row, state.useToolColors));
+				const color = webglColor(cycle ? getCycleStrokeColor(row, state.useToolColors) : getMotionStrokeColor(row, state.useToolColors));
 				const motion = getWebglMotionIndex(row, state);
 				const width = (cycle ? 1.45 : rapid ? 1.1 : 1.4) * state.lineScale;
 				for (let index = 1; index < points.length; index++) {
@@ -2990,6 +3059,8 @@ function renderVisionHtml(document, mode, options, result) {
 				updateVirtualTable(true);
 			}
 
+			const link = playback && playback.active ? undefined : getSceneLink(visible);
+			if (viewKey === "primary") updateLinkReadout(link);
 			if (!rows.length && !cycles.length && !toolChanges.length && !events.length) {
 				viewerElement.innerHTML = '<p class="empty" style="padding: 16px;">No drawable moves found for the selected plane.</p>';
 				return;
@@ -3032,7 +3103,7 @@ function renderVisionHtml(document, mode, options, result) {
 				overlayHost.innerHTML = overlaySvg;
 				overlayHost._markup = overlaySvg;
 			}
-			drawCanvasLayer({ canvasId, sceneToken: visible, planeKey, rows: canvasRows, cycles: canvasCycles, sceneRows: rows, sceneCycles: cycles, bounds, showGrid, gridSize, useToolColors, endpointSize, arrowSize, unitsPerPixel, lineScale, playback, playbackActive, currentPlaybackDot });
+			drawCanvasLayer({ canvasId, sceneToken: visible, link, planeKey, rows: canvasRows, cycles: canvasCycles, sceneRows: rows, sceneCycles: cycles, bounds, showGrid, gridSize, useToolColors, endpointSize, arrowSize, unitsPerPixel, lineScale, playback, playbackActive, currentPlaybackDot });
 		}
 
 		function getZoomBucket(value) {
@@ -4038,7 +4109,7 @@ function renderVisionHtml(document, mode, options, result) {
 
 			const sceneKey = JSON.stringify([state.planeKey, state.bounds, width, height, scale, state.showGrid,
 				state.gridSize, state.useToolColors, state.endpointSize, state.arrowSize, state.lineScale,
-				state.playback ? state.playback.currentMotionIndex : null]);
+				state.playback ? state.playback.currentMotionIndex : null, state.link ? linkRevision : null]);
 			let cached = canvasSceneKeys.get(canvas);
 			context.clearRect(0, 0, width, height);
 			if (cached && cached.key === sceneKey && cached.token === state.sceneToken) {
@@ -4050,8 +4121,11 @@ function renderVisionHtml(document, mode, options, result) {
 			const transform = makeCanvasTransform(state.bounds, rect.width, rect.height);
 
 			drawGrid(context, state.bounds, transform, state.gridSize, state.showGrid);
+			const linkStrokes = makeLinkStrokes(state);
+			drawLinkStrokes(context, linkStrokes.under, transform);
 			drawMotionRows(context, state.rows, state, transform);
 			drawCycleRows(context, state.cycles, state, transform);
+			drawLinkStrokes(context, linkStrokes.over, transform);
 			drawDirectionArrows(context, state.rows, state, transform);
 			const surface = cached ? cached.surface : document.createElement("canvas");
 			if (surface.width !== width) surface.width = width;
@@ -4097,6 +4171,12 @@ function renderVisionHtml(document, mode, options, result) {
 				renderer.endpointSize = state.endpointSize;
 				renderer.arrowUnitsPerPixel = state.unitsPerPixel;
 				renderer.arrowUseToolColors = state.useToolColors;
+			}
+			const linkKey = state.link ? [linkRevision, state.unitsPerPixel, state.useToolColors, state.lineScale].join() : "";
+			if (renderer.linkToken !== state.sceneToken || renderer.linkKey !== linkKey) {
+				uploadWebglLink(renderer, state);
+				renderer.linkToken = state.sceneToken;
+				renderer.linkKey = linkKey;
 			}
 			renderer.drawState = state;
 			drawWebglScene(renderer, state, width, height, pixelRatio);
@@ -4192,7 +4272,9 @@ function renderVisionHtml(document, mode, options, result) {
 			const gridProgram = makeWebglProgram(gl, gridVertexSource, gridFragmentSource);
 			return {
 				gl, lineProgram, orbitProgram, orbitBuffer: gl.createBuffer(), arrowProgram, gridProgram, lineBuffer: gl.createBuffer(), dashPhaseBuffer: gl.createBuffer(), arrowBuffer: gl.createBuffer(),
-				lineCount: 0, arrowCount: 0, sceneToken: undefined, arrowKey: "", lost: false
+				lineCount: 0, arrowCount: 0, sceneToken: undefined, arrowKey: "", lost: false,
+				linkUnder: { gl, lineBuffer: gl.createBuffer(), dashPhaseBuffer: gl.createBuffer(), lineCount: 0 },
+				linkOver: { gl, lineBuffer: gl.createBuffer(), dashPhaseBuffer: gl.createBuffer(), lineCount: 0 }
 			};
 		}
 
@@ -4223,14 +4305,28 @@ function renderVisionHtml(document, mode, options, result) {
 				const rapid = row.motionCode === 0;
 				appendWebglPolyline(values, row, getMotionStrokeColor(row, state.useToolColors), (rapid ? 1.1 : 1.4) * state.lineScale, rapid, state, renderer.origin);
 			}
-			for (const cycle of state.sceneCycles || []) appendWebglPolyline(values, cycle, state.useToolColors && cycle.toolColor ? boostToolColor(cycle.toolColor) : "${CYCLE_COLOR}", 1.45 * state.lineScale, false, state, renderer.origin);
-			const gl = renderer.gl;
-			gl.bindBuffer(gl.ARRAY_BUFFER, renderer.lineBuffer);
+			for (const cycle of state.sceneCycles || []) appendWebglPolyline(values, cycle, getCycleStrokeColor(cycle, state.useToolColors), 1.45 * state.lineScale, false, state, renderer.origin);
+			uploadWebglLines(renderer, values);
+		}
+
+		// A layer is the renderer, for the path, or one of its link layers.
+		function uploadWebglLines(layer, values) {
+			const gl = layer.gl;
+			gl.bindBuffer(gl.ARRAY_BUFFER, layer.lineBuffer);
 			gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(values), gl.STATIC_DRAW);
-			renderer.lineCount = values.length / 12;
-			renderer.dashDistances = new Float64Array(renderer.lineCount);
-			for (let index = 0; index < renderer.lineCount; index++) renderer.dashDistances[index] = values[index * 12 + 11];
-			renderer.dashScaleKey = undefined;
+			layer.lineCount = values.length / 12;
+			layer.dashDistances = new Float64Array(layer.lineCount);
+			for (let index = 0; index < layer.lineCount; index++) layer.dashDistances[index] = values[index * 12 + 11];
+			layer.dashScaleKey = undefined;
+		}
+
+		function uploadWebglLink(renderer, state) {
+			const strokes = makeLinkStrokes(state);
+			for (const [layer, items] of [[renderer.linkUnder, strokes.under], [renderer.linkOver, strokes.over]]) {
+				const values = [];
+				for (const item of items) appendWebglPolyline(values, item, item.color, item.width, item.rapid, state, renderer.origin);
+				uploadWebglLines(layer, values);
+			}
 		}
 
 		// Rapid dashes are measured along the line from a fixed scene point, in one
@@ -4321,8 +4417,10 @@ function renderVisionHtml(document, mode, options, result) {
 			// SRC_ALPHA here would darken edges and square playback trail opacity.
 			gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
 			if (state.showGrid) drawWebglGrid(renderer, state, width, pixelRatio);
-			updateWebglDashPhases(renderer, state, width, pixelRatio);
-			drawWebglBuffer(renderer, renderer.lineProgram, renderer.lineBuffer, renderer.lineCount, 12, true, state, width, height, pixelRatio);
+			for (const layer of state.link ? [renderer.linkUnder, renderer, renderer.linkOver] : [renderer]) {
+				updateWebglDashPhases(layer, state, width, pixelRatio);
+				drawWebglBuffer(renderer, renderer.lineProgram, layer.lineBuffer, layer.lineCount, 12, true, state, width, height, pixelRatio, layer.dashPhaseBuffer);
+			}
 			drawWebglBuffer(renderer, renderer.arrowProgram, renderer.arrowBuffer, renderer.arrowCount, 7, false, state, width, height, pixelRatio);
 		}
 
@@ -4341,24 +4439,24 @@ function renderVisionHtml(document, mode, options, result) {
 			gl.drawArrays(gl.TRIANGLES, 0, 3);
 		}
 
-		function updateWebglDashPhases(renderer, state, width, pixelRatio) {
-			if (!renderer.lineCount || !renderer.dashDistances) return;
+		function updateWebglDashPhases(layer, state, width, pixelRatio) {
+			if (!layer.lineCount || !layer.dashDistances) return;
 			const cssPixelsPerWorldUnit = width / Math.max(0.000001, pixelRatio * state.bounds.width);
 			const scaleKey = Math.round(cssPixelsPerWorldUnit * 1000000000) / 1000000000;
-			if (renderer.dashScaleKey === scaleKey) return;
+			if (layer.dashScaleKey === scaleKey) return;
 			const periodWorld = 14 / Math.max(0.000001, cssPixelsPerWorldUnit);
-			const phases = new Float32Array(renderer.lineCount);
-			for (let index = 0; index < renderer.lineCount; index++) {
-				const distance = renderer.dashDistances[index];
+			const phases = new Float32Array(layer.lineCount);
+			for (let index = 0; index < layer.lineCount; index++) {
+				const distance = layer.dashDistances[index];
 				phases[index] = ((distance % periodWorld) + periodWorld) % periodWorld * cssPixelsPerWorldUnit;
 			}
-			const gl = renderer.gl;
-			gl.bindBuffer(gl.ARRAY_BUFFER, renderer.dashPhaseBuffer);
+			const gl = layer.gl;
+			gl.bindBuffer(gl.ARRAY_BUFFER, layer.dashPhaseBuffer);
 			gl.bufferData(gl.ARRAY_BUFFER, phases, gl.DYNAMIC_DRAW);
-			renderer.dashScaleKey = scaleKey;
+			layer.dashScaleKey = scaleKey;
 		}
 
-		function drawWebglBuffer(renderer, program, buffer, count, stride, lines, state, width, height, pixelRatio) {
+		function drawWebglBuffer(renderer, program, buffer, count, stride, lines, state, width, height, pixelRatio, dashPhaseBuffer) {
 			if (!count) return;
 			const gl = renderer.gl;
 			gl.useProgram(program);
@@ -4371,7 +4469,7 @@ function renderVisionHtml(document, mode, options, result) {
 				gl.enableVertexAttribArray(3); gl.vertexAttribPointer(3, 1, gl.FLOAT, false, bytes, 8 * 4);
 				gl.enableVertexAttribArray(4); gl.vertexAttribPointer(4, 1, gl.FLOAT, false, bytes, 9 * 4);
 				gl.enableVertexAttribArray(5); gl.vertexAttribPointer(5, 1, gl.FLOAT, false, bytes, 10 * 4);
-				gl.bindBuffer(gl.ARRAY_BUFFER, renderer.dashPhaseBuffer);
+				gl.bindBuffer(gl.ARRAY_BUFFER, dashPhaseBuffer);
 				gl.enableVertexAttribArray(6); gl.vertexAttribPointer(6, 1, gl.FLOAT, false, 4, 0);
 				for (const location of [0, 1, 2, 3, 4, 5, 6]) gl.vertexAttribDivisor(location, 1);
 			} else {
@@ -4557,7 +4655,7 @@ function renderVisionHtml(document, mode, options, result) {
 			for (const cycle of cycles) {
 				const alpha = getPlaybackRowAlpha(cycle, state.playback);
 				if (alpha <= 0) continue;
-				const color = state.useToolColors && cycle.toolColor ? boostToolColor(cycle.toolColor) : "${CYCLE_COLOR}";
+				const color = getCycleStrokeColor(cycle, state.useToolColors);
 				const width = 1.45 * state.lineScale;
 				const key = color + "|" + width + "|" + alpha;
 				const bucket = buckets.get(key) || {
@@ -4728,6 +4826,240 @@ function renderVisionHtml(document, mode, options, result) {
 			}
 
 			return row.motionCode === 0 ? "${RAPID_COLOR}" : "${CUT_COLOR}";
+		}
+
+		function getCycleStrokeColor(cycle, useToolColors) {
+			return useToolColors && cycle.toolColor ? boostToolColor(cycle.toolColor) : "${CYCLE_COLOR}";
+		}
+
+		// The lines a row belongs to: its own, and for a move of another file, the
+		// calling line in this program too.
+		function getRowLinkLines(row) {
+			const lines = Number.isFinite(row.lineNumber) ? [{ uri: "", line: row.lineNumber - 1, run: row.lineRun, runs: row.lineRuns }] : [];
+			if (row.external) lines.push({ uri: row.external.uri, line: row.external.lineNumber, run: row.externalRun, runs: row.externalRuns });
+			return lines;
+		}
+
+		function getLinkIndex(scene) {
+			let index = linkIndexes.get(scene);
+			if (index) return index;
+			index = new Map();
+			const rows = [...scene.rows, ...scene.cycles, ...scene.toolChanges, ...scene.events];
+			for (const row of rows) for (const place of getRowLinkLines(row)) {
+				if (!index.has(place.uri)) index.set(place.uri, new Map());
+				const lines = index.get(place.uri);
+				if (!lines.has(place.line)) lines.set(place.line, []);
+				lines.get(place.line).push({ row, run: place.run, runs: place.runs });
+			}
+			linkIndexes.set(scene, Object.assign(index, { rowCount: rows.length }));
+			return index;
+		}
+
+		// The rows of the target's lines: the chosen run's are bright, the line's other
+		// runs faint. undefined without a target. A selection of every move marks none.
+		function getSceneLink(scene) {
+			if (!linkTarget || clearedLinkPlace) return undefined;
+			if (scene.link && scene.link.revision === linkRevision) return scene.link;
+			const link = { revision: linkRevision, bright: [], faint: [], run: undefined, runs: undefined };
+			const index = getLinkIndex(scene);
+			const uri = linkTarget.uri || "";
+			const lines = index.get(uri) || new Map();
+			for (const [line, items] of lines) {
+				if (line < linkTarget.start || line > linkTarget.end) continue;
+				const chosen = (uri ? externalLinkRuns.get(getExternalLinkKey(uri, line)) : linkTarget.occurrences[line]) || 0;
+				for (const { row, run, runs } of items) {
+					const wanted = Math.min(chosen, (runs || 1) - 1);
+					if (linkTarget.start === linkTarget.end) Object.assign(link, { run: wanted, runs: runs || 1 });
+					(run === undefined || run === wanted ? link.bright : link.faint).push(row);
+				}
+			}
+			if (linkTarget.start !== linkTarget.end && link.bright.length + link.faint.length >= index.rowCount) Object.assign(link, { bright: [], faint: [] });
+			return scene.link = link;
+		}
+
+		function getExternalLinkKey(uri, line) {
+			return line + " " + uri;
+		}
+
+		function updateLinkReadout(link) {
+			const readout = document.getElementById("linkReadout");
+			const marked = link && (link.bright.length || link.faint.length);
+			const paused = linkStale && !liveInput.checked && !(playback && playback.active);
+			readout.hidden = !marked && !paused;
+			if (readout.hidden) return;
+			if (!marked) {
+				readout.textContent = "Program edited";
+				readout.title = "Lines and moves aren't linked, because this report shows the program before your edits. Turn on Live, or run KAIJU Vision again.";
+				return;
+			}
+			const line = linkTarget.start === linkTarget.end ? "L" + (linkTarget.start + 1) : "L" + (linkTarget.start + 1) + "–" + (linkTarget.end + 1);
+			readout.textContent = line + (link.runs > 1 ? " · " + (link.run + 1) + "/" + link.runs : "");
+			readout.title = (link.runs > 1
+				? "The editor's line runs " + link.runs + " times. The chosen occurrence is bright and the others faint. Click another move, or choose an occurrence in a Sense tooltip or Macro Hunter."
+				: "Moves of the line the editor's caret is on.") + " Click empty space or press Esc to clear.";
+		}
+
+		// Strokes marking the linked rows, below and above the path. A row with no
+		// visible length, such as a plunge seen from above, is ringed.
+		function makeLinkStrokes(state) {
+			const strokes = { under: [], over: [] };
+			if (!state.link || !state.link.bright.length && !state.link.faint.length) return strokes;
+			const colors = getLinkColors();
+			const rings = new Set();
+			const add = (row, bright) => {
+				const points = row.projectedPoints || [];
+				const bounds = makePointSetBounds(points);
+				const point = row.projectedEnd || row.projectedPoint || points[points.length - 1];
+				if (points.length < 2 || Math.max(bounds.maxX - bounds.minX, bounds.maxY - bounds.minY) < state.unitsPerPixel * 3) {
+					const key = bright + makePointKey({ x: Math.round(point.x / state.unitsPerPixel), y: Math.round(point.y / state.unitsPerPixel) });
+					if (rings.has(key)) return;
+					rings.add(key);
+					strokes[bright ? "over" : "under"].push({ projectedPoints: makeLinkRing(point, state.endpointSize + state.unitsPerPixel * 5), color: bright ? colors.bright : colors.faint, width: bright ? 2.5 : 4 });
+					return;
+				}
+				const cycle = row.type === "cycle", rapid = !cycle && row.motionCode === 0;
+				const width = (cycle ? 1.45 : rapid ? 1.1 : 1.4) * state.lineScale + 1.2;
+				if (!bright) {
+					strokes.under.push({ projectedPoints: points, color: colors.faint, width: width + 4 });
+					return;
+				}
+				strokes.over.push({ projectedPoints: points, color: colors.bright, width: width + 4 });
+				strokes.over.push({ projectedPoints: points, color: colors.background, width: width + 1 });
+				strokes.over.push({ projectedPoints: points, color: cycle ? getCycleStrokeColor(row, state.useToolColors) : getMotionStrokeColor(row, state.useToolColors), width, rapid });
+			};
+			for (const row of state.link.faint) add(row, false);
+			for (const row of state.link.bright) add(row, true);
+			return strokes;
+		}
+
+		function makeLinkRing(point, radius) {
+			const points = [];
+			for (let step = 0; step <= 24; step++) points.push(makePiePoint(point.x, point.y, radius, step / 24 * Math.PI * 2));
+			return points;
+		}
+
+		// Opaque, so the joints of a sampled arc don't show through.
+		function getLinkColors() {
+			const style = window.getComputedStyle ? window.getComputedStyle(document.body) : {};
+			const read = (value, fallback) => {
+				const channels = String(value || "").match(/[0-9.]+/g);
+				return channels && channels.length >= 3 ? channels.slice(0, 3).map(Number) : fallback;
+			};
+			const background = read(style.backgroundColor, [30, 30, 30]);
+			const foreground = read(style.color, [212, 212, 212]);
+			const mix = share => "#" + foreground.map((channel, index) => Math.round(background[index] + (channel - background[index]) * share).toString(16).padStart(2, "0")).join("");
+			return { bright: mix(1), faint: mix(0.38), background: mix(0) };
+		}
+
+		function drawLinkStrokes(context, strokes, transform) {
+			for (const stroke of strokes) drawPolylineBucket(context, [stroke.projectedPoints], { color: stroke.color, width: stroke.width, dash: stroke.rapid ? [8, 6] : undefined }, transform);
+		}
+
+		// The moves within a few pixels of a click, nearest first, then as they run.
+		function getRowsAt(event, targetViewer, viewKey) {
+			const state = viewStateByKey.get(viewKey);
+			if (!state) return [];
+			const rect = targetViewer.getBoundingClientRect();
+			const unitsX = state.bounds.width / Math.max(1, rect.width), unitsY = state.bounds.height / Math.max(1, rect.height);
+			const point = { x: state.bounds.minX + (event.clientX - rect.left) * unitsX, y: state.bounds.minY + (event.clientY - rect.top) * unitsY };
+			const reach = 6 * Math.max(unitsX, unitsY);
+			const scene = getVisibleProjectedData(getProjectedPlaneData(state.planeKey, planes[state.planeKey] || planes.xz), getVisibilityState());
+			const near = { minX: point.x - reach, minY: point.y - reach, width: reach * 2, height: reach * 2 };
+			const found = [];
+			for (const row of [...queryPathIndex(scene.rowIndex, near), ...queryPathIndex(scene.cycleIndex, near)]) {
+				const distance = getPolylineDistance(row.projectedPoints, point);
+				if (distance <= reach) found.push({ row, pixels: Math.round(distance / Math.max(unitsX, unitsY)) });
+			}
+			const seen = new Set();
+			return found
+				.sort((left, right) => left.pixels - right.pixels || (left.row.executionIndex || 0) - (right.row.executionIndex || 0))
+				.map(item => item.row)
+				.filter(row => {
+					const key = getRowLinkKey(row);
+					return !seen.has(key) && seen.add(key);
+				});
+		}
+
+		// Rows of one run of one line, such as a cycle's moves, link alike.
+		function getRowLinkKey(row) {
+			const place = getRowLinkLines(row).pop();
+			return place ? [place.line, place.run, place.uri].join(" ") : "";
+		}
+
+		function getPolylineDistance(points, point) {
+			let nearest = Infinity;
+			for (let index = 0; index < points.length; index++) {
+				const start = points[Math.max(0, index - 1)], end = points[index];
+				const dx = end.x - start.x, dy = end.y - start.y;
+				const length = dx * dx + dy * dy;
+				const along = length ? Math.max(0, Math.min(1, ((point.x - start.x) * dx + (point.y - start.y) * dy) / length)) : 0;
+				nearest = Math.min(nearest, Math.hypot(start.x + dx * along - point.x, start.y + dy * along - point.y));
+			}
+			return nearest;
+		}
+
+		// Clicking again at the same place goes on to the next move under it, such as
+		// another pass over the same path.
+		function openRowAt(event, targetViewer, viewKey, releasedPin = false) {
+			if (playback && playback.active || linkStale) return;
+			if (!linkPress || Math.hypot(event.clientX - linkPress.x, event.clientY - linkPress.y) > 4) return;
+			const node = document.elementFromPoint && document.elementFromPoint(event.clientX, event.clientY);
+			const hit = node && node.closest && node.closest(".point-label-hit");
+			if (hit && hit.getAttribute("data-tooltip-merged") === "true") return;
+			if (hit) {
+				const entry = currentLabelEntryByViewer.get(targetViewer) || currentLabelEntry;
+				const items = entry && entry.hoverItemsById.get(hit.getAttribute("data-tooltip-id")) || [];
+				if (items[0] && items[0].row) openRow(items[0].row);
+				return;
+			}
+			const rows = getRowsAt(event, targetViewer, viewKey);
+			if (!rows.length) {
+				// That click released the pinned list.
+				if (!releasedPin) clearLink();
+				return;
+			}
+			const again = linkClick && linkClick.viewKey === viewKey && Math.hypot(event.clientX - linkClick.x, event.clientY - linkClick.y) <= 4;
+			const last = again ? rows.findIndex(row => getRowLinkKey(row) === linkClick.key) : -1;
+			const row = rows[(last + 1) % rows.length];
+			linkClick = { viewKey, x: event.clientX, y: event.clientY, key: getRowLinkKey(row) };
+			openRow(row);
+		}
+
+		function openRow(row) {
+			if (!Number.isFinite(row.lineNumber)) return;
+			if (row.external && Number.isFinite(row.externalRun)) externalLinkRuns.set(getExternalLinkKey(row.external.uri, row.external.lineNumber), row.externalRun);
+			setClearedLinkPlace(undefined);
+			vscode.postMessage({
+				type: "openVisionMove", lineNumber: row.lineNumber - 1, run: row.lineRun,
+				externalUri: row.external && row.external.uri, externalLine: row.external && row.external.lineNumber
+			});
+		}
+
+		function getLinkPlace({ uri, start, end }) {
+			return [start, end, uri || ""].join(" ");
+		}
+
+		// Clears the marks until the caret is on another line, another occurrence is
+		// chosen, or a move is clicked.
+		function clearLink() {
+			linkClick = undefined;
+			if (linkTarget) setClearedLinkPlace(getLinkPlace(linkTarget));
+		}
+
+		function setClearedLinkPlace(place) {
+			clearedLinkPlace = place;
+			linkRevision++;
+			saveViewport();
+			render();
+		}
+
+		function setLinkTarget(target, stale) {
+			if (stale === linkStale && JSON.stringify(target) === JSON.stringify(linkTarget)) return;
+			// An edit forgets the chosen occurrences, but the marks stay cleared.
+			const marksAgain = clearedLinkPlace && target && (getLinkPlace(target) !== clearedLinkPlace || linkTarget);
+			linkTarget = target;
+			linkStale = stale;
+			setClearedLinkPlace(marksAgain ? undefined : clearedLinkPlace);
 		}
 
 		function getPlaybackRowAlpha(row, playbackState) {
@@ -5045,6 +5377,11 @@ function renderVisionHtml(document, mode, options, result) {
 			if (line) vscode.postMessage({ type: "revealVisionSourceLine", lineNumber: Number(line.getAttribute("data-source-line")), externalUri: line.getAttribute("data-external-uri") || undefined, externalLine: Number(line.getAttribute("data-external-line")) });
 		});
 		document.addEventListener("keydown", event => {
+			if (event.key === "Escape" && !(playback && playback.active)) {
+				if (pinnedTooltip) clearPinnedTooltip();
+				else clearLink();
+				return;
+			}
 			if (!playback || !playback.active || /^(INPUT|SELECT|TEXTAREA|BUTTON)$/.test(document.activeElement && document.activeElement.tagName)) return;
 			const key = event.key;
 			const steps = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: 5, ArrowUp: -5, PageDown: 50, PageUp: -50 };
@@ -5120,8 +5457,8 @@ function renderVisionHtml(document, mode, options, result) {
 			const items = getCachedTooltipItems(labelEntry, hoverId);
 
 			if (items.length < 2) return;
-			pinnedTooltip = { hoverId };
-			tooltip.innerHTML = '<div class="pinned-tooltip-title">Merged node · ' + items.length + ' entries · scroll to browse · click node to release</div><div class="pinned-tooltip-list">' + items.join("") + '</div>';
+			pinnedTooltip = { hoverId, rows: labelEntry.hoverItemsById.get(hoverId).map(item => item.row) };
+			tooltip.innerHTML = '<div class="pinned-tooltip-title">Merged node · ' + items.length + ' entries · scroll to browse · click an entry for its line, or the node to release</div><div class="pinned-tooltip-list">' + items.map((item, index) => '<div class="pinned-tooltip-entry" data-link-entry="' + index + '">' + item + '</div>').join("") + '</div>';
 			tooltip.classList.add("pinned");
 			tooltip.style.display = "block";
 			updateMarkerLegend(target);
@@ -5235,7 +5572,11 @@ function renderVisionHtml(document, mode, options, result) {
 		function bindViewerNavigation(targetViewer, viewKey) {
 			targetViewer.addEventListener("mousemove", updateTooltip);
 			targetViewer.addEventListener("mouseleave", hideTooltip);
-			targetViewer.addEventListener("click", togglePinnedTooltip);
+			targetViewer.addEventListener("click", event => {
+				const wasPinned = pinnedTooltip;
+				togglePinnedTooltip(event);
+				openRowAt(event, targetViewer, viewKey, Boolean(wasPinned));
+			});
 			targetViewer.addEventListener("wheel", event => {
 				event.preventDefault();
 				flushIsoSettle();
@@ -5247,6 +5588,7 @@ function renderVisionHtml(document, mode, options, result) {
 			});
 			targetViewer.addEventListener("pointerdown", event => {
 				let state = viewStateByKey.get(viewKey);
+				if (event.button === 0) linkPress = { x: event.clientX, y: event.clientY };
 				if (!state || !state.bounds || (event.button !== 0 && event.button !== 1)) return;
 				const planeKey = viewKey === "secondary" ? getSecondaryPlaneKey() : getPrimaryPlaneKey();
 				const plane = planes[planeKey] || planes.xz;
@@ -5370,6 +5712,11 @@ function renderVisionHtml(document, mode, options, result) {
 		}
 		bindViewerNavigation(viewer, "primary");
 		bindViewerNavigation(secondaryViewer, "secondary");
+		tooltip.addEventListener("click", event => {
+			const entry = event.target && event.target.closest ? event.target.closest("[data-link-entry]") : undefined;
+			const row = entry && pinnedTooltip && pinnedTooltip.rows[Number(entry.getAttribute("data-link-entry"))];
+			if (row && !linkStale && !(playback && playback.active)) openRow(row);
+		});
 		markerLegendToggle.addEventListener("change", () => { updateMarkerLegend(); saveVisionSettings(); });
 		viewToggle.addEventListener("click", () => viewPanel.classList.toggle("open"));
 		motionTableToggle?.addEventListener("click", () => {
@@ -5410,6 +5757,7 @@ function renderVisionHtml(document, mode, options, result) {
 		window.addEventListener("resize", render);
 		window.addEventListener("message", event => {
 			const message = event.data;
+			if (message && message.type === "linkTarget") setLinkTarget(message.target, message.stale === true);
 			if (!message || message.type !== "liveTraceWarning") return;
 			const warning = String(message.warning || "");
 			const liveWarning = document.getElementById("liveWarning");
@@ -5421,6 +5769,7 @@ function renderVisionHtml(document, mode, options, result) {
 
 		if (data.playback && data.playback.autoStart) startPlayback();
 		else render();
+		vscode.postMessage({ type: "visionReady" });
 	</script>
 </body>
 </html>`;

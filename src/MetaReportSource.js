@@ -64,4 +64,4 @@ function getSelectedLines(selection) {
 	return { start: start.line, end: end.character === 0 && end.line > start.line ? end.line - 1 : end.line };
 }
 
-module.exports = { createReportSource };
+module.exports = { createReportSource, getSelectedLines };

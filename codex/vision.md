@@ -64,6 +64,27 @@ If Trace cannot produce a usable execution path, Vision warns and shows
 as-written motion. An assumed-zero macro can also change the apparent path.
 The **Macro** control supplies known starting values for input macros.
 
+## Go between a move and its line
+
+Click a move to go to its line in the editor. Where moves overlap, such as
+passes over the same path, click again for the next one. A merged node opens
+its list of entries; click an entry for its line.
+
+Put the caret on a line, or select several, and Vision marks their moves. The
+readout beside the zoom shows the line, such as `L9 · 3/5`. A move with no length
+in this view, such as a plunge seen from above, gets a ring.
+
+When a line runs more than once, all of its passes are marked faintly and one
+brightly. The bright one is the occurrence chosen in the line's Sense tooltip or
+in [Macro Hunter](macro-hunter.md); clicking a pass in Vision chooses it there too.
+With **As written** motion data there are no passes to choose from.
+
+Click empty space, or press Esc in Vision, to clear the marks. They come back
+when you move the caret to another line, choose another occurrence or click a move.
+
+After an edit the readout says *Program edited* and nothing is marked until you
+run Vision again or turn on **Live**. Linking is off during playback.
+
 ## Node details and source references
 
 The **Node line** selector controls the line and code shown in Vision's node
