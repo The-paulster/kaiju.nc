@@ -25,6 +25,7 @@ KAIJU.NC isn’t intended as a replacement for CAM. Instead by exposing loops, m
 - Sense — contextual data and tooltips
 - Macro Hunter — macro value tracking
 - N Map — N blocks and the jumps between them
+- Compass — draws circles, arcs, helixes and spirals, and writes their code
 - Alias — named macro variables
 - Orphan Killer — unresolved and unused macros
 - Alert — diagnostics and error detection

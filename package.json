@@ -1686,6 +1686,11 @@
         "icon": "$(symbol-variable)"
       },
       {
+        "command": "kaijuNC.compass",
+        "title": "KAIJU Compass",
+        "icon": "$(circle-large-outline)"
+      },
+      {
         "command": "kaijuNC.codex",
         "title": "KAIJU Codex"
       }
@@ -1931,6 +1936,11 @@
           "command": "kaijuNC.rangefinder",
           "when": "editorLangId == gcode",
           "group": "navigation@3"
+        },
+        {
+          "command": "kaijuNC.compass",
+          "when": "editorLangId == gcode",
+          "group": "navigation@4"
         }
       ],
       "kaijuNC.inspectMenu": [
@@ -1973,6 +1983,15 @@
         }
       ]
     },
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "kaijuNC-compass",
+          "title": "KAIJU Compass",
+          "icon": "media/compass.svg"
+        }
+      ]
+    },
     "views": {
       "explorer": [
         {
@@ -1980,6 +1999,14 @@
           "name": "Macro Hunter",
           "type": "webview",
           "icon": "$(symbol-variable)"
+        }
+      ],
+      "kaijuNC-compass": [
+        {
+          "id": "kaijuNC.compass",
+          "name": "KAIJU Compass",
+          "type": "webview",
+          "icon": "media/compass.svg"
         }
       ]
     }

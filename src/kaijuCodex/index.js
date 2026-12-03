@@ -17,6 +17,7 @@ const TOPICS = Object.freeze({
 	alerts: "alerts.md",
 	alias: "alias.md",
 	chronoblade: "chronoblade.md",
+	compass: "compass.md",
 	conditionals: "conditionals.md",
 	decomposition: "decomposition.md",
 	machineMode: "machine-mode.md",

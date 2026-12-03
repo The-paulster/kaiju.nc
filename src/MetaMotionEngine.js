@@ -136,6 +136,21 @@ function getMacroValueAtLine(document, lineNumber, macro, options = {}, executio
 	return value === null || Number.isFinite(value) ? value : NaN;
 }
 
+// Position, modal state and macro values before a line, or after it, from the same
+// walk as the hover. For code to be written there; `position` is as programmed.
+function getProgramStateAtLine(document, lineNumber, options = {}, execution, { after = false } = {}) {
+	if (getMotionProfileError(options)) return { profileError: getMotionProfileError(options) };
+	const line = lineNumber + (after ? 1 : 0);
+	const { state, macroValues, macroAliases } = getWalkBefore(document, line, options, "motion", execution && after ? { ...execution, step: execution.step + 1 } : execution);
+	const { motionCode, arcPlane, distanceMode, coordinateSystem, feed, feedMode, rpm, programUnits, arcCenterMode, polarInterpolation } = state;
+	return {
+		position: clonePosition(state.position),
+		motionCode, arcPlane, distanceMode, coordinateSystem, feed, feedMode, rpm, programUnits, arcCenterMode, polarInterpolation,
+		cylindricalInterpolation: Boolean(state.cylinder),
+		macroValues, macroAliases
+	};
+}
+
 // Cursor-following reads (status bar, hover) walk the program from the top.
 // Each document keeps a snapshot every few hundred lines plus the live walk,
 // so moving the cursor costs only the lines in between. noteDocumentEdit keeps
@@ -4805,6 +4820,7 @@ module.exports = {
 	// Read-only modal snapshot for the KAIJU Sense status bar.
 	getModalStateAtLine,
 	getMacroValueAtLine,
+	getProgramStateAtLine,
 	formatModalStateStatus,
 	analyzeChronobladeRange,
 	analyzeVisionRange,

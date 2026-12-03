@@ -1,0 +1,753 @@
+// Compass in a program: what it reads at a line, what changes there do, the lines it
+// writes, reading its own blocks back, and the sidebar view.
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const vm = require("node:vm");
+const { configurationValues, makeDocument, vscode } = require("./helpers");
+const { installFakeHost } = require("./fake-vscode-host");
+
+const host = installFakeHost();
+const { initializeMachineMode, getMotionOptions } = require("../src/MetaMachineMode");
+const { analyzeVisionRange } = require("../src/MetaMotionEngine");
+const { buildExecutionTrace, getExecutionTrace, scheduleExecutionTrace } = require("../src/MetaExecutionTrace");
+const { inspectOrphanMacros } = require("../src/MetaMacroInspection");
+const { buildAliasEntries } = require("../src/MetaMacroEngine");
+const { readProgram } = require("../src/kaijuCompass/reader");
+const { createSession } = require("../src/kaijuCompass/session");
+const { replaceWords } = require("../src/kaijuCompass/lines");
+const { selectOccurrence } = require("../src/kaijuSense/occurrence");
+const { renderCompassHtml } = require("../src/kaijuCompass/page");
+const { registerKaijuCompass } = require("../src/kaijuCompass");
+const { parseWords } = require("../src/MetaMotionEngine");
+const { compileMachineCodes, G_CODE_OPERATIONS } = require("../src/MetaGCodeDialect");
+
+const MILL = `%
+O1008 (BEARING PLATE)
+#501=42. (BORE DIAMETER)
+#502=12. (TOOL DIAMETER)
+#503=3. (DEPTH PER TURN)
+#505=20. (ANGLE)
+G90 G17 G54 G94 (T1 D12 ENDMILL)
+G0 X-30. Y-40. S6500 M3
+G43 H1 Z5. M8
+G1 Z-6. F300.
+Y10. F900.
+N5 G2 X-20. Y20. I10. J0. F500. (CORNER)
+G1 X30. M9
+G0 Z5.
+N20 (BORE)
+G0 X0. Y0.
+
+G90 G0 Z50. M9
+M30
+%`;
+const LATHE = `O2
+G18 G97 S1000 M3
+G0 X20. Z2.
+G1 Z-10. F0.2
+G2 X30. Z-15. R5.
+G1 X50.
+Z-30.
+G3 U10. W-5. K-5. (INC)
+G1 W-10.
+
+M30`;
+
+let mode = "mill";
+test.beforeEach(() => {
+	configurationValues.clear();
+	initializeMachineMode({ workspaceState: { get: (key, fallback) => fallback, async update() {} } });
+	setMode("mill");
+});
+function setMode(value) {
+	mode = value;
+	configurationValues.set("kaijuNC.chronoblade.machineMode", value);
+}
+
+// A session on a program. Lines are counted from 1, as in the editor.
+function open(source, uri = `${mode}.nc`, change = {}) {
+	const session = createSession();
+	const document = makeDocument(source, { uri });
+	const options = { ...getMotionOptions(document), ...change };
+	return {
+		session, document,
+		at(line) { session.follow(readProgram(document, line - 1, options)); return this.view(); },
+		type(name, text) {
+			session.handle({ type: "focus", name });
+			for (let length = 1; length <= text.length; length++) session.handle({ type: "input", name, text: text.slice(0, length) });
+			session.handle({ type: "blur", name });
+			return this.view();
+		},
+		send(type, values) { session.handle({ type, ...values }); return this.view(); },
+		view() { return session.view(); },
+		code() { session.view(); return session.written ? session.written.lines.map(line => line.text) : undefined; },
+		written() { session.view(); return applyEdits(document.getText(), session.written.edits); }
+	};
+}
+async function runTrace(document) {
+	configurationValues.set("kaijuNC.trace.debounceMs", 50);
+	scheduleExecutionTrace(document);
+	configurationValues.delete("kaijuNC.trace.debounceMs");
+	await host.waitFor(() => (getExecutionTrace(document) || { status: "running" }).status !== "running", "the trace");
+}
+function applyEdits(source, edits) {
+	const lines = source.split("\n");
+	for (const { line, count, texts } of [...edits].map((edit, index) => ({ ...edit, index })).sort((a, b) => b.line - a.line || b.count - a.count || b.index - a.index)) lines.splice(line, count, ...texts);
+	return lines.join("\n");
+}
+const getField = (model, name) => model.fields.find(field => field.name === name);
+const getNotes = model => model.notes.map(note => note.text).join(" ");
+function getMoves(source, line) {
+	const document = makeDocument(source, { uri: `${mode}.nc` });
+	const trace = buildExecutionTrace(document, { includeDecompositionData: true });
+	return analyzeVisionRange(document, undefined, { ...getMotionOptions(document), executionTrace: trace }).rows.filter(row => row.type === "motion" && (line === undefined || row.lineNumber === line));
+}
+
+// ---- Arcs that are already there
+
+test("an arc is read with the lines around it", () => {
+	const p = open(MILL);
+	const model = p.at(12);
+	assert.equal(model.shape, "arc");
+	assert.equal(model.applyLabel, "Replace");
+	assert.equal(model.canApply, false, "nothing to write until something changes");
+	assert.deepEqual(model.groups.map(group => [group.label, group.join.label]), [["Arc, line 12", "Tangent with line 11"], ["Line out, line 13", "Tangent with the arc"]]);
+	assert.deepEqual(model.fields.filter(field => !field.auto).map(field => [field.name, field.text]), [["endU", "-20."], ["endV", "20."], ["outU", "30."], ["outV", "20."]]);
+	assert.deepEqual([getField(model, "radius").text, getField(model, "sweep").text, getField(model, "startAngle").text], ["10.", "90.", "90."]);
+	assert.equal(getNotes(model), "Tangent at both ends.");
+	assert.deepEqual(p.code(), ["N5 G2 X-20. Y20. I10. J0. F500. (CORNER)", "G1 X30. M9"], "unchanged code is written as it was");
+});
+
+test("the line out can be forced to an angle and made tangent, and the rest of both lines stays", () => {
+	const p = open(MILL);
+	p.at(12);
+	p.type("outAngle", "20");
+	let model = p.send("join", { name: "tangentOut" });
+	assert.equal(getNotes(model), "Let go of End X to fit it. Tangent at both ends.");
+	assert.deepEqual(p.code(), ["N5 G2 X-22.998 Y20. I10.642 J0. F500. (CORNER)", "G1 X30. Y39.29 M9"]);
+	const moves = getMoves(p.written());
+	const arc = moves.find(move => move.lineNumber === 12);
+	const line = moves.find(move => move.lineNumber === 13);
+	assert.deepEqual(arc.warnings, []);
+	assert.ok(Math.abs(Math.atan2(line.end.y - line.start.y, line.end.x - line.start.x) * 180 / Math.PI - 20) < 0.01);
+	model = p.send("reset");
+	assert.equal(model.canApply, false);
+});
+
+test("a macro angle is written as SIN and COS, and follows the macro", () => {
+	const p = open(MILL);
+	p.at(12);
+	p.type("outAngle", "#505");
+	p.send("join", { name: "tangentOut" });
+	assert.ok(p.code().every(line => line.includes("#505")), p.code().join("\n"));
+	for (const angle of [20, 35, 10, -15]) {
+		const moves = getMoves(p.written().replace("#505=20.", `#505=${angle}.`));
+		const line = moves.find(move => move.lineNumber === 13);
+		assert.ok(Math.abs(Math.atan2(line.end.y - line.start.y, line.end.x - line.start.x) * 180 / Math.PI - angle) < 0.01, `${angle}`);
+		assert.deepEqual(moves.find(move => move.lineNumber === 12).warnings, [], `${angle}`);
+	}
+});
+
+test("a value that can't follow its macro is fixed, and says so", () => {
+	const p = open(MILL);
+	p.at(12);
+	const model = p.type("radius", "#502");
+	assert.match(getNotes(model), /X can't follow the macro here, so it is fixed at today's value\./);
+	assert.deepEqual(p.code()[0], "N5 G2 X-24.633 Y20. I#502 J0. F500. (CORNER)");
+	const index = model.notes.findIndex(note => note.button === "Write R instead");
+	p.send("fix", { index });
+	assert.equal(p.code()[0], "N5 G2 X-24.633 Y20. R#502 F500. (CORNER)");
+});
+
+test("typing a longer number goes from where typing began, not from each key", () => {
+	const p = open(MILL);
+	p.at(12);
+	p.type("radius", "14.5");
+	assert.equal(getField(p.view(), "radius").text, "14.5");
+	assert.equal(p.code()[0], "N5 G2 X-26. Y20. I14.5 J0. F500. (CORNER)");
+	const model = p.type("radius", "#999");
+	assert.equal(getField(model, "radius").text, "14.5", "a macro without a value is let go of");
+	assert.equal(getNotes(p.send("input", { name: "radius", text: "#999" })).split(".")[0], "#999 has no value here");
+});
+
+test("absolute and incremental say the same, and macros get their text back", () => {
+	const p = open(MILL);
+	p.at(12);
+	p.type("endU", "#501-62.");
+	const absolute = p.code();
+	assert.equal(absolute[0], "N5 G2 X[#501-62.] Y20. I[10.+[#501-42.]] J0. F500. (CORNER)".replace("I[10.+[#501-42.]]", absolute[0].match(/I\S+/)[0]));
+	p.send("incremental", { value: true });
+	const incremental = p.code();
+	assert.match(incremental[0], /^N5 G91 G2 X\[/);
+	assert.equal(incremental[2], "G90");
+	const ends = [absolute, incremental].map(lines => getMoves(MILL.replace("N5 G2 X-20. Y20. I10. J0. F500. (CORNER)\nG1 X30. M9", lines.join("\n"))).filter(move => [12, 13].includes(move.lineNumber)).map(move => [move.end.x, move.end.y].map(value => Math.round(value * 1000) / 1000)));
+	assert.deepEqual(ends[0], ends[1]);
+	p.send("incremental", { value: false });
+	assert.equal(getField(p.view(), "endU").text, "#501-62.");
+	assert.deepEqual(p.code(), absolute);
+});
+
+test("turning the other way keeps what it can", () => {
+	const p = open(MILL);
+	p.at(12);
+	const model = p.send("turn", { value: 1 });
+	assert.equal(model.turn, 1);
+	assert.match(getNotes(model), /^Let go of Tangent in to turn that way\./);
+	assert.match(p.code()[0], /^N5 G3 X-20\. Y20\. I/);
+	assert.deepEqual(getMoves(p.written(), 12)[0].warnings, []);
+});
+
+test("an arc's macros are kept as they are written", () => {
+	const p = open("#1=10.\n#2=30.\nG90 G17 G94\nM3 S500\nG0 X0. Y0. Z0.\nG1 Y10. F100.\nG2 X#1 Y[#1*2.] I#1 J0.\nG1 X#2\nM30");
+	const model = p.at(7);
+	assert.deepEqual(model.fields.filter(field => !field.auto).map(field => field.text), ["#1", "[#1*2.]", "#1", "#2", "[#1*2.]"]);
+	assert.deepEqual(p.code(), ["G2 X#1 Y[#1*2.] I#1 J0.", "G1 X#2"]);
+	p.type("outU", "#2+5.");
+	assert.deepEqual(p.code(), ["G2 X#1 Y[#1*2.] I#1 J0.", "G1 X[#2+5.]"]);
+});
+
+test("modal arcs, compact code, arcs after arcs and lines that can't be a line out", () => {
+	const p = open("G90G17G94\nM3S500\nG0X0.Y0.Z0.\nG1Y10.F100.\nN10G02X10.Y20.I10.J0.F50.(A)\nX20.Y10.I0.J-10.\nGOTO20\nN20G1X30.\nG2X40.Y20.R10.\nG1X50.,R2.\nM30");
+	assert.deepEqual([p.at(5).groups[0].label, p.view().groups[1].label], ["Arc, line 5", ""], "the next move is an arc, not a line");
+	p.type("radius", "12");
+	assert.match(p.code()[0], /^N10G02X\S+Y\S+I12\.J0\.F50\.\(A\)$/);
+	assert.equal(p.at(6).groups[0].join.label, "Tangent with line 5");
+	assert.equal(getNotes(p.view()), "Tangent going in.");
+	p.type("endU", "19");
+	assert.match(p.code()[0], /^X19\.Y\S+I\S+J\S+$/, "a modal arc needs no code");
+	assert.match(p.send("turn", { value: 1 }) && p.code()[0], /^G3X/, "until it turns the other way");
+	assert.equal(p.at(9).groups[1].label, "", "a corner rounds that line");
+	assert.equal(p.at(6).groups[1].label, "", "a GOTO comes first");
+});
+
+const LOOP = `O1
+G90 G17 G54 G94
+G0 X0. Y0. S1000 M3
+G0 Z5.
+#100=0
+WHILE[#100LT3]DO1
+#101=20.*#100
+#102=#101/4.
+G0 X#101 Y#102
+G1 Z-5. F#504
+G1 Y[#102+10.]
+G2 X[#101+5.] Y[#102+15.] R5.
+G1 X[#101+8.]
+G0 Z5.
+
+#100=#100+1
+END1
+M30`.replace("#100=0", "#100=0\n#504=100.");
+
+// Each pass of the loop has to cut the same shape as the first one, moved.
+function assertSameEachPass(source, where) {
+	const moves = getMoves(source).filter(move => move.motionCode);
+	const passes = [];
+	for (const move of moves) {
+		if (move.motionCode === 1 && move.end.z < move.start.z && move.end.x === move.start.x && move.start.z === 5) passes.push([]);
+		passes[passes.length - 1].push(move);
+	}
+	assert.equal(passes.length, 3, where);
+	const shape = pass => pass.map(move => ["x", "y"].map(axis => Number((move.end[axis] - pass[0].start[axis]).toFixed(2))).concat(Number(move.distance.toFixed(2))));
+	for (const pass of passes) {
+		assert.deepEqual(shape(pass), shape(passes[0]), where);
+		assert.deepEqual(pass.flatMap(move => move.warnings.filter(text => /arc/i.test(text))), [], where);
+	}
+}
+
+test("an arc whose start is set by macros follows them, in every pass of a loop", () => {
+	const p = open(LOOP);
+	const changes = [
+		[["type", "outAngle", "20"]], [["type", "outAngle", "20"], ["join", "tangentOut"]], [["type", "radius", "7"]], [["type", "endV", "#102+16."]],
+		[["join", "tangentIn"], ["type", "radius", "6"]], [["incremental"], ["type", "outAngle", "15"], ["join", "tangentOut"]], [["type", "outAngle", "20"], ["join", "tangentOut"], ["incremental"]],
+		[["type", "sweep", "60"]], [["type", "centreU", "#101+6."]], [["option", "useRadius"], ["type", "radius", "6"]]
+	];
+	for (const change of changes) {
+		p.at(13);
+		p.send("reset");
+		assert.deepEqual(p.code(), ["G2 X[#101+5.] Y[#102+15.] R5.", "G1 X[#101+8.]"]);
+		for (const [kind, name, value] of change) {
+			if (kind === "type") p.type(name, value);
+			else if (kind === "join") p.send("join", { name });
+			else if (kind === "option") p.send("option", { name, value: false });
+			else p.send("incremental", { value: true });
+		}
+		const where = `${JSON.stringify(change)}\n${p.code().join("\n")}`;
+		assert.doesNotMatch(getNotes(p.view()), /can't follow|needs|fits/, where);
+		assertSameEachPass(p.written(), where);
+	}
+});
+
+test("what is new starts from the macros that put the tool there", () => {
+	const p = open(LOOP);
+	p.at(12);
+	p.send("shape", { value: "arc" });
+	p.send("line", { value: false });
+	assert.deepEqual(p.code(), ["G3 X[-10.+#101] Y[20.+#102] I-10. J0."]);
+	p.at(16);
+	const model = p.send("shape", { value: "helix" });
+	assert.deepEqual(["centreU", "centreV", "feed"].map(name => [getField(model, name).text, getField(model, name).value]), [["[#101+8.]", "8"], ["[#102+15.]", "15"], ["#504", "100"]]);
+	assert.equal(p.code()[1], "G0 X[#101+8.] Y[#102+15.]");
+	p.send("incremental", { value: true });
+	assert.deepEqual(p.code().slice(1, 3), ["G91", "G1 Z-5. F#504"], "the tool is already at the centre");
+});
+
+test("a line that runs again from elsewhere says so, and Inc fits both", async () => {
+	const source = "G90 G17 G94\nG0 X0. Y0. Z0. S100 M3\nM98 P50 L2\nM30\nO50\nG91\nG1 X5. F100.\nG90\nG1 Y20.\nM99";
+	const p = open(source, "again.nc");
+	await runTrace(p.document);
+	p.at(9);
+	let model = p.send("shape", { value: "arc" });
+	const index = model.notes.findIndex(note => note.button === "Use Inc");
+	assert.match(model.notes[index].text, /comes here again from another place/);
+	assert.equal(model.canApply, true);
+	model = p.send("fix", { index });
+	assert.deepEqual(p.code(), ["G91 G3 X-10. Y10. I-10. J0.", "G90"]);
+	assert.doesNotMatch(getNotes(model), /again/);
+	p.at(3);
+	assert.doesNotMatch(getNotes(p.view()), /again/);
+});
+
+test("in a loop it shows the pass chosen in Sense", async () => {
+	const p = open(LOOP, "passes.nc");
+	await runTrace(p.document);
+	p.at(13);
+	assert.deepEqual([p.session.state.arc.start[0], p.view().groups[0].join.is], [0, true]);
+	selectOccurrence(p.document, 12, 2);
+	p.at(13);
+	assert.deepEqual([p.session.state.arc.start[0], p.view().groups[0].join.is, getField(p.view(), "endU").value], [40, true, "45"]);
+	p.type("outAngle", "20");
+	p.send("join", { name: "tangentOut" });
+	assertSameEachPass(p.written(), p.code().join("\n"));
+	assert.doesNotMatch(getNotes(p.view()), /comes here again/);
+});
+
+test("the first run of a line is the one shown, and code that never runs isn't", async () => {
+	const p = open("G90 G17 G94\nG0 X0. Y0. Z0. S100 M3\nGOTO 10\nG0 X500.\nN10 G1 X10. F100.\nG3 X20. Y10. R10.\nM30", "skipped.nc");
+	await runTrace(p.document);
+	p.at(6);
+	assert.deepEqual([getField(p.view(), "centreU").text, getField(p.view(), "centreV").text, getNotes(p.view())], ["10.", "10.", "Tangent going in."]);
+});
+
+test("the alternatives to a shape are offered and can be picked", () => {
+	const p = open(MILL);
+	p.at(12);
+	const model = p.type("radius", "14");
+	assert.equal(model.drawing.others.length, 1);
+	p.send("alternative", { index: 0 });
+	assert.match(p.code()[0], /X-6\.202 Y20\. I14\./);
+});
+
+test("dragging moves only what is given, and bends the arc by its middle", () => {
+	const p = open(MILL);
+	p.at(12);
+	p.send("drag", { handle: "end", u: -17.4, v: 22.6 });
+	assert.deepEqual([getField(p.view(), "endU").text, getField(p.view(), "endV").text], ["-17.", "23."]);
+	p.send("drag", { handle: "mid", u: -28, v: 18 });
+	assert.ok(!getField(p.view(), "radius").auto);
+	p.send("drag", { handle: "nothing", u: NaN, v: NaN });
+	assert.ok(p.code());
+});
+
+// ---- New arcs
+
+test("a new arc starts tangent where the tool is, and can have a line out", () => {
+	const p = open(MILL);
+	p.at(13);
+	let model = p.send("shape", { value: "arc" });
+	assert.deepEqual([model.applyLabel, model.groups[0].join.label, model.groups[1].addLabel], ["Insert", "Tangent with line 13", "Add a line out"]);
+	assert.deepEqual(p.code(), ["G3 X40. Y30. I0. J10."]);
+	model = p.send("line", { value: true });
+	assert.deepEqual(p.code(), ["G3 X40. Y30. I0. J10.", "G1 Y50."]);
+	assert.equal(getNotes(model), "Tangent at both ends.");
+	assert.equal(p.written().split("\n").slice(12, 16).join("\n"), "G1 X30. M9\nG3 X40. Y30. I0. J10.\nG1 Y50.\nG0 Z5.");
+	p.send("line", { value: false });
+	assert.deepEqual(p.code(), ["G3 X40. Y30. I0. J10."]);
+	p.send("plane", { value: "xz" });
+	assert.deepEqual(p.code(), ["G18 G3 X40. Z-16. I0. K-10.", "G17"]);
+});
+
+test("a new arc can end on the next line, which keeps its end", () => {
+	const p = open("G90 G17 G94\nM3 S500\nG0 X0. Y0. Z0.\nG1 Y10. F100.\nX30. Y25. M8\nM30");
+	p.at(4);
+	let model = p.send("shape", { value: "arc" });
+	assert.equal(model.groups[1].addLabel, "Use line 5 as the line out");
+	model = p.send("line", { value: true });
+	assert.equal(getNotes(model), "Tangent at both ends.");
+	const lines = p.written().split("\n");
+	assert.match(lines[4], /^G2 X\S+ Y\S+ I\S+ J\S+$/);
+	assert.equal(lines[5], "G1 X30. Y25. M8", "it says G1 now that an arc comes before it");
+	assert.ok(getMoves(p.written()).every(move => !(move.warnings || []).some(text => /arc/i.test(text))));
+});
+
+test("an arc with nowhere known to start says so", () => {
+	const p = open("G90 G17\nM30");
+	p.at(1);
+	const model = p.send("shape", { value: "arc" });
+	assert.match(getNotes(model), /position isn't known here/);
+	assert.equal(model.canApply, false);
+});
+
+// ---- Circles, helixes and spirals
+
+test("a helix takes macros and expressions in its fields, and only those", () => {
+	const p = open(MILL);
+	p.at(17);
+	p.send("shape", { value: "helix" });
+	p.type("hole", "#501");
+	p.type("tool", "#502");
+	p.type("pitch", "#503");
+	let model = p.type("loop", "#100");
+	assert.deepEqual(["hole", "tool", "pitch"].map(name => getField(model, name).value), ["42", "12", "3"]);
+	assert.deepEqual(p.code(), [
+		"(KAIJU HELIX CCW X0. Y0. D#501 T#502 TOP0. BOTTOM-10. PITCH#503 F500. LOOP#100)", "G0 X0. Y0.", "G1 Z0. F500.",
+		"G3 X[[#501-#502]/2.] Y0. I[[#501-#502]/4.] J0. F[[#501-#502]/#501*500.]", "#100=0.", "WHILE[#100LT[FUP[10./ABS[#503]]]]DO1", "#100=#100+1.",
+		"G3 Z-[#100/FUP[10./ABS[#503]]*10.] I-[[#501-#502]/2.] J0.", "END1", "G3 I-[[#501-#502]/2.] J0.", "G3 X0. Y0. I-[[#501-#502]/4.] J0.", "(KAIJU END)"
+	].map(line => line.replaceAll("500.", getField(model, "feed").text)));
+	assert.equal(p.written().split("\n")[16].slice(0, 12), "(KAIJU HELIX", "it goes on the blank line");
+	model = p.type("loop", "#501");
+	assert.match(getNotes(model), /#501 is also used on line 3\./);
+	model = p.type("loop", "100");
+	assert.match(getNotes(model), /Loop takes one macro/);
+	assert.equal(model.canApply, false);
+});
+
+test("sizes that can't be cut are refused, with a way out", () => {
+	const p = open(MILL);
+	p.at(17);
+	p.send("shape", { value: "helix" });
+	const refused = (name, text, message) => {
+		const was = getField(p.view(), name).text;
+		const model = p.type(name, text);
+		assert.match(getNotes(model), message);
+		assert.equal(model.canApply, false, message.source);
+		p.type(name, was);
+	};
+	refused("hole", "8", /A ⌀12 tool doesn't fit in a ⌀8 hole/);
+	refused("pitch", "0", /would never finish/);
+	refused("pitch", "-1", /would never finish/);
+	refused("bottom", "5", /Final Z has to be below the top/);
+	refused("feed", "#777", /#777 has no value here/);
+	refused("centreU", "abc", /Centre X needs a number, a macro or an expression/);
+	refused("pitch", "0.001", /more than Compass writes/);
+	p.type("bottom", "5");
+	const index = p.view().notes.findIndex(note => note.button === "Swap them");
+	assert.equal(p.send("fix", { index }).canApply, true);
+	assert.equal(p.view().drawing.depth, -5);
+});
+
+test("turns, ramp and path radius can be given instead, and even turns are a choice", () => {
+	const p = open(MILL);
+	p.at(17);
+	p.send("shape", { value: "helix" });
+	let model = p.type("turns", "4");
+	assert.equal(getField(model, "pitch").text, "2.5");
+	model = p.type("pitch", "3");
+	assert.equal(model.drawing.each, 2.5, "even turns are no deeper than asked");
+	model = p.send("option", { name: "even", value: false });
+	assert.deepEqual([model.drawing.each, model.drawing.last], [3, 1]);
+	assert.match(getNotes(model), /The last turn is 1\./);
+	model = p.type("radius", "20");
+	assert.equal(getField(model, "hole").text, "52.");
+	model = p.type("ramp", "2");
+	assert.equal(Math.round(model.drawing.pitch * 1000) / 1000, 4.388);
+});
+
+test("a new shape comes along with the caret, with the sizes typed", () => {
+	const p = open(MILL);
+	p.at(17);
+	p.send("shape", { value: "helix" });
+	p.type("hole", "50");
+	let model = p.at(13);
+	assert.deepEqual([getField(model, "hole").text, getField(model, "centreU").text, getField(model, "centreV").text], ["50.", "30.", "20."]);
+	assert.equal(p.at(12).shape, "arc", "an arc on the way is still shown");
+	model = p.at(17);
+	assert.equal(getField(model, "hole").text, "50.");
+	p.type("centreU", "7");
+	assert.equal(getField(p.at(13), "centreU").text, "7.", "a typed centre stays");
+});
+
+test("a new shape can be picked on a line that has an arc, and the arc again", () => {
+	const p = open(MILL);
+	p.at(12);
+	let model = p.send("shape", { value: "helix" });
+	assert.deepEqual([model.shape, model.applyLabel, p.session.program.insertLine], ["helix", "Insert", 12]);
+	model = p.send("shape", { value: "arc" });
+	assert.deepEqual([model.applyLabel, model.groups[0].label], ["Replace", "Arc, line 12"]);
+});
+
+test("every plane and both modes cut the same hole", () => {
+	for (const plane of ["xy", "xz", "yz"]) for (const shape of ["circle", "helix", "spiral"]) for (const incremental of [false, true]) {
+		const p = open(MILL);
+		p.at(17);
+		p.send("shape", { value: shape });
+		p.send("plane", { value: plane });
+		p.type("bottom", "-8");
+		if (incremental) p.send("incremental", { value: true });
+		const where = `${plane} ${shape} ${incremental}`;
+		const source = p.written();
+		const [u, v, w] = { xy: ["x", "y", "z"], xz: ["z", "x", "y"], yz: ["y", "z", "x"] }[plane];
+		const moves = getMoves(source).filter(move => move.lineNumber > 17 && move.lineNumber < 17 + p.code().length);
+		const centre = plane === "xy" ? [0, 0] : plane === "xz" ? [5, 0] : [0, 5];
+		const size = Math.max(...moves.filter(move => move.motionCode > 1).flatMap(move => move.points.map(point => Math.hypot(point[u] - centre[0], point[v] - centre[1]))));
+		assert.ok(Math.abs(size - 9) < 0.02, `${where}: ${size}`);
+		assert.ok(Math.abs(Math.min(...moves.map(move => move.end[w])) + 8) < 1e-6, where);
+		assert.deepEqual(moves.flatMap(move => move.warnings.filter(text => /arc/i.test(text))), [], where);
+		const after = source.split("\n").slice(17).find(line => line.startsWith("(KAIJU END"));
+		assert.ok(after, where);
+		assert.equal(getMoves(source).at(-1).end.z, 50, `${where}: the program goes on in its own plane and mode`);
+	}
+});
+
+// ---- Reading blocks back
+
+test("every block reads back as the values it was written from", () => {
+	const changes = [
+		[], [["type", "loop", "#100"]], [["option", "even", false], ["option", "flat", false]], [["option", "arcIn", false], ["option", "feedAtWall", false]],
+		[["type", "hole", "#501"], ["type", "startAngle", "#505+10."], ["type", "pitch", "[#503/2.]"]], [["type", "turns", "4"]], [["type", "ramp", "2"]], [["type", "radius", "SQRT[400]"]],
+		[["incremental"]], [["plane", "xz"]], [["plane", "yz"], ["incremental"]], [["turn"]]
+	];
+	for (const shape of ["circle", "helix", "spiral"]) for (const change of changes) {
+		const p = open(MILL);
+		p.at(17);
+		p.send("shape", { value: shape });
+		for (const [kind, name, value] of change) {
+			if (kind === "type" && p.view().fields.some(field => field.name === name)) p.type(name, value);
+			else if (kind === "option") p.send("option", { name, value });
+			else if (kind === "incremental") p.send("incremental", { value: true });
+			else if (kind === "plane") p.send("plane", { value: name });
+			else if (kind === "turn") p.send("turn", { value: -1 });
+		}
+		const where = `${shape} ${JSON.stringify(change)}`;
+		const lines = p.code();
+		const before = p.view();
+		const again = open(p.written());
+		const model = again.at(19);
+		assert.equal(again.session.program.kind, "block", where);
+		assert.ok(!/no longer matches/.test(getNotes(model)), `${where}\n${lines.join("\n")}\n${again.code().join("\n")}`);
+		assert.deepEqual(again.code(), lines, where);
+		for (const name of ["turn", "plane", "incremental"]) assert.equal(model[name], before[name], `${where}: ${name}`);
+		assert.deepEqual(model.options, before.options, where);
+		assert.equal(model.canApply, false, where);
+	}
+});
+
+test("a block is read however it was numbered and spaced, but not once it was edited", () => {
+	const p = open(MILL);
+	p.at(17);
+	p.send("shape", { value: "helix" });
+	const source = p.written();
+	const start = 16;
+	const reformatted = source.split("\n").map((line, index) => index > start && index < start + p.code().length - 1 ? `N${index * 10} ${line.replace(/G3/g, "G03").replace(/ /g, "").replace(/-10\.(?!\d)/, "-10.000")};` : line).join("\n");
+	const read = open(reformatted);
+	assert.ok(!/no longer matches/.test(getNotes(read.at(19))), getNotes(read.view()));
+	const edited = open(source.replace("G3 Z-4.", "G3 Z-4.5"));
+	let model = edited.at(19);
+	assert.match(getNotes(model), /no longer matches its values/);
+	assert.equal(model.canApply, false, "it is left alone");
+	model = edited.send("fix", { index: model.notes.findIndex(note => note.button === "Write it again") });
+	assert.equal(model.canApply, true);
+	assert.equal(edited.written(), source);
+});
+
+test("changing a block replaces exactly its lines", () => {
+	const p = open(MILL);
+	p.at(17);
+	p.send("shape", { value: "helix" });
+	const again = open(p.written());
+	again.at(20);
+	again.type("pitch", "5");
+	const model = again.view();
+	assert.equal(model.applyLabel, "Replace");
+	const lines = again.written().split("\n");
+	assert.equal(lines.length, MILL.split("\n").length - 1 + again.code().length);
+	assert.equal(lines[15], "G0 X0. Y0.");
+	assert.equal(lines[16 + again.code().length], "G90 G0 Z50. M9");
+	again.send("shape", { value: "spiral" });
+	assert.match(again.written(), /\(KAIJU SPIRAL CCW/);
+});
+
+test("a block's comments make no aliases or orphans", () => {
+	const p = open(MILL.replace("#503=3. (DEPTH PER TURN)\n", ""));
+	p.at(16);
+	p.send("shape", { value: "helix" });
+	p.type("hole", "#501");
+	const before = buildAliasEntries(p.document);
+	const document = makeDocument(p.written());
+	assert.deepEqual(buildAliasEntries(document).map(entry => [entry.macro, entry.alias]), before.map(entry => [entry.macro, entry.alias]));
+	const { undefinedReferences } = inspectOrphanMacros(document, { ignoredMacros: new Set() });
+	assert.deepEqual((undefinedReferences || []).filter(item => item.macro !== "#501"), []);
+});
+
+test("a loop takes a DO number that is free where it stands", () => {
+	const source = "G90 G17 G94\nM3 S500\nG0 X0. Y0. Z5.\n#1=0\nWHILE[#1LT2]DO1\n#1=#1+1\nG0 X5.\nEND1\nM30";
+	const p = open(source);
+	p.at(7);
+	p.send("shape", { value: "helix" });
+	p.type("loop", "#100");
+	assert.ok(p.code().some(line => /DO2$/.test(line)) && p.code().includes("END2"));
+	p.at(3);
+	assert.ok(p.code().some(line => /DO1$/.test(line)));
+});
+
+// ---- Lathes
+
+test("on a lathe X is a diameter, and incremental is U and W", () => {
+	setMode("latheDiameter");
+	const p = open(LATHE);
+	const model = p.at(5);
+	assert.deepEqual([model.plane, getField(model, "endV").text, getField(model, "centreV").text, getField(model, "radius").text], ["xz", "30.", "30.", "5."]);
+	assert.equal(getNotes(model), "Tangent at both ends.");
+	assert.deepEqual(p.code(), ["G2 X30. Z-15. R5.", "G1 X50."]);
+	p.send("incremental", { value: true });
+	assert.deepEqual(p.code(), ["G2 U10. W-5. R5.", "G1 U20."]);
+	const [arc] = getMoves(p.written(), 5);
+	assert.deepEqual([arc.end.x, arc.end.z, arc.warnings], [30, -15, []]);
+	p.send("reset");
+	p.type("radius", "6");
+	assert.equal(p.code()[0], "G2 X30. Z-15.916 R6.");
+	assert.deepEqual(getMoves(p.written(), 5)[0].warnings, []);
+	const incremental = p.at(8);
+	assert.equal(incremental.incremental, true);
+	p.send("incremental", { value: false });
+	assert.deepEqual(p.code(), ["G3 X60. Z-35. I0. K-5. (INC)", "G1 Z-45."]);
+});
+
+test("on a lathe a macro end follows as a diameter", () => {
+	setMode("latheDiameter");
+	const p = open(LATHE.replace("O2", "O2\n#500=30."));
+	p.at(6);
+	p.send("option", { name: "useRadius", value: false });
+	p.type("endV", "#500");
+	assert.deepEqual(p.code()[0], "G2 X#500 Z-15. I[-10.+#500/2.] K0.".replace("I[-10.+#500/2.] K0.", p.code()[0].match(/I.*/)[0]));
+	for (const diameter of [30, 34]) {
+		const [arc] = getMoves(p.written().replace("#500=30.", `#500=${diameter}.`), 6);
+		assert.equal(arc.end.x, diameter);
+		assert.deepEqual(arc.warnings, []);
+	}
+});
+
+// ---- Where Compass doesn't write
+
+test("what Compass can't write is left alone, and says why", () => {
+	const at = (source, line, change) => {
+		const p = open(source.replaceAll("|", "\n"), undefined, change);
+		return [p, p.at(line)];
+	};
+	const start = "G90 G17 G94|G0 X0. Y0. Z0. S500 M3|G1 X10. F100.|";
+	assert.match(getNotes(at(`${start}G3 I-10. J0.|M30`, 4)[1]), /A full circle has no other end to change/);
+	const { profile } = compileMachineCodes("fanucIso", { mill: { [G_CODE_OPERATIONS.ARC_CENTER_ABSOLUTE]: { code: 90.1 } } }, "Mine");
+	assert.match(at(`${start}G90.1|G3 X0. Y10. I0. J0.|M30`, 5, { gCodeDialectId: profile.id })[1].unavailable, /absolute centres here/);
+	const [p] = at(`${start}G93|G1 X20. F2.|M30`, 5);
+	const model = p.send("shape", { value: "helix" });
+	assert.match(getNotes(model), /F is inverse time here: every move needs its own/);
+	assert.equal(model.canApply, false);
+	assert.equal(p.send("shape", { value: "arc" }).canApply, false);
+	const [q] = at(`${start}G93|G2 X20. Y-10. R10. F2.|M30`, 5);
+	assert.match(getNotes(q.type("radius", "12")), /check it for the new length/);
+	setMode("latheDiameter");
+	assert.match(at("G98 S1000 M3|G0 X40. Z0. C0.|G18|G7.1 C20.|F100.|G1 C20.|M30", 6)[1].unavailable, /cylindrical/);
+});
+
+test("only the words of the shape are written again", () => {
+	const write = (text, values) => replaceWords(text, parseWords(text.replace(/\(.*\)/, comment => " ".repeat(comment.length))), { letters: ["X", "Y", "I", "J", "R"], codes: [2, 3], newWords: ["X1.", "Y2.", "R3."], ...values });
+	assert.equal(write("N10 G2 X5. Y5. Z-1. I5. J0. F100. M8 (X9.)"), "N10 G2 X1. Y2. R3. Z-1. F100. M8 (X9.)");
+	assert.equal(write("N10 G2 X5. Y5. R5. F100.", { code: "G3" }), "N10 G3 X1. Y2. R3. F100.");
+	assert.equal(write("X5. Y5. R5. G2 F100.", { code: "G3" }), "G3 X1. Y2. R3. F100.");
+	assert.equal(write("N10 G2 X5. Y5. R5.", { modes: ["G91"] }), "N10 G91 G2 X1. Y2. R3.");
+	assert.equal(write("N10G2X5.Y5.R5.F100.", { modes: ["G91"] }), "N10G91G2X1.Y2.R3.F100.");
+	assert.equal(write("N10 G91 G2 X5. Y5. R5.", { modes: ["G90"], dropCodes: [90, 91] }), "N10 G90 G2 X1. Y2. R3.");
+	assert.equal(write("N10 M8", { addCode: "G2" }), "N10 M8 G2 X1. Y2. R3.");
+});
+
+// ---- The view
+
+function openView() {
+	let provider;
+	const { registerWebviewViewProvider } = vscode.window;
+	vscode.window.registerWebviewViewProvider = (id, value) => { provider = value; return { dispose() {} }; };
+	const { commands } = host.registered;
+	commands.delete("kaijuNC.compass");
+	const context = { subscriptions: [] };
+	registerKaijuCompass(context);
+	vscode.window.registerWebviewViewProvider = registerWebviewViewProvider;
+	const posted = [];
+	let receive;
+	const view = {
+		visible: true, description: "", onDidChangeVisibility() {}, onDidDispose() {},
+		webview: { postMessage: message => posted.push(message), onDidReceiveMessage: handler => { receive = handler; } }
+	};
+	provider.resolveWebviewView(view);
+	return { provider, posted, view, send: message => receive(message), last: () => posted.length ? posted[posted.length - 1].model : undefined };
+}
+
+test("the view follows the caret, holds a change on its line, and replaces it in one edit", async () => {
+	const edits = [];
+	vscode.EndOfLine = { LF: 1, CRLF: 2 };
+	vscode.WorkspaceEdit = class { constructor() { this.items = []; } replace(uri, range, text) { this.items.push({ range, text }); } insert(uri, position, text) { this.items.push({ position, text }); } };
+	vscode.workspace.applyEdit = async edit => { edits.push(edit.items); return true; };
+	const panel = openView();
+	const document = host.makeTextDocument(MILL, "panel.nc");
+	document.isClosed = false;
+	await host.showEditor(document, 11);
+	await host.waitFor(() => panel.last() && panel.last().shape === "arc", "the arc is shown");
+	assert.equal(panel.view.description, "lines 12 and 13");
+	panel.send({ type: "focus", name: "radius" });
+	panel.send({ type: "input", name: "radius", text: "14." });
+	assert.equal(panel.last().touched, true);
+	await host.showEditor(document, 3);
+	panel.posted.length = 0;
+	await host.waitFor(() => panel.posted.length, "a refresh");
+	assert.deepEqual([panel.last().shape, panel.last().lines[0].text], ["arc", "N5 G2 X-25.798 Y20. I14. J0. F500. (CORNER)"], "the change waits on its line");
+	assert.deepEqual([...host.decorations.values()].find(item => item.type.options.isWholeLine && item.type.options.borderWidth === "0 0 0 2px").ranges.map(range => range.start.line), [11, 12]);
+	await panel.send({ type: "apply" });
+	await host.waitFor(() => edits.length, "the edit");
+	assert.deepEqual(edits[0].map(item => [item.range.start.line, item.text]), [[11, "N5 G2 X-25.798 Y20. I14. J0. F500. (CORNER)"], [12, "G1 X30. M9"]]);
+	panel.send({ type: "reset" });
+	assert.equal(panel.last().touched, false);
+	panel.send({ type: "nonsense" });
+	panel.send(undefined);
+	panel.provider.dispose();
+});
+
+test("a new shape picked on an arc's line stays until the caret leaves it", async () => {
+	const panel = openView();
+	const document = host.makeTextDocument(MILL, "on-arc.nc");
+	await host.showEditor(document, 11);
+	await host.waitFor(() => panel.last() && panel.last().shape === "arc", "the arc");
+	panel.send({ type: "shape", value: "helix" });
+	panel.posted.length = 0;
+	await host.showEditor(document, 11);
+	await host.waitFor(() => panel.posted.length, "a refresh");
+	assert.equal(panel.last().shape, "helix");
+	await host.showEditor(document, 12);
+	await host.showEditor(document, 11);
+	panel.posted.length = 0;
+	await host.waitFor(() => panel.posted.length, "a refresh");
+	assert.equal(panel.last().shape, "helix", "the caret never stopped elsewhere");
+	panel.provider.dispose();
+});
+
+test("another language shows what was there, and a program that closes is let go of", async () => {
+	const panel = openView();
+	const document = host.makeTextDocument(MILL, "closing.nc");
+	await host.showEditor(document, 11);
+	await host.waitFor(() => panel.last() && panel.last().shape === "arc", "the arc");
+	document.isClosed = true;
+	vscode.window.activeTextEditor = undefined;
+	await host.fire("closeDocument", document);
+	panel.posted.length = 0;
+	await host.waitFor(() => panel.posted.length, "a message");
+	assert.match(panel.last().unavailable, /Open a G-code program/);
+	panel.provider.dispose();
+});
+
+test("the page's script compiles and carries its nonce", () => {
+	const html = renderCompassHtml();
+	const nonce = html.match(/script-src 'nonce-([A-Za-z0-9_-]+)'/)[1];
+	const scripts = [...html.matchAll(/<script([^>]*)>([\s\S]*?)<\/script>/g)];
+	assert.equal(scripts.length, 1);
+	assert.ok(scripts[0][1].includes(`nonce="${nonce}"`));
+	new vm.Script(scripts[0][2]);
+	assert.doesNotMatch(html, /smooth/i);
+});

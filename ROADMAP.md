@@ -109,42 +109,19 @@ machine's manual.
 
 ## 8. Circle/helix helper
 
-Describe the shape and KAIJU writes the code. Fields accept numbers or macros.
-Depends on stage 4 for choosing free macros.
+**KAIJU Compass**: describe the shape and KAIJU writes the code. Fields accept
+numbers, macros or expressions. KAIJU adds no macros of its own.
 
-- [ ] Circle, arc, helix and spiral, with CW/CCW and a preview (M)
-- [ ] Solver: enter any valid combination and it fills in the rest (M)
-- [ ] Previous and next lines, tangent at either end, straight entry and exit (M)
-- [ ] Circle-milling feed compensation for the tool-centre path (S)
-
-Helixes are always written as `WHILE` loops, so they can be edited again later:
-
-```gcode
-(KAIJU HELIX CCW)
-#100=0. (CENTRE X)
-#101=0. (CENTRE Y)
-#102=20. (PATH RADIUS)
-#103=3. (DEPTH PER TURN)
-#104=-10. (FINAL Z)
-#105=0. (CURRENT Z)
-G0 X[#100+#102] Y#101
-G1 Z#105 F200.
-WHILE[#105GT#104]DO1
-#105=#105-#103
-IF[#105LT#104]THEN #105=#104
-G3 X[#100+#102] Y#101 Z#105 I-#102 J0 F300.
-END1
-(KAIJU END)
-```
-
-- The helper finds the markers and reads the values back from the code. If the
-  loop no longer matches the template, it leaves it alone and says so.
-- Reject a depth per turn of zero or less, which would never end.
-- Offer a flat finishing pass.
-- Use macro and `DO` numbers the program isn't already using.
-- Plain circles and arcs are ordinary `G2`/`G3` blocks.
-
-The example is a design sketch, not yet checked on a machine.
+- [x] Circle, arc, helix and spiral, with CW/CCW and a preview (M)
+- [x] Solver: enter any valid combination and it fills in the rest (M)
+- [x] Previous and next lines, tangent at either end, or the line out at any angle (M).
+  Worked-out words follow the macros, with `SIN` and `COS` where needed.
+- [x] Circle-milling feed compensation for the tool-centre path (S)
+- [x] Absolute or incremental, and any plane
+- [x] Blocks that can be edited again later. Their values are in the opening comment; if
+  the lines no longer match it, Compass leaves them alone and says so.
+- [x] Plain lines, or a `WHILE` loop with the user's own macro and a free `DO` number
+- [ ] Try the written code on a machine
 
 ## 9. C axis and mill-turn
 
