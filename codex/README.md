@@ -38,4 +38,5 @@ Click a program to open it in the editor. Each example includes comments explain
 ## Advanced
 
 - [Subprograms and macro calls — how M98, G65 and G66 are followed, and system variables](subprograms.md)
+- [Probing — stand-ins for probing cycles, and G31 with a simulated touch](subprograms.md#probing)
 - [Conditionals and branches — understand executed IF / THEN / ELSE paths](conditionals.md)

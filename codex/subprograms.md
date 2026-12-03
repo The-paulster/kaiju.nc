@@ -195,16 +195,18 @@ stops the move there, and `#5061` and up read it:
 - The value is the position in the work offset, also in `G91`. On a lathe in diameter,
   `X` is a diameter.
 - An axis the `G31` doesn't command keeps its skip position from before.
-- The control ignores the comment, so the same program still runs with the real probe.
+- To the control it's only a comment, so the same program can run with the real probe.
+  Check that your control accepts `[`, `@` or `{` in comments.
 - `#5061`–`#5063` are X, Y and Z (lathe: `#5061` X, `#5062` Z).
 - To try one value in the whole program instead, add a header comment such as
   `(#5061 [@12.500])`. A touch in a `G31` block comes first.
 
-**How sure we are:** that `G31` is a straight feed move, only lasts its block and goes
-to its end without a skip signal is from Mitsubishi's 700/70 Series programming
-manual, section 15.2; that `#5061` and up then read the end, and that an axis not
-commanded keeps its position, from section 13.5.6. Haas says the same of the end. That manual also says `F` in a `G31` block isn't kept for
-later moves; KAIJU keeps it, as for `G1`. **Not yet checked in a FANUC manual.**
+**How sure we are:** from Mitsubishi's 700/70 Series programming manual: `G31` is a
+straight feed move, only lasts its block and goes to its end without a skip signal
+(section 15.2); `#5061` and up then read the end, and an axis not commanded keeps its
+position (section 13.5.6). Haas also says they read the end. The Mitsubishi manual
+says `F` in a `G31` block isn't kept for later moves; KAIJU keeps it, as for `G1`.
+**Not yet checked in a FANUC manual.**
 
 ## When an M98 can't be followed
 
