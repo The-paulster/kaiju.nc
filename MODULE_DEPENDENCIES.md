@@ -75,6 +75,7 @@ flowchart TD
 	senseLabels --> text
 	senseHover --> text
 	senseHover --> motion[MetaMotionEngine.js]
+	senseHover --> dialect
 	senseStatus --> motion
 	senseStatus --> dialect
 	senseStatus --> machine

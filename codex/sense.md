@@ -8,7 +8,7 @@ Sense presents program context at the editor cursor. It combines motion and macr
 
 1. Open [the macros, Sense, Macro Hunter, and Alias example](../examples/06-macros-sense-hunter-and-alias.nc) in the G-code editor.
 2. Hover `#120` on the `G01 X#120 Z#121 F#103` line to see how its value changes across the loop. Ctrl+Click the macro to jump to its named source; use Cmd+Click on macOS.
-3. Hover the `G01` word to inspect the motion calculated for that line. Move the cursor through setup, loop, and retract blocks to see the modal readout change in the left status bar.
+3. Hover the `G01` word to inspect the motion calculated for that line, or another code to see what it is. Move the cursor through setup, loop, and retract blocks to see the modal readout change in the left status bar.
 
 ## Motion hovers
 
@@ -30,6 +30,10 @@ The badge is the motion word in its editor colour, and each axis, feed and spind
 | Feed, Spindle, RPM used | Available feed and spindle state. A rapid has no feed. A CSS move shows the RPM range used for the estimate. |
 
 Warnings come first, under the heading. If an arc can't be drawn as programmed, the warning says it is shown as a straight line. Unresolved expressions or missing position and cutting data can limit which fields are available. The rapid rate, CSS surface-speed unit, and sampling settings affect estimates; the [Chronoblade guide](chronoblade.md) covers program-level timing.
+
+## Code definitions
+
+Hover any other `G` or `M` code to see what it is on this machine, such as `G40` *Cutter comp off*, with a link to its Codex page if it has one. The name is the one you gave it [on the machine page](machine-mode.md#g-code-bindings), if you gave it one. A code the machine doesn't have shows nothing.
 
 ## Macro hovers and source navigation
 

@@ -14,7 +14,7 @@ const TEXT_CHANGE_UPDATE_DELAY_MS = 120;
 const { onDidChangeMachineMode } = require("../MetaMachineMode");
 const { onDidChangeExecutionTrace, getExecutionTrace } = require("../MetaExecutionTrace");
 const { createHoverCard, escapeHtml, getHoverStyle } = require("./hoverCard");
-const { getSenseOptions } = require("./options");
+const { getCodeName, getSenseOptions } = require("./options");
 const { getOccurrencePlace, getSenseExecution, onDidChangeSelectedOccurrence } = require("./occurrence");
 
 const WALK_SLICE_MS = 12;
@@ -140,8 +140,7 @@ function makeModalTooltip(state, options, line, note, stepper) {
 	return card.markdown();
 }
 
-// The machine's own name for a code, or the `modalNames` setting's.
-function applyModalNames(state, { codeNames = {}, modalNames }) {
+function applyModalNames(state, options) {
 	if (!state || !Array.isArray(state.modalGroups)) {
 		return state;
 	}
@@ -150,19 +149,9 @@ function applyModalNames(state, { codeNames = {}, modalNames }) {
 		...state,
 		modalGroups: state.modalGroups.map(entry => ({
 			...entry,
-			label: codeNames[entry.operation] || getModalName(entry, modalNames) || entry.label
+			label: getCodeName(entry, options) || entry.label
 		}))
 	};
-}
-
-function getModalName(entry, modalNames) {
-	if (!entry || !modalNames || typeof modalNames !== "object") {
-		return "";
-	}
-
-	const match = String(entry.code || "").match(/^([GM])0*(\d+(?:\.\d+)?)/i);
-
-	return match ? modalNames[`${match[1].toUpperCase()}${Number(match[2])}`] : "";
 }
 
 function hideKaijuSenseStatusBar(statusBar) {

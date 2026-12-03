@@ -10,10 +10,11 @@ const {
 	formatTime,
 	getMotionCodeForGCode,
 	maskCodeLine,
-	parseWords
+	readCodeWords
 } = require("../MetaMotionEngine");
+const { FIXED_CODES, G_CODE_OPERATION_DEFINITIONS, getOperationLabel } = require("../MetaGCodeDialect");
 const { createHoverCard, escapeHtml, getHoverStyle } = require("./hoverCard");
-const { getSenseOptions } = require("./options");
+const { getCodeName, getSenseOptions } = require("./options");
 const { getOccurrencePlace, getSenseExecution, readAfterWalk } = require("./occurrence");
 
 const WALK_SLICE_MS = 12;
@@ -38,16 +39,23 @@ function provideKaijuSenseHover(document, position, token) {
 	if (!options.enabled) {
 		return undefined;
 	}
-	const hoveredMotion = getMotionAtPosition(document, position, options);
+	const hovered = getCodeAtPosition(document, position, options);
 
-	if (!hoveredMotion) {
+	if (!hovered) {
 		return undefined;
 	}
+	const motionCode = hovered.word.letter === "G" ? getMotionCodeForGCode(hovered.word.value, options) : undefined;
+
+	if (!Number.isFinite(motionCode)) {
+		return makeDefinitionHover(hovered, options);
+	}
+	const hoveredMotion = { code: motionCode, text: `G${hovered.word.raw}` };
 
 	const reading = getSenseExecution(document, position.line);
 	const { execution } = reading;
 	const advance = () => advancePathWalk(document, options, "motion", execution, WALK_SLICE_MS);
-	const render = () => makeHover(document, position, hoveredMotion, options, reading);
+	// A motion code in a block without a move is only defined.
+	const render = () => makeHover(document, position, hoveredMotion, options, reading) || makeDefinitionHover(hovered, options);
 
 	return readAfterWalk(document, token, advance, render);
 }
@@ -69,24 +77,36 @@ function makeHover(document, position, hoveredMotion, options, { execution, occu
 	return new vscode.Hover(renderKaijuSenseHover(estimate, options, { stepper: { place, occurrence, count }, note }));
 }
 
-function getMotionAtPosition(document, position, options) {
-	const word = getCodeWordAt(document, position, options);
-	const code = word && word.letter === "G" ? getMotionCodeForGCode(word.value, options) : undefined;
-	return Number.isFinite(code) ? { code, text: `G${word.raw}` } : undefined;
-}
-
 // The G or M word at a position, as the engine reads the block, so compact code
 // such as N10G90G1X5. is found too.
-function getCodeWordAt(document, position, options) {
+function getCodeAtPosition(document, position, options) {
 	const { character } = position;
-	const words = parseWords(maskCodeLine(document.lineAt(position.line).text, options))
-		.filter(word => (word.letter === "G" || word.letter === "M") && Number.isFinite(word.value) && character >= word.start && character <= word.end);
+	const codes = readCodeWords(maskCodeLine(document.lineAt(position.line).text, options), options)
+		.filter(({ word }) => character >= word.start && character <= word.end);
 	// Between two words written together, the one that starts there.
-	return words.find(word => character < word.end) || words[0];
+	return codes.find(({ word }) => character < word.end) || codes[0];
+}
+
+// What a code means on this machine, and its Codex page.
+function makeDefinitionHover({ word, operations, machineCommand }, options) {
+	const code = `${word.letter}${word.value}`;
+	const fixed = operations.length ? undefined : code === "M97" && options.m97LocalCall ? LOCAL_CALL : FIXED_CODES[code];
+	const meaning = machineCommand ? getCodeName({ code }, options) || "Machine command"
+		: operations.map(operation => getCodeName({ operation, code }, options) || getOperationLabel(operation, options)).join(", ")
+			|| getCodeName({ code }, options) || fixed && fixed.label;
+	if (!meaning) return undefined;
+
+	const card = createHoverCard(getHoverStyle(options.syntaxColoredHoverValues));
+	card.header(card.badge(`${word.letter}${word.raw}`, word.letter === "M" ? "mcode" : "gcode"), { title: meaning });
+	const definition = operations.map(operation => G_CODE_OPERATION_DEFINITIONS[operation]).concat(fixed || []).find(({ codexTopic }) => codexTopic);
+	if (definition) card.line(card.codexLink(`${card.icon("book")}&nbsp;Codex`, definition.codexTopic));
+	return new vscode.Hover(card.markdown());
 }
 
 const MOTION_TITLES = { 0: "Rapid move", 1: "Linear feed", 2: "Arc", 3: "Arc" };
 const FEED_UNITS = { perMinute: "per min", perRev: "per rev", inverseTime: "inverse time" };
+// Where the machine says M97 P calls an N number (Haas).
+const LOCAL_CALL = { label: "Local subprogram call", codexTopic: "subprograms" };
 const DIRECTION_NAMES = { CW: "clockwise", CCW: "counter-clockwise" };
 
 function renderKaijuSenseHover(estimate, options, { stepper, note }) {

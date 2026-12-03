@@ -39,13 +39,13 @@ Stages are in intended order. Sizes: **S** small, **M** medium, **L** large.
 
 ## 3. Sense
 
-- [ ] Audit Sense hovers and the Sense bar for accuracy (M), before the redesign
-- [ ] Redesign the Sense bar (M)
-  - Every code follows the machine's bindings. Some are still fixed, including
-    `G20`/`G21`, `G40` and `G33`.
-  - Names are set beside each keybinding, replacing `kaijuNC.sense.modalNames`.
-- [ ] Hover definitions for codes (M): what the code does on this machine, its
-  words and a Codex link
+- [x] Audit Sense hovers and the Sense bar for accuracy (M), before the redesign
+- [x] Redesign the Sense bar (M)
+  - Every code follows the machine's bindings.
+  - Names are set beside each keybinding. `kaijuNC.sense.modalNames` still names codes
+    the machine has no name for.
+- [x] Hover definitions for codes (M): what the code is on this machine and a Codex link
+- [ ] Check in a FANUC manual whether the unit of `G96 S` follows `G20`/`G21` (S)
 
 ## 4. Usable macros per machine
 
@@ -190,6 +190,5 @@ Deferred:
 
 ## Still to find out
 
-- Sense: which reading seemed wrong
 - A sample program with `G65` calls
 - Whether an available lathe has `G7.1`

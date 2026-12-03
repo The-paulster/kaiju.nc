@@ -19,6 +19,7 @@ function getSenseOptions(document) {
 		statusVerbose: senseConfig.get("statusBarVerbose", getSettingDefault("kaijuNC.sense.statusBarVerbose")),
 		statusSyntaxColors: senseConfig.get("statusBarSyntaxColors", getSettingDefault("kaijuNC.sense.statusBarSyntaxColors")),
 		modalNames: getModalNames(senseConfig.get("modalNames", getSettingDefault("kaijuNC.sense.modalNames"))),
+		m97LocalCall: Boolean(machineMode.machineSettings && machineMode.machineSettings.m97LocalCall),
 		codeNames: machineMode.machineSettings ? machineMode.machineSettings.codeNames : {},
 		syntaxColoredHoverValues: areHoverValuesColored(document),
 		machineMode: profile.id,
@@ -42,6 +43,11 @@ function areHoverValuesColored(document) {
 // Window-scoped: VS Code has one symbol provider for every program.
 function areStickySectionsEnabled() {
 	return vscode.workspace.getConfiguration("kaijuNC.sense").get("stickySections.enabled", getSettingDefault("kaijuNC.sense.stickySections.enabled"));
+}
+
+// What to call a code: the machine's own name, then the setting's.
+function getCodeName({ operation, code }, { codeNames = {}, modalNames = {} }) {
+	return codeNames[operation] || modalNames[normalizeModalCode(code)] || "";
 }
 
 function getModalNames(value) {
@@ -83,6 +89,7 @@ module.exports = {
 	areHoverValuesColored,
 	areStickySectionsEnabled,
 	getSenseOptions,
+	getCodeName,
 	getModalNames,
 	normalizeModalCode
 };

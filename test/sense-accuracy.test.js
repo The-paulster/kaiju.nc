@@ -98,7 +98,7 @@ test("a motion code has a hover however the block is spaced", async () => {
 	}
 	const document = await open("G90 G0 X0. Y0. Z0.\n(G1 X5.) G0 X1.\nG90G0X2.");
 	assert.equal(await hoverAt(document, 1, 2), undefined, "a comment");
-	assert.equal(await hoverAt(document, 2, 1), undefined, "another code on the line");
+	assert.equal(await hoverAt(document, 2, 1), "G90 Absolute KAIJU Sense", "another code on the line");
 	assert.match(await hoverAt(document, 2, 3), /Rapid move/, "between two codes");
 });
 
@@ -109,7 +109,7 @@ test("a reference return's hover is the whole return", async () => {
 	assert.match(text, /X 5\.000 0\.000 -5\.000/);
 	assert.match(text, /Path length 11\.000/);
 	assert.doesNotMatch(text, /distance is zero/);
-	assert.equal(await hoverAt(document, 3, 1), undefined, "no axis, no move");
+	assert.equal(await hoverAt(document, 3, 1), "G0 Rapid KAIJU Sense", "no axis, no move");
 
 	const others = await open("G90 G0 X0. Y0. Z5.\nG0 G27 X5.\nG0 G30 Z2.\nG0 X1.\nG0 G29 Z1.");
 	assert.match(await hoverAt(others, 1, 1), /Reference position check .*Path length 5\.000/);
