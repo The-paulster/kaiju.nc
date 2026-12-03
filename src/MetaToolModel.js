@@ -1,5 +1,5 @@
 // Role: parse and model tool ranges/colors for Sense, Vision, and Rangefinder features.
-// Keep editor decorations in kaijuSense/tool.js.
+// Keep editor decorations in kaijuWarpaint/index.js.
 const { maskProtectedRanges } = require("./MetaTextRanges");
 const {
 	buildMacroAliasMap,

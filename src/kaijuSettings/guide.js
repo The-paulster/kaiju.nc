@@ -13,7 +13,6 @@ const GROUPS = [
 	{ id: "chronoblade", title: "Chronoblade", intro: "The cycle-time report." },
 	{ id: "sense", title: "Sense", intro: "Hovers, N-label links and the modal status in the bottom bar." },
 	{ id: "display", title: "Numbers and colours", intro: "How numbers and the bottom-bar items look everywhere in KAIJU." },
-	{ id: "warpaint", title: "Warpaint", intro: "Colours each tool's section of the program in the editor." },
 	{ id: "macros", title: "Macros, Alias and Orphan Killer", intro: "Named macros and the report of macros that are used but never set." },
 	{ id: "other", title: "Other", intro: "Everything else." }
 ];
@@ -24,7 +23,7 @@ const GROUP_FOR_PREFIX = [
 	["format.", "format"], ["trace.", "trace"], ["decomposition.", "trace"],
 	["vision.", "vision"], ["chronoblade.", "chronoblade"], ["sense.", "sense"],
 	["display.", "display"], ["syntax.toolDecorations", "display"],
-	["warpaint.", "warpaint"], ["alias.", "macros"], ["orphanKiller.", "macros"]
+	["alias.", "macros"], ["orphanKiller.", "macros"]
 ];
 
 function groupFor(key) {
@@ -167,8 +166,6 @@ const GUIDE = {
 	"kaijuNC.display.statusBarModeColors": { title: "Colour the machine item", summary: "Colours the machine name in the bottom bar by machine type (mill or lathe).", picture: "statusBar" },
 	"kaijuNC.display.minimumDecimalPlaces": { title: "Minimum decimals shown", summary: "The fewest decimal places KAIJU shows in reports and hovers.", numberExample: true },
 	"kaijuNC.display.maximumDecimalPlaces": { title: "Maximum decimals shown", summary: "The most decimal places KAIJU shows. Set it above the minimum to show extra places only when a value has them.", numberExample: true },
-	"kaijuNC.warpaint.enabled": { title: "Warpaint", core: true, summary: "Tints each tool's section of the program in the editor so tool changes stand out.", picture: "warpaint" },
-	"kaijuNC.warpaint.backgroundIntensity": { title: "Tint strength", summary: "How strong the section tint is. 0 is off; small values keep text easy to read.", picture: "warpaint" },
 	"kaijuNC.orphanKiller.ignoredMacros": { title: "Macros to ignore", summary: "Macros the orphan report never lists, such as system variables. Ranges and lists are allowed.", example: "1001-   ignores #1001 and above\n100-199, 500   ignores #100–#199 and #500" },
 	"kaijuNC.alias.caseSensitive": { title: "Case-sensitive names", summary: "Treats #Depth and #DEPTH as different names." }
 };

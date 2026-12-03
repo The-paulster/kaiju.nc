@@ -70,20 +70,6 @@ function settingsPictures(defaults = {}, palette = {}) {
 		return svg(420, 26, body, "Bottom bar preview: modal codes on the left, the current machine on the right");
 	}
 
-	function warpaint(values) {
-		const intensity = Math.max(0, Math.min(1, value(values, "warpaint.backgroundIntensity", 0.05)));
-		const enabled = values["kaijuNC.warpaint.enabled"] !== false;
-		const rows = [["T01 M06", "#ff5f5f"], ["G01 X40. F480.", "#ff5f5f"], ["T02 M06", "#4fc3ff"], ["G03 X-6. I-6. J0.", "#4fc3ff"]];
-		let body = "";
-		rows.forEach(([text, colour], index) => {
-			const y = index * 20;
-			if (enabled) body += "<rect x=\"0\" y=\"" + y + "\" width=\"260\" height=\"20\" fill=\"" + colour + "\" fill-opacity=\"" + intensity + "\"/>"
-				+ "<rect x=\"0\" y=\"" + y + "\" width=\"3\" height=\"20\" fill=\"" + colour + "\"/>";
-			body += "<text x=\"10\" y=\"" + (y + 14) + "\" font-size=\"11\" fill=\"currentColor\">" + text + "</text>";
-		});
-		return svg(260, 80, body, "Warpaint preview: each tool's lines tinted in its colour");
-	}
-
 	function arcTolerance(values) {
 		const tolerance = value(values, "alerts.illegalArcs.tolerance");
 		return svg(300, 130,
@@ -97,7 +83,7 @@ function settingsPictures(defaults = {}, palette = {}) {
 			"An arc over a chord: the radius must reach at least half the chord, within the tolerance");
 	}
 
-	return { pathStyle, orientation, statusBar, warpaint, arcTolerance };
+	return { pathStyle, orientation, statusBar, arcTolerance };
 }
 
 module.exports = { settingsPictures };

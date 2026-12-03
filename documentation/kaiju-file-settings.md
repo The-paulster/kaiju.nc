@@ -21,7 +21,7 @@ panel; opening it again reveals the existing panel. Search persists on refresh.
 
 Includes the resolved machine definition, startup and timing options, work
 offsets, complete selected G-code bindings, saved program selections, feature
-options, saved Vision macro inputs, Alias state, Warpaint sections, and every
+options, saved Vision macro inputs, Alias state, and every
 contributed `kaijuNC.*` configuration key including defaults. Configuration rows
 expose all defined VS Code layers, including language overrides. These rows
 describe VS Code configuration; the machine and feature rows show normalized
@@ -37,7 +37,7 @@ retain their complete JSON values. Unset values remain visible as inherited.
 ## Connections and boundary
 
 Uses `MetaMachineMode` for resolved and saved shared machine state; consumes
-read-only snapshot helpers from Chronoblade, Vision, Orphan Killer and Warpaint.
+read-only snapshot helpers from Chronoblade, Vision and Orphan Killer.
 Uses the existing Alias state helper and feature option readers for Alias,
 Sense, Alert, Reconstructor and Decomposition. Enumerates contributed settings
 from the manifest and inspects VS Code configuration with the source document

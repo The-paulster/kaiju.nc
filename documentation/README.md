@@ -34,9 +34,9 @@ flowchart TB
 | [Quick Toggles](kaiju-quick-toggles.md) | Context-menu switches for existing settings | Alert settings, machine settings |
 | [Rangefinder](kaiju-rangefinder.md) | Tool/N-label selection | Tool model, text ranges |
 | [Reconstructor](kaiju-reconstructor.md) | Document formatting | Its command and options files, machine semicolon and % delimiter defaults |
-| [Sense](kaiju-sense.md) | Live editor hovers, decorations, cursor status | Motion, macro, tool, and text helpers |
+| [Sense](kaiju-sense.md) | Live editor hovers, N-label decorations, cursor status | Motion, macro, program-section, and text helpers |
 | [Vision](kaiju-vision.md) | Motion inspection report and renderer | Motion engine, execution trace, Decomposition line mapping, Program Sections, machine mode and times, Sense's chosen occurrence |
-| [Warpaint](kaiju-warpaint.md) | Per-document N-section decoration and editor | Tool model, Rangefinder N-label helper |
+| [Warpaint](kaiju-warpaint.md) | Tool stripes in the editor gutter | Tool model, machine mode |
 
 ## How to route a change
 

@@ -42,7 +42,6 @@ flowchart TD
 	fileSettings --> chronoblade
 	fileSettings --> vision
 	fileSettings --> orphan
-	fileSettings --> warpaint
 	fileSettings --> alias
 	fileSettings --> aliasOptions
 	fileSettings --> senseOptions
@@ -57,7 +56,6 @@ flowchart TD
 	reconFormatter --> machine[MetaMachineMode.js]
 
 	sense --> senseMacro[kaijuSense/macro.js]
-	sense --> senseTool[kaijuSense/tool.js]
 	sense --> senseLabels[kaijuSense/nLabels.js]
 	sense --> senseCalls[kaijuSense/calls.js]
 	senseCalls --> subprograms
@@ -74,7 +72,6 @@ flowchart TD
 	programSections --> text
 	senseMacro --> text[MetaTextRanges.js]
 	senseMacro --> macro[MetaMacroEngine.js]
-	senseTool --> tool[MetaToolModel.js]
 	senseLabels --> text
 	senseHover --> text
 	senseHover --> motion[MetaMotionEngine.js]
@@ -127,10 +124,9 @@ flowchart TD
 	macroInspection --> text
 	macroInspection --> subprograms
 
-	rangefinder --> tool
+	rangefinder --> tool[MetaToolModel.js]
 	rangefinder --> text
 	warpaint --> tool
-	warpaint --> rangefinder
 	warpaint --> warpaintOptions[kaijuWarpaint/options.js]
 
 	chronoblade --> motion
@@ -196,7 +192,6 @@ flowchart TD
 	chronoblade --> reportSource[MetaReportSource.js]
 	vision --> reportSource
 	orphan --> webviewSecurity
-	warpaint --> webviewSecurity
 	senseMacroHistory --> webviewSecurity
 	trace --> text
 	trace --> macro
@@ -219,7 +214,6 @@ flowchart TD
 	machineCommands --> dialect
 	machineCommands --> modalDefs
 	programSections --> machine
-	senseTool --> machine
 	rangefinder --> machine
 	warpaint --> machine
 	motion --> canned[MetaCannedCycles/index.js]
@@ -276,7 +270,6 @@ flowchart TD
 	motion --> settingDefaults
 	macroInspection --> settingDefaults
 	humanFormat --> settingDefaults
-	senseTool --> warpaintOptions
 ```
 
 ## Layered View

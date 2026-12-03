@@ -226,7 +226,6 @@ function getLinePreview(document, lineNumber) {
 
 module.exports = {
 	registerKaijuRangefinder,
-	buildLabelItems,
 	findCurrentToolRange,
 	findCurrentNBlock,
 	makeSelectionRange

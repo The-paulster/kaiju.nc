@@ -1,6 +1,6 @@
 // Activates the real extension against a recording fake of the VS Code API,
 // then drives the features no other unit test loads: Sense (hover, status bar,
-// macro hover, N-label navigation, tool marks), the Trace status bar and the
+// macro hover, N-label navigation), the Trace status bar and the
 // Format command. The real-host integration suite covers the same paths in VS
 // Code itself; this keeps them in the fast suite and in coverage.
 const test = require("node:test");
@@ -11,7 +11,7 @@ const packageJson = require("../package.json");
 const { installFakeHost } = require("./fake-vscode-host");
 
 const host = installFakeHost();
-const { registered, statusBarItems, decorations, Position } = host;
+const { registered, statusBarItems, Position } = host;
 const machine = require("../src/MetaMachineMode");
 const makeTextDocument = (source, name) => host.makeTextDocument(source, name);
 const showEditor = (document, line, character) => host.showEditor(document, line, character);
@@ -86,21 +86,6 @@ test("N labels: GOTO jumps to its N block", async () => {
 		.flat()
 		.filter(Boolean);
 	assert.ok(targets.some(location => location.range.start.line === 1), "GOTO10 resolves to the N10 line");
-});
-
-test("tool changes get coloured marks in the editor", async () => {
-	// Sense draws its own tool marks when Warpaint isn't compositing them.
-	configurationValues.set("kaijuNC.warpaint.markerCompositor.enabled", false);
-	try {
-		const document = makeTextDocument("T1 M6\nG0 X0\nT2 M6\nG0 X1", "tools.nc");
-		decorations.clear();
-		await showEditor(document, 0);
-		await waitFor(() => [...decorations.values()].filter(entry => entry.ranges.length).length >= 2, "tool marks drawn after the update delay");
-		const marked = [...decorations.values()].filter(entry => entry.ranges.length);
-		assert.deepEqual(marked.flatMap(entry => entry.ranges.map(item => (item.range || item).start.line)).sort(), [0, 1, 2, 3], "every line of each tool's range is marked");
-	} finally {
-		configurationValues.delete("kaijuNC.warpaint.markerCompositor.enabled");
-	}
 });
 
 test("the Trace item reports the trace of the open program", async () => {
