@@ -115,6 +115,11 @@ A macro your program never sets could be empty or zero on the machine. KAIJU rea
 it as zero, marks the assumption, and lets it match both `#0` and `0`. Arguments
 left out of a [G65 call](subprograms.md#macro-calls-g65) are always empty.
 
+If your control counts an empty macro as 0, set **Empty macros** to *Same as 0* on
+the machine page's **Machine** tab. `#0` is then 0 everywhere: both `EQ` tests above
+are true, and `X#100` is X0. Mitsubishi's manual, section 13.5.4, and FANUC training
+material describe the usual rule; no control is known to need the other.
+
 **Values KAIJU can't evaluate are never replaced with zero.** The macro is
 left without a value and the reason is listed under Trace problems. Any later
 read of it is marked as an assumption. Division by zero stops the trace, as the

@@ -154,7 +154,7 @@ function buildMacroHistoryPayload(document, lineNumber) {
 			// A line of another file isn't one of this program's.
 			lineNumber: entry.external ? -1 : entry.lineNumber,
 			macroChanges: entry.macroChanges || [],
-			macroReads: Object.keys(entry.macroValues || {}).filter(macro => /^#\d+$/.test(macro))
+			macroReads: Object.keys(entry.macroValues || {}).filter(macro => /^#\d+$/.test(macro) && macro !== "#0")
 		}))
 	};
 }

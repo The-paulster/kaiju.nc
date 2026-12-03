@@ -31,7 +31,7 @@ trace in a fraction of a second per 100,000 lines.
 - On machines where `;` starts a comment (`semicolonMode`), the text after it is
   masked before labels, control flow, assignments and program ends are read.
 - A passive run is kept while the document version, trace settings, block
-  delete, `semicolonMode` and every observer's `getSignature` are unchanged, so switching tabs or
+  delete, `semicolonMode`, `emptyMacros` and every observer's `getSignature` are unchanged, so switching tabs or
   saving doesn't retrace. An edit that leaves the masked code (ignoring trailing
   blanks), macro aliases and header defaults unchanged also reuses the result.
 - Passive runs advance in slices of about 12 ms and are abandoned when the

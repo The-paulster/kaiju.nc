@@ -1226,6 +1226,15 @@
                   "type": "boolean",
                   "default": false
                 },
+                "emptyMacros": {
+                  "type": "string",
+                  "enum": [
+                    "empty",
+                    "zero"
+                  ],
+                  "default": "empty",
+                  "description": "Empty macros (#100=#0, or an argument left out of a G65 call). \"empty\", the usual rule: EQ and NE tell them from 0 and X#100 is ignored. \"zero\": they count as 0."
+                },
                 "subprogramNumbers": {
                   "type": "string",
                   "enum": [

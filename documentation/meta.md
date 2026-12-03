@@ -148,7 +148,10 @@ it is unknown. Empty reads as zero in arithmetic; `isVacantMacro` tells them apa
 for EQ/NE, `evaluateAssignedValue` keeps an assignment of an empty macro empty, and
 `parseWords` leaves out an address whose value is one empty macro. Don't test a
 value with `Number.isFinite` alone where empty should differ from unknown.
-`getLocalMacros` and `replaceLocalMacros` switch #1-#33 for macro calls.
+`getLocalMacros` and `replaceLocalMacros` switch #1-#33 for macro calls. The machine's
+`emptyMacros` (`empty`, the default, or `zero`) is applied to the values each pass
+starts with (`applyEmptyMacroRule`): under `zero`, `#0` has the value 0 and no macro
+is ever `null`, so no consumer needs to know the rule.
 
 `MetaMacroEngine.memoizeByText` is the bounded cache for work that depends only
 on source text (expression tokens, direct macro reads, assignments, and Trace's
