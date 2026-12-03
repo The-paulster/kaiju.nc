@@ -10,10 +10,12 @@ const {
 const {
 	advancePathWalk,
 	estimateMotionAtLine,
+	formatCompactModalNumber,
 	formatNumber,
 	formatTime,
 	getMotionCodeForGCode
 } = require("../MetaMotionEngine");
+const { createHoverCard, escapeHtml, getHoverStyle } = require("./hoverCard");
 const { getSenseOptions } = require("./options");
 const { getSenseExecution } = require("./occurrence");
 
@@ -64,10 +66,12 @@ async function finishWalk(document, token, advance, render) {
 
 function makeHover(document, position, hoveredMotion, options, execution, note) {
 	let estimate = estimateMotionAtLine(document, position.line, hoveredMotion, options, execution);
+	let executed = Boolean(execution);
 
 	if (!estimate && execution) {
 		// Such as an inline IF whose move this occurrence skips.
 		estimate = estimateMotionAtLine(document, position.line, hoveredMotion, options);
+		executed = false;
 		note = `${note ? `${note}: move` : "Move"} not made; read top to bottom`;
 	}
 
@@ -75,7 +79,7 @@ function makeHover(document, position, hoveredMotion, options, execution, note) 
 		return undefined;
 	}
 
-	return new vscode.Hover(renderKaijuSenseHover(estimate, options, note));
+	return new vscode.Hover(renderKaijuSenseHover(estimate, options, note, executed));
 }
 
 function getMotionAtPosition(document, position, options) {
@@ -108,122 +112,132 @@ function getMotionAtPosition(document, position, options) {
 	return undefined;
 }
 
-function renderKaijuSenseHover(estimate, options = {}, note) {
-	const md = new vscode.MarkdownString();
+const MOTION_TITLES = { 0: "Rapid move", 1: "Linear feed", 2: "Arc", 3: "Arc" };
+const DIRECTION_NAMES = { CW: "clockwise", CCW: "counter-clockwise" };
+
+function renderKaijuSenseHover(estimate, options = {}, note, executed) {
 	const geometry = estimate.geometry || {};
 	const humanFormat = options.humanFormat;
-	const coloredValues = options.syntaxColoredHoverValues === true;
+	const card = createHoverCard(getHoverStyle(options.syntaxColoredHoverValues));
+	const word = estimate.motionWord || `G${estimate.motionCode}`;
 
-	md.appendMarkdown(`**KAIJU Sense - ${estimate.motionWord || `G${String(estimate.motionCode).padStart(2, "0")}`}**\n\n`);
-	if (note) md.appendMarkdown(`*${note}*\n\n`);
-	appendHoverValue(md, "Start", formatPosition(estimate.start, humanFormat), coloredValues);
-	appendHoverValue(md, "End", formatPosition(estimate.end, humanFormat), coloredValues);
-	appendHoverValue(md, "Delta", formatDelta(geometry.delta, humanFormat), coloredValues);
-	appendHoverValue(md, "Path length", formatNumber(estimate.distance, humanFormat), coloredValues);
+	card.header(card.badge(word, estimate.motionCode === 0 ? "rapid" : "cut"), {
+		title: MOTION_TITLES[estimate.motionCode],
+		subtitle: describeShape(geometry),
+		note,
+		noteIcon: executed ? "history" : "info"
+	});
+	card.warnings(estimate.warnings || []);
+	card.rule();
+	card.table(makePositionRows(card, estimate, geometry, humanFormat));
+	card.rule();
+	card.facts([
+		...makeArcFacts(card, estimate, geometry, humanFormat),
+		{ icon: "symbol-ruler", label: "Path length", value: `<b>${card.number(formatNumber(estimate.distance, humanFormat))}</b>` },
+		{ icon: "watch", label: "Time", value: `<b>${card.number(formatTime(estimate.timeSeconds))}</b>` },
+		Number.isFinite(geometry.angleFromXDegrees) && { icon: "compass", label: "Angle from X", value: card.number(formatDegrees(geometry.angleFromXDegrees, humanFormat)) },
+		...makeCuttingFacts(card, estimate, humanFormat)
+	]);
 
-	if (geometry.kind === "arc") {
-		appendArcGeometry(md, geometry, humanFormat, coloredValues);
-	} else {
-		appendLinearGeometry(md, geometry, humanFormat, coloredValues);
-	}
+	return card.markdown();
+}
 
-	appendHoverValue(md, "Estimated time", formatTime(estimate.timeSeconds), coloredValues);
+function describeShape(geometry) {
+	return [DIRECTION_NAMES[geometry.direction] || geometry.direction, geometry.plane && `${geometry.plane} plane`]
+		.filter(Boolean)
+		.join(" · ");
+}
 
-	if (Number.isFinite(estimate.feed)) {
-		appendHoverValue(md, "Feed", `F${formatNumber(estimate.feed, humanFormat)} (${estimate.feedMode === "perRev" ? "per rev" : "per min"})`, coloredValues);
-	}
+// Axis by axis: where the move starts, where it ends and what changes.
+function makePositionRows(card, estimate, geometry, humanFormat) {
+	const start = estimate.start || {};
+	const end = estimate.end || {};
+	const delta = geometry.delta || {};
+	const heading = text => ({ html: `&nbsp;&nbsp;&nbsp;&nbsp;${card.dim(text)}`, align: "right" });
+	const cell = html => ({ html: `&nbsp;&nbsp;&nbsp;&nbsp;${html}`, align: "right" });
+	const [startFrame, endFrame] = estimate.startCoordinateSystem !== estimate.endCoordinateSystem
+		? [estimate.startCoordinateSystem, estimate.endCoordinateSystem]
+		: [];
+	const value = (axis, number, format) => Number.isFinite(number) ? card.number(format(number, humanFormat), axis) : card.dim("unknown");
+	const isZero = number => Number(formatNumber(number, humanFormat)) === 0;
+	const change = (axis, number) => Number.isFinite(number) && isZero(number)
+		? card.dim(card.number(formatNumber(0, humanFormat)))
+		: value(axis, number, formatSignedNumber);
 
+	// The end may be wrapped to one turn, so a C move is known by its sweep.
+	const turn = geometry.kind === "rotary" ? geometry.sweepDegrees : end.c - start.c;
+	const changes = { ...delta, c: turn };
+	const axes = ["x", "y", "z"].filter(axis => Number.isFinite(start[axis]) || Number.isFinite(end[axis]));
+	if (Number.isFinite(turn) && !isZero(turn)) axes.push("c");
+	if (!axes.length) return [[card.dim("Position unknown")]];
+
+	const rows = axes.map(axis => [
+		card.chip(axis.toUpperCase(), axis),
+		cell(value(axis, start[axis], formatNumber)),
+		cell(value(axis, end[axis], formatNumber)),
+		cell(change(axis, changes[axis]))
+	]);
+	return [["", heading(withFrame("Start", startFrame)), heading(withFrame("End", endFrame)), heading("Change")], ...rows];
+}
+
+function withFrame(label, frame) {
+	return frame ? `${label} ${escapeHtml(frame)}` : label;
+}
+
+function makeArcFacts(card, estimate, geometry, humanFormat) {
+	if (geometry.kind !== "arc") return [];
+	// A flat arc's path is the same length, apart from sampling; a helix's isn't.
+	const isHelix = Number.isFinite(geometry.arcLength) && Math.abs(estimate.distance - geometry.arcLength) > geometry.arcLength * 0.005;
+	return [
+		Number.isFinite(geometry.radius) && { icon: "circle-large-outline", label: "Radius", value: card.number(`R${formatNumber(geometry.radius, humanFormat)}`, "radius") },
+		Number.isFinite(geometry.sweepDegrees) && { icon: geometry.direction === "CCW" ? "discard" : "redo", label: "Sweep", value: card.number(formatDegrees(geometry.sweepDegrees, humanFormat)) },
+		geometry.center && { icon: "target", label: "Center", value: formatAxes(card, geometry.center, humanFormat), wide: true },
+		isHelix && { icon: "circle-outline", label: "Circle length", value: card.number(formatNumber(geometry.arcLength, humanFormat)), wide: true }
+	];
+}
+
+function makeCuttingFacts(card, estimate, humanFormat) {
+	const feed = Number.isFinite(estimate.feed) && estimate.motionCode !== 0
+		? `${card.number(`F${formatNumber(estimate.feed, humanFormat)}`, "feed")} ${card.dim(estimate.feedMode === "perRev" ? "per rev" : "per min")}`
+		: "";
+	return [
+		{ icon: "dashboard", label: "Feed", value: feed },
+		{ icon: "pulse", label: "RPM used", value: formatRpmRange(card, estimate) },
+		{ icon: "sync", label: "Spindle", value: formatSpindle(card, estimate, humanFormat), wide: estimate.spindleMode === "css" }
+	];
+}
+
+function formatSpindle(card, estimate, humanFormat) {
+	const speed = value => card.number(`S${formatCompactModalNumber(value, humanFormat)}`, "spindle");
 	if (estimate.spindleMode === "css") {
-		appendHoverValue(md, "Spindle", `${estimate.spindleModeWord || "G96"} S${formatNumber(estimate.cssSurfaceSpeed, humanFormat)}${Number.isFinite(estimate.rpmLimit) ? ` ${estimate.rpmLimitWord || "G50"} S${formatNumber(estimate.rpmLimit, humanFormat)}` : ""}`, coloredValues);
-	} else if (Number.isFinite(estimate.rpm)) {
-		appendHoverValue(md, "Spindle", `${estimate.spindleModeWord || "G97"} S${formatNumber(estimate.rpm, humanFormat)}`, coloredValues);
+		const limit = Number.isFinite(estimate.rpmLimit)
+			? ` ${card.dim("limit")} ${card.number(estimate.rpmLimitWord || "G50", "gcode")} ${speed(estimate.rpmLimit)}`
+			: "";
+		return `${card.number(estimate.spindleModeWord || "G96", "gcode")} ${speed(estimate.cssSurfaceSpeed)}${limit}`;
 	}
-
-	if (Number.isFinite(estimate.minRpm) && Number.isFinite(estimate.maxRpm)) {
-		appendHoverValue(md, "RPM used", `S${formatNumber(estimate.minRpm, humanFormat)} - S${formatNumber(estimate.maxRpm, humanFormat)}`, coloredValues);
-	}
-
-	if (estimate.usedArcFallback) {
-		md.appendMarkdown("`Arc center not found; using chord distance.`  \n");
-	}
-
-	for (const warning of estimate.warnings || []) {
-		md.appendMarkdown(`\`${warning}\`  \n`);
-	}
-
-	return md;
+	return Number.isFinite(estimate.rpm) ? `${card.number(estimate.spindleModeWord || "G97", "gcode")} ${speed(estimate.rpm)}` : "";
 }
 
-function appendHoverValue(md, label, value, coloredValues) {
-	md.appendMarkdown(`**${label}:**`);
-
-	if (coloredValues) {
-		md.appendMarkdown("\n\n");
-		md.appendCodeblock(value, "gcode");
-		md.appendMarkdown("\n");
-		return;
-	}
-
-	md.appendMarkdown(` \`${value}\`  \n`);
+// A fixed speed is already in the Spindle row.
+function formatRpmRange(card, estimate) {
+	if (!Number.isFinite(estimate.minRpm) || !Number.isFinite(estimate.maxRpm)) return "";
+	if (estimate.spindleMode !== "css" && estimate.minRpm === estimate.rpm && estimate.maxRpm === estimate.rpm) return "";
+	const [low, high] = [estimate.minRpm, estimate.maxRpm].map(rpm => `S${Math.round(rpm)}`);
+	return low === high ? card.number(low, "spindle") : `${card.number(low, "spindle")} ${card.dim("to")} ${card.number(high, "spindle")}`;
 }
 
-function appendLinearGeometry(md, geometry, humanFormat, coloredValues) {
-	if (Number.isFinite(geometry.angleFromXDegrees)) {
-		appendHoverValue(md, "Angle from X", `${formatNumber(geometry.angleFromXDegrees, humanFormat)} deg`, coloredValues);
-	}
-}
-
-function appendArcGeometry(md, geometry, humanFormat, coloredValues) {
-	if (geometry.direction) {
-		appendHoverValue(md, "Arc direction", geometry.direction, coloredValues);
-	}
-
-	if (geometry.plane) {
-		appendHoverValue(md, "Arc plane", geometry.plane, coloredValues);
-	}
-
-	if (geometry.center) {
-		appendHoverValue(md, "Center", formatPosition(geometry.center, humanFormat), coloredValues);
-	}
-
-	if (Number.isFinite(geometry.radius)) {
-		appendHoverValue(md, "Radius", formatNumber(geometry.radius, humanFormat), coloredValues);
-	}
-
-	if (Number.isFinite(geometry.sweepDegrees)) {
-		appendHoverValue(md, "Sweep", `${formatNumber(geometry.sweepDegrees, humanFormat)} deg`, coloredValues);
-	}
-
-	if (Number.isFinite(geometry.arcLength)) {
-		appendHoverValue(md, "Circle length", formatNumber(geometry.arcLength, humanFormat), coloredValues);
-	}
-
-}
-
-function formatPosition(position, humanFormat) {
+function formatAxes(card, position, humanFormat) {
 	return ["x", "y", "z"]
 		.filter(axis => Number.isFinite(position[axis]))
-		.map(axis => `${axis.toUpperCase()}${formatNumber(position[axis], humanFormat)}`)
-		.join(" ") || "unknown";
+		.map(axis => card.number(`${axis.toUpperCase()}${formatNumber(position[axis], humanFormat)}`, axis))
+		.join(" ");
 }
 
-function formatDelta(delta, humanFormat) {
-	if (!delta) {
-		return "unknown";
-	}
-
-	const parts = ["x", "y", "z"]
-		.filter(axis => Number.isFinite(delta[axis]))
-		.map(axis => `${axis.toUpperCase()}${formatSignedNumber(delta[axis], humanFormat)}`);
-
-	return parts.length ? parts.join(" ") : "unknown";
+function formatDegrees(value, humanFormat) {
+	return `${formatNumber(value, humanFormat)}°`;
 }
 
 function formatSignedNumber(value, humanFormat) {
-	if (!Number.isFinite(value)) {
-		return "unknown";
-	}
-
 	const formatted = formatNumber(value, humanFormat);
 	return value > 0 ? `+${formatted}` : formatted;
 }

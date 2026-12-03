@@ -3,6 +3,8 @@
 // Keep fork-resolution alerts in fork.js.
 const vscode = require("vscode");
 const { maskProtectedRanges } = require("../MetaTextRanges");
+const { createHoverCard, escapeHtml, getHoverStyle, makeCodeFence } = require("./hoverCard");
+const { areHoverValuesColored } = require("./options");
 
 const LABEL_REFERENCE_MARKER = "\u21A9";
 const REFERENCE_HIGHLIGHT_BACKGROUND = "rgba(255, 193, 7, 0.22)";
@@ -220,7 +222,7 @@ function getLabelReferenceAtPosition(document, position) {
 
 	return {
 		range: makeLabelRange(labelInfo),
-		detail: formatReferenceDetail(references)
+		detail: formatReferenceDetail(document, labelInfo, references)
 	};
 }
 
@@ -241,7 +243,7 @@ function getGotoReferenceAtPosition(document, position) {
 	return {
 		range: new vscode.Range(position.line, reference.start, position.line, reference.end),
 		target,
-		detail: formatGotoReferenceDetail(reference, target)
+		detail: formatGotoReferenceDetail(document, reference, target)
 	};
 }
 
@@ -250,6 +252,7 @@ function buildSelectionHighlightDecorations(document, selections, options = {}) 
 	const incomingReferenceLines = new Map();
 	const targetLabelLines = new Map();
 	const includeHoverMessages = options.includeHoverMessages !== false;
+	const style = includeHoverMessages ? getHoverStyle(areHoverValuesColored(document)) : undefined;
 
 	for (const lineNumber of getSelectedLineNumbers(document, selections)) {
 		const labelInfo = getLabelAtLine(document, lineNumber);
@@ -260,7 +263,7 @@ function buildSelectionHighlightDecorations(document, selections, options = {}) 
 			for (const reference of labelReferences) {
 				incomingReferenceLines.set(reference.lineNumber, {
 					lineNumber: reference.lineNumber,
-					message: `References ${labelInfo.text} on line ${lineNumber + 1}.`
+					makeMessage: () => formatHighlightMessage(style, card => `References ${card.badge(labelInfo.text, "label")} on line ${lineNumber + 1}.`)
 				});
 			}
 		}
@@ -271,7 +274,7 @@ function buildSelectionHighlightDecorations(document, selections, options = {}) 
 			if (target) {
 				targetLabelLines.set(target.lineNumber, {
 					lineNumber: target.lineNumber,
-					message: `${reference.kind} on line ${lineNumber + 1} targets ${target.text}.`
+					makeMessage: () => formatHighlightMessage(style, card => `${card.badge(reference.kind, "logic")} on line ${lineNumber + 1} targets ${card.badge(target.text, "label")}.`)
 				});
 			}
 		}
@@ -460,28 +463,39 @@ function addReference(references, label, reference) {
 	references.get(label).push(reference);
 }
 
-function formatReferenceDetail(references) {
-	const lines = references.map(reference => `**L${reference.lineNumber + 1}:** \`${reference.text.trimEnd()}\``);
-
-	return new vscode.MarkdownString([
-		`**KAIJU Sense - Label References**`,
-		"",
-		...lines
-	].join("\n"));
+function formatReferenceDetail(document, labelInfo, references) {
+	const card = createLabelCard(document);
+	card.header(card.badge(labelInfo.text, "label"), {
+		title: "Label references",
+		subtitle: `${references.length} GOTO${references.length === 1 ? " jumps" : "s jump"} here`
+	});
+	card.rule();
+	card.table(references.map(reference => [
+		`${card.dim(`L${reference.lineNumber + 1}`)}&nbsp;&nbsp;`,
+		makeCodeFence(reference.text)
+	]));
+	return card.markdown();
 }
 
-function formatGotoReferenceDetail(reference, target) {
-	const markdown = new vscode.MarkdownString([
-		`**KAIJU Sense - ${reference.kind}**`,
-		"",
-		`Targets **L${target.lineNumber + 1}:** \`${target.text}\``,
-		"",
-		`<small><em>Ctrl+Click to jump to ${target.text}.</em></small>`
-	].join("\n"));
+function formatGotoReferenceDetail(document, reference, target) {
+	const card = createLabelCard(document);
+	card.header(card.badge(reference.kind, "logic"), {
+		title: `Jumps to ${target.text}`,
+		subtitle: `L${target.lineNumber + 1}`
+	});
+	card.rule();
+	card.code(document.lineAt(target.lineNumber).text);
+	card.line(`${card.icon("link", "dim")}&nbsp;&nbsp;${card.dim(`Ctrl+Click to jump to ${escapeHtml(target.text)}.`)}`);
+	return card.markdown();
+}
 
-	markdown.supportHtml = true;
+function createLabelCard(document) {
+	return createHoverCard(getHoverStyle(areHoverValuesColored(document)));
+}
 
-	return markdown;
+function formatHighlightMessage(style, describe) {
+	const card = createHoverCard(style);
+	return card.line(describe(card)).markdown();
 }
 
 function formatReferenceCount(count) {
@@ -498,7 +512,7 @@ function makeLineHighlightDecoration(lineInfo, options = {}) {
 	};
 
 	if (options.includeHoverMessages !== false) {
-		decoration.hoverMessage = lineInfo.message;
+		decoration.hoverMessage = lineInfo.makeMessage();
 	}
 
 	return decoration;

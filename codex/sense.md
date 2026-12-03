@@ -16,28 +16,30 @@ Sense attaches motion hovers to explicit motion `G` words recognized by the acti
 
 A line that runs more than once shows its first occurrence, with the count (`Occurrence 1 of 8`). Select another occurrence for that line in [Macro Hunter](macro-hunter.md) to see that one instead; the choice lasts until you edit the program. A line Trace didn't reach is read top to bottom, and the hover says so.
 
+The badge is the motion word in its editor colour, and each axis, feed and spindle value has the colour its word has in the editor. Colours you have changed are followed too.
+
 | Field | Meaning |
 | --- | --- |
-| Start, End, Delta | Resolved positions before and after the move, and signed changes on each available axis. |
+| Start, End, Change | Resolved positions before and after the move, and the signed change, one row per axis. An axis the program hasn't set is left out, and C is shown when the move turns it. If the move starts and ends in different frames, as with `G53`, the headings name them. |
 | Path length | Distance used for the move estimate. |
+| Time | Time calculated for this move, not a measured machine time. |
 | Angle from X | Direction of a linear move when an angle can be calculated. |
-| Arc direction, plane, center, radius, sweep, circle length | Arc geometry when the corresponding values can be resolved. |
-| Estimated time | Time calculated for this move, not a measured machine time. |
-| Feed, Spindle, RPM used | Available feed and spindle state; a CSS move can show the RPM range used for the estimate. |
+| Arc direction, plane, center, radius, sweep | Arc geometry when the corresponding values can be resolved. *Circle length* is added when it differs from the path, as on a helix. |
+| Feed, Spindle, RPM used | Available feed and spindle state. A rapid has no feed. A CSS move shows the RPM range used for the estimate. |
 
-If the arc center cannot be found, Sense marks the chord-distance fallback in the hover. Other motion-analysis warnings also appear there. Unresolved expressions or missing position and cutting data can limit which fields are available. The rapid rate, CSS surface-speed unit, and sampling settings affect estimates; the [Chronoblade guide](chronoblade.md) covers program-level timing.
+Warnings come first, under the heading. If an arc can't be drawn as programmed, the warning says it is shown as a straight line. Unresolved expressions or missing position and cutting data can limit which fields are available. The rapid rate, CSS surface-speed unit, and sampling settings affect estimates; the [Chronoblade guide](chronoblade.md) covers program-level timing.
 
 ## Macro hovers and source navigation
 
-Hovering a numbered macro such as `#120` or a KAIJU Alias name such as `#current_x` shows the macro's source and its value at the hovered source line. Sense prefers the first Alias-style naming source when one exists; otherwise it uses the first assignment found in the document. The source block is shown in the hover, and Ctrl+Click (Cmd+Click on macOS) navigates to that source.
+Hovering a numbered macro such as `#120` or a KAIJU Alias name such as `#current_x` shows the macro's name and source, and its value at the hovered source line. Sense prefers the first Alias-style naming source when one exists; otherwise it uses the first assignment found in the document. The source block is shown in the hover, and Ctrl+Click (Cmd+Click on macOS) navigates to that source.
 
-When passive Trace has executed the hovered line once, Sense shows its resolved value. When a loop executes that source line repeatedly, the hover shows the occurrence count and a compact value history. Long histories include the first five and last five values. These values describe executions of that line, so a macro on a loop body can have several values even though it appears only once in the editor. [Macro Hunter](macro-hunter.md) provides the complete per-occurrence state and the values between those endpoints.
+When passive Trace has executed the hovered line once, Sense shows its resolved value. When a loop executes that source line repeatedly, the hover shows the occurrence count and a compact value history. Long histories include the first five and last five values. As in Macro Hunter, a value is green where it went up from the one before and red where it went down. These values describe executions of that line, so a macro on a loop body can have several values even though it appears only once in the editor. [Macro Hunter](macro-hunter.md) provides the complete per-occurrence state and the values between those endpoints.
 
 If Trace is still running, Sense can display a statically evaluated value with a `Trace running` note. If the line has no executed value, it reports that condition and uses a static value when one is available. A macro with no recognized definition receives a `No definition found above or in document` hover. These conditions indicate limits of the available analysis; the hover does not prove that a controller will resolve the expression.
 
 ## `N` labels and `GOTO` references
 
-Sense places an inline `↩ 2 refs` style marker after an `N` label when two `GOTO` statements target it. Hovering the label lists the referring source lines. Hovering a matching `GOTO` shows its target line, and Ctrl+Click (Cmd+Click on macOS) navigates to the `N` label. Selecting or hovering a reference temporarily highlights the related line in amber; selecting a label highlights its incoming references.
+Sense places an inline `↩ 2 refs` style marker after an `N` label when two `GOTO` statements target it. Hovering the label lists the referring source lines, one per row. Hovering a matching `GOTO` shows its target line, and Ctrl+Click (Cmd+Click on macOS) navigates to the `N` label. Selecting or hovering a reference temporarily highlights the related line in amber; selecting a label highlights its incoming references.
 
 ```gcode
 #110 = 0
@@ -61,7 +63,7 @@ Sense uses the shared tool model to mark the lines belonging to each tool range 
 
 ## Cursor modal status
 
-The **left-side** status-bar readout follows the caret and shows modal codes active at that source line, for the same occurrence as the motion hover. Its tooltip gives the occurrence and count. In verbose mode it includes descriptions, for example `G00 (Rapid)` and `M08 (Coolant on)`; compact mode shows codes only. The readout can include the active profile's additional modal states, such as lathe polar interpolation. The machine-profile indicator on the right side of the status bar shows the selected or inferred machine configuration.
+The **left-side** status-bar readout follows the caret and shows modal codes active at that source line, for the same occurrence as the motion hover. Its tooltip lists every active code with its meaning, and gives the occurrence and count. In verbose mode it includes descriptions, for example `G00 (Rapid)` and `M08 (Coolant on)`; compact mode shows codes only. The readout can include the active profile's additional modal states, such as lathe polar interpolation. The machine-profile indicator on the right side of the status bar shows the selected or inferred machine configuration.
 
 The labels in this readout can be customized without changing G-code interpretation. For example, this Settings JSON changes the displayed name of `G00`:
 
@@ -85,6 +87,6 @@ The labels in this readout can be customized without changing G-code interpretat
 | `kaijuNC.sense.rapidRate` | Sets the rate assumed for rapid-move time estimates, in program units per minute. |
 | `kaijuNC.sense.cssSurfaceSpeedUnit` | Sets the unit used for CSS calculations (`mPerMin` or `sfm`). |
 | `kaijuNC.sense.samples` | Sets the sampling count for path and CSS/RPM-limit estimates. |
-| `kaijuNC.sense.syntaxColoredHoverValues` | Experimental syntax-coloured motion-hover values; the larger layout is less compact. |
+| `kaijuNC.sense.syntaxColoredHoverValues` | Colours the values in Sense tooltips like the same words in the editor (on by default). Off keeps the layout without those colours. |
 
 The active Machine Mode and G-code profile determine motion interpretation and X-axis semantics. Sense-specific display settings change the presentation or estimate inputs; they do not replace that profile selection.

@@ -40,6 +40,28 @@ Runtime mill-cycle names and authored words come from the selected dialect bindi
 - Motion hover entry words are resolved through `MetaMotionEngine`; Sense does
   not use a literal `G0`-through-`G3` recognizer.
 
+## Tooltips
+
+`hoverCard.js` is the one place that decides how Sense tooltips look: motion,
+macro, N-label and GOTO hovers, line-highlight messages and the cursor-status
+tooltip. The module that owns a tooltip decides what it says and calls the card
+for badges, chips, coloured numbers, tables and labelled facts; nothing else
+writes tooltip HTML.
+
+- Colours are the editor's own G-code syntax colours: the manifest's defaults
+  with the user's `editor.tokenColorCustomizations` over them, shifted only as
+  far as needed for a 4.5:1 contrast on a dark or light hover. Status colours
+  (dim, warning, info, increased, decreased) are VS Code theme colours.
+  `kaijuNC.sense.syntaxColoredHoverValues` turns the syntax colours off and keeps
+  the layout.
+- VS Code sanitises hover HTML. Only a `<span>` may have a style, in the order
+  `color:…;background-color:…;border-radius:…;`; anything else loses its whole
+  style. `test/sense-tooltips.test.js` checks every tooltip against those rules.
+- VS Code caps a hover at about 250 px. Warnings come first and facts are packed
+  two to a row, so a full arc fits.
+- Program text (comments, macro names, source lines) goes through `escapeHtml`,
+  or `makeCodeFence` to be coloured by the editor's grammar.
+
 ## Boundary
 
 Without applied machine settings, the feature retains its own rapid-rate
@@ -81,7 +103,8 @@ only refresh highlights.
 
 Keep its subfeatures separate: N-label navigation is `nLabels.js`; ambiguous
 fork notifications are `fork.js`; macro hovers are `macro.js`; macro history is
-`macroHistory.js`; occurrence choice is `occurrence.js`; motion hovers are `hover.js`; cursor status is `statusBar.js`.
+`macroHistory.js`; occurrence choice is `occurrence.js`; motion hovers are `hover.js`; cursor status is `statusBar.js`; tooltip
+appearance is `hoverCard.js`.
 
 Cursor status and motion hovers follow Trace's executed path. `occurrence.js`
 picks the occurrence: the first, or the one selected for that line in Macro

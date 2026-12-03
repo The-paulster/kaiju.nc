@@ -103,6 +103,9 @@ Pass the machine's `defaultFeedMode` (the machine profile supplies it). A
 caller that leaves it out gets feed per minute on a mill and feed per
 revolution on a lathe, in both the motion rows and the status-modal state.
 
+`formatNumber`, `formatTime` and `formatCompactModalNumber` (modal words such as S,
+without trailing zeros) give hovers the same number text as report rows.
+
 Calculated rows carry presentation-safe controller spelling. Use
 `row.instruction`, `row.feedModeWord`, formatted spindle data, and
 `result.motionDisplayWords`; do not reconstruct `G94/G95`, `G0`, or another

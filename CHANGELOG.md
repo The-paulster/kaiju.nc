@@ -2,6 +2,16 @@
 
 All notable changes to the "KAIJU.NC" extension will be documented in this file.
 
+## [Unreleased]
+
+- **Sense tooltips are easier to read.** Motion, macro, N-label, GOTO and bottom-bar tooltips now have a coloured badge, separate blocks and aligned columns. X, Y, Z, C, F, S and R have the colours they have in the editor, including ones you've customised, and adapt to light and high-contrast themes.
+  - A move lists each axis with its start, end and change. Axes that were never set are left out, a move that turns C shows it, and a move between work frames (such as `G53`) says which frame each position is in.
+  - Arc tooltips fit without scrolling, and warnings come first so they're never scrolled out of sight.
+  - Macro tooltips show the macro's name, and its traced values in green where they went up and red where they went down.
+  - Label references have one line each with the program text coloured as in the editor; they used to run together on one line.
+  - The bottom bar's tooltip lists every active modal code with its meaning, also when the bar shows codes only.
+  - `kaijuNC.sense.syntaxColoredHoverValues` (*Colour tooltips*) is no longer experimental and is now on by default. Off keeps the layout without those colours.
+
 ## [0.7.1]
 
 - **Removed the LinuxCNC/PathPilot machine preset.** KAIJU is built for FANUC-style controls and doesn't read LinuxCNC's O-words or named parameters. A machine you already added from it keeps working.
