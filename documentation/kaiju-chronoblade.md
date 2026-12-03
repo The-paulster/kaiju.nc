@@ -36,7 +36,7 @@ Source or Trace identifiers, and Live refreshes the open report after a
 successful passive Trace update. Source
 rows use non-unique `S###` identifiers; Trace rows use unique execution-order
 `T###` identifiers. Trace expands loop/GOTO occurrences using the shared
-execution stream, while As written analyses each authored line once. An
+execution stream and includes followed subprogram calls, while As written analyses each authored line once. An
 unusable Trace falls back to as-written timing and displays a hoverable warning.
 
 Timing assumptions are explained on hover: the read-only G0 rate and G0 summary

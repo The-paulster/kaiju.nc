@@ -14,6 +14,9 @@ const vscode = {
 		fire(value) { this.emitter.emit("event", value); }
 		dispose() { this.emitter.removeAllListeners(); }
 	},
+	Uri: {
+		file: fsPath => ({ scheme: "file", fsPath, toString: () => `file:///${fsPath.replace(/\\/g, "/")}` })
+	},
 	ConfigurationTarget: { Global: 1 },
 	DiagnosticSeverity: { Error: 0, Warning: 1, Information: 2, Hint: 3 },
 	Range: class Range {
@@ -69,7 +72,7 @@ function makeDocument(source, options = {}) {
 		languageId: "gcode",
 		version: options.version || 1,
 		fileName: options.fileName || uriText,
-		uri: { toString: () => uriText },
+		uri: options.fsPath ? vscode.Uri.file(options.fsPath) : { toString: () => uriText },
 		lineCount: lines.length,
 		// Like VS Code, reject lines outside the document so off-by-one reads
 		// fail in tests instead of silently returning nothing.

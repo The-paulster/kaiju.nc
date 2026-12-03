@@ -14,10 +14,11 @@ rather than replicate its capabilities.
 | --- | --- | --- |
 | `MetaMacroInspection.js` | Static macro definitions/references and header defaults, undefined uses, unused definitions, alias grouping, ignored ranges and source occurrences | Orphan Killer, Alert |
 | `MetaMotionEngine.js` | Modal state, motion geometry, execution-order arc, feed, corner and tool-change-Z checks (`createMotionCheck`), cycle/time and distance summaries, shared report rows including Chronoblade custom timing events, and status-modal read model | Alert, Sense, Vision, Chronoblade |
-| `MetaExecutionTrace.js` | Sole control-flow execution pass, jump counts, and the program's flow as written (`readProgramFlow`), including literal and computed GOTO targets, WHILE, inline IF, and nested IF THEN / ELSE / ENDIF branches; debounced, sliced and reusable passive runs with observers, the shared detailed trace, occurrence stream, macro history, initial-value overrides, assumed-zero inputs, safety state, and execution-to-formatted-line mapping | Trace, Decomposition, Sense, Vision, Chronoblade, Alert |
+| `MetaExecutionTrace.js` | Sole control-flow execution pass including subprogram calls, jump and call counts, and the program's flow as written (`readProgramFlow`), including literal and computed GOTO targets, WHILE, inline IF, and nested IF THEN / ELSE / ENDIF branches; debounced, sliced and reusable passive runs with observers, the shared detailed trace, occurrence stream, macro history, initial-value overrides, assumed-zero inputs, safety state, and execution-to-formatted-line mapping | Trace, Decomposition, Sense, Vision, Chronoblade, Alert |
+| `MetaSubprograms.js` | Reading subprogram calls and returns (M98, M97, M99), the programs in a file, and finding a called program's file. Runs nothing | Execution Trace |
 | `MetaMacroEngine.js` | Macro aliases, assignment tokenization, header defaults, expression evaluation, normalization, and value resolution | Alias, Trace, Sense, Decomposition, Orphan Killer, Tool Model, Motion Engine |
 | `MetaProgramSections.js` | N sections and tool groups (`getProgramSections`), including which N lines matter in a fully numbered program | Sense (Sticky Scroll symbols), N Map |
-| `MetaToolModel.js` | Tool identity/ranges and stable tool colors | Sense, Rangefinder, Warpaint, Motion Engine, Program Sections |
+| `MetaToolModel.js` | Tool identity/ranges, the tool a block calls (`findToolCall`) and stable tool colors | Sense, Rangefinder, Warpaint, Motion Engine, Program Sections |
 | `MetaTextRanges.js` | Comment and angle-bracket protected ranges plus offset-preserving masking; `maskDeletedBlock` for the block delete switch; `findBlockSemicolon` and `maskSemicolonComment` for machines where `;` starts a comment | Features that scan code text; Macro Engine; Motion Engine; Alert |
 | `MetaMachineMode.js` | Named machine-profile validation, defaults, per-program machine and mill/lathe persistence, Settings fallback, and change notifications | Machine Mode, Alert, Sense, Vision, Chronoblade, Reconstructor |
 | `MetaGCodeDialect.js` | Versioned canonical G-code operations, validated controller bindings, companion-word requirements, built-in profiles, and the live custom-profile registry | Machine Mode, Motion Engine |
@@ -112,7 +113,9 @@ G10 rewrite does, keeping the physical position. Operations marked
 `notSimulated` or `transform` (rotation, scaling, mirror, polar coordinates,
 subprogram and macro calls, recognised lathe cycles) are never read as motion;
 `getNotSimulatedOperation` lets Vision mark them, Chronoblade emit unknown-time
-rows for calls and cycles, and Alert add information notes. Active transforms
+rows for calls and cycles, and Alert add information notes (not for subprogram
+calls, which Trace follows; with execution entries a followed call gives Vision
+`subprogramEnter`/`subprogramLeave` marker rows instead). Active transforms
 are kept in `state.activeTransforms` and reported on every move while on.
 Cutter and nose radius compensation (`G41`/`G42`, LinuxCNC `G41.1`/`G42.1`,
 cancelled by `G40`; the non-dialect group in `MetaModalDefs.json`) is kept in

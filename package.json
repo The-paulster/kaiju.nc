@@ -423,7 +423,7 @@
           "kaijuNC.syntax.unresolvedGotos.enabled": {
             "type": "boolean",
             "default": true,
-            "description": "Show an error when a GOTO target does not have a matching N label.",
+            "description": "Show an error when a GOTO target does not have a matching N label, or when Trace reaches an M98 call whose program or N number can't be found.",
             "scope": "resource"
           }
         }
@@ -501,7 +501,7 @@
             "type": "boolean",
             "default": true,
             "scope": "resource",
-            "description": "Show an information note on blocks KAIJU recognises but doesn't simulate yet, such as lathe G71/G76 cycles, G68 rotation, G51 scaling, M98 calls or a ,R/,C corner that can't be applied, so a Vision path or Chronoblade time is never mistaken for complete."
+            "description": "Show an information note on blocks KAIJU recognises but doesn't simulate yet, such as lathe G71/G76 cycles, G68 rotation, G51 scaling, G65 calls or a ,R/,C corner that can't be applied, so a Vision path or Chronoblade time is never mistaken for complete."
           },
           "kaijuNC.alerts.duplicateAddresses.enabled": {
             "type": "boolean",
@@ -1225,6 +1225,20 @@
                 "requiresPercentDelimiters": {
                   "type": "boolean",
                   "default": false
+                },
+                "subprogramNumbers": {
+                  "type": "string",
+                  "enum": [
+                    "program",
+                    "repeatsFirst"
+                  ],
+                  "default": "program",
+                  "description": "What M98 P31000 means: program O31000, or O1000 three times (older FANUC controls)."
+                },
+                "m97LocalCall": {
+                  "type": "boolean",
+                  "default": false,
+                  "description": "M97 P21 calls N21 in the same program (Haas)."
                 },
                 "toolChangeZ": {
                   "type": [

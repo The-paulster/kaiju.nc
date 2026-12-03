@@ -74,6 +74,9 @@ Leading-zero spellings such as M05 and M5 identify the same event; duplicate ent
 rejected. Profiles created before these fields existed load with semicolons
 off and an empty custom-timing list. The page does not show the source path.
 
+**Subprogram numbers** (`subprogramNumbers`, `program` or `repeatsFirst`) and **M97**
+(`m97LocalCall`, default off) say how calls are written; `MetaSubprograms` reads them.
+
 **Lowest tool change Z** (`toolChangeZ`, Machine tab) is a signed work Z in
 program units, or null (empty) for no check. Alert consumes it.
 

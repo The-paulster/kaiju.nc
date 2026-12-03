@@ -8,9 +8,18 @@ const {
 	getCommentRanges,
 	maskDeletedBlock,
 	maskProtectedRanges,
-	maskSemicolonComment,
 	findBlockSemicolon
 } = require("./MetaTextRanges");
+const {
+	getCallSettings,
+	readCall,
+	splitLongNumber,
+	findPrograms,
+	removeProgramNumber,
+	maskProgramLines,
+	createProgramFinder,
+	areProgramFilesCurrent
+} = require("./MetaSubprograms");
 const { getBlockDeleteEnabled, getSemicolonMode, onDidChangeMachineMode } = require("./MetaMachineMode");
 const {
 	buildMacroAliasMap,
@@ -34,6 +43,8 @@ const {
 const DEFAULT_DEBOUNCE_MS = getSettingDefault("kaijuNC.trace.debounceMs");
 const DEFAULT_MAX_EXECUTION_STEPS = getSettingDefault("kaijuNC.trace.maxExecutionSteps");
 const MAX_EXECUTION_STEPS_LIMIT = 10000000;
+// Controls allow 4, 8 or 10 levels; beyond the most any has, it's a mistake.
+const MAX_CALL_DEPTH = 10;
 const DEFAULT_COMPARISON_TOLERANCE = getSettingDefault("kaijuNC.trace.comparisonTolerance");
 const traceCache = new Map();
 const pendingRuns = new Map();
@@ -61,6 +72,11 @@ function registerExecutionTrace(context) {
 		vscode.workspace.onDidChangeTextDocument(event => {
 			if (event.document.languageId === "gcode") {
 				scheduleExecutionTrace(event.document);
+				// Programs on screen that call this one.
+				for (const editor of vscode.window.visibleTextEditors || []) {
+					const trace = editor.document !== event.document && traceCache.get(editor.document.uri.toString());
+					if (trace && trace.programFiles && trace.programFiles.size) scheduleExecutionTrace(editor.document);
+				}
 			}
 		}),
 		vscode.workspace.onDidCloseTextDocument(document => clearExecutionTrace(document)),
@@ -108,7 +124,7 @@ function scheduleExecutionTrace(document, { force = false } = {}) {
 	if (!force && current && current.document === document && current.version === document.version) {
 		if (current.status === "running") {
 			if (existing && (existing.signature === undefined || existing.signature === getRunSignature(document))) return;
-		} else if (runDetails.get(current)?.signature === getRunSignature(document)) {
+		} else if (runDetails.get(current)?.signature === getRunSignature(document) && areProgramFilesCurrent(document, current.programFiles)) {
 			return;
 		}
 	}
@@ -148,7 +164,8 @@ function startPassiveRun(document, key, pending) {
 
 	const previous = pending.previous;
 	const previousDetails = previous && previous.document === document ? runDetails.get(previous) : undefined;
-	if (previousDetails && previousDetails.signature === details.signature && sameTraceInputs(previousDetails.inputs, inputs)) {
+	if (previousDetails && previousDetails.signature === details.signature && sameTraceInputs(previousDetails.inputs, inputs)
+		&& areProgramFilesCurrent(document, previous.programFiles)) {
 		// Only comments or trailing blanks changed: every result, and every
 		// observer's findings, still hold.
 		publish({ ...previous, version });
@@ -178,7 +195,7 @@ function startPassiveRun(document, key, pending) {
 // Everything besides the document that a passive run's results depend on.
 function getRunSignature(document) {
 	const { maxExecutionSteps, comparisonTolerance } = getExecutionTraceOptions(document);
-	const parts = [maxExecutionSteps, comparisonTolerance, getBlockDeleteEnabled(document), getSemicolonMode(document)];
+	const parts = [maxExecutionSteps, comparisonTolerance, getBlockDeleteEnabled(document), getSemicolonMode(document), getCallSettings(document)];
 	for (const observer of traceObservers.values()) {
 		let signature = "";
 		try {
@@ -314,10 +331,12 @@ function getDetailedExecutionTrace(document, options = {}) {
 		inputs.comparisonTolerance ?? DEFAULT_COMPARISON_TOLERANCE,
 		inputs.maxExecutionSteps ?? getExecutionTraceOptions(document).maxExecutionSteps,
 		getBlockDeleteEnabled(document),
-		getSemicolonMode(document)
+		getSemicolonMode(document),
+		getCallSettings(document)
 	]);
 	const cached = detailedTrace;
 	if (cached && cached.document === document && cached.version === document.version && cached.key === key
+		&& areProgramFilesCurrent(document, cached.trace.programFiles)
 		&& (cached.playback || !includePlaybackData) && (cached.decomposition || !includeDecompositionData)) {
 		return cached.trace;
 	}
@@ -355,6 +374,15 @@ function startExecutionTrace(document, options = {}) {
 	const context = {
 		document,
 		maskedLines,
+		sourceMaskedLines,
+		// Lines from here on are other files', added as they are called.
+		mainLineCount: document.lineCount,
+		otherFiles: [],
+		programs: findPrograms(maskedLines),
+		callSettings: getCallSettings(document),
+		programFinder: createProgramFinder(document),
+		calls: [],
+		callCounts: new Map(),
 		semicolonComments: getSemicolonMode(document) === "comment",
 		lineSyntax: new Array(document.lineCount),
 		historyPlans: new Map(),
@@ -363,7 +391,6 @@ function startExecutionTrace(document, options = {}) {
 		macroValues: new Map(inputs.macroDefaults),
 		initialOverrides: new Set(),
 		firstExecutableLine: findFirstExecutableGMLine(document, maskedLines),
-		labels: buildLabelMap(document, maskedLines),
 		conditionalStructures: buildConditionalStructures(document, maskedLines),
 		conditionalStack: [],
 		loopStack: [],
@@ -391,7 +418,7 @@ function startExecutionTrace(document, options = {}) {
 			setMacroValue(context.macroValues, macro, Number(value), macroAliases);
 		}
 	}
-	const path = options.recordPath === true ? makeExecutionPath(inputs.macroDefaults) : undefined;
+	const path = options.recordPath === true ? makeExecutionPath(inputs.macroDefaults, document.lineCount) : undefined;
 	const initialMacroValues = traceOptions.includePlaybackData ? Object.fromEntries(context.macroValues) : undefined;
 	let lineNumber = 0;
 	let steps = 0;
@@ -399,13 +426,13 @@ function startExecutionTrace(document, options = {}) {
 	let arrivedByJump = false;
 	let pausedAtStep = -1;
 	const jumps = new Map();
-	const lineCount = document.lineCount;
+	let program = getProgramAt(0, context);
 
 	// Runs until done (true), or until the time budget is used (false).
 	function advance(budgetMs = Infinity) {
 		const deadline = performance.now() + budgetMs;
 		try {
-			while (lineNumber < lineCount) {
+			while (lineNumber < context.maskedLines.length) {
 				if (steps % STEPS_PER_CLOCK_CHECK === 0 && steps !== pausedAtStep && performance.now() >= deadline) {
 					pausedAtStep = steps;
 					return false;
@@ -438,7 +465,10 @@ function startExecutionTrace(document, options = {}) {
 				const assignments = control.handled
 					? control.assignments || []
 					: applyAssignments(codeLine, lineNumber, context);
-				const effectiveCodeLine = control.effectiveCodeLine === undefined ? codeLine : control.effectiveCodeLine;
+				let effectiveCodeLine = control.effectiveCodeLine === undefined ? codeLine : control.effectiveCodeLine;
+				if (context.calls.length && lineNumber === program.startLine) effectiveCodeLine = removeProgramNumber(effectiveCodeLine);
+				const call = readCall(effectiveCodeLine, context.callSettings);
+				if (call && !control.flowError) effectiveCodeLine = call.rest;
 				// An expression the control would alarm on (division by zero) stops
 				// execution exactly like a #3000 alarm.
 				const alarmReason = context.pendingAlarmReason;
@@ -446,15 +476,21 @@ function startExecutionTrace(document, options = {}) {
 				const macroAlarm = Boolean(alarmReason)
 					|| (control.handled ? control.terminal === true : isMacroAlarmLine(effectiveCodeLine));
 				const programEnd = !macroAlarm && isProgramEndLine(effectiveCodeLine);
+				// Before a return forgets the call.
+				const mainLine = getMainLine(lineNumber, context);
+				const move = call && !control.flowError && !macroAlarm && !programEnd
+					? call.kind === "call" ? callSubprogram(call, lineNumber, program, context) : returnFromSubprogram(call, lineNumber, program, context)
+					: undefined;
+				const nextLine = move ? move.nextLine : control.nextLine;
 
 				recordLineMacroValues(codeLine, lineNumber, context, assignments);
 				if (path) recordPathStep(path, lineNumber, codeLine, effectiveCodeLine);
 				// Streams executed lines to a consumer that needs no stored entries.
-				if (options.visitLine) options.visitLine(lineNumber, effectiveCodeLine);
-				const deletedBlock = codeLine !== sourceMaskedLines[lineNumber] && !codeLine.replace(/;/g, "").trim();
+				if (options.visitLine) options.visitLine(mainLine, effectiveCodeLine);
+				const deletedBlock = codeLine !== context.sourceMaskedLines[lineNumber] && !codeLine.replace(/;/g, "").trim();
 				if (traceOptions.includeExecutionEntries && !deletedBlock) {
 					recordExecutionEntry(
-						document.lineAt(lineNumber).text,
+						readSourceLine(lineNumber, context),
 						codeLine,
 						effectiveCodeLine,
 						lineNumber,
@@ -462,7 +498,9 @@ function startExecutionTrace(document, options = {}) {
 						macroValuesBeforeLine,
 						control,
 						assignments,
-						alarmReason ? { macroAlarm, programEnd, alarmReason } : { macroAlarm, programEnd }
+						alarmReason ? { macroAlarm, programEnd, alarmReason } : { macroAlarm, programEnd },
+						move && move.detail,
+						mainLine
 					);
 				}
 
@@ -470,14 +508,26 @@ function startExecutionTrace(document, options = {}) {
 					stopReason = "repeating";
 					break;
 				}
-				if (control.flowError || macroAlarm || programEnd) {
-					stopReason = control.flowError ? "error" : macroAlarm ? "terminal" : "complete";
+				if (move && move.ends) break;
+				if (control.flowError || (move && move.invalid) || macroAlarm || programEnd) {
+					stopReason = control.flowError || (move && move.invalid) ? "error" : macroAlarm ? "terminal" : "complete";
 					break;
 				}
 
-				arrivedByJump = control.nextLine !== undefined;
-				if (arrivedByJump) recordJump(jumps, lineNumber, control.nextLine);
-				lineNumber = control.nextLine === undefined ? lineNumber + 1 : control.nextLine;
+				arrivedByJump = nextLine !== undefined;
+				// Calls and returns are counted apart, in `calls`.
+				if (arrivedByJump && !(move && move.detail) && lineNumber < context.mainLineCount) recordJump(jumps, lineNumber, nextLine);
+				const following = arrivedByJump ? nextLine : lineNumber + 1;
+				if (move && move.program) program = move.program;
+				if (following < program.startLine || following > program.endLine) {
+					// The end of the program's text. A called one must return.
+					if (context.calls.length) {
+						addProblem(context, lineNumber, `${context.calls.at(-1).name} has no M99 to return with.`, "blockedCall");
+						stopReason = "error";
+					}
+					break;
+				}
+				lineNumber = following;
 			}
 		} catch (error) {
 			addProblem(context, lineNumber, `Trace error: ${error.message || String(error)}`);
@@ -496,8 +546,12 @@ function startExecutionTrace(document, options = {}) {
 			blockDelete,
 			steps,
 			stopReason,
-			stopLine: Math.min(lineNumber, lineCount - 1),
+			stopLine: Math.min(getMainLine(lineNumber, context), document.lineCount - 1),
 			jumps,
+			// The calls the run was in when it stopped, as lines of the document.
+			stopCallLines: context.calls.map(call => call.lineNumber).filter(line => line < document.lineCount),
+			calls: context.callCounts,
+			programFiles: context.programFinder.found,
 			status: stopReason === "complete" ? (context.assumptions.size ? "assumed" : "ready") : stopReason,
 			lineMacroHistories: context.lineMacroHistories,
 			...(traceOptions.includePlaybackData ? { initialMacroValues } : {}),
@@ -524,13 +578,14 @@ function recordJump(jumps, lineNumber, targetLine) {
 // many leading steps ran in plain source order. Immutable once the run ends.
 const PATH_VARIANTS = 8;
 
-function makeExecutionPath(macroDefaults) {
-	return { steps: [], variants: new Map(), straightSteps: 0, initialMacroValues: new Map(macroDefaults), index: undefined };
+function makeExecutionPath(macroDefaults, mainLineCount) {
+	return { mainLineCount, steps: [], variants: new Map(), straightSteps: 0, initialMacroValues: new Map(macroDefaults), index: undefined };
 }
 
 function recordPathStep(path, lineNumber, codeLine, effectiveCodeLine) {
 	let variant = 0;
-	if (effectiveCodeLine !== codeLine) {
+	// A line of another file keeps its text: the document hasn't got it.
+	if (effectiveCodeLine !== codeLine || lineNumber >= path.mainLineCount) {
 		let texts = path.variants.get(lineNumber);
 		if (!texts) path.variants.set(lineNumber, texts = [undefined]);
 		variant = texts.indexOf(effectiveCodeLine);
@@ -570,7 +625,7 @@ function getLineOccurrence(trace, lineNumber, occurrence = 0) {
 	return { step, occurrence: wanted, count: entry.count };
 }
 
-function recordExecutionEntry(sourceLine, codeLine, effectiveCodeLine, lineNumber, context, macroValuesBeforeLine, control, assignments, termination) {
+function recordExecutionEntry(sourceLine, codeLine, effectiveCodeLine, lineNumber, context, macroValuesBeforeLine, control, assignments, termination, call, mainLine) {
 	const values = {};
 	for (const macro of new Set([
 		...getExpressionMacroReferences(codeLine, context.macroValues, context.macroAliases),
@@ -585,7 +640,9 @@ function recordExecutionEntry(sourceLine, codeLine, effectiveCodeLine, lineNumbe
 	}
 	const entry = {
 		executionIndex: context.executionEntries.length,
-		lineNumber,
+		lineNumber: mainLine,
+		...(lineNumber >= context.mainLineCount ? { external: getExternalPlace(lineNumber, context) } : {}),
+		...(call ? { call } : {}),
 		sourceLine,
 		traceLine: renderTraceLine(sourceLine, context),
 		macroValues: values
@@ -884,13 +941,8 @@ function applyAssignments(codeLine, lineNumber, context) {
 }
 
 function getMaskedLines(document) {
-	const semicolonComments = getSemicolonMode(document) === "comment";
-	const lines = new Array(document.lineCount);
-	for (let lineNumber = 0; lineNumber < document.lineCount; lineNumber++) {
-		const masked = maskProtectedRanges(document.lineAt(lineNumber).text);
-		lines[lineNumber] = semicolonComments ? maskSemicolonComment(masked) : masked;
-	}
-	return lines;
+	const lines = Array.from({ length: document.lineCount }, (_, lineNumber) => document.lineAt(lineNumber).text);
+	return maskProgramLines(lines, getSemicolonMode(document) === "comment");
 }
 
 function findFirstExecutableGMLine(document, maskedLines = getMaskedLines(document)) {
@@ -1044,7 +1096,7 @@ function assumeUnknownMacros(expression, lineNumber, context) {
 		if (Number.isFinite(context.macroValues.get(macro)) || Number.isFinite(context.macroValues.get(resolved))) return;
 		setMacroValue(context.macroValues, macro, 0, context.macroAliases);
 		if (!context.assumptions.has(resolved)) context.assumptions.set(resolved, new Set());
-		context.assumptions.get(resolved).add(lineNumber);
+		context.assumptions.get(resolved).add(getMainLine(lineNumber, context));
 	});
 }
 
@@ -1264,7 +1316,8 @@ function readConditionalStatement(codeLine, keyword) {
 
 function findMatchingEnd(document, startLine, doNumber, maskedLines) {
 	let depth = 0;
-	for (let lineNumber = startLine + 1; lineNumber < document.lineCount; lineNumber++) {
+	const lineCount = maskedLines ? maskedLines.length : document.lineCount;
+	for (let lineNumber = startLine + 1; lineNumber < lineCount; lineNumber++) {
 		const line = maskedLines ? maskedLines[lineNumber] : maskProtectedRanges(document.lineAt(lineNumber).text);
 		const nested = findWhileStart(line);
 		const end = findLoopEnd(line);
@@ -1301,7 +1354,7 @@ function whileBodyCanExit(lineNumber, doNumber, context) {
 	for (let line = lineNumber + 1; !canExit && line < endLine; line++) {
 		const codeLine = context.maskedLines[line];
 		canExit = /GOTO/i.test(codeLine) || isMacroAlarmLine(codeLine) || isProgramEndLine(codeLine)
-			|| /(?:^|[^A-Za-z_#])M\s*0*99(?![.\d])/i.test(codeLine);
+			|| readCall(codeLine, context.callSettings) !== undefined;
 	}
 	context.whileBodyExits.set(lineNumber, canExit);
 	return canExit;
@@ -1311,9 +1364,10 @@ function findOpenLoop(loopStack, doNumber) {
 	return [...loopStack].reverse().find(loop => loop.doNumber === doNumber);
 }
 
-function buildLabelMap(document, maskedLines = getMaskedLines(document)) {
+// N labels of one program: a file can hold several, each with its own numbers.
+function buildLabelMap(maskedLines, program) {
 	const labels = new Map();
-	for (let lineNumber = 0; lineNumber < maskedLines.length; lineNumber++) {
+	for (let lineNumber = program.startLine; lineNumber <= program.endLine; lineNumber++) {
 		const match = maskedLines[lineNumber].match(/^\s*N(\d+)/i);
 		if (match && !labels.has(String(Number(match[1])))) {
 			labels.set(String(Number(match[1])), lineNumber);
@@ -1322,15 +1376,25 @@ function buildLabelMap(document, maskedLines = getMaskedLines(document)) {
 	return labels;
 }
 
-// The program's N labels, GOTOs, WHILE loops and end/alarm lines as written, read the way an
+// The N labels, GOTOs, WHILE loops, calls and end/alarm lines as written, read the way an
 // execution reads them. `labels` has every N line, repeated numbers included;
-// `gotos` give the line a fixed target resolves to (undefined when missing).
+// `gotos` give the line a fixed target resolves to (undefined when missing), and
+// `calls` the line a fixed call in this file goes to. `programs` are the file's
+// programs, from one O number to the next.
 function readProgramFlow(document) {
 	const blockDelete = getBlockDeleteEnabled(document);
 	const maskedLines = blockDelete ? getMaskedLines(document).map(maskDeletedBlock) : getMaskedLines(document);
-	const targets = buildLabelMap(document, maskedLines);
+	const callSettings = getCallSettings(document);
+	const programs = findPrograms(maskedLines);
+	const labelMaps = new Map();
+	const getTarget = (number, lineNumber) => {
+		const program = programs.findLast(item => item.startLine <= lineNumber);
+		if (!labelMaps.has(program)) labelMaps.set(program, buildLabelMap(maskedLines, program));
+		return labelMaps.get(program).get(String(Number(number)));
+	};
 	const labels = [];
 	const gotos = [];
+	const calls = [];
 	const loops = [];
 	const ends = [];
 	for (let lineNumber = 0; lineNumber < maskedLines.length; lineNumber++) {
@@ -1347,7 +1411,7 @@ function readProgramFlow(document) {
 				target: computed ? gotoTarget : String(Number(gotoTarget)),
 				computed,
 				condition: ifGoto && ifGoto.condition,
-				targetLine: computed ? undefined : targets.get(String(Number(gotoTarget)))
+				targetLine: computed ? undefined : getTarget(gotoTarget, lineNumber)
 			});
 		} else if (whileStart) {
 			loops.push({
@@ -1357,8 +1421,176 @@ function readProgramFlow(document) {
 				endLine: findMatchingEnd(document, lineNumber, whileStart.doNumber, maskedLines)
 			});
 		}
+		const call = readCall(codeLine, callSettings);
+		if (call && call.kind === "call") calls.push(readCallTarget(call, lineNumber));
 	}
-	return { codeLines: maskedLines, labels, gotos, loops, ends };
+	return { codeLines: maskedLines, labels, gotos, loops, calls, ends, programs };
+
+	function readCallTarget(call, lineNumber) {
+		const { program, sequence } = call;
+		const fixed = [program, sequence].every(text => text === undefined || /^\d+$/.test(text));
+		const { number } = splitLongNumber(fixed && program !== undefined ? Number(program) : 0, callSettings);
+		const called = program === undefined ? programs.findLast(item => item.startLine <= lineNumber) : programs.find(item => item.number === number);
+		return {
+			lineNumber,
+			text: [program === undefined ? "" : fixed ? `O${number}` : `O${program}`, sequence === undefined ? "" : `N${sequence}`].filter(Boolean).join(" "),
+			targetLine: !fixed || !called ? undefined : sequence === undefined ? program === undefined ? undefined : called.startLine : getTarget(sequence, called.startLine)
+		};
+	}
+}
+
+// The program a line is in.
+function getProgramAt(lineNumber, context) {
+	let low = 0;
+	let high = context.programs.length - 1;
+	while (low < high) {
+		const middle = (low + high + 1) >> 1;
+		if (context.programs[middle].startLine <= lineNumber) low = middle;
+		else high = middle - 1;
+	}
+	return context.programs[low];
+}
+
+// The document's own line: for a line of another file, the call it came from.
+function getMainLine(lineNumber, context) {
+	if (lineNumber < context.mainLineCount) return lineNumber;
+	return context.calls.findLast(call => call.lineNumber < context.mainLineCount)?.lineNumber ?? context.mainLineCount - 1;
+}
+
+function getOtherFile(lineNumber, context) {
+	return context.otherFiles.findLast(file => file.startLine <= lineNumber);
+}
+
+// Where a line of another file is: { name, uri, lineNumber }.
+function getExternalPlace(lineNumber, context) {
+	const { startLine, file } = getOtherFile(lineNumber, context);
+	return { name: file.name, uri: file.uri, lineNumber: lineNumber - startLine };
+}
+
+function readSourceLine(lineNumber, context) {
+	if (lineNumber < context.mainLineCount) return context.document.lineAt(lineNumber).text;
+	const { startLine, file } = getOtherFile(lineNumber, context);
+	return file.lines[lineNumber - startLine];
+}
+
+// Adds another file's lines after those the trace already has.
+function addProgramFile(file, context) {
+	const startLine = context.maskedLines.length;
+	const source = maskProgramLines(file.lines, context.semicolonComments);
+	const masked = getBlockDeleteEnabled(context.document) ? source.map(maskDeletedBlock) : source;
+	context.sourceMaskedLines = [...context.sourceMaskedLines, ...source];
+	context.maskedLines = [...context.maskedLines, ...masked];
+	context.otherFiles.push({ startLine, file });
+	for (const program of findPrograms(masked)) {
+		context.programs.push({ ...program, startLine: program.startLine + startLine, endLine: program.endLine + startLine, file });
+	}
+	const { blocks, elses } = buildConditionalStructures(undefined, masked);
+	const move = structure => ({ startLine: structure.startLine + startLine, elseLine: structure.elseLine === undefined ? undefined : structure.elseLine + startLine, endLine: structure.endLine + startLine });
+	for (const [line, structure] of blocks) context.conditionalStructures.blocks.set(line + startLine, move(structure));
+	for (const [line, structure] of elses) context.conditionalStructures.elses.set(line + startLine, move(structure));
+}
+
+// Programs in this file come first, then those already read, then the folder.
+function findCalledProgram(number, context) {
+	const known = context.programs.find(program => program.number === number);
+	if (known) return known;
+	const file = context.programFinder.find(number);
+	if (!file) return undefined;
+	const added = context.otherFiles.find(other => other.file === file);
+	if (!added) addProgramFile(file, context);
+	// A file named for the program need not have its O number inside.
+	const programs = context.programs.filter(program => program.file === file);
+	return programs.find(program => program.number === number) || programs[0];
+}
+
+function findLabel(number, program, context) {
+	if (!program.labels) program.labels = buildLabelMap(context.maskedLines, program);
+	return program.labels.get(String(Number(number)));
+}
+
+// A P, L, H or Q value: a whole number, or undefined.
+function readCallNumber(text, lineNumber, context) {
+	if (/^\d+$/.test(text)) return Number(text);
+	assumeUnknownMacros(text, lineNumber, context);
+	const value = evaluateNumericExpression(text, context.macroValues, context.macroAliases);
+	return Number.isSafeInteger(value) && value >= 0 ? value : undefined;
+}
+
+// M98: { nextLine, detail }, {} when L0 skips it, or { invalid } with a problem.
+function callSubprogram(call, lineNumber, program, context) {
+	const blocked = message => {
+		addProblem(context, lineNumber, message, "blockedCall");
+		return { invalid: true };
+	};
+	const values = {};
+	for (const [key, letter] of [["program", "P"], ["sequence", "N number"], ["repeats", "L"]]) {
+		if (call[key] === undefined) continue;
+		values[key] = readCallNumber(call[key], lineNumber, context);
+		if (values[key] === undefined) return blocked(`This call's ${letter} (${call[key]}) must be a whole number.`);
+	}
+	if (values.program === undefined && values.sequence === undefined) return blocked("This call has no program (P) or N number (H or Q) that KAIJU can follow.");
+
+	const long = values.program === undefined || call.repeats !== undefined ? { number: values.program } : splitLongNumber(values.program, context.callSettings);
+	const repeats = values.repeats ?? long.repeats ?? 1;
+	const called = long.number === undefined ? program : findCalledProgram(long.number, context);
+	if (!called) {
+		const hint = values.program >= 10000 && context.callSettings.longNumbers === "program"
+			? ` If this machine reads it as O${values.program % 10000}, ${Math.floor(values.program / 10000)} times, change Subprogram numbers on its machine page.` : "";
+		return blocked(`Could not find program O${long.number} in this file or its folder.${hint}`);
+	}
+	const startLine = values.sequence === undefined ? called.startLine : findLabel(values.sequence, called, context);
+	if (startLine === undefined) return blocked(`Could not find N${values.sequence}${long.number === undefined ? "" : ` in O${long.number}`}.`);
+	if (repeats === 0) return {};
+	if (context.calls.length >= MAX_CALL_DEPTH) return blocked(`Calls are nested more than ${MAX_CALL_DEPTH} deep.`);
+
+	const name = [long.number === undefined ? "" : `O${long.number}`, values.sequence === undefined ? "" : `N${values.sequence}`].filter(Boolean).join(" ");
+	context.calls.push({
+		name, lineNumber, startLine, repeats, pass: 1,
+		target: startLine < context.mainLineCount ? startLine : `${name} (${called.file.name})`,
+		loopStack: context.loopStack, conditionalStack: context.conditionalStack
+	});
+	countCall(context);
+	// Loops and branches open in the caller are its own.
+	context.loopStack = [];
+	context.conditionalStack = [];
+	return { nextLine: startLine, program: called, detail: { kind: "call", name, repeats } };
+}
+
+// Each pass of a call made in the document: a Map of call line to a Map of target
+// line, or a name for one in another file, to count.
+function countCall(context) {
+	const { lineNumber, target } = context.calls.at(-1);
+	if (lineNumber >= context.mainLineCount) return;
+	let targets = context.callCounts.get(lineNumber);
+	if (!targets) context.callCounts.set(lineNumber, targets = new Map());
+	targets.set(target, (targets.get(target) || 0) + 1);
+}
+
+// M99: back to the caller, or round again while passes are left. In the main
+// program it goes back to the start, so one run ends there.
+function returnFromSubprogram(call, lineNumber, program, context) {
+	const frame = context.calls.at(-1);
+	if (frame && frame.pass < frame.repeats) {
+		frame.pass++;
+		countCall(context);
+		context.loopStack = [];
+		context.conditionalStack = [];
+		return { nextLine: frame.startLine, program: getProgramAt(frame.startLine, context), detail: { kind: "repeat", name: frame.name, pass: frame.pass, repeats: frame.repeats } };
+	}
+	const target = call.sequence === undefined ? undefined : readCallNumber(call.sequence, lineNumber, context);
+	const destination = frame ? getProgramAt(frame.lineNumber, context) : program;
+	const targetLine = target === undefined ? undefined : findLabel(target, destination, context);
+	if (call.sequence !== undefined && targetLine === undefined) {
+		addProblem(context, lineNumber, target === undefined
+			? `This M99's P (${call.sequence}) must be a whole number.`
+			: `M99 P${target}: could not find N${target}${frame ? " in the calling program" : ""}.`, "blockedCall");
+		return { invalid: true };
+	}
+	if (!frame) return targetLine === undefined ? { ends: true } : { nextLine: targetLine };
+	context.calls.pop();
+	context.loopStack = frame.loopStack;
+	context.conditionalStack = frame.conditionalStack;
+	return { nextLine: targetLine ?? frame.lineNumber + 1, program: destination, detail: { kind: "return", name: frame.name } };
 }
 
 function resolveGoto(target, lineNumber, context) {
@@ -1382,7 +1614,7 @@ function resolveGoto(target, lineNumber, context) {
 }
 
 function resolveTargetLabel(target, lineNumber, context) {
-	const targetLine = context.labels.get(String(Number(target)));
+	const targetLine = findLabel(target, getProgramAt(lineNumber, context), context);
 	if (targetLine === undefined) {
 		addProblem(context, lineNumber, `Could not find target N${target}.`, "blockedGoto");
 	}
@@ -1428,7 +1660,7 @@ function makeExecutionStateKey(context) {
 	if (names.length !== macroValues.size || !names.every(name => macroValues.has(name))) {
 		names = context.stateKeyNames = [...macroValues.keys()].sort();
 	}
-	let key = "";
+	let key = context.calls.map(call => `${call.lineNumber}:${call.pass}/`).join("");
 	for (const name of names) {
 		const value = macroValues.get(name);
 		if (Number.isFinite(value)) key += `${name}=${value}|`;
@@ -1454,8 +1686,14 @@ function attachTraceOutputLines(trace, decompositionLines) {
 	return trace;
 }
 
-// A "blockedGoto" problem is the taken GOTO that stopped the run.
+// A "blockedGoto" or "blockedCall" problem is the jump that stopped the run. One
+// in another file is reported on the call that led there.
 function addProblem(context, lineNumber, message, kind) {
+	if (lineNumber >= context.mainLineCount) {
+		const place = getExternalPlace(lineNumber, context);
+		message = `${place.name}, line ${place.lineNumber + 1}: ${message}`;
+		lineNumber = getMainLine(lineNumber, context);
+	}
 	const entry = { lineNumber: Math.max(0, lineNumber), message, ...(kind ? { kind } : {}) };
 	if (!context.problems.some(problem => problem.lineNumber === entry.lineNumber && problem.message === entry.message)) context.problems.push(entry);
 }

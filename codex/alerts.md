@@ -51,8 +51,7 @@ FANUC control alarms), and Chronoblade can't time it. Only the first such move
 is marked. Canned cycles count as feed moves, and `F0` gets its own message.
 
 The check follows the program as it runs: jumps, loops, the `IF` branch taken,
-and the end at `M30`. Lines that don't run aren't checked, and an `F` inside an
-`M98` subprogram isn't seen.
+subprogram calls and the end at `M30`. Lines that don't run aren't checked.
 
 An `F` that KAIJU can't work out, such as `F#1` set by a calling program,
 counts as a feed. A subprogram that ends in `M99` without `M30` is skipped,
@@ -75,7 +74,7 @@ selects another station, using Z before that block moves. `T0` and offset
 changes such as `T0100` aren't tool changes.
 
 Nothing is reported when KAIJU can't tell where Z is: before the first Z move,
-after a call (`M98`, `G65`) or `G30`, or at `G28`/`G53` when the work offset has
+after a `G65` call or `G30`, or at `G28`/`G53` when the work offset has
 no Z on the machine page. Once the program moves Z again, checking resumes.
 
 Switch it from the right-click menu, **KAIJU Quick Toggles > Tool Change Z
@@ -230,6 +229,15 @@ A `GOTO` taken to a missing N number stops Trace, so Vision and Chronoblade fall
 back to the program as written. Computed targets such as `GOTO[#1*100]` are
 checked when Trace reaches them. If the target depends on a macro the program
 doesn't set, KAIJU uses 0 and shows a warning instead of an error.
+
+In a file with several programs, each `O` number has its own N numbers, so a
+`GOTO` can't reach into another program and they can repeat N numbers.
+
+### Blocked call
+
+An `M98` whose program or N number can't be found stops Trace in the same way. A
+call that is never reached isn't flagged. [Subprograms](subprograms.md) says where
+KAIJU looks for a program.
 
 ### Duplicate N sequence number
 

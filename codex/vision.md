@@ -150,6 +150,7 @@ Outside playback, event markers use these colours:
 | Red `#ff2b2b` | Spindle speed change. |
 | Green `#1f7a3a` | Compensation on, such as `G41` or `G43`. |
 | Purple `#8e44ad` | Compensation off, such as `G40` or `G49`. |
+| Teal `#2ec4b6` ▼ ▲ | Where the path enters (▼ above the point) and leaves (▲ below it) a [subprogram](subprograms.md). |
 
 During playback, the moving dot marks the **current execution event**. It
 stays at the last resolved tool position when the event has no motion:

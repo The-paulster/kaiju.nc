@@ -58,6 +58,9 @@ const GENERIC_MACHINE_PROFILE = Object.freeze({
 	peckClearance: 1, chipBreakRetract: 0.5,
 	// The lowest work Z (program units) for a tool change; null is not set.
 	toolChangeZ: null,
+	// M98 P31000: program O31000, or (older FANUC) O1000 three times. And
+	// whether M97 P calls an N number in the same program (Haas).
+	subprogramNumbers: "program", m97LocalCall: false,
 	// What ";" means mid-line: the end of a block (FANUC, Haas) or the start
 	// of a comment (LinuxCNC, Mach).
 	semicolonMode: "endOfBlock",
@@ -92,6 +95,7 @@ function normalizeMachineProfiles(value, { validateGCodeProfiles = true } = {}) 
 		if (typeof raw.cAxisResetOnDisable !== "boolean") throw new Error("C-axis reset must be enabled or disabled.");
 		if (raw.requiresSemicolons !== undefined && typeof raw.requiresSemicolons !== "boolean") throw new Error("Requires semicolons must be enabled or disabled.");
 		if (raw.requiresPercentDelimiters !== undefined && typeof raw.requiresPercentDelimiters !== "boolean") throw new Error("Requires % delimiters must be enabled or disabled.");
+		if (raw.m97LocalCall !== undefined && typeof raw.m97LocalCall !== "boolean") throw new Error("M97 calls must be enabled or disabled.");
 		const customTimes = {};
 		if (raw.customTimes !== undefined && (!raw.customTimes || typeof raw.customTimes !== "object" || Array.isArray(raw.customTimes))) throw new Error("Custom timings must map M codes to seconds.");
 		for (const [code, seconds] of Object.entries(raw.customTimes || {})) {
@@ -104,7 +108,7 @@ function normalizeMachineProfiles(value, { validateGCodeProfiles = true } = {}) 
 		const profile = { id, label, description: String(raw.description || "").slice(0, 240),
 			machineMode: raw.machineMode, gCodeDialectId: raw.gCodeDialectId,
 			cAxisCoordinates: raw.cAxisCoordinates, cAxisResetOnDisable: raw.cAxisResetOnDisable,
-			requiresSemicolons: raw.requiresSemicolons === true, requiresPercentDelimiters: raw.requiresPercentDelimiters === true, customTimes };
+			requiresSemicolons: raw.requiresSemicolons === true, requiresPercentDelimiters: raw.requiresPercentDelimiters === true, m97LocalCall: raw.m97LocalCall === true, customTimes };
 		// A missing built-in set is reported above on save, and as "machine
 		// unavailable" when read: its codes are never guessed.
 		if (raw.bindings !== undefined && raw.bindings !== null) {
@@ -122,7 +126,7 @@ function normalizeMachineProfiles(value, { validateGCodeProfiles = true } = {}) 
 			rotaryFeedRule: ["degrees", "scaledDegrees", "physical", "linearOnly"], cssSurfaceSpeedUnit: ["mPerMin", "sfm"],
 			startupFeedMode: ["machine", "perMinute", "perRev"], startupPlane: ["xy", "xz", "yz"],
 			startupDistanceMode: ["absolute", "incremental"], startupSpindleMode: ["fixed", "css"],
-			semicolonMode: ["endOfBlock", "comment"], rapidRateUnits: ["program", "mm", "inch"]
+			semicolonMode: ["endOfBlock", "comment"], subprogramNumbers: ["program", "repeatsFirst"], rapidRateUnits: ["program", "mm", "inch"]
 		};
 		for (const [key, values] of Object.entries(choices)) {
 			profile[key] = raw[key] === undefined ? GENERIC_MACHINE_PROFILE[key] : raw[key];

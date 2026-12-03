@@ -14,6 +14,7 @@
     "control": "Haas Next Generation Control",
     "machineMode": "mill",
     "gCodeDialectId": "fanucIso",
+    "m97LocalCall": true,
     "description": "Haas VF/UMC mills: G77 is back boring (FANUC G87) and G88 isn't used. Haas's variable-peck I/J/K words on G73/G83 aren't simulated yet.",
     "source": "Haas mill G-codes (official)",
     "bindings": {

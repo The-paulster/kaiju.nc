@@ -87,7 +87,7 @@ const GUIDE = {
 	},
 	"kaijuNC.alerts.notSimulated.enabled": {
 		title: "Recognised but not simulated", core: true,
-		summary: "A gentle note on blocks KAIJU knows but doesn't draw or time yet, such as lathe G71/G76 cycles, G68 rotation, M98 calls or a ,R/,C corner that can't be applied, so a Vision path or Chronoblade time is never mistaken for complete.",
+		summary: "A gentle note on blocks KAIJU knows but doesn't draw or time yet, such as lathe G71/G76 cycles, G68 rotation, G65 calls or a ,R/,C corner that can't be applied, so a Vision path or Chronoblade time is never mistaken for complete.",
 		example: "G71 P10 Q20 U0.5 W0.1 F0.25   →  ⓘ recognised, but not simulated yet."
 	},
 	"kaijuNC.alerts.unboundGCodes.enabled": {
@@ -112,7 +112,7 @@ const GUIDE = {
 	"kaijuNC.alerts.multipleCommentParenthesisWarnings.enabled": { title: "Nested comment brackets", summary: "Flags a ( inside a comment, which some controls treat as the end of the comment." },
 	"kaijuNC.alerts.mixedAliasMode.enabled": { title: "Mixed named and numbered macros", summary: "Warns when a file mixes Alias names (#DEPTH) with the numbered macros they stand for (#100)." },
 	"kaijuNC.alerts.undefinedAliases.enabled": { title: "Unknown macro names", summary: "Warns about a #NAME that no Alias comment defines. Checked a moment after you stop typing, so half-typed names don't flash." },
-	"kaijuNC.syntax.unresolvedGotos.enabled": { title: "GOTO targets that don't exist", core: true, summary: "Flags a GOTO whose N number isn't in the file, including a computed one such as GOTO[#1*100] when Trace reaches it. A blocked GOTO stops Trace.", example: "IF [#1 LT 0] GOTO999   →  GOTO target \"999\" has no matching N label." },
+	"kaijuNC.syntax.unresolvedGotos.enabled": { title: "GOTO and M98 targets that don't exist", core: true, summary: "Flags a GOTO whose N number isn't in the file, including a computed one such as GOTO[#1*100] when Trace reaches it. Also flags an M98 call Trace reaches whose program or N number can't be found. Both stop Trace.", example: "IF [#1 LT 0] GOTO999   →  GOTO target \"999\" has no matching N label." },
 	"kaijuNC.format.decimalPlaces": {
 		title: "Decimal places", core: true,
 		summary: "How many decimal places Format Document writes for axis, arc and feed values. Values that already have more places are never rounded away.",

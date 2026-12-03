@@ -56,6 +56,7 @@ function renderNMapHtml(nonce = makeWebviewNonce()) {
 			if (row.computed) return ["→ " + (row.names.join(", ") || "?"), (row.condition ? "if " + row.condition + ", " : "") + "from GOTO " + row.computed];
 			return ["→ " + row.target + (row.missing ? " doesn't exist" : ""), row.condition ? "if " + row.condition : "always"];
 		}
+		if (row.kind === "call") return ["⇄ " + (row.names.join(", ") || row.target), "call"];
 		if (row.kind === "while") return ["↻ WHILE", row.condition];
 		return [row.kind === "end" ? "↩ " + row.text : "⤵ " + row.text, ""];
 	}
@@ -63,7 +64,7 @@ function renderNMapHtml(nonce = makeWebviewNonce()) {
 	function makeRow(row, map) {
 		const node = element("div", "row"), [title, why] = rowText(row);
 		node.append(element("span", row.missing ? "missing" : "", title), element("span", "why", why));
-		const count = !map.traced ? "" : row.kind === "while" ? number(row.count, row.open) + (row.count === 1 ? " pass" : " passes") : row.count ? times(row.count, row.open) : map.cutShort ? "not reached or taken" : "not taken";
+		const count = !map.traced ? "" : row.kind === "while" ? number(row.count, row.open) + (row.count === 1 ? " pass" : " passes") : row.count ? times(row.count, row.open) : map.cutShort ? "not reached or taken" : row.kind === "call" ? "not run" : "not taken";
 		node.append(element("span", "times", count));
 		activate(node, row.line, title);
 		return node;
