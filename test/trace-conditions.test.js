@@ -78,7 +78,7 @@ test("a value that can't be evaluated leaves the macro empty instead of zero", a
 
 test("#0 is empty, reads as zero, and is never an assumed input", () => {
 	const { trace, values } = run("#1=5\n#1=#0\n#3=#1+2\nIF [#4 EQ #0] THEN #5=1\nM30");
-	assert.equal(values["#1"], 0);
+	assert.equal(values["#1"], null);
 	assert.equal(values["#3"], 2);
 	assert.equal(values["#5"], 1);
 	assert.ok(!trace.assumptions.has("#0"));

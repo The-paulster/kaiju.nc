@@ -93,7 +93,7 @@ const G_CODE_OPERATION_DEFINITIONS = Object.freeze({
 	[G_CODE_OPERATIONS.POLAR_COORDINATES_ON]: operationDefinition({ label: "Polar coordinates on", nonMotion: true, transform: "polarCoordinates", transformOn: true, support: "Recognised" }),
 	[G_CODE_OPERATIONS.POLAR_COORDINATES_OFF]: operationDefinition({ label: "Polar coordinates off", nonMotion: true, transform: "polarCoordinates", transformOn: false, support: "Recognised" }),
 	[G_CODE_OPERATIONS.SUBPROGRAM_CALL]: operationDefinition({ wordLetter: "M", label: "Subprogram call", nonMotion: true, notSimulated: "call", support: "Followed in Trace" }),
-	[G_CODE_OPERATIONS.MACRO_CALL]: operationDefinition({ label: "Macro call", nonMotion: true, notSimulated: "call", support: "Recognised" }),
+	[G_CODE_OPERATIONS.MACRO_CALL]: operationDefinition({ label: "Macro call", nonMotion: true, notSimulated: "call", support: "Followed in Trace" }),
 	[G_CODE_OPERATIONS.COORDINATE_SETTING]: operationDefinition({ label: "Coordinate setting" }),
 	[G_CODE_OPERATIONS.WORK_COORDINATE_1]: operationDefinition({ statusGroup: "coordinateSystem", label: "Work coordinate system 1", coordinateSystem: "G54" }),
 	[G_CODE_OPERATIONS.WORK_COORDINATE_2]: operationDefinition({ statusGroup: "coordinateSystem", label: "Work coordinate system 2", coordinateSystem: "G55" }),

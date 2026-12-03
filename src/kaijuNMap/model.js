@@ -26,7 +26,8 @@ function buildNMap(document, trace) {
 		addLoopRow(loop, blockAt, jumps, runsOf);
 		if (loop.endLine !== undefined) loopEnds.set(loop.endLine, loop);
 	}
-	for (const call of flow.calls) addCallRow(call, blockAt, calls);
+	const skipped = new Set((trace ? trace.problems : []).filter(problem => problem.kind === "skippedCall").map(problem => problem.lineNumber));
+	for (const call of flow.calls) addCallRow(call, blockAt, calls, skipped);
 	addOtherJumpRows(document, flow, loopEnds, blockAt, jumps);
 
 	blocks.forEach((block, index) => {
@@ -92,7 +93,7 @@ function addGotoRow(goto, blockAt, jumps) {
 }
 
 // A subprogram call; the way back isn't drawn. One in another file has no arrow.
-function addCallRow(call, blockAt, calls) {
+function addCallRow(call, blockAt, calls, skipped) {
 	const block = blockAt(call.lineNumber);
 	if (!block) return;
 	const taken = calls.get(call.lineNumber) || new Map();
@@ -103,6 +104,7 @@ function addCallRow(call, blockAt, calls) {
 		target: call.text,
 		names: [...taken.keys()].map(target => Number.isInteger(target) ? blockAt(target)?.name : target).filter(Boolean),
 		count: sum(taken.values()),
+		skipped: skipped.has(call.lineNumber),
 		edges: [...lines].filter(line => blockAt(line)).map(line => ({ to: blockAt(line).id, count: taken.get(line) || 0 }))
 	});
 }
@@ -175,7 +177,7 @@ function markOpenCounts(blocks, jumps, stopLines) {
 }
 
 function getStopMessage(trace) {
-	const problem = trace.problems.find(item => item.lineNumber === trace.stopLine) || trace.problems[trace.problems.length - 1];
+	const problem = trace.problems.findLast(item => item.lineNumber === trace.stopLine) || trace.problems[trace.problems.length - 1];
 	return problem ? problem.message : "Trace stopped here.";
 }
 

@@ -2,6 +2,7 @@
 const { getCommentRanges, getAngleBracketRanges, isInsideRange } = require("./MetaTextRanges");
 const { buildAliasEntries, buildInitialMacroDefaults } = require("./MetaMacroEngine");
 const { getSettingDefault } = require("./MetaSettingDefaults");
+const { getCallSettings, readCall, findPrograms, maskProgramLines } = require("./MetaSubprograms");
 
 const DEFAULT_IGNORED_MACROS = getSettingDefault("kaijuNC.orphanKiller.ignoredMacros");
 
@@ -11,6 +12,7 @@ function inspectOrphanMacros(document, options = {}) {
 	const macroAliases = buildMacroAliasMap(document);
 	// A header default says the program will have a value in the macro.
 	const headerDefaults = buildInitialMacroDefaults(document);
+	const callArguments = findCallArguments(document);
 	const ignoredMacros = options.ignoredMacros === undefined
 		? DEFAULT_IGNORED_MACROS
 		: options.ignoredMacros;
@@ -43,7 +45,8 @@ function inspectOrphanMacros(document, options = {}) {
 
 	return {
 		undefinedUses: [...references.keys()]
-			.filter(macro => !definitions.has(macro) && !macroAliases.has(macro) && !headerDefaults.has(macro))
+			// #0 is always empty; nothing sets it.
+			.filter(macro => macro !== "#0" && !definitions.has(macro) && !macroAliases.has(macro) && !headerDefaults.has(macro) && !callArguments.has(macro))
 			.sort(compareMacroNames)
 			.map(macro => makeResultItem(macro, references.get(macro), macroAliases)),
 		unusedDefinitions: [...definitions.keys()]
@@ -51,6 +54,21 @@ function inspectOrphanMacros(document, options = {}) {
 			.sort(compareMacroNames)
 			.map(macro => makeResultItem(macro, definitions.get(macro), macroAliases))
 	};
+}
+
+// Local macros that macro calls (G65) to programs in this file give a value.
+function findCallArguments(document) {
+	const found = new Set();
+	const lines = Array.from({ length: document.lineCount }, (_, lineNumber) => document.lineAt(lineNumber).text);
+	if (!lines.some(line => /G.*P\s*\d/i.test(line))) return found;
+	const masked = maskProgramLines(lines, false);
+	const settings = getCallSettings(document);
+	const programs = new Set(findPrograms(masked).map(program => program.number));
+	for (const line of masked) {
+		const call = readCall(line, settings);
+		if (call && call.args && programs.has(Number(call.program))) for (const [macro] of call.args) found.add(macro);
+	}
+	return found;
 }
 
 function buildMacroAliasMap(document) {

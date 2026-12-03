@@ -73,8 +73,16 @@ document doesn't have. A call that can't be followed (missing program or N
 label, a number that isn't whole, more than 10 deep, no `M99`) stops the trace with
 a problem of kind `blockedCall`. `M99` in the main program ends the run; the
 main program ends at the next O number. A passive or detailed result is kept
-only while the files it looked up are unchanged. The machine's call code,
+only while the files it looked up are unchanged. The machine's call codes,
 `subprogramNumbers` and `m97LocalCall` are part of the run signature.
+
+A macro call (G65) works the same way with local macros of its own: the frame keeps
+the caller's #1-#33 (part of the state key), and the change is applied after the
+calling block is recorded, so that block shows the caller's values. The path keeps
+it by step (`localChanges`) and observers get it with the next line. One whose
+program isn't found is skipped: a `skippedCall` problem, and the block keeps its
+text. Only EQ and NE tell an empty macro from zero; one assumed zero
+(`assumedMacros`) matches both.
 
 Structured conditional syntax is interpreted whenever it appears in a program;
 it is not enabled or disabled by the active machine profile. Trace pairs nested

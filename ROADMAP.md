@@ -55,14 +55,17 @@ Stages are in intended order. Sizes: **S** small, **M** medium, **L** large.
 
 ## 5. Subprograms and macro calls
 
-`G65` is recognised but not simulated today, so Trace, Vision and Chronoblade are
-incomplete for programs that use it.
-
 - [x] `M98` (L): N blocks in the same program, then programs in the current file,
   then files in the same folder by O-number
 - [ ] Check `M98 Q` and older FANUC `P31000` numbers in a FANUC manual (S)
-- [ ] `G65` with local scope for `#1`–`#33` (M). A missing program is skipped with
+- [x] `G65` with local scope for `#1`–`#33` (M). A missing program is skipped with
   a warning.
+- [ ] Check in a FANUC manual whether each `G65 L` pass starts with the same
+  arguments (S)
+- [ ] `G66`/`G67` modal macro calls (M). Today a `G66` block's words are drawn as a
+  move.
+- [ ] System variables in macro programs (M): modal codes (`#4001`…) and positions
+  (`#5001`…), read as zero today
 - [ ] Ctrl+click a call to open its subprogram (S)
 - [x] Show calls in the N map (S)
 

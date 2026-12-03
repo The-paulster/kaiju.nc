@@ -101,7 +101,19 @@ bit by bit on whole numbers.
 | `FUP` | Rounds away from zero: `FUP[1.2]` is 2, `FUP[-1.2]` is -2 |
 | `ROUND` | Nearest whole number, halves away from zero: `ROUND[-1.5]` is -2 |
 
-`#0` is always empty and reads as zero; `#100=#0` empties `#100`.
+`#0` is always empty, and `#100=#0` empties `#100`. An empty macro reads as zero
+in arithmetic, but it isn't zero:
+
+| | Empty | Zero |
+| --- | --- | --- |
+| `IF[#100 EQ #0]` | True | False |
+| `IF[#100 EQ 0]` | False | True |
+| `IF[#100 GE 0]`, `IF[#100 LE 0]` | True | True |
+| `X#100` | Ignored: no X in this block | X0 |
+
+A macro your program never sets could be empty or zero on the machine. KAIJU reads
+it as zero, marks the assumption, and lets it match both `#0` and `0`. Arguments
+left out of a [G65 call](subprograms.md#macro-calls-g65) are always empty.
 
 **Values KAIJU can't evaluate are never replaced with zero.** The macro is
 left without a value and the reason is listed under Trace problems. Any later

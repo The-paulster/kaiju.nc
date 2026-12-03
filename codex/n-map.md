@@ -24,7 +24,7 @@ The map updates when you edit the program.
 | A block | From one N code to the next, with its comment, tool and lines. Its edge has the tool's colour. |
 | `ran 12×` | How often its N line ran. If it's in a nested loop, point at the count to see how many that is each time. |
 | `→ N400 always 3×` | A `GOTO`, its condition, and how often it was taken. |
-| `⇄ O1000 call 2×` | An `M98` call, and how often the subprogram ran. |
+| `⇄ O1000 call 2×` | An `M98` or `G65` call, and how often the subprogram ran. |
 | `↻ WHILE #1 LT 5 5 passes` | A `WHILE` loop and how often its body ran. |
 | Grey arrow | The program ran straight on into the next block. |
 | Blue arrow | A jump forward. |
@@ -49,4 +49,5 @@ shows where it went in this run.
 - In a program that numbers every line, N numbers that aren't jumped to,
   commented or a tool change are left out.
 - The way back from a [subprogram](subprograms.md) isn't drawn, and a program in
-  another file has no block. `G65` calls aren't followed yet.
+  another file has no block. A `G65` call to a program KAIJU can't find says
+  *skipped, not found*.

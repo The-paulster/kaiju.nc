@@ -639,6 +639,7 @@ function getMacroValue(macro, macroValues, macroAliases) {
 	if (normalizedMacro === "#0") return 0;
 	const directValue = macroValues.get(normalizedMacro);
 
+	if (directValue === null) return 0;
 	if (Number.isFinite(directValue)) {
 		return directValue;
 	}
@@ -651,16 +652,20 @@ function getMacroValue(macro, macroValues, macroAliases) {
 
 	const resolvedValue = macroValues.get(resolvedMacro);
 
+	if (resolvedValue === null) return 0;
 	return Number.isFinite(resolvedValue) ? resolvedValue : NaN;
 }
 
+// A null value is an empty (vacant) macro: one the program emptied, or an
+// argument a macro call left out. It reads as zero. A macro with no entry is
+// unknown instead.
 function setMacroValue(macroValues, macro, value, macroAliases) {
 	const normalizedMacro = String(macro).startsWith("#[")
 		? resolveMacroReference(macro, macroValues, macroAliases) : normalizeMacro(macro);
 	if (!normalizedMacro) return;
 	const resolvedMacro = resolveMacroAlias(normalizedMacro, macroAliases);
 
-	if (Number.isFinite(value)) {
+	if (value === null || Number.isFinite(value)) {
 		macroValues.set(normalizedMacro, value);
 		macroValues.set(resolvedMacro, value);
 		return;
@@ -668,6 +673,41 @@ function setMacroValue(macroValues, macro, value, macroAliases) {
 
 	macroValues.delete(normalizedMacro);
 	macroValues.delete(resolvedMacro);
+}
+
+// Whether the text is one macro, with or without brackets, that is empty.
+// Arithmetic on an empty macro gives a number, so #1+0 isn't empty.
+function isVacantMacro(text, macroValues, macroAliases = new Map()) {
+	let trimmed = String(text).trim();
+	while (trimmed.startsWith("[") && trimmed.endsWith("]")) trimmed = trimmed.slice(1, -1).trim();
+	if (trimmed[0] !== "#") return false;
+	const macro = resolveMacroReference(trimmed, macroValues, macroAliases);
+	return macro !== undefined && (macro === "#0" || macroValues.get(macro) === null);
+}
+
+// The value an assignment gives: null when it empties the macro.
+function evaluateAssignedValue(expression, macroValues, macroAliases) {
+	return isVacantMacro(expression, macroValues, macroAliases) ? null : evaluateNumericExpression(expression, macroValues, macroAliases);
+}
+
+const LOCAL_MACRO_COUNT = 33;
+const LOCAL_MACRO = /^#(?:[1-9]|[12]\d|3[0-3])$/;
+
+function isLocalMacro(macro) {
+	return LOCAL_MACRO.test(macro);
+}
+
+// #1-#33, which each macro call (G65) has its own set of.
+function getLocalMacros(macroValues) {
+	return new Map([...macroValues].filter(([macro]) => isLocalMacro(macro)));
+}
+
+// Changes to another set of local macros. `empty` makes the others empty, as they
+// are in a called macro program, instead of unknown.
+function replaceLocalMacros(macroValues, locals, empty, macroAliases) {
+	for (const macro of [...macroValues.keys()]) if (isLocalMacro(resolveMacroAlias(macro, macroAliases))) macroValues.delete(macro);
+	if (empty) for (let number = 1; number <= LOCAL_MACRO_COUNT; number++) macroValues.set(`#${number}`, null);
+	for (const [macro, value] of locals) setMacroValue(macroValues, macro, value, macroAliases);
 }
 
 function resolveMacroAlias(macro, macroAliases) {
@@ -695,6 +735,11 @@ function escapeRegex(text) {
 }
 
 module.exports = {
+	isVacantMacro,
+	evaluateAssignedValue,
+	isLocalMacro,
+	getLocalMacros,
+	replaceLocalMacros,
 	memoizeByText,
 	getDirectMacroReads,
 	MACRO_REGEX,

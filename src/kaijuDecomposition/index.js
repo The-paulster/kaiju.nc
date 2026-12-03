@@ -15,6 +15,7 @@ const {
 	buildMacroAliasMap,
 	buildInitialMacroDefaults,
 	evaluateNumericExpression,
+	isVacantMacro,
 	normalizeMacro,
 	resolveMacroAlias
 } = require("../MetaMacroEngine");
@@ -207,15 +208,17 @@ async function buildResolvedDecompositionTrace(document, runtimeOptions, traceIn
 		});
 		const unknowns = [...trace.assumptions.entries()].filter(([macro]) => !Object.prototype.hasOwnProperty.call(traceInputs, macro));
 		if (!unknowns.length) return trace;
+		if (runtimeOptions.promptForUnknownMacros === false) {
+			// The run already read them as zero.
+			for (const [macro, lines] of unknowns) {
+				context.manualInputs.set(macro, 0);
+				addWarning(context, Math.min(...lines), `Assumed 0 for ${formatMacroPromptTarget(macro, macro, context)} while building trace line data.`);
+			}
+			return trace;
+		}
 
 		for (const [macro, lines] of unknowns) {
 			const lineNumber = Math.min(...lines);
-			if (runtimeOptions.promptForUnknownMacros === false) {
-				traceInputs[macro] = 0;
-				context.manualInputs.set(macro, 0);
-				addWarning(context, lineNumber, `Assumed 0 for ${formatMacroPromptTarget(macro, macro, context)} while building trace line data.`);
-				continue;
-			}
 			const entered = await vscode.window.showInputBox({
 				title: "KAIJU Decomposition",
 				prompt: `Line ${lineNumber + 1}: enter a numeric value for ${formatMacroPromptTarget(macro, macro, context)}`,
@@ -231,7 +234,7 @@ async function buildResolvedDecompositionTrace(document, runtimeOptions, traceIn
 }
 
 function makeCallComment(call, lineNumber) {
-	if (!call) return undefined;
+	if (!call || call.kind === "skipped") return undefined;
 	if (call.kind === "return") return makeFlowComment(lineNumber, `Return from ${call.name}`);
 	return makeFlowComment(lineNumber, `Run ${call.name}${call.repeats > 1 ? `, pass ${call.pass || 1} of ${call.repeats}` : ""}`);
 }
@@ -305,6 +308,11 @@ async function decomposeCodeSegment(segment, lineNumber, context) {
 		index = token.end;
 
 		if (!needsEvaluation(token.text)) {
+			continue;
+		}
+		// The control ignores an address whose macro is empty.
+		if (isVacantMacro(token.text.replace(/^[-+]\s*/, ""), context.macroValues, context.macroAliases) && !token.text.startsWith("[")) {
+			replacements.push({ start: addressStart, end: token.end, text: "" });
 			continue;
 		}
 
@@ -557,7 +565,8 @@ function describeCondition(conditionText, context) {
 function getConditionMacroValues(expression, context) {
 	const macros = getExpressionMacroReferences(expression, context.macroValues, context.macroAliases);
 
-	return [...macros].map(macro => {
+	return [...macros].filter(macro => macro !== "#0").map(macro => {
+		if (isVacantMacro(macro, context.macroValues, context.macroAliases)) return `${macro} empty`;
 		const value = evaluateNumericExpression(macro, context.macroValues, context.macroAliases);
 		return Number.isFinite(value) ? `${macro}=${formatNumber(value)}` : macro;
 	});
@@ -580,8 +589,9 @@ function describeConditionTest(expression, context) {
 
 	const left = evaluateNumericExpression(comparison.left, context.macroValues, context.macroAliases);
 	const right = evaluateNumericExpression(comparison.right, context.macroValues, context.macroAliases);
-	const leftText = Number.isFinite(left) ? formatNumber(left) : comparison.left;
-	const rightText = Number.isFinite(right) ? formatNumber(right) : comparison.right;
+	const isEmpty = text => isVacantMacro(text, context.macroValues, context.macroAliases);
+	const leftText = isEmpty(comparison.left) ? "empty" : Number.isFinite(left) ? formatNumber(left) : comparison.left;
+	const rightText = isEmpty(comparison.right) ? "empty" : Number.isFinite(right) ? formatNumber(right) : comparison.right;
 
 	return `${leftText} ${comparison.operator} ${rightText}`;
 }
@@ -605,7 +615,7 @@ function formatMacroAssignmentValue(rawValue, value) {
 	if (/^[-+]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(trimmedValue) && Number.isFinite(Number(trimmedValue))) {
 		return trimmedValue;
 	}
-	if (/^#0$/.test(trimmedValue)) return "#0 (empty)";
+	if (value === null) return `${trimmedValue} (empty)`;
 
 	// A value the trace couldn't evaluate leaves the macro vacant.
 	return Number.isFinite(value) ? formatNumber(value) : "<no value>";

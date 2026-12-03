@@ -19,7 +19,12 @@ const {
 	readNumericValueToken,
 	resolveMacroAlias,
 	findMacroAssignments,
-	setMacroValue
+	setMacroValue,
+	isVacantMacro,
+	evaluateAssignedValue,
+	isLocalMacro,
+	getLocalMacros,
+	replaceLocalMacros
 } = require("./MetaMacroEngine");
 const {
 	TOOL_COLORS,
@@ -63,7 +68,9 @@ function estimateMotionAtLine(document, targetLineNumber, hoveredMotion, options
 	const readText = index => execution ? readPathText(document, execution, index) : document.lineAt(index).text;
 	const blockIndex = execution ? execution.step : targetLineNumber;
 	const blockCount = execution ? execution.path.steps.length : document.lineCount;
+	const enterStep = (index, macroValues) => execution && applyLocalChange(execution.path, index, macroValues, walk.macroAliases);
 	const codeLine = maskCodeLine(readText(blockIndex), walk.options);
+	enterStep(blockIndex, walk.macroValues);
 	trackMacroAssignments(codeLine, walk.macroValues, walk.macroAliases);
 	const words = parseWords(codeLine, walk.macroValues, walk.macroAliases);
 	const motionCode = getMotionCode(words, walk.options);
@@ -76,6 +83,7 @@ function estimateMotionAtLine(document, targetLineNumber, hoveredMotion, options
 		const macroValues = new Map(walk.macroValues);
 		planCornerAhead(words, motionCode, walk.state, walk.options, blockIndex + 1, blockCount, index => {
 			const nextLine = maskCodeLine(readText(index), walk.options);
+			enterStep(index, macroValues);
 			trackMacroAssignments(nextLine, macroValues, walk.macroAliases);
 			return parseWords(nextLine, macroValues, walk.macroAliases);
 		});
@@ -102,12 +110,13 @@ function getModalStateAtLine(document, targetLineNumber, options = {}, execution
 	};
 }
 
-// A macro's value after the line, from the same walk as the modal state.
+// A macro's value after the line, from the same walk as the modal state: null
+// when it is empty.
 function getMacroValueAtLine(document, lineNumber, macro, options = {}, execution) {
 	if (getMotionProfileError(options)) return NaN;
 	const { macroValues, macroAliases } = getWalkBefore(document, lineNumber + 1, options, "status", execution && { ...execution, step: execution.step + 1 });
 	const value = macroValues.get(resolveMacroAlias(normalizeMacro(macro), macroAliases));
-	return Number.isFinite(value) ? value : NaN;
+	return value === null || Number.isFinite(value) ? value : NaN;
 }
 
 // Cursor-following reads (status bar, hover) walk the program from the top.
@@ -207,9 +216,11 @@ function runPathWalk(document, cache, execution, kind, budgetMs = Infinity) {
 	while (walk.line < target) {
 		if (walk.line % 64 === 63 && performance.now() >= deadline) {
 			// Step past the check so the next slice always makes progress.
+			applyLocalChange(path, walk.line, walk.macroValues, cache.macroAliases);
 			stepWalk(readPathText(document, execution, walk.line++), walk, cache.macroAliases, kind);
 			break;
 		}
+		applyLocalChange(path, walk.line, walk.macroValues, cache.macroAliases);
 		stepWalk(readPathText(document, execution, walk.line), walk, cache.macroAliases, kind);
 		walk.line++;
 		if (walk.line % cache.interval === 0 && !cache.checkpoints.has(walk.line)) {
@@ -218,6 +229,16 @@ function runPathWalk(document, cache, execution, kind, budgetMs = Infinity) {
 	}
 	cache.live = walk;
 	return walk;
+}
+
+// The local macros change as a macro call begins or ends, before this step.
+function applyLocalChange(path, step, macroValues, macroAliases) {
+	const change = path.localChanges.get(step);
+	if (!change) return;
+	const leaving = change.kind === "leave";
+	replaceLocalMacros(macroValues, change.values, !leaving, macroAliases);
+	// What the trace assumed for the caller still holds.
+	if (leaving) for (const [macro, value] of path.initialMacroValues) if (isLocalMacro(macro) && !macroValues.has(macro)) macroValues.set(macro, value);
 }
 
 function readPathText(document, execution, step) {
@@ -386,8 +407,7 @@ function setDefaultDialectStatusEntry(statusState, operation, options) {
 
 function trackMacroAssignments(codeLine, macroValues, macroAliases) {
 	for (const assignment of findMacroAssignments(codeLine)) {
-		const value = evaluateNumericExpression(assignment.value, macroValues, macroAliases);
-		setMacroValue(macroValues, assignment.macro, value, macroAliases);
+		setMacroValue(macroValues, assignment.macro, evaluateAssignedValue(assignment.value, macroValues, macroAliases), macroAliases);
 	}
 }
 
@@ -395,7 +415,14 @@ function isAsciiLetter(code) {
 	return (code >= 65 && code <= 90) || (code >= 97 && code <= 122);
 }
 
-function parseWords(codeLine, macroValues = new Map(), macroAliases = new Map()) {
+function parseWords(codeLine, macroValues, macroAliases) {
+	const words = parseAllWords(codeLine, macroValues, macroAliases);
+	return words.some(word => word.empty) ? words.filter(word => !word.empty) : words;
+}
+
+// An address with an empty macro (X#1) is ignored by the control; here it's kept,
+// marked `empty`.
+function parseAllWords(codeLine, macroValues = new Map(), macroAliases = new Map()) {
 	const words = [];
 	let index = 0;
 
@@ -441,18 +468,26 @@ function parseWords(codeLine, macroValues = new Map(), macroAliases = new Map())
 		// not the arc radius R or the C axis: they keep the comma in `letter`.
 		const commaIndex = previousNonSpaceIndex(codeLine, index - 1);
 		const commaAddress = commaIndex >= 0 && codeLine[commaIndex] === ",";
-		words.push({
+		const word = {
 			letter: (commaAddress ? "," : "") + letter.toUpperCase(),
 			raw: valueToken.text,
 			value: evaluateNumericExpression(valueToken.text, macroValues, macroAliases),
 			start: commaAddress ? commaIndex : index,
 			end: valueToken.end
-		});
+		};
+		if (isEmptyValue(valueToken.text, macroValues, macroAliases)) word.empty = true;
+		words.push(word);
 
 		index = valueToken.end;
 	}
 
 	return words;
+}
+
+function isEmptyValue(text, macroValues, macroAliases) {
+	if (!text.includes("#")) return false;
+	const macro = text.replace(/^[-+]\s*/, "");
+	return macro[0] === "#" && isVacantMacro(macro, macroValues, macroAliases);
 }
 
 // Comments and angle-bracket text are masked everywhere; on machines where ";"
@@ -822,11 +857,14 @@ function createMotionCheck(document, options = {}, checks = { arcs: true, feed: 
 	const toolChanges = checks.toolChanges && Number.isFinite(options.toolChangeZ) ? createToolChangeZCheck(state, options) : undefined;
 	const macroAliases = buildMacroAliasMap(document);
 	const macroValues = buildInitialMacroDefaults(document, macroAliases);
+	// Per open macro call: the caller's local macros and the call's arguments.
+	const localStack = [];
 	let feedWordSeen = false;
 	let feedResolved = false;
 	let reported = false;
 
-	function visitLine(lineNumber, effectiveCodeLine) {
+	function visitLine(lineNumber, effectiveCodeLine, localChange) {
+		if (localChange) changeLocalMacros(localChange);
 		const words = readWords(lineNumber, effectiveCodeLine);
 		if (!words.length) return;
 		const motionCode = getMotionCode(words, options);
@@ -880,6 +918,21 @@ function createMotionCheck(document, options = {}, checks = { arcs: true, feed: 
 		});
 	}
 
+	function changeLocalMacros({ kind, args }) {
+		if (kind === "leave") {
+			const frame = localStack.pop();
+			if (frame) replaceLocalMacros(macroValues, frame.callerLocals, false, macroAliases);
+			return;
+		}
+		if (kind === "enter") {
+			localStack.push({
+				callerLocals: getLocalMacros(macroValues),
+				values: new Map(args.map(([macro, text]) => [macro, evaluateAssignedValue(text, macroValues, macroAliases)]))
+			});
+		}
+		replaceLocalMacros(macroValues, localStack.at(-1).values, true, macroAliases);
+	}
+
 	// A looped line is masked once, and parsed once unless it reads macros.
 	function readWords(lineNumber, effectiveCodeLine) {
 		let line = lines.get(lineNumber);
@@ -891,9 +944,13 @@ function createMotionCheck(document, options = {}, checks = { arcs: true, feed: 
 			visited[lineNumber] = 1;
 		}
 		if (line.usesMacros) trackMacroAssignments(line.codeLine, macroValues, macroAliases);
-		// Macro values never change which words a line has, only their values.
-		if (!line.words || (line.usesMacros && line.words.length)) {
-			line.words = line.words && updateMacroWords(line.words) || parseWords(line.codeLine, macroValues, macroAliases);
+		// Only an empty macro changes which words a line has; others, their values.
+		if (!line.words || (line.usesMacros && (line.words.length || line.hasEmpty))) {
+			const updated = line.words && !line.hasEmpty && updateMacroWords(line.words);
+			const words = updated || parseAllWords(line.codeLine, macroValues, macroAliases);
+			line.words = words.filter(word => !word.empty);
+			line.hasEmpty = line.words.length !== words.length;
+			if (updated) line.words = updated;
 		}
 		return line.words;
 	}
@@ -909,7 +966,7 @@ function createMotionCheck(document, options = {}, checks = { arcs: true, feed: 
 				updated.push(word);
 				continue;
 			}
-			if (word.letter === "G" || word.letter === "M") return undefined;
+			if (word.letter === "G" || word.letter === "M" || isEmptyValue(word.raw, macroValues, macroAliases)) return undefined;
 			const value = evaluateNumericExpression(word.raw, macroValues, macroAliases);
 			if (Number.isFinite(value) !== Number.isFinite(word.value)) return undefined;
 			updated.push({ ...word, value });
@@ -2769,7 +2826,7 @@ function analyzeChronobladeRange(document, range, options) {
 				type: "other", lineNumber: lineNumber + 1, instruction: formatMatchedWord(notSimulated.match),
 				start: "", end: "", distance: NaN, timeSeconds: NaN, feed: NaN, feedMode: "", spindle: "", rpmUsed: "",
 				toolColor: getToolColor(toolRange), notSimulated: true,
-				warnings: [describeNotSimulated(notSimulated)]
+				warnings: [describeNotSimulated(notSimulated, executionEntry)]
 			}, lineNumber, executionEntry));
 		}
 
@@ -3019,7 +3076,7 @@ function analyzeVisionRange(document, range, options) {
 					markerKind: "notSimulated",
 					markerClass: "endpoint endpoint-not-simulated",
 					notSimulated: true,
-					warnings: [describeNotSimulated(notSimulated)]
+					warnings: [describeNotSimulated(notSimulated, executionEntry)]
 				});
 			}
 			rows.push(attachVisionLineData(
@@ -3099,7 +3156,7 @@ function analyzeVisionRange(document, range, options) {
 			workFrameOrigins[lastRow.coordinateSystem] = getWorkFrameDisplayOffset(lastRow.coordinateSystem, options);
 		}
 
-		if (call && call.kind !== "repeat" && isLineInRange(lineNumber, targetRange)) {
+		if (call && (call.kind === "call" || call.kind === "return") && isLineInRange(lineNumber, targetRange)) {
 			const entering = call.kind === "call";
 			rows.push(attachVisionLineData({
 				...makeVisionEventMarkerRow(lineNumber, [], state.position, state.positionCoordinateSystem || state.coordinateSystem, options),
@@ -3367,12 +3424,12 @@ function isCornerWord(word) {
 	return word.letter === ",R" || word.letter === ",C";
 }
 
-function describeNotSimulated(found) {
+function describeNotSimulated(found, executionEntry) {
 	const { match, definition } = found;
 	const word = formatMatchedWord(match);
+	if (definition.notSimulated === "call" && executionEntry?.call?.kind === "skipped") return `${word} ${definition.label}: ${executionEntry.call.message}`;
 	if (definition.notSimulated === "cycle") return `${word} ${definition.label}: recognised, but KAIJU doesn't simulate this cycle yet. Its passes aren't drawn and its time is unknown.`;
-	if (match.operation === G_CODE_OPERATIONS.SUBPROGRAM_CALL) return `${word} ${definition.label}: followed in Trace mode. As written, the called program's moves aren't drawn or timed here.`;
-	if (definition.notSimulated === "call") return `${word} ${definition.label}: KAIJU doesn't follow calls yet, so moves made by the called program aren't drawn or timed.`;
+	if (definition.notSimulated === "call") return `${word} ${definition.label}: followed in Trace mode. As written, the called program's moves aren't drawn or timed here.`;
 	if (definition.transform) return `${word} ${definition.label}: recognised, but not applied yet. Moves while it's on are drawn as programmed.`;
 	return `${word} ${definition.label}: recognised, but KAIJU doesn't apply it yet. Later moves are drawn in the unshifted frame.`;
 }

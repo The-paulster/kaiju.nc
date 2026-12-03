@@ -252,7 +252,8 @@ function updateAlertDiagnostics(document, diagnostics, updateOptions = {}) {
 	diagnostics.set(document.uri, warnings);
 }
 
-// What only a run can show: the motion checks, and a GOTO or call that blocked it.
+// What only a run can show: the motion checks, a GOTO or call that blocked it, and
+// macro calls it had to skip.
 function createTraceDiagnosticsCheck(document, options) {
 	const motion = createMotionDiagnosticsCheck(document, options);
 	return {
@@ -260,6 +261,7 @@ function createTraceDiagnosticsCheck(document, options) {
 		visitLine: motion ? motion.visitLine : () => {},
 		finish: trace => [
 			...(motion ? motion.finish() : []),
+			...(options.warnNotSimulated ? makeSkippedCallWarnings(document, trace) : []),
 			...(options.warnUnresolvedGotos ? makeBlockedWarnings(document, trace) : [])
 		]
 	};
@@ -272,20 +274,46 @@ function makeBlockedWarnings(document, trace) {
 	if (!problem) return [];
 	const { lineNumber } = problem;
 	if (makeUnresolvedGotoTargetWarnings(document).some(warning => warning.range.start.line === lineNumber)) return [];
-	const code = maskProtectedRanges(document.lineAt(lineNumber).text);
 	const isGoto = problem.kind === "blockedGoto";
-	const match = isGoto ? code.match(/GOTO[^;]*/i) : code.match(/[^\s;][^;]*/);
-	const start = match ? match.index : 0;
-	const end = match ? start + match[0].trimEnd().length : code.length;
 	const assumed = [...trace.assumptions].filter(([, lines]) => lines.has(lineNumber)).map(([macro]) => macro);
 	const diagnostic = new vscode.Diagnostic(
-		new vscode.Range(lineNumber, start, lineNumber, end),
+		getCodeRange(document, lineNumber, isGoto ? /GOTO[^;]*/i : /[^\s;][^;]*/),
 		`Blocked ${isGoto ? "GOTO" : "call"}. ${problem.message} Trace stops here.${assumed.length ? ` KAIJU used 0 for ${assumed.join(", ")}, which this program doesn't set.` : ""}`,
 		assumed.length ? vscode.DiagnosticSeverity.Warning : vscode.DiagnosticSeverity.Error
 	);
 	diagnostic.source = DIAGNOSTIC_SOURCE;
 	diagnostic.code = problem.kind;
 	return [diagnostic];
+}
+
+// Once per missing macro program, where it is first called: a probing program
+// can call one on every other line.
+function makeSkippedCallWarnings(document, trace) {
+	const linesByMessage = new Map();
+	for (const { kind, message, lineNumber } of trace.problems) {
+		if (kind !== "skippedCall") continue;
+		if (!linesByMessage.has(message)) linesByMessage.set(message, []);
+		linesByMessage.get(message).push(lineNumber);
+	}
+	return [...linesByMessage].map(([message, lines]) => {
+		const others = lines.length - 1;
+		const diagnostic = new vscode.Diagnostic(
+			getCodeRange(document, Math.min(...lines), /[^\s;][^;]*/),
+			`${message}${others ? ` The same on ${others} other ${others === 1 ? "line" : "lines"}.` : ""}`,
+			vscode.DiagnosticSeverity.Warning
+		);
+		diagnostic.source = DIAGNOSTIC_SOURCE;
+		diagnostic.code = "skippedCall";
+		return diagnostic;
+	});
+}
+
+function getCodeRange(document, lineNumber, pattern) {
+	const code = maskProtectedRanges(document.lineAt(lineNumber).text);
+	const match = code.match(pattern);
+	return match
+		? new vscode.Range(lineNumber, match.index, lineNumber, match.index + match[0].trimEnd().length)
+		: new vscode.Range(lineNumber, 0, lineNumber, code.length);
 }
 
 // Arc and feed diagnostics for the lines a trace executes: GOTO, WHILE and the
@@ -328,11 +356,13 @@ function makeOrphanMacroWarnings(document) {
 	});
 }
 
+const FOLLOWED_CALLS = new Set([G_CODE_OPERATIONS.SUBPROGRAM_CALL, G_CODE_OPERATIONS.MACRO_CALL]);
+
 // Information, not a problem: the block is valid, KAIJU just doesn't simulate it.
 function makeNotSimulatedNotes(line, lineNumber, options) {
 	const found = describeNotSimulatedBlock(maskProtectedRanges(line), options);
-	// Trace follows subprogram calls, and the ones it can't are reported there.
-	if (found && found.operation === G_CODE_OPERATIONS.SUBPROGRAM_CALL) return [];
+	// Trace follows calls, and the ones it can't are reported there.
+	if (found && FOLLOWED_CALLS.has(found.operation)) return [];
 	return found && found.word ? [makeNotSimulatedNote(lineNumber, found.word, found.message)] : [];
 }
 

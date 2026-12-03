@@ -37,7 +37,8 @@ function updateKaijuTraceStatusBar(item) {
 		return;
 	}
 
-	if (trace.status === "ready") {
+	const skipped = trace.problems.filter(problem => problem.kind === "skippedCall").length;
+	if (trace.status === "ready" && !skipped) {
 		item.text = `KAIJU Trace: ready${getBlockDeleteSuffix(trace)}`;
 		item.color = undefined;
 		item.tooltip = `KAIJU Trace completed ${trace.steps} execution steps.${trace.blockDelete ? " Block delete is on: / blocks are skipped." : ""}`;
@@ -46,7 +47,7 @@ function updateKaijuTraceStatusBar(item) {
 	}
 
 	item.text = getTraceLabel(trace) + getBlockDeleteSuffix(trace);
-	item.color = trace.status === "assumed" ? "#DCDCAA" : "#ff8800";
+	item.color = trace.status === "assumed" || trace.status === "ready" ? "#DCDCAA" : "#ff8800";
 	item.tooltip = makeTraceTooltipMarkdown(trace);
 	item.show();
 }
@@ -56,6 +57,9 @@ function getBlockDeleteSuffix(trace) {
 }
 
 function getTraceLabel(trace) {
+	if (trace.status === "ready") {
+		return "KAIJU Trace: ready, calls skipped";
+	}
 	if (trace.status === "assumed") {
 		return `KAIJU Trace: ${trace.assumptions.size} assumed zero`;
 	}

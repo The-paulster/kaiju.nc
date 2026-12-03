@@ -74,7 +74,7 @@ selects another station, using Z before that block moves. `T0` and offset
 changes such as `T0100` aren't tool changes.
 
 Nothing is reported when KAIJU can't tell where Z is: before the first Z move,
-after a `G65` call or `G30`, or at `G28`/`G53` when the work offset has
+after a skipped `G65` call or `G30`, or at `G28`/`G53` when the work offset has
 no Z on the machine page. Once the program moves Z again, checking resumes.
 
 Switch it from the right-click menu, **KAIJU Quick Toggles > Tool Change Z
@@ -238,6 +238,13 @@ In a file with several programs, each `O` number has its own N numbers, so a
 An `M98` whose program or N number can't be found stops Trace in the same way. A
 call that is never reached isn't flagged. [Subprograms](subprograms.md) says where
 KAIJU looks for a program.
+
+### Skipped macro call
+
+A `G65` whose program can't be found is skipped, and the program goes on. The
+warning is on the first call of each missing program. Anything that macro moves
+or sets is missing from Vision and Chronoblade. Turn it off with
+`kaijuNC.alerts.notSimulated.enabled`.
 
 ### Duplicate N sequence number
 

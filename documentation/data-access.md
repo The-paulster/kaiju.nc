@@ -140,6 +140,8 @@ Catalog metadata comes from `MetaCannedCycles`; features must not execute its be
   execution, budgetMs)` returns true. Only use a path from a trace of the current version;
 - `trace.jumps`, a Map of source line to a Map of target line to count, for every
   jump taken, and `trace.stopLine`, where the run ended;
+- `trace.problems` of kind `skippedCall`, macro calls the run went past; the trace is
+  still usable;
 - `trace.calls`, a Map of calling line to a Map of target (its line, or
   `"O1000 (O1000.nc)"` for another file) to how often it ran; `trace.stopCallLines`, the
   calling lines still open where the run ended; `trace.programFiles`, the lookups
@@ -147,10 +149,13 @@ Catalog metadata comes from `MetaCannedCycles`; features must not execute its be
 - `readProgramFlow(document)` for the N labels, `GOTO`s, `WHILE` loops, `calls`,
   `programs` (one per O number) and program-end or alarm lines as written
   (`computed` targets have no `targetLine`);
-- `addTraceObserver` to follow the passive run's executed lines;
+- `addTraceObserver` to follow the passive run's executed lines. `visitLine`'s third
+  argument is set on the first line after a macro call or its return changes the
+  local macros; an observer that tracks macros must apply it;
 - `includeExecutionEntries` for occurrence order;
 - `includePlaybackData` for playback deltas;
-- `entry.call` (`{ kind: "call" | "repeat" | "return", name, pass, repeats }`) and, for a
+- `entry.call` (`{ kind: "call" | "repeat" | "return", name, pass, repeats }`, or
+  `{ kind: "skipped", message }` for a macro call not found) and, for a
   line of another file, `entry.external` (`{ name, uri, lineNumber }`, zero-based line).
   `entry.lineNumber` is then the calling line, so never read its source text from the
   document: use `sourceLine`. Report rows carry `external` too;
