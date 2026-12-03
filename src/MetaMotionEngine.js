@@ -19,6 +19,9 @@ const {
 	readNumericValueToken,
 	resolveMacroAlias,
 	findMacroAssignments,
+	forEachMacroRead,
+	isSystemMacro,
+	mayReadSystemMacros,
 	getExpressionMacroReferences,
 	setMacroValue,
 	isVacantMacro,
@@ -71,10 +74,11 @@ function estimateMotionAtLine(document, targetLineNumber, hoveredMotion, options
 	const readText = index => execution ? readPathText(document, execution, index) : document.lineAt(index).text;
 	const blockIndex = execution ? execution.step : targetLineNumber;
 	const blockCount = execution ? execution.path.steps.length : document.lineCount;
-	const enterStep = (index, macroValues) => execution && applyLocalChange(execution.path, index, macroValues, walk.macroAliases);
+	const enterStep = (index, macroValues) => execution && applyStepMacros(execution.path, index, macroValues, walk.macroAliases);
 	const codeLine = maskCodeLine(readText(blockIndex), walk.options);
 	enterStep(blockIndex, walk.macroValues);
-	trackMacroAssignments(codeLine, walk.macroValues, walk.macroAliases);
+	if (execution) trackMacroAssignments(codeLine, walk.macroValues, walk.macroAliases);
+	else trackMacros(codeLine, walk.macroValues, walk.macroAliases, walk.state, walk.options);
 	const words = readMotionWords(codeLine, walk.macroValues, walk.macroAliases, walk.options);
 	const motionCode = getMotionCode(words, walk.options);
 	resolvePendingCorner(words, walk.state, walk.options);
@@ -178,7 +182,7 @@ function getWalkBefore(document, targetLineNumber, options, kind, execution) {
 // walk (whose snapshots survive edits) gives the same state. Not when macros
 // start with values, which the source walk doesn't know.
 function usesSourceWalk({ path, step }) {
-	return step <= path.straightSteps && [...path.initialMacroValues.keys()].every(macro => macro === "#0");
+	return step <= path.straightSteps && !path.systemMacros.size && [...path.initialMacroValues.keys()].every(macro => macro === "#0");
 }
 
 // A path never changes, so its walk snapshots live as long as it does.
@@ -219,12 +223,12 @@ function runPathWalk(document, cache, execution, kind, budgetMs = Infinity) {
 	while (walk.line < target) {
 		if (walk.line % 64 === 63 && performance.now() >= deadline) {
 			// Step past the check so the next slice always makes progress.
-			applyLocalChange(path, walk.line, walk.macroValues, cache.macroAliases);
-			stepWalk(readPathText(document, execution, walk.line++), walk, cache.macroAliases, kind);
+			applyStepMacros(path, walk.line, walk.macroValues, cache.macroAliases);
+			stepWalk(readPathText(document, execution, walk.line++), walk, cache.macroAliases, kind, true);
 			break;
 		}
-		applyLocalChange(path, walk.line, walk.macroValues, cache.macroAliases);
-		stepWalk(readPathText(document, execution, walk.line), walk, cache.macroAliases, kind);
+		applyStepMacros(path, walk.line, walk.macroValues, cache.macroAliases);
+		stepWalk(readPathText(document, execution, walk.line), walk, cache.macroAliases, kind, true);
 		walk.line++;
 		if (walk.line % cache.interval === 0 && !cache.checkpoints.has(walk.line)) {
 			cache.checkpoints.set(walk.line, cloneLineWalk(walk));
@@ -234,7 +238,13 @@ function runPathWalk(document, cache, execution, kind, budgetMs = Infinity) {
 	return walk;
 }
 
-// The local macros change as a macro call begins or ends, before this step.
+// Macros that change before this step other than by an assignment: the local
+// macros as a macro call begins or ends, and the system variables the step reads.
+function applyStepMacros(path, step, macroValues, macroAliases) {
+	applyLocalChange(path, step, macroValues, macroAliases);
+	for (const [macro, value] of path.systemMacros.get(step) || []) setMacroValue(macroValues, macro, value, macroAliases);
+}
+
 function applyLocalChange(path, step, macroValues, macroAliases) {
 	const change = path.localChanges.get(step);
 	if (!change) return;
@@ -274,9 +284,11 @@ function stepLineWalk(document, walk, macroAliases, kind) {
 	stepWalk(document.lineAt(walk.line).text, walk, macroAliases, kind);
 }
 
-function stepWalk(text, walk, macroAliases, kind) {
+// An executed path has the values its system variables had.
+function stepWalk(text, walk, macroAliases, kind, executed = false) {
 	const codeLine = maskCodeLine(text, walk.options);
-	trackMacroAssignments(codeLine, walk.macroValues, macroAliases);
+	if (executed) trackMacroAssignments(codeLine, walk.macroValues, macroAliases);
+	else trackMacros(codeLine, walk.macroValues, macroAliases, walk.state, walk.options);
 	const words = readMotionWords(codeLine, walk.macroValues, macroAliases, walk.options);
 	const motionCode = getMotionCode(words, walk.options);
 	if (kind === "motion") resolvePendingCorner(words, walk.state, walk.options);
@@ -372,7 +384,8 @@ function makeInitialState(options = {}) {
 		// centre in work coordinates (G90.1, where the profile binds it).
 		arcCenterMode: "incremental",
 		// "inch" after G20, "mm" after G21, undefined until the program says.
-		programUnits: undefined
+		programUnits: undefined,
+		axisFrames: {}
 	};
 }
 
@@ -412,6 +425,143 @@ function trackMacroAssignments(codeLine, macroValues, macroAliases) {
 	for (const assignment of findMacroAssignments(codeLine)) {
 		setMacroValue(macroValues, assignment.macro, evaluateAssignedValue(assignment.value, macroValues, macroAliases), macroAliases);
 	}
+}
+
+// A block's macros before it is read: the system variables it reads, then its
+// own assignments. `state` is the one before the block.
+function trackMacros(codeLine, macroValues, macroAliases, state, options) {
+	refreshSystemMacros(codeLine, macroValues, macroAliases, macro => readSystemMacro(macro, state, options));
+	trackMacroAssignments(codeLine, macroValues, macroAliases);
+}
+
+// Sets each system variable the block reads, and lists them as [macro, value].
+// `readValue` gives undefined to keep what the macro has, or NaN for no value.
+function refreshSystemMacros(codeLine, macroValues, macroAliases, readValue) {
+	const changes = [];
+	if (!mayReadSystemMacros(codeLine, macroAliases)) return changes;
+	forEachMacroRead(codeLine, macroValues, macroAliases, macro => {
+		const resolved = resolveMacroAlias(macro, macroAliases);
+		const value = isSystemMacro(resolved) ? readValue(resolved) : undefined;
+		if (value === undefined) return;
+		setMacroValue(macroValues, macro, value, macroAliases);
+		changes.push([resolved, value]);
+	});
+	return changes;
+}
+
+// Letters whose last value #4107-#4120 hold.
+const MODAL_WORD_NUMBERS = Object.freeze({ 4107: "D", 4111: "H", 4113: "M", 4114: "N", 4119: "S", 4120: "T" });
+const MODAL_WORD_KEYS = Object.freeze(Object.fromEntries(Object.values(MODAL_WORD_NUMBERS).map(letter => [letter, `lastWord${letter}`])));
+
+// A system variable from the modal state and position before a block. Undefined
+// when KAIJU has never known it; NaN when it no longer does.
+function readSystemMacro(macro, state, options) {
+	const number = Number(macro.slice(1));
+	if (number === 4109) return state.feed;
+	if (MODAL_WORD_NUMBERS[number]) return state[MODAL_WORD_KEYS[MODAL_WORD_NUMBERS[number]]];
+	if (number < 5000) return readModalCode(number - 4000, state, options);
+	// #5041 is the current position, with tool compensation; KAIJU applies none.
+	const axes = options.machineMode === "mill" ? ["x", "y", "z"] : ["x", "z"];
+	const axis = axes[number - 5001] || axes[number - 5041];
+	return axis && readWorkPosition(axis, state, options);
+}
+
+const WORK_COORDINATE_OPERATIONS = Object.freeze(Object.fromEntries(Object.entries(G_CODE_OPERATION_DEFINITIONS)
+	.filter(([, definition]) => definition.coordinateSystem).map(([operation, definition]) => [definition.coordinateSystem, operation])));
+
+// The G code in effect in a modal group, as this machine writes it. Groups are
+// FANUC's. Work offsets are group 14 there and 12 on Haas and Mitsubishi; what
+// else those two hold (G66/G67) is hardly ever read, so both give the offset.
+function readModalCode(group, state, options) {
+	const codeOf = operation => getPreferredGCodeBinding(operation, options)?.code;
+	const mill = options.machineMode === "mill";
+	switch (group) {
+		case 1: return codeOf(MOTION_OPERATIONS_BY_CODE.get(state.motionCode));
+		case 2:
+			if (!mill) return codeOf(state.spindleMode === "css" ? G_CODE_OPERATIONS.SPINDLE_CSS : G_CODE_OPERATIONS.SPINDLE_FIXED_RPM);
+			return codeOf({ xy: G_CODE_OPERATIONS.PLANE_XY, xz: G_CODE_OPERATIONS.PLANE_XZ, yz: G_CODE_OPERATIONS.PLANE_YZ }[state.arcPlane]);
+		case 3: return codeOf(state.distanceMode === "incremental" ? G_CODE_OPERATIONS.DISTANCE_INCREMENTAL : G_CODE_OPERATIONS.DISTANCE_ABSOLUTE);
+		case 5: return codeOf(state.feedMode === "perRev" ? G_CODE_OPERATIONS.FEED_PER_REVOLUTION : G_CODE_OPERATIONS.FEED_PER_MINUTE);
+		case 6: return { inch: 20, mm: 21 }[state.programUnits];
+		case 7: return state.cutterCompensation ? Number(state.cutterCompensation.slice(1)) : 40;
+		case 8: return mill ? state.toolLengthCode ?? 49 : undefined;
+		case 9: return mill ? state.cannedCycle ? state.cannedCycle.code : codeOf(G_CODE_OPERATIONS.CYCLE_CANCEL) : undefined;
+		case 10: return mill ? codeOf(state.cannedCycleRetractMode === "r" ? G_CODE_OPERATIONS.CYCLE_RETURN_R : G_CODE_OPERATIONS.CYCLE_RETURN_INITIAL) : undefined;
+		case 12:
+		case 14: return state.extendedWorkOffset ? NaN : codeOf(WORK_COORDINATE_OPERATIONS[state.coordinateSystem]);
+		default: return undefined;
+	}
+}
+
+// The programmed position in the work frame in effect.
+function readWorkPosition(axis, state, options) {
+	if (state.extendedWorkOffset) return NaN;
+	const held = state.axisFrames?.[axis] || state.positionCoordinateSystem || state.coordinateSystem;
+	const isPlaced = frame => frame === "G53" || (frame !== UNKNOWN_FRAME && Boolean(options.workOffsets?.[frame]?.[axis] || options.workReferenceShift?.[axis]));
+	const value = state.position[axis];
+	if (!Number.isFinite(value)) return undefined;
+	// Between frames it depends on offsets KAIJU may not have.
+	if (held !== state.coordinateSystem && (!isPlaced(held) || !isPlaced(state.coordinateSystem))) return NaN;
+	const placed = { ...state, position: clonePosition(state.position) };
+	rebaseVisionPositionForCoordinateSystem(placed, state.coordinateSystem, options);
+	return placed.position[axis];
+}
+
+// What the system variables need beyond the motion itself.
+function noteModalWords(words, state) {
+	for (const word of words) {
+		if (!Number.isFinite(word.value)) continue;
+		const key = MODAL_WORD_KEYS[word.letter];
+		if (key) state[key] = word.value;
+		else if (word.letter === "G") {
+			if (TOOL_LENGTH_CODES.has(word.value)) state.toolLengthCode = word.value;
+			else if (word.value === 54.1 || word.value === 154) state.extendedWorkOffset = true;
+		}
+	}
+}
+
+// The frame each axis was last sent to a position in: X can still be where a G54
+// move left it after a G28 of Z. UNKNOWN_FRAME for a position KAIJU couldn't read.
+function noteAxisFrames(words, matches, state) {
+	let frame = state.coordinateSystem;
+	let sets = state.distanceMode !== "incremental";
+	for (const { operation } of matches) {
+		if (operation === G_CODE_OPERATIONS.REFERENCE_RETURN) sets = true;
+		if (operation === G_CODE_OPERATIONS.REFERENCE_RETURN || operation === G_CODE_OPERATIONS.MACHINE_COORDINATE) frame = "G53";
+		else if (operation === G_CODE_OPERATIONS.DWELL || operation === G_CODE_OPERATIONS.COORDINATE_SETTING
+			|| (operation !== G_CODE_OPERATIONS.POSITION_SET && G_CODE_OPERATION_DEFINITIONS[operation].nonMotion)) return;
+	}
+	for (const word of words) {
+		if (word.setPosition) for (const axis of Object.keys(word.setPosition.machine)) setAxisFrame(state, axis, "G53");
+		const axis = sets ? AXIS_BY_LETTER[word.letter] : undefined;
+		if (axis) setAxisFrame(state, axis, Number.isFinite(word.value) ? frame : UNKNOWN_FRAME);
+	}
+}
+
+const AXIS_BY_LETTER = Object.freeze({ X: "x", Y: "y", Z: "z" });
+const UNKNOWN_FRAME = "unknown";
+
+function setAxisFrame(state, axis, frame) {
+	if (state.axisFrames[axis] !== frame) state.axisFrames = { ...state.axisFrames, [axis]: frame };
+}
+
+const TOOL_LENGTH_CODES = new Set([43, 43.1, 43.2, 43.4, 43.5, 44, 49]);
+
+// Follows the modal state and position of executed blocks, for the system
+// variables MetaExecutionTrace's conditions and assignments read.
+function createSystemMacroReader(options) {
+	if (getMotionProfileError(options)) return { read: () => undefined, advance() {} };
+	options = { ...options };
+	const state = makeInitialState(options);
+	return {
+		read: macro => readSystemMacro(macro, state, options),
+		advance(codeLine, macroValues, macroAliases) {
+			const words = readMotionWords(codeLine, macroValues, macroAliases, options);
+			if (!words.length) return;
+			applyModalState(words, getMotionCode(words, options), state, options);
+			applyPositionUpdate(words, state, options);
+		}
+	};
 }
 
 function isAsciiLetter(code) {
@@ -494,9 +644,18 @@ function isEmptyValue(text, macroValues, macroAliases) {
 }
 
 // A block's words for motion and modal state: none on a block that is one of the
-// machine's own commands (see MetaMachineCommands).
+// machine's own commands (see MetaMachineCommands), or after a macro call.
 function readMotionWords(codeLine, macroValues, macroAliases, options) {
-	return withoutMachineCommandBlock(parseWords(codeLine, macroValues, macroAliases), options);
+	return withoutMachineCommandBlock(withoutCallArguments(parseWords(codeLine, macroValues, macroAliases), options), options);
+}
+
+const MACRO_CALL_OPERATIONS = new Set([G_CODE_OPERATIONS.MACRO_CALL, G_CODE_OPERATIONS.MODAL_MACRO_CALL, G_CODE_OPERATIONS.BLOCK_MACRO_CALL]);
+
+// Words after G65 or G66 are arguments: an F there sets no feed, a T no tool.
+function withoutCallArguments(words, options) {
+	if (words.length < 2) return words;
+	const call = resolveGCodeOperations(words, options).find(match => MACRO_CALL_OPERATIONS.has(match.operation));
+	return call ? words.slice(0, words.indexOf(call.word) + 1) : words;
 }
 
 // The machine's own commands in this executed block. Trace assumes an unknown
@@ -597,6 +756,7 @@ function getFeedModeWord(feedMode, options) {
 
 function applyModalState(words, motionCode, state, options = {}) {
 	updateCutterCompensation(words, state);
+	noteModalWords(words, state);
 	const sWord = lastWord(words, "S");
 	const fWord = lastWord(words, "F");
 	let hasRpmLimit = false;
@@ -605,9 +765,13 @@ function applyModalState(words, motionCode, state, options = {}) {
 	const previousFrame = state.positionCoordinateSystem || state.coordinateSystem;
 	let cancelCycle = Number.isFinite(motionCode);
 
-	for (const match of resolveGCodeOperations(words, options)) {
+	const matches = resolveGCodeOperations(words, options);
+	for (const match of matches) {
 		const definition = G_CODE_OPERATION_DEFINITIONS[match.operation];
-		if (definition.coordinateSystem) state.coordinateSystem = definition.coordinateSystem;
+		if (definition.coordinateSystem) {
+			state.coordinateSystem = definition.coordinateSystem;
+			state.extendedWorkOffset = false;
+		}
 		if (getRuntimeCycle(match.operation)) cycleMatch = match;
 		// Modal transforms KAIJU recognises but doesn't apply yet.
 		if (definition.transform) {
@@ -648,6 +812,8 @@ function applyModalState(words, motionCode, state, options = {}) {
 				break;
 		}
 	}
+
+	noteAxisFrames(words, matches, state);
 
 	if (sWord && Number.isFinite(sWord.value) && !hasRpmLimit) {
 		if (state.spindleMode === "css") {
@@ -828,7 +994,7 @@ function analyzeArcAtLine(document, targetLineNumber, options = {}) {
 
 	for (let lineNumber = 0; lineNumber <= targetLineNumber; lineNumber++) {
 		const codeLine = maskCodeLine(document.lineAt(lineNumber).text, options);
-		trackMacroAssignments(codeLine, macroValues, macroAliases);
+		trackMacros(codeLine, macroValues, macroAliases, state, options);
 
 		const words = readMotionWords(codeLine, macroValues, macroAliases, options);
 		const motionCode = getMotionCode(words, options);
@@ -879,6 +1045,8 @@ function createMotionCheck(document, options = {}, checks = { arcs: true, feed: 
 	const macroValues = applyEmptyMacroRule(new Map(buildInitialMacroDefaults(document, macroAliases)), options.emptyMacros);
 	// Per open macro call: the caller's local macros and the call's arguments.
 	const localStack = [];
+	// Per modal call (G66): the local macros its program starts with next.
+	const modalLocals = new Map();
 	let feedWordSeen = false;
 	let feedResolved = false;
 	let reported = false;
@@ -938,17 +1106,20 @@ function createMotionCheck(document, options = {}, checks = { arcs: true, feed: 
 		});
 	}
 
-	function changeLocalMacros({ kind, args }) {
+	function changeLocalMacros({ kind, args, modal }) {
+		const evaluateArguments = () => new Map(args.map(([macro, text]) => [macro, evaluateAssignedValue(text, macroValues, macroAliases)]));
+		if (kind === "modal") {
+			modalLocals.set(modal, evaluateArguments());
+			return;
+		}
 		if (kind === "leave") {
 			const frame = localStack.pop();
+			if (modal) modalLocals.set(modal, getLocalMacros(macroValues));
 			if (frame) replaceLocalMacros(macroValues, frame.callerLocals, false, macroAliases);
 			return;
 		}
 		if (kind === "enter") {
-			localStack.push({
-				callerLocals: getLocalMacros(macroValues),
-				values: new Map(args.map(([macro, text]) => [macro, evaluateAssignedValue(text, macroValues, macroAliases)]))
-			});
+			localStack.push({ callerLocals: getLocalMacros(macroValues), values: modal ? modalLocals.get(modal) : evaluateArguments() });
 		}
 		replaceLocalMacros(macroValues, localStack.at(-1).values, true, macroAliases);
 	}
@@ -963,7 +1134,7 @@ function createMotionCheck(document, options = {}, checks = { arcs: true, feed: 
 			if (visited[lineNumber]) lines.set(lineNumber, line);
 			visited[lineNumber] = 1;
 		}
-		if (line.usesMacros) trackMacroAssignments(line.codeLine, macroValues, macroAliases);
+		if (line.usesMacros) trackMacros(line.codeLine, macroValues, macroAliases, state, options);
 		// Only an empty macro, or a G-code from a macro (it can be one of the machine's
 		// own commands), changes which words a line has; others, their values.
 		if (!line.words || (line.usesMacros && (line.words.length || line.hasEmpty || line.isCommand))) {
@@ -973,9 +1144,10 @@ function createMotionCheck(document, options = {}, checks = { arcs: true, feed: 
 			} else {
 				const words = parseAllWords(line.codeLine, macroValues, macroAliases);
 				const present = words.filter(word => !word.empty);
-				line.words = withoutMachineCommandBlock(present, options);
+				const block = withoutCallArguments(present, options);
+				line.words = withoutMachineCommandBlock(block, options);
 				line.hasEmpty = present.length !== words.length;
-				line.isCommand = line.words !== present;
+				line.isCommand = line.words !== block;
 			}
 		}
 		return line.words;
@@ -2809,11 +2981,11 @@ function analyzeChronobladeRange(document, range, options) {
 				macroValues.set(macro, value);
 			}
 		} else {
-			trackMacroAssignments(codeLine, macroValues, macroAliases);
+			trackMacros(codeLine, macroValues, macroAliases, state, options);
 		}
 
 		const allWords = parseAllWords(codeLine, macroValues, macroAliases);
-		const blockWords = allWords.filter(word => !word.empty);
+		const blockWords = withoutCallArguments(allWords.filter(word => !word.empty), options);
 		const words = withoutMachineCommandBlock(blockWords, options);
 		const machineCommands = readMachineCommands(allWords, options, macroValues, macroAliases);
 		const motionCode = getMotionCode(words, options);
@@ -3084,11 +3256,11 @@ function analyzeVisionRange(document, range, options) {
 				macroValues.set(macro, value);
 			}
 		} else {
-			trackMacroAssignments(codeLine, macroValues, macroAliases);
+			trackMacros(codeLine, macroValues, macroAliases, state, options);
 		}
 
 		const allWords = parseAllWords(codeLine, macroValues, macroAliases);
-		const blockWords = allWords.filter(word => !word.empty);
+		const blockWords = withoutCallArguments(allWords.filter(word => !word.empty), options);
 		const words = withoutMachineCommandBlock(blockWords, options);
 		const machineCommands = readMachineCommands(allWords, options, macroValues, macroAliases);
 		const motionCode = getMotionCode(words, options);
@@ -3577,6 +3749,13 @@ function hasMotionAxisWords(words, options, state) {
 	const motionCode = getMotionCode(words, options);
 	return (motionCode === 2 || motionCode === 3)
 		&& words.some(word => ["I", "J", "K", "R"].includes(word.letter));
+}
+
+// Whether a block commands a move of any axis, for a modal macro call (G66).
+function isMoveBlock(codeLine, options, macroValues, macroAliases) {
+	const words = readMotionWords(codeLine, macroValues, macroAliases, options);
+	if (!words.length || isDwellLine(words, options) || isCoordinateSettingLine(words, options) || isPolarInterpolationControlLine(words, options) || isNonMotionBlock(words, options)) return false;
+	return hasMotionAxisWords(words, options) || words.some(word => "ABC".includes(word.letter));
 }
 
 function hasMCode(words, targetCode) {
@@ -4220,6 +4399,9 @@ module.exports = {
 	analyzeArcAtLine,
 	analyzeArcsInDocument,
 	createMotionCheck,
+	isMoveBlock,
+	createSystemMacroReader,
+	refreshSystemMacros,
 	// Read-only modal snapshot for the KAIJU Sense status bar.
 	getModalStateAtLine,
 	getMacroValueAtLine,

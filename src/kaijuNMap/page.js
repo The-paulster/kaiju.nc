@@ -47,6 +47,7 @@ function renderNMapHtml(nonce = makeWebviewNonce()) {
 		if (!map.traced) list.push(note("Waiting for Trace: nothing is counted yet."));
 		if (map.cutShort) list.push(note(map.cutShort.message + " Code after it may not have been reached.", "warning", map.cutShort.line));
 		if (map.assumed.length) list.push(note("Read as 0, because the program doesn't set them: " + map.assumed.join(", ") + "."));
+		if (map.assumedEmpty.length) list.push(note("System variables KAIJU doesn't know, read as empty: " + map.assumedEmpty.join(", ") + "."));
 		if (map.hiddenLabels) list.push(note(number(map.hiddenLabels) + " N numbers that aren't jumped to, commented or a tool change are left out."));
 		notes.replaceChildren(...list);
 	}

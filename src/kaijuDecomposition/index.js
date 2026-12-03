@@ -107,11 +107,7 @@ async function decomposeDocument(document, runtimeOptions = {}) {
 		|| await buildResolvedDecompositionTrace(document, runtimeOptions, traceInputs, context);
 	if (!trace) return undefined;
 	if (runtimeOptions.executionTrace && runtimeOptions.promptForUnknownMacros === false) {
-		for (const [macro, lines] of trace.assumptions || []) {
-			const lineNumber = Math.min(...lines);
-			context.manualInputs.set(macro, 0);
-			addWarning(context, lineNumber, `Assumed 0 for ${formatMacroPromptTarget(macro, macro, context)} while building trace line data.`);
-		}
+		noteAssumptions(trace, [...trace.assumptions || []], context);
 	}
 	for (const problem of trace.problems || []) addWarning(context, problem.lineNumber, problem.message);
 
@@ -198,6 +194,15 @@ function collectRuntimeMacroInputs(runtimeOptions, macroAliases, manualInputs) {
 	return values;
 }
 
+// The run already read these as zero, or as empty.
+function noteAssumptions(trace, assumptions, context) {
+	for (const [macro, lines] of assumptions) {
+		const empty = trace.assumedEmpty.has(macro);
+		if (!empty) context.manualInputs.set(macro, 0);
+		addWarning(context, Math.min(...lines), `${empty ? "Read as empty:" : "Assumed 0 for"} ${formatMacroPromptTarget(macro, macro, context)} while building trace line data.`);
+	}
+}
+
 async function buildResolvedDecompositionTrace(document, runtimeOptions, traceInputs, context) {
 	while (true) {
 		const trace = getDetailedExecutionTrace(document, {
@@ -209,11 +214,7 @@ async function buildResolvedDecompositionTrace(document, runtimeOptions, traceIn
 		const unknowns = [...trace.assumptions.entries()].filter(([macro]) => !Object.prototype.hasOwnProperty.call(traceInputs, macro));
 		if (!unknowns.length) return trace;
 		if (runtimeOptions.promptForUnknownMacros === false) {
-			// The run already read them as zero.
-			for (const [macro, lines] of unknowns) {
-				context.manualInputs.set(macro, 0);
-				addWarning(context, Math.min(...lines), `Assumed 0 for ${formatMacroPromptTarget(macro, macro, context)} while building trace line data.`);
-			}
+			noteAssumptions(trace, unknowns, context);
 			return trace;
 		}
 

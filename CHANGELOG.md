@@ -17,6 +17,10 @@ All notable changes to the "KAIJU.NC" extension will be documented in this file.
   - `M99` in the main program now ends the run, and `M99 P50` there jumps to `N50`.
 - **`G65` macro calls are followed** too. Arguments become `#1`–`#33`, which each macro program has its own set of. A program that can't be found, such as a probing cycle in the control, is skipped with a warning, and the rest of the program is still drawn and timed.
 - **Empty macros work as on the control.** `#100=#0`, or a `G65` argument left out, is empty: `IF[#100EQ#0]` is true, `IF[#100EQ0]` is false, and `X#100` is ignored instead of moving to X0. A macro set to 0 no longer counts as empty. One your program never sets still matches both. If your control counts empty as 0, set **Empty macros** on the machine page.
+- **`G66`/`G67` modal macro calls are followed**, and `G66.1`. The program runs after each move, and the `G66` block is no longer drawn as a move. See **Subprograms and macro calls** in the Codex.
+- **System variables.** `#4001`–`#4120` (modes) and `#5001`/`#5041` (positions) read what the program has set so far, so a macro that saves and restores `G90`/`G91` works. One KAIJU can't know, such as a probe position, is empty and marked as assumed, so it can't move an axis to 0.
+- **`Z-[#18+#26]` is read.** A sign before an expression in brackets made KAIJU leave that axis out.
+- `F`, `S`, `T` and `M30` in a `G65` or `G66` block are arguments: they no longer change the feed, speed or tool, or end the program, in As written reports.
 - `T` in a `G65` block is an argument, no longer taken for a tool call. Alert no longer says `#0` is used without an assignment.
 - **Macro Hunter** has a **Change** column: how much each macro changed since the line executed just before. The green and red values still compare with the line's previous occurrence.
 - **New warning: tool change too low.** Set **Lowest tool change Z** on the machine page (Machine tab) and Alert cautions on any tool change run below it. Switch it with **Quick Toggles > Tool Change Z Alerts** (`kaijuNC.alerts.toolChangeZ.enabled`). Nothing is checked until the machine has a Z.

@@ -2,7 +2,7 @@
 
 [Back to KAIJU Codex](README.md)
 
-KAIJU Trace follows `M98` and `G65` calls: it runs the called program, comes back at
+KAIJU Trace follows `M98`, `G65` and `G66` calls: it runs the called program, comes back at
 `M99` and carries on after the call. Vision, Chronoblade, Decomposition, N Map, Macro
 Hunter and Alert all use that run.
 
@@ -70,6 +70,59 @@ Mitsubishi's 700/70 Series programming manual, sections 13.5.2 to 13.5.5. **Not 
 checked in a manual:** that each `L` pass starts with the same arguments. An
 argument without a decimal point is read as written; some controls scale it.
 
+## Modal macro calls: G66 and G67
+
+`G66 P9010 R-10. Z-30.` runs `O9010` **after each block that moves an axis**, until
+`G67`. The arguments are the same letters as `G65`.
+
+- The `G66` block itself doesn't move or call anything.
+- A block without a move, such as `M8`, `F100.` or `G4 X1.`, calls nothing.
+- The arguments are set **once, at the `G66`**. If the macro program changes its
+  `#1`–`#33`, the next call starts with what it left.
+- **A `G66` inside another:** moves in the main program call the newer macro, and each
+  move in the newer macro calls the older one. `G67` ends the newest.
+- **`G66.1`** calls the program for every block instead. The block's words are the
+  arguments, so it doesn't move; only its G codes take effect.
+- If the program can't be found, KAIJU warns and draws the moves without it.
+
+**How sure we are:** when the program runs, the order inside another `G66`, and `G66.1`
+are from Mitsubishi's 700/70 Series programming manual, sections 13.5.1 and 13.5.2.
+**Not yet checked in a manual:** that the local macros carry on between calls, and
+how `L` affects them.
+
+## System variables
+
+Macro programs often save the modes and position they're called with. KAIJU
+works these out from the program so far:
+
+| Variable | What it reads |
+| --- | --- |
+| `#4001` | Motion: `G0`–`G3` |
+| `#4002` | Mill: plane. Lathe: `G96`/`G97` |
+| `#4003` | `G90`/`G91` |
+| `#4005` | Feed per minute or per revolution |
+| `#4006` | `G20`/`G21`, once the program has one |
+| `#4007` | `G40`–`G42` |
+| `#4008`, `#4009`, `#4010` | Mill: tool length, drilling cycle, `G98`/`G99` |
+| `#4012`, `#4014` | Work offset, `G54`–`G59` |
+| `#4107`, `#4109`, `#4111`, `#4113`, `#4114`, `#4119`, `#4120` | The last `D`, `F`, `H`, `M`, `N`, `S` and `T` |
+| `#5001`–`#5003` | Last programmed X, Y, Z in the work offset (lathe: `#5001` X, `#5002` Z) |
+| `#5041`–`#5043` | The same; KAIJU applies no tool compensation |
+
+Each reads what was in effect **before** its block. So `#10=#4003`, `G91`, … `G#10`
+goes back to the caller's `G90` or `G91`.
+
+**Any other `#4001`–`#4999` or `#5001`–`#5199`** (probe positions, machine positions,
+tool offsets) is read as **empty** and marked as assumed, so `X#5061` is ignored
+instead of moving to X0. So is a position KAIJU can't work out: before the first move,
+after `G54.1`, or after `G28`/`G53` with no work offsets entered. To try a value for one,
+add a header comment such as `(#5061 [@12.500])`.
+
+**How sure we are:** the numbers are from Mitsubishi's 700/70 Series programming manual,
+section 13.5.6. Work offsets are `#4012` there and `#4014` on FANUC; KAIJU reads both
+the same. **Not yet checked in a manual:** the lathe column, and `#5041`, which
+includes the tool length on some controls.
+
 ## Where KAIJU looks
 
 1. **The same file.** A program runs from its `O` number to the next one, so one
@@ -97,15 +150,16 @@ On the machine page's **Machine** tab:
 | **Empty macros** | Whether an empty macro is [the same as 0](conditionals.md#macro-math-kaiju-evaluates). Normally it isn't. |
 | **M97** | `M97 P21` calls `N21` in the same program. On in the Haas presets, off elsewhere. |
 
-The calls' own codes, normally `M98` and `G65`, are the **Subprogram call** and
-**Macro call** rows on the **Controls** tab.
+The calls' own codes, normally `M98`, `G65`, `G66`, `G66.1` and `G67`, are the
+**Subprogram call**, **Macro call** and **Modal macro call** rows on the **Controls**
+tab.
 
 ## How it looks
 
 - **Vision** marks where the path enters (▼) and leaves (▲) a subprogram. A move
   from another file has its file and line in the table, and clicking it opens it.
 - **Chronoblade** times every pass, with the tool the subprogram is called with.
-- **N Map** shows each call (`⇄`) and how often it ran. A program or N block in
+- **N Map** shows each call (`⇄`) and how often it ran, a `G66` at its own line. A program or N block in
   the same file has its own block and arrow; one in another file doesn't.
 - **Decomposition** writes the calls out flat.
 - **Alert** reports a problem in another file on the line that called it.
@@ -114,7 +168,7 @@ In **As written** reports, calls aren't followed and their time is unknown.
 
 ## Not supported yet
 
-- Modal macro calls (`G66`, `G66.1`, `G67`), and G or M codes set up to call a macro
+- G or M codes set up to call a macro
 - Calls by name: `M98 <POCKET>` stops Trace, `G65 <POCKET>` is skipped
-- System variables such as `#4003` or `#5041`: read as zero and marked as assumed
+- Work offsets as macros: `#5221=10.` doesn't move `G54`, and `#5221` doesn't read it
 - `M198`, `G22`/`G23`, `M99 L`, and calls with `I`/`J`/`K` rotation

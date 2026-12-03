@@ -84,6 +84,20 @@ program isn't found is skipped: a `skippedCall` problem, and the block keeps its
 text. Only EQ and NE tell an empty macro from zero; one assumed zero
 (`assumedMacros`) matches both.
 
+Modal macro calls (G66, G66.1, G67) are a stack, `modalCalls`, also part of the state
+key. `MetaMotionEngine.isMoveBlock` says whether a block moves; the newest G66 then
+runs like a macro call from that block, with only the older ones in effect inside it.
+Its locals are kept between calls, so a modal "enter" or "leave" names the call
+(`modal`) and the G66 block gives observers a `modal` change with the arguments.
+`calls` counts it on the G66's line.
+
+System variables (#4001-#4999, #5001-#5199) are set before each line that reads one, by
+`MetaMotionEngine.createSystemMacroReader`, which follows every executed block's modal
+state and position. It runs only when the program names one, or calls a program in another
+file, because it makes a trace about three times slower. One it can't give is empty and
+listed in `assumptions` and `assumedEmpty`. The path keeps the values by step
+(`systemMacros`). The machine's motion options are part of the run signature.
+
 Structured conditional syntax is interpreted whenever it appears in a program;
 it is not enabled or disabled by the active machine profile. Trace pairs nested
 blocks, executes only the selected branch, and exposes that branch's effective

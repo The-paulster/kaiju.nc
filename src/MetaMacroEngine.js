@@ -272,8 +272,9 @@ function readMacroToken(text, start = 0) {
 function readNumericValueToken(text, start = 0) {
 	if (text[start] === "[") return readBracketToken(text, start);
 	const valueStart = /[-+]/.test(text[start] || "") ? start + 1 : start;
-	const macro = readMacroToken(text, valueStart);
-	if (macro) return { text: text.slice(start, macro.end), start, end: macro.end };
+	// A sign before a macro or an expression: Z-#1, Z-[#1+#2].
+	const value = text[valueStart] === "[" ? readBracketToken(text, valueStart) : readMacroToken(text, valueStart);
+	if (value) return { text: text.slice(start, value.end), start, end: value.end };
 	NUMERIC_VALUE_TOKEN.lastIndex = start;
 	const match = NUMERIC_VALUE_TOKEN.exec(text);
 	return match ? { text: match[0], start, end: start + match[0].length } : undefined;
@@ -710,6 +711,34 @@ function isLocalMacro(macro) {
 	return LOCAL_MACRO.test(macro);
 }
 
+// System variables the control sets from the program's own modes and position:
+// #4001-#4999 and #5001-#5199.
+const SYSTEM_MACRO = /^#(?:4\d{3}|5[01]\d{2})$/;
+const SYSTEM_NUMBER = /(?<![\d.])(?:4\d{3}|5[01]\d{2})(?![\d])/;
+
+function isSystemMacro(macro) {
+	return SYSTEM_MACRO.test(macro) && macro !== "#4000" && macro !== "#5000";
+}
+
+// Cheap test for code that may read one. #[...] can compute any number.
+function mayReadSystemMacros(codeLine, macroAliases) {
+	if (!codeLine.includes("#")) return false;
+	return codeLine.includes("#[") || namesSystemMacro(codeLine, macroAliases);
+}
+
+// The same for a whole program: whether any line has such a number at all.
+function namesSystemMacro(codeLine, macroAliases) {
+	return codeLine.includes("#") && (SYSTEM_NUMBER.test(codeLine) || hasSystemAlias(macroAliases));
+}
+
+const systemAliases = new WeakMap();
+
+function hasSystemAlias(macroAliases) {
+	if (!macroAliases || !macroAliases.size) return false;
+	if (!systemAliases.has(macroAliases)) systemAliases.set(macroAliases, [...macroAliases.values()].some(isSystemMacro));
+	return systemAliases.get(macroAliases);
+}
+
 // #1-#33, which each macro call (G65) has its own set of.
 function getLocalMacros(macroValues) {
 	return new Map([...macroValues].filter(([macro]) => isLocalMacro(macro)));
@@ -752,6 +781,9 @@ module.exports = {
 	applyEmptyMacroRule,
 	getEmptyMacroValue,
 	evaluateAssignedValue,
+	isSystemMacro,
+	mayReadSystemMacros,
+	namesSystemMacro,
 	isLocalMacro,
 	getLocalMacros,
 	replaceLocalMacros,

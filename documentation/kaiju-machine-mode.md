@@ -76,6 +76,7 @@ off and an empty custom-timing list. The page does not show the source path.
 
 **Subprogram numbers** (`subprogramNumbers`, `program` or `repeatsFirst`) and **M97**
 (`m97LocalCall`, default off) say how calls are written; `MetaSubprograms` reads them.
+`getMotionOptions(document)` gives the current machine's options for `MetaMotionEngine`.
 
 **Empty macros** (`emptyMacros`, Machine tab) is `empty` (an empty macro isn't 0, the
 default) or `zero`. Trace reads it with `getEmptyMacros(document)`; motion consumers

@@ -62,10 +62,12 @@ Stages are in intended order. Sizes: **S** small, **M** medium, **L** large.
   a warning.
 - [ ] Check in a FANUC manual whether each `G65 L` pass starts with the same
   arguments (S)
-- [ ] `G66`/`G67` modal macro calls (M). Today a `G66` block's words are drawn as a
-  move.
-- [ ] System variables in macro programs (M): modal codes (`#4001`…) and positions
-  (`#5001`…), read as zero today
+- [x] `G66`/`G67` modal macro calls, and `G66.1` (M)
+- [x] System variables in macro programs (M): modal codes (`#4001`…) and positions
+  (`#5001`…)
+- [ ] Check in a FANUC manual: whether `G66` keeps its local macros between calls, the
+  lathe `#4001`… groups, and what `#5041` includes (S)
+- [ ] Work offsets as macros (S–M): reading and writing `#5221`… and `#5201`…
 - [ ] Ctrl+click a call to open its subprogram (S)
 - [x] Show calls in the N map (S)
 
