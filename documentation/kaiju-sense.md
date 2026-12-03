@@ -15,8 +15,9 @@ fork-resolution notices, and the left-side cursor-state status bar. Its
 The adjacent right-side configuration indicator shows the active machine
 profile and effective G-code profile by name. Machine Mode owns that indicator;
 Sense owns the cursor modal strip.
-`kaijuNC.sense.modalNames` lets users replace the verbose status-bar labels for
-individual modal codes without changing their modal meaning. The default labels
+A machine's `codeNames` (the Name beside each code on the machine page) replace the
+bar's labels without changing their modal meaning; `kaijuNC.sense.modalNames` does where
+the machine has no name. The default labels
 come from Meta and are selected for the active program's saved mill or lathe
 machine mode, or the global fallback when it has not been assigned one.
 

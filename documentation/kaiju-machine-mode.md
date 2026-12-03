@@ -47,7 +47,8 @@ Exports ask whether to include work offsets and the toolsetter offset, and never
 add personal details.
 
 Codes belong to the machine: `gCodeDialectId` names a built-in set and the
-optional `bindings` holds the differences from it.
+optional `bindings` holds the differences from it. `codeNames` holds what Sense calls the
+machine's codes, by operation, apart from the codes so that a name is never a changed code.
 
 ## Machine profiles
 
