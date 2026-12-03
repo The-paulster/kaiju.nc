@@ -39,6 +39,17 @@ When passive Trace has executed the hovered line once, Sense shows its resolved 
 
 If Trace is still running, Sense can display a statically evaluated value with a `Trace running` note. If the line has no executed value, it reports that condition and uses a static value when one is available. A macro with no recognized definition receives a `No definition found above or in document` hover. These conditions indicate limits of the available analysis; the hover does not prove that a controller will resolve the expression.
 
+## Calls
+
+Ctrl+Click (Cmd+Click on macOS) `M98 P1000`, or a `G65`, `G66` or `G66.1` call, to go to
+`O1000`: in the same file, or in the first file KAIJU finds it in, [where Trace
+looks](subprograms.md#where-kaiju-looks). `M98 H21`, `M98 P1000 H21` and a machine's
+`M97 P21` go to the N block. Hold Ctrl to see the first lines without going there.
+
+The link is on the code and its `P`, `H` or `Q`. Arguments aren't part of it, so a macro
+there still goes to its own source. A call whose number is a macro or a sum, such as
+`M98 P#100`, has no link.
+
 ## `N` labels and `GOTO` references
 
 Sense places an inline `↩ 2 refs` style marker after an `N` label when two `GOTO` statements target it. Hovering the label lists the referring source lines, one per row. Hovering a matching `GOTO` shows its target line, and Ctrl+Click (Cmd+Click on macOS) navigates to the `N` label. Selecting or hovering a reference temporarily highlights the related line in amber; selecting a label highlights its incoming references.

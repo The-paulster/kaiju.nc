@@ -6,7 +6,7 @@ const path = require("path");
 const vscode = require("vscode");
 const { contributes } = require("../package.json");
 const { G_CODE_OPERATIONS, getPreferredGCodeBinding } = require("./MetaGCodeDialect");
-const { getMachineModeForDocument } = require("./MetaMachineMode");
+const { getMachineModeForDocument, getSemicolonMode } = require("./MetaMachineMode");
 const { readNumericValueToken } = require("./MetaMacroEngine");
 const { maskProtectedRanges, maskSemicolonComment } = require("./MetaTextRanges");
 
@@ -200,6 +200,70 @@ function findPrograms(maskedLines) {
 	return programs;
 }
 
+// N labels of one program: a file can hold several, each with its own numbers.
+function buildLabelMap(maskedLines, program) {
+	const labels = new Map();
+	for (let lineNumber = program.startLine; lineNumber <= program.endLine; lineNumber++) {
+		const match = maskedLines[lineNumber].match(/^\s*N(\d+)/i);
+		if (match && !labels.has(String(Number(match[1])))) {
+			labels.set(String(Number(match[1])), lineNumber);
+		}
+	}
+	return labels;
+}
+
+// The call at a position, for going to what it calls: { start, end, uri, lineNumber },
+// with `start` and `end` around the call's own words, `uri` a string for a program in
+// another file and `lineNumber` its O number or N label. Undefined where there is no
+// call, its numbers aren't written out, or it isn't found.
+function findCallAt(document, lineNumber, character) {
+	const settings = getCallSettings(document);
+	const semicolonComments = getSemicolonMode(document) === "comment";
+	const [codeLine] = maskProgramLines([document.lineAt(lineNumber).text], semicolonComments);
+	const call = readCall(codeLine, settings);
+	if (!call || !["call", "modal"].includes(call.kind)) return undefined;
+
+	// Not the arguments of a macro call, which can have macros to go to.
+	const words = readWords(codeLine);
+	const isCode = word => call.args ? isMacroCode(word, settings) : word.letter === "M" && [settings.callCode, ...(settings.m97 ? [97] : [])].includes(Number(word.text));
+	const own = words.slice(call.args ? words.findIndex(isCode) : 0).filter(word => isCode(word) || (call.args ? "P" : "PHQ").includes(word.letter));
+	if (!own.some(word => character >= word.start && character <= word.end)) return undefined;
+
+	const target = findCallTarget(document, lineNumber, call, settings, semicolonComments);
+	return target && { start: Math.min(...own.map(word => word.start)), end: Math.max(...own.map(word => word.end)), ...target };
+}
+
+function findCallTarget(document, lineNumber, call, settings, semicolonComments) {
+	const isWritten = text => text === undefined || /^\d+$/.test(text);
+	if (!isWritten(call.program) || !isWritten(call.sequence) || (call.program === undefined && call.sequence === undefined)) return undefined;
+	const readPrograms = lines => {
+		const masked = maskProgramLines(lines, semicolonComments);
+		return { masked, programs: findPrograms(masked) };
+	};
+	const { masked, programs } = readPrograms(Array.from({ length: document.lineCount }, (_, line) => document.lineAt(line).text));
+	if (call.program === undefined) return findInProgram(masked, programs.findLast(program => program.startLine <= lineNumber), call.sequence);
+
+	const written = Number(call.program);
+	const { number } = call.args || call.repeats !== undefined ? { number: written } : splitLongNumber(written, settings);
+	const program = programs.find(item => item.number === number);
+	if (program) return findInProgram(masked, program, call.sequence);
+	const file = createProgramFinder(document).find(number);
+	if (!file) return undefined;
+	const other = readPrograms(file.lines);
+	const target = findInProgram(other.masked, other.programs.find(item => item.number === number) || other.programs[0], call.sequence);
+	return target && { ...target, uri: file.uri };
+}
+
+function findInProgram(maskedLines, program, sequence) {
+	if (sequence !== undefined) {
+		const lineNumber = buildLabelMap(maskedLines, program).get(String(Number(sequence)));
+		return lineNumber === undefined ? undefined : { lineNumber };
+	}
+	// Comments before a file's first O number belong to its program.
+	const index = maskedLines.slice(program.startLine, program.endLine + 1).findIndex(line => PROGRAM_NUMBER.test(line));
+	return { lineNumber: program.startLine + Math.max(index, 0) };
+}
+
 // The block without its O number, for a program called from another.
 function removeProgramNumber(codeLine) {
 	return codeLine.replace(PROGRAM_NUMBER, match => " ".repeat(match.length));
@@ -382,6 +446,8 @@ module.exports = {
 	findPrograms,
 	removeProgramNumber,
 	maskProgramLines,
+	buildLabelMap,
+	findCallAt,
 	createProgramFinder,
 	areProgramFilesCurrent
 };

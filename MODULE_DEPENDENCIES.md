@@ -59,6 +59,8 @@ flowchart TD
 	sense --> senseMacro[kaijuSense/macro.js]
 	sense --> senseTool[kaijuSense/tool.js]
 	sense --> senseLabels[kaijuSense/nLabels.js]
+	sense --> senseCalls[kaijuSense/calls.js]
+	senseCalls --> subprograms
 	sense --> senseHover[kaijuSense/hover.js]
 	sense --> senseStatus[kaijuSense/statusBar.js]
 	sense --> senseFork[kaijuSense/fork.js]

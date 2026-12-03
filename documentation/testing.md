@@ -31,7 +31,9 @@ Some suites deserve a note:
 - `macro-calls.test.js` covers G65 arguments, local macros, empty values and skipped
   calls in every consumer.
 - `modal-macros.test.js` covers G66, G66.1 and G67 in every consumer, with the Mitsubishi
-  manual's examples; `system-variables.test.js` covers #4001-#4120 and #5001-#5043.
+  manual's examples; `system-variables.test.js` covers #4001-#4120 and #5001-#5043,
+  `work-offset-macros.test.js` covers #5201-#5328 with the manual's examples, and
+  `call-navigation.test.js` where Ctrl+Click on a call goes.
 - `subprogram-folder.test.js` covers the search order and the subprogram folder;
   `skip-moves.test.js` covers G31, and touches in its comment, in every motion consumer.
 - `machine-picker.test.js` drives the current-machine commands as a user would:

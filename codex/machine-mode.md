@@ -62,7 +62,8 @@ machine; a preset never contains work offsets.
 | **Use this machine** | Saves pending edits and makes this the current machine for every program. |
 
 Programs can still use their own work offsets: Vision's **Offsets** panel saves
-them for one program, and `G10 L2` writes in the program are followed.
+them for one program, and writes in the program are followed, with `G10 L2` or
+[as macros](subprograms.md#work-offsets-as-macros).
 
 ## Sharing machines
 

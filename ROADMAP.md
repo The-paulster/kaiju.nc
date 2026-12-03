@@ -67,8 +67,10 @@ Stages are in intended order. Sizes: **S** small, **M** medium, **L** large.
   (`#5001`…)
 - [ ] Check in a FANUC manual: whether `G66` keeps its local macros between calls, the
   lathe `#4001`… groups, and what `#5041` includes (S)
-- [ ] Work offsets as macros (S–M): reading and writing `#5221`… and `#5201`…
-- [ ] Ctrl+click a call to open its subprogram (S)
+- [x] Work offsets as macros (S–M): reading and writing `#5221`… and `#5201`…
+- [x] Ctrl+click a call to open its subprogram (S)
+- [ ] Check in a FANUC manual the lathe order of `#5221`…, and when a new offset takes
+  effect (S)
 - [x] Show calls in the N map (S)
 - [x] Subprogram folder per machine (S): searched after the file and its folder, for
   stand-ins for macros in the control
