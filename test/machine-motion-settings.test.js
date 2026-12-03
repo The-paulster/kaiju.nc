@@ -150,6 +150,21 @@ test("startup modes initialize shared state and explicit commands override them"
 	assert.equal(estimate("G98 G1 X10 F60", { defaultFeedMode: "perRev" }).feedMode, "perMinute");
 });
 
+test("a lathe starts in X-Z and a mill in X-Y unless the machine or program says otherwise", () => {
+	const initialPosition = { x: 10, y: 0, z: 0 };
+	const arc = (source, options) => [...motion.analyzeArcsInDocument(makeDocument(source), { ...BASE, initialPosition, ...options }).values()].map(({ validation }) => validation.valid);
+	const plane = (source, options) => motion.getModalStateAtLine(makeDocument(source), 0, { ...BASE, ...options }).modalGroups.find(entry => entry.key === "plane").code;
+	for (const machineMode of ["latheRadius", "latheDiameter"]) {
+		for (const startupPlane of [undefined, "xy", "xz"]) assert.deepEqual(arc("G2 X0 Z10 I-10 K0", { machineMode, startupPlane, xAxisMode: "radius" }), [true], `${machineMode} ${startupPlane}`);
+		assert.deepEqual(arc("G17 G3 X0 Y10 I-10 J0", { machineMode, xAxisMode: "radius" }), [true], "G17 still means X-Y");
+		assert.equal(plane("G0 X0.", { machineMode, startupPlane: "xy" }), "G18");
+	}
+	assert.deepEqual(arc("G3 X0 Y10 I-10 J0", { machineMode: "mill", startupPlane: "xy" }), [true]);
+	assert.deepEqual(arc("G2 X0 Z10 I-10 K0", { machineMode: "mill", startupPlane: "xz" }), [true]);
+	assert.equal(plane("G0 X0.", { machineMode: "mill", startupPlane: "xy" }), "G17");
+	assert.equal(plane("G0 X0.", { machineMode: "latheDiameter", startupPlane: "yz" }), "G19");
+});
+
 test("machine behavior settings persist and reach every analysis consumer", async () => {
 	configurationValues.clear();
 	const stored = new Map();

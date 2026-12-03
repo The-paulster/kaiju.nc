@@ -203,8 +203,11 @@ RPM (zero means unspecified), and startup feed/plane/distance/spindle modes.
 The machine RPM cap combines with a positive programmed spindle limit using
 the lower value, for both fixed RPM and CSS timing. It does not invent a G50
 command or supply an unspecified spindle speed. Startup feed defaults to the
-machine type; other compatibility defaults are XY, Absolute, and Fixed RPM.
+machine type; other defaults are Absolute and Fixed RPM.
 Program commands override startup modes through the shared dialect bindings.
+The stored startup plane `xy`, which every machine starts with, means the machine
+type's own plane: X-Y on a mill and X-Z on a lathe (`getStartupPlane` in the
+Motion Engine).
 
 ## Connections
 
