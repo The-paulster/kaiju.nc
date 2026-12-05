@@ -110,7 +110,8 @@ async function run() {
   await vscode.commands.executeCommand('workbench.action.closeAllEditors');
 
   for (const item of contracts.cases) {
-    const filename = path.join(process.env.KAIJU_TEST_WORKSPACE, item.file);
+    // An example with its own machine has it only in the packaged folder.
+    const filename = path.join(item.ownMachine ? contracts.examplesDirectory : process.env.KAIJU_TEST_WORKSPACE, item.file);
     const document = await vscode.workspace.openTextDocument(vscode.Uri.file(filename));
     assert.equal(document.languageId, 'gcode', 'Packaged language registration recognizes .nc');
     await vscode.window.showTextDocument(document, vscode.ViewColumn.One);

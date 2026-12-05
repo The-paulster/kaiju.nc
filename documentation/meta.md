@@ -13,7 +13,7 @@ rather than replicate its capabilities.
 | Component | Owns | Consumers |
 | --- | --- | --- |
 | `MetaMacroInspection.js` | Static macro definitions/references and header defaults, undefined uses, unused definitions, macros outside a machine's list (`inspectUnlistedMacros`), alias grouping, ignored ranges and source occurrences | Orphan Killer, Alert |
-| `MetaMotionEngine.js` | Modal state, motion geometry, execution-order arc, feed, corner and tool-change-Z checks (`createMotionCheck`), which blocks move (`isMoveBlock`), system-variable values (`createSystemMacroReader`), cycle/time and distance summaries, shared report rows including Chronoblade custom timing events, status-modal read model, and the state at a line for code written there (`getProgramStateAtLine`) | Alert, Sense, Vision, Chronoblade, Coil, Execution Trace |
+| `MetaMotionEngine.js` | Modal state, motion geometry, execution-order arc, feed, corner and machine safety checks (`createMotionCheck`), which blocks move (`isMoveBlock`), system-variable values (`createSystemMacroReader`), cycle/time and distance summaries, shared report rows including Chronoblade custom timing events, status-modal read model, and the state at a line for code written there (`getProgramStateAtLine`) | Alert, Sense, Vision, Chronoblade, Coil, Execution Trace |
 | `MetaExecutionTrace.js` | Sole control-flow execution pass including subprogram and macro calls, jump and call counts, and the program's flow as written (`readProgramFlow`), including literal and computed GOTO targets, WHILE, inline IF, and nested IF THEN / ELSE / ENDIF branches; debounced, sliced and reusable passive runs with observers, the shared detailed trace, occurrence stream, macro history, initial-value overrides, assumed-zero inputs, safety state, and execution-to-formatted-line mapping | Trace, Decomposition, Sense, Vision, Chronoblade, Alert |
 | `MetaSubprograms.js` | Reading calls and returns (M98, M97, M99, G65, G66, G67 and arguments), the programs in a file, each program's N labels, finding a called program's file (the document's folder, then the machine's `subprogramFolder`), and the call at a position and where it goes (`findCallAt`). Runs nothing | Execution Trace, Macro Inspection, Sense |
 | `MetaMacroEngine.js` | Macro aliases, assignment tokenization, header defaults, expression evaluation, normalization, value resolution, and macro lists such as `1-33, 1001-` (`parseMacroRanges`) | Alias, Trace, Sense, Decomposition, Orphan Killer, Tool Model, Motion Engine, Macro Inspection, Machine Mode, Alert |
@@ -21,7 +21,7 @@ rather than replicate its capabilities.
 | `MetaToolModel.js` | Tool identity/ranges, the tool a block calls (`findToolCall`) and stable tool colors | Rangefinder, Warpaint, N Map, Motion Engine, Program Sections |
 | `MetaMachineCommands.js` | A machine's own command codes (`nonMotionCodes`): list format and conflicts, which blocks and words are a command, each command's words, and the optional turret position after one code. Never what a command does | Machine Mode, Motion Engine, Tool Model, Alert |
 | `MetaTextRanges.js` | Comment and angle-bracket protected ranges plus offset-preserving masking; `maskDeletedBlock` for the block delete switch; `findBlockSemicolon` and `maskSemicolonComment` for machines where `;` starts a comment; `findCommentValue`, the value a comment ends in | Features that scan code text; Macro Engine; Motion Engine; Alert |
-| `MetaMachineMode.js` | Named machine-profile validation, defaults, per-program machine and mill/lathe persistence, Settings fallback, and change notifications | Machine Mode, Alert, Sense, Vision, Chronoblade, Reconstructor |
+| `MetaMachineMode.js` | Named machine-profile validation, defaults, per-program machine and mill/lathe persistence, the machine a packaged example brings, Settings fallback, and change notifications | Machine Mode, Alert, Sense, Vision, Chronoblade, Reconstructor |
 | `MetaGCodeDialect.js` | Versioned canonical G-code operations, validated controller bindings, companion-word requirements, built-in profiles, and the live custom-profile registry | Machine Mode, Motion Engine |
 | `MetaHumanFormat.js` | Formatting already-calculated values for UI, and the one reader of the `kaijuNC.display` decimal-place settings (`getHumanFormatOptions`) | Motion Engine, Sense, Vision, Chronoblade, Settings page |
 | `MetaSettingDefaults.js` | Setting defaults, read from `package.json` (`getSettingDefault`); code never repeats a default as a literal | Every configuration reader |
@@ -78,10 +78,26 @@ corner. Both moves must be G1/G2/G3 in one plane and work frame. Lathe straight
 moves use X-Z without G18. Sizes are physical (radius) lengths. `,C` beside an
 arc is refused. A refused corner is drawn sharp with a warning.
 
-`createMotionCheck` holds Alert's arc, missing-feed, unapplied-corner and tool-change-Z checks
+`createMotionCheck` holds Alert's arc, missing-feed, unapplied-corner and machine safety checks
 and follows the passive trace's executed lines, supplied by `MetaExecutionTrace.addTraceObserver`. Callers mask
 protected text first and retain its source offsets; macro evaluation requires
 the relevant execution context. See the data-access contract for returned fields.
+
+The optional Safety checks use the motion interpreter's unit, feed, RPM, cycle
+and path calculations. A fixed RPM request is checked before capping. CSS RPM
+uses path extrema and the effective cap. The missing limit check requires an
+authored limit in effect and uses the active controller binding in the finding.
+The observer tracks commanded spindle start/stop independently for the main
+spindle and live tool, and avoids assuming what a skipped call did. Stopped
+spindle findings based on the initial state are withheld for standalone
+subprograms that can inherit it.
+
+Tool change Z measures in the frame `toolChangeZFrame` names: the active work
+frame, one of G54-G59, or G53. It remembers the frame Z was last reached in, and reads Z in another
+frame only when the first frame placed it on the machine at the time (G53, or a
+Z offset entered or set by the program) and the selected frame is placed now;
+`readWorkPosition` uses the same placement rule. Each extended work offset
+selection is its own frame and is never placed.
 
 `MetaMachineMode` owns reusable `workOffsets` and shared document overrides.
 `normalizeMachineWorkOffsets` validates finite signed X/Y/Z/C values for G53-G59.

@@ -1,14 +1,12 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { vscode, makeDocument, configurationValues } = require("./helpers");
+const { makeDocument, configurationValues } = require("./helpers");
 const machine = require("../src/MetaMachineMode");
 const { updateDiagnostics } = require("../src/kaijuAlert/diagnostics");
-const { registerKaijuQuickToggles } = require("../src/kaijuQuickToggles");
-const manifest = require("../package.json");
 
 const MACHINES = "kaijuNC.machineProfiles.customProfiles";
 const CURRENT = "kaijuNC.machineProfiles.defaultProfile";
-const ENABLED = "kaijuNC.alerts.toolChangeZ.enabled";
+const ENABLED = "kaijuNC.alerts.safety.enabled";
 
 function use(changes = {}) {
 	const { id, ...base } = machine.GENERIC_MACHINE_PROFILE;
@@ -95,34 +93,6 @@ test("a blank Z or the switch turns it off, and bad values are rejected", () => 
 	useMill();
 	configurationValues.set(ENABLED, false);
 	assert.deepEqual(lines(source), []);
-});
-
-test("the quick toggle flips the setting and says when the machine has no Z", async () => {
-	const commands = new Map();
-	const messages = [];
-	vscode.commands = { registerCommand(name, run) { commands.set(name, run); return { dispose() {} }; }, async executeCommand() {} };
-	vscode.window.activeTextEditor = { document: makeDocument("M6") };
-	vscode.window.onDidChangeActiveTextEditor = () => ({ dispose() {} });
-	vscode.window.showInformationMessage = text => messages.push(text);
-	vscode.workspace.onDidChangeConfiguration = () => ({ dispose() {} });
-	registerKaijuQuickToggles({ subscriptions: [] });
-	useMill({ toolChangeZ: null });
-	configurationValues.set(ENABLED, true);
-	const flip = commands.get("kaijuNC.quickToggle.toolChangeZOn");
-	await flip();
-	assert.equal(configurationValues.get(ENABLED), false);
-	await flip();
-	useMill();
-	await flip();
-	await flip();
-	assert.equal(messages[0], "Tool Change Z Alerts: Off.");
-	assert.match(messages[1], /On\. This machine has no lowest tool change Z/);
-	assert.equal(messages[3], "Tool Change Z Alerts: On.");
-	for (const suffix of ["On", "Off"]) {
-		const command = `kaijuNC.quickToggle.toolChangeZ${suffix}`;
-		assert.ok(manifest.contributes.commands.some(entry => entry.command === command));
-		assert.ok(manifest.contributes.menus["kaijuNC.quickTogglesMenu"].some(entry => entry.command === command));
-	}
 });
 
 test("a tool change at a reference position the machine has set is checked", () => {

@@ -27,6 +27,7 @@ const TOPICS = Object.freeze({
 	quickToggles: "quick-toggles.md",
 	reconstructor: "reconstructor.md",
 	rangefinder: "rangefinder.md",
+	safety: "safety.md",
 	sense: "sense.md",
 	subprograms: "subprograms.md",
 	syntax: "syntax.md",

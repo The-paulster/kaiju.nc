@@ -7,12 +7,16 @@ Built for Fanuc-style G-code and macro-heavy machining, KAIJU.NC turns Visual St
 Syntax highlighting, diagnostics, visualization, motion analysis, and macro inspection tools, all purpose-built for engineering beast-mode programs.
 
 <p align="center">
-  <img src="examples/vision_demo.gif" alt="KAIJU Vision Demo" width="1000">
+  <img src="examples/vision_3d_playback.webp" alt="Camera orbiting the toolpath as KAIJU Vision plays a milling program at 1× speed" width="1000">
+</p>
+
+<p align="center">
+  <img src="examples/vision_demo.webp" alt="Scrubbing through a G-code program in KAIJU Vision’s Dual View" width="1000">
 </p>
 
 # KAIJU Philosophy
 
-KAIJU.NC is built for creating and finishing NC programs by hand, with a focus on parametric programs with loops and macro variables. It grew out of work where CAM software was a poor fit and I needed a better way to edit, inspect, and check the code as it changed. I couldn’t find a tool that brought those needs together, so I built KAIJU.NC. 
+KAIJU.NC is built for creating and finishing NC programs by hand, with a focus on parametric programs with loops and macro variables. It grew out of work where CAM software was a poor fit and I needed a better way to edit, inspect, and check the code as it changed. I couldn’t find a tool that brought those needs together, so KAIJU.NC exists to fill that gap. 
 
 KAIJU.NC isn’t intended as a replacement for CAM. Instead by exposing loops, macro values, and toolpaths to the user, it makes errors easier to find and programs easier to optimize when working directly with NC code.
 
@@ -25,7 +29,7 @@ KAIJU.NC isn’t intended as a replacement for CAM. Instead by exposing loops, m
 - Sense — contextual data and tooltips
 - Macro Hunter — macro value tracking
 - N Map — N blocks and the jumps between them
-- Coil — draws circles, arcs, helixes and spirals, and writes their code
+- KAIJU Coil — draws circles, arcs, helixes and spirals, and writes their code
 - Alias — named macro variables
 - Orphan Killer — unresolved and unused macros
 - Alert — diagnostics and error detection
@@ -56,35 +60,65 @@ KAIJU.NC highlights common program elements
 
 ## Vision
 
-A loop may contain one motion line and produce dozens of passes. Vision shows those executed paths, with tool colours, direction, depth, and motion details you can inspect. Switch to Dual View or step through playback to see how the shape builds.
+A loop may contain one motion line and produce dozens of passes. Vision shows those executed paths, with tool colours, direction, depth, and motion details you can inspect. Play it at 1× in 3D, as above, or scrub through the program in Dual View. Lathe programs are drawn in their own Z-X plane.
 
 <p align="center">
-  <img src="examples/kaiju_vision_example.png" alt="Vision Demo 2" width="1000">
+  <img src="examples/kaiju_vision_example.png" alt="Vision showing a lathe profile and its rapid travel" width="1000">
 </p>
 
 <p align="center">
-  <img src="examples/Complex_vision_example.png" alt="Vision toolpath example" width="1000">
+  <img src="examples/Complex_vision_example.png" alt="Vision drawing a dense milling program with spiral pockets and its rapid moves" width="1000">
 </p>
 
-## Macro Hunter
+## Sense and Macro Hunter
 
-Pick a line inside a loop and see every time it executes, with the macro values resolved for each occurrence. Follow one variable from pass to pass, or pin the line while you investigate the rest of the program.
+Hover a macro or motion word with Sense and step through a loop. Macro Hunter follows the same pass and shows the resolved variables. Here, `#112` sets the groove radius to 6, 9 and 12 mm across three passes.
 
 <p align="center">
-  <img src="examples/macrohunter_demo.gif" alt="Macro Hunter Demo" width="1000">
+  <img src="examples/macrohunter_demo.webp" alt="Sense and Macro Hunter show the same loop pass as macro #112 changes from 6 to 9 to 12" width="1000">
 </p>
 
-## Sense
-
-Hover over a macro or motion line to see its value and context where you’re working. The cursor status follows the active modal state, so you can check what applies at a particular line without tracing back through the file yourself.
+Every move gets a card: start, end and change, path length, time, angles, feed and spindle. On a lathe that includes feed per rev and the RPM range constant surface speed uses.
 
 <p align="center">
-  <img src="examples/kaiju_sense_example.png" alt="KAIJU Sense motion hover" width="300">
+  <img src="examples/kaiju_sense_example.png" alt="Sense card for a lathe chamfer move with its taper, time, feed per rev and RPM range" width="560">
+  <img src="examples/kaiju_sense_example_2.png" alt="Sense card for macro #120 with its resolved value and source line" width="370">
 </p>
 
+## N Map
+
+N Map draws a program's N blocks and the jumps between them: GOTOs, loops and subprogram calls, with how many times each one ran. Blocks that never ran are greyed out.
+
 <p align="center">
-  <img src="examples/kaiju_sense_example_2.png" alt="KAIJU Sense macro hover" width="300">
+  <img src="examples/nmap_example.png" alt="N Map showing a three-part loop, a subprogram called three times and a block that never ran" width="900">
 </p>
+
+## KAIJU Coil
+
+Coil draws a circle, arc, helix or spiral at the caret and writes its code. Type the values or drag the drawing; it checks the result against the lines around it before anything is written.
+
+<p align="center">
+  <img src="examples/coil_example.png" alt="KAIJU Coil drawing a helix beside the program, with its values, notes and code" width="880">
+</p>
+
+## Reconstructor
+
+Reconstructor tidies a program: upper-case codes, spacing, decimals, tool numbers and loop indentation. It changes how the code looks, not what it does.
+
+<p align="center">
+  <img src="examples/reconstructor_before_after.png" alt="An untidy lowercase program before Reconstructor and the tidied program after it" width="1000">
+</p>
+
+## Your machine
+
+KAIJU checks, draws and times every program as the machine you're on, named in the bottom bar. Click it to switch.
+
+- **Start from a preset** for FANUC mills and lathes, Haas NGC, Hurco (ISNC) or DN Solutions Lynx, then give it your own name.
+- **Set its codes like game keybindings**: which G and M words switch each function on your control.
+- **Add safety limits** on the Safety tab, such as the tool change Z range, maximum cutting feed and spindle RPM. Alert warns when a program goes past them.
+- **Share it with your shop** as one `.kaiju-machine.json` file, or put machine files in `.kaiju/machines` in a shared workspace.
+
+The KAIJU Codex page *Your machine* covers presets, bindings and sharing in full.
 
 ## Help KAIJU work with your machine
 
@@ -108,25 +142,6 @@ Supports common NC and G-code file extensions
 This extension provides editor assistance only. It does not simulate toolpaths, verify machine state, check collisions, validate setup safety, or guarantee that a CNC program is safe to run.
 
 Always verify CNC programs using proper simulation, machine checks, dry runs, and your shop's approved procedures before running code on a machine.
-
-## Development checks
-
-Run `npm ci` and `npm test` with Node.js 24 to run the regression suite locally.
-GitHub Actions runs the tests and checks JavaScript syntax on Windows and Linux
-for every push and pull request. The workflow can also be run manually from the
-repository's Actions tab. Results appear in Actions and on pull requests.
-
-`npm run test:examples` checks all shipped example programs against reviewed
-alert and motion expectations. `npm run test:integration` opens them in an
-isolated VS Code Extension Development Host and checks real diagnostics, report
-commands, and Vision rendering/playback. See [Testing](documentation/testing.md)
-for setup, expected results, and verification limits.
-
-The suite checks shared G-code interpretation, feature behavior, and generated
-webview script compilation using a mocked VS Code API. The separate integration
-suite adds real extension and browser checks; visual review still matters for
-layout and interactions outside that suite. These checks do not validate
-execution on a CNC controller.
 
 ## License
 

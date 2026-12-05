@@ -30,7 +30,7 @@ balanced nested comments are left to the multiple-parenthesis check.
   The matcher accepts optional-block `/` and `/1` through `/9` prefixes on
   conditional delimiters, avoiding false unmatched-ENDIF findings.
 - Consults Alias state/options where alias-aware diagnostics need that context.
-- Runs `MetaMotionEngine.createMotionCheck` (arcs, missing feed, unapplied corners and tool change Z) as an
+- Runs `MetaMotionEngine.createMotionCheck` (arcs, missing feed, unapplied corners and machine safety) as an
   observer of `MetaExecutionTrace`'s passive trace (`addTraceObserver`), using
   the active machine's X radius/diameter mode. There is no second trace or
   source-order pass. Findings are published when the trace finishes, in their
@@ -97,14 +97,12 @@ A machine's `nonMotionCodes` are never unbound. They get the `notSimulated` note
 and a motion code on a listed G-code's block gets the `machineCommandMotion`
 warning, under the same setting.
 
-The default-on `toolChangeZ.enabled` caution marks a tool change run below the
-machine profile's `toolChangeZ` (active work frame, program units). Null, the
-default, checks nothing. A mill changes on M6, judged after that block's own
-move; a lathe changes on a T word for another station, judged before it
-(`T0`, offset changes and macro-call T arguments don't count). Z the engine
-can't rely on gives no finding: not set yet, unresolved, after a call Trace skipped or a
-G30 to a reference position that isn't set, or reached by G28/G53 when the active frame has no Z offset. Quick Toggles
-exposes **Tool Change Z Alerts: On/Off**.
+The default-on `safety.enabled` setting gates all checks in the machine profile's
+Safety tab. For tool change Z, the engine checks a mill
+after the M6 block's move and a lathe before a change of turret station, in the
+frame `toolChangeZFrame` names (the active work offset, one of G54-G59, or machine coordinates), and skips Z the engine can't place there. Alert formats the
+reported bounds, measured feed/RPM, programmed limit word, or spindle identity as
+warnings. The Safety Alerts quick toggle leaves the per-profile fields in place.
 
 The default-on `duplicateAddresses.enabled` caution marks the repeat when an
 axis, arc, feed or spindle address (X Y Z U V W A B C I J K R F S) appears

@@ -30,7 +30,18 @@ const cases = [
   { file: '04-vision-and-chronoblade.nc', mode: 'mill', motions: 36, tools: ['T01', 'T02'], alerts: [] },
   { file: '05-c-axis-and-polar.nc', mode: 'latheDiameter', motions: 22, tools: ['T0101'], alerts: [] },
   { file: '06-macros-sense-hunter-and-alias.nc', mode: 'mill', motions: 15, tools: ['T1'], alerts: [] },
-  { file: '07-showcase.nc', mode: 'mill', motions: 57, tools: ['T01', 'T02', 'T03'], alerts: [] }
+  { file: '07-showcase.nc', mode: 'mill', motions: 57, tools: ['T01', 'T02', 'T03'], alerts: [] },
+  // Brings its own machine (08-safety-alerts.kaiju-machine.json): one Safety warning per section.
+  { file: '08-safety-alerts.nc', mode: 'latheDiameter', ownMachine: true, motions: 15, tools: ['T0101', 'T0202', 'T0303'],
+    alerts: [
+      { line: 'T0202', token: 'T0202', severity: 1, message: /Tool change at Z50, below this machine's lowest tool change Z of 100\./ },
+      { line: 'G96 S150 M03', token: 'M03', severity: 1, message: /without a programmed RPM limit\. Set the limit with G50/ },
+      { line: 'G01 X10.000', token: 'G01', severity: 1, message: /Estimated CSS spindle speed reaches 3500 RPM, above the profile warning threshold of 3000 RPM/ },
+      { line: 'G01 Z-20.000 F0.300', token: 'F0.300', severity: 1, message: /Cutting feed reaches 600 mm\/min, above the profile limit of 500 mm\/min/ },
+      { line: 'S3600 M03', token: 'S3600', severity: 1, message: /Programmed spindle speed is 3600 RPM/ },
+      { line: 'G01 Z-15.000 F0.100', token: 'G01', severity: 1, message: /with the lathe main spindle stopped/ },
+      { line: 'G01 X20.000', token: 'G01', severity: 1, message: /with the live tool stopped/ }
+    ] }
 ];
 
 function assertInventory() {

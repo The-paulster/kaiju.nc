@@ -2,12 +2,13 @@
   "name": "kaiju-nc",
   "displayName": "KAIJU.NC",
   "description": "VSCode extension for working with .nc files. Provides syntax highlighting, warnings, automatic formatting, and basic diagnostic tools.",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "scripts": {
     "test": "node --test test/*.test.js",
     "test:examples": "node --test test/examples.test.js",
     "test:coverage": "node test/coverage.js",
-    "test:integration": "node test/integration/run.js"
+    "test:integration": "node test/integration/run.js",
+    "docs:media": "node test/integration/readme-media.js"
   },
   "icon": "media/kaiju-nc_128x128icon.png",
   "publisher": "PaulCGilesLawson",
@@ -99,6 +100,18 @@
         "language": "gcode",
         "scopeName": "source.gcode",
         "path": "./syntaxes/gcode.tmLanguage.json"
+      }
+    ],
+    "colors": [
+      {
+        "id": "kaijuNC.tooltip.background",
+        "description": "Background of Vision's floating tooltips and readouts.",
+        "defaults": {
+          "dark": "#0A0A0A",
+          "light": "editorHoverWidget.background",
+          "highContrast": "#0A0A0A",
+          "highContrastLight": "editorHoverWidget.background"
+        }
       }
     ],
     "configurationDefaults": {
@@ -515,11 +528,11 @@
             "scope": "resource",
             "description": "Show a caution on the first feed move (G01/G02/G03 or a canned cycle) run before any F word, or with F0, following jumps, loops and IF branches. Subprograms that end in M99 without M30 are skipped, since their feed comes from the caller."
           },
-          "kaijuNC.alerts.toolChangeZ.enabled": {
+          "kaijuNC.alerts.safety.enabled": {
             "type": "boolean",
             "default": true,
             "scope": "resource",
-            "description": "Show a caution when a tool change runs below the current machine's lowest tool change Z, set on the machine page. Nothing is checked on a machine without one. KAIJU Quick Toggles > Tool Change Z Alerts switches it."
+            "description": "Show the alerts configured in the current machine profile's Safety tab. KAIJU Quick Toggles > Safety Alerts switches them together."
           },
           "kaijuNC.alerts.usableMacros.enabled": {
             "type": "boolean",
@@ -1219,7 +1232,77 @@
                     "null"
                   ],
                   "default": null,
-                  "description": "Lowest work Z for a tool change, in program units. Null means not checked."
+                  "description": "Minimum tool change Z in program units. Null leaves the lower bound open."
+                },
+                "toolChangeMaxZ": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "default": null,
+                  "description": "Maximum tool change Z in program units. Null leaves the upper bound open."
+                },
+                "toolChangeZFrame": {
+                  "type": "string",
+                  "enum": [
+                    "work",
+                    "G54",
+                    "G55",
+                    "G56",
+                    "G57",
+                    "G58",
+                    "G59",
+                    "machine"
+                  ],
+                  "default": "work",
+                  "description": "Where tool change Z is measured: work (the work offset active at the change), one work offset (G54-G59) whichever is active, or machine coordinates."
+                },
+                "maxCuttingFeed": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "exclusiveMinimum": 0,
+                  "default": null,
+                  "description": "Maximum cutting feed in the selected feed units per minute. Null disables the check."
+                },
+                "cuttingFeedUnits": {
+                  "type": "string",
+                  "enum": [
+                    "mm",
+                    "inch"
+                  ],
+                  "default": "mm",
+                  "description": "Units of the maximum cutting feed: mm/min or in/min."
+                },
+                "spindleWarningRpm": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "exclusiveMinimum": 0,
+                  "default": null,
+                  "description": "RPM above which Alert warns. Null disables the check."
+                },
+                "requireCssLimit": {
+                  "type": "boolean",
+                  "default": false,
+                  "description": "Warn when the spindle runs in constant surface speed without a programmed RPM limit."
+                },
+                "warnMillSpindleStopped": {
+                  "type": "boolean",
+                  "default": false,
+                  "description": "Warn on a cutting move while the mill spindle is stopped."
+                },
+                "warnLatheSpindleStopped": {
+                  "type": "boolean",
+                  "default": false,
+                  "description": "Warn on a cutting move while the lathe main spindle is stopped."
+                },
+                "warnLiveToolStopped": {
+                  "type": "boolean",
+                  "default": false,
+                  "description": "Warn on a cutting move while the live tool is stopped."
                 },
                 "turretStationCount": {
                   "type": "integer",
@@ -1617,12 +1700,12 @@
         "title": "Block Delete: Off"
       },
       {
-        "command": "kaijuNC.quickToggle.toolChangeZOn",
-        "title": "Tool Change Z Alerts: On"
+        "command": "kaijuNC.quickToggle.safetyOn",
+        "title": "Safety Alerts: On"
       },
       {
-        "command": "kaijuNC.quickToggle.toolChangeZOff",
-        "title": "Tool Change Z Alerts: Off"
+        "command": "kaijuNC.quickToggle.safetyOff",
+        "title": "Safety Alerts: Off"
       },
       {
         "command": "kaijuNC.quickToggle.orphanAlertsOn",
@@ -1874,13 +1957,13 @@
           "group": "navigation@1"
         },
         {
-          "command": "kaijuNC.quickToggle.toolChangeZOn",
-          "when": "editorLangId == gcode && kaijuNC.quickToggle.toolChangeZEnabled",
+          "command": "kaijuNC.quickToggle.safetyOn",
+          "when": "editorLangId == gcode && kaijuNC.quickToggle.safetyEnabled",
           "group": "navigation@4"
         },
         {
-          "command": "kaijuNC.quickToggle.toolChangeZOff",
-          "when": "editorLangId == gcode && !kaijuNC.quickToggle.toolChangeZEnabled",
+          "command": "kaijuNC.quickToggle.safetyOff",
+          "when": "editorLangId == gcode && !kaijuNC.quickToggle.safetyEnabled",
           "group": "navigation@4"
         }
       ],

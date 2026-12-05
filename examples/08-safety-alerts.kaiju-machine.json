@@ -1,0 +1,26 @@
+{
+  "format": "kaiju-machine/1",
+  "machine": {
+    "id": "kaiju-safety-example",
+    "label": "KAIJU safety example lathe",
+    "shortName": "Safety example",
+    "description": "The machine 08-safety-alerts.nc brings with it: a FANUC-style lathe in G-code system A with a live tool on M13 (stop M15), and limits on its Safety tab.",
+    "machineMode": "latheDiameter",
+    "gCodeDialectId": "fanucIso",
+    "bindings": {
+      "lathe": {
+        "liveTool.clockwise": { "code": 13, "letter": "M" },
+        "liveTool.stop": { "code": 15, "letter": "M" }
+      }
+    },
+    "maxSpindleRpm": 4000,
+    "toolChangeZ": 100,
+    "toolChangeZFrame": "work",
+    "maxCuttingFeed": 500,
+    "cuttingFeedUnits": "mm",
+    "spindleWarningRpm": 3000,
+    "requireCssLimit": true,
+    "warnLatheSpindleStopped": true,
+    "warnLiveToolStopped": true
+  }
+}

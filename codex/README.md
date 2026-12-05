@@ -13,6 +13,7 @@ Click a program to open it in the editor. Each example includes comments explain
 - [C axis and polar interpolation](../examples/05-c-axis-and-polar.nc) - Inspect full turns, a spiral, retained angles, and a polar face path.
 - [Macros, Sense, Macro Hunter, and Alias](../examples/06-macros-sense-hunter-and-alias.nc) - Try readable macro names, hovers, and loop-occurrence histories.
 - [Showcase](../examples/07-showcase.nc) - View a complete three-tool plate program with changing macro loops in Vision Trace and Play.
+- [Safety alerts](../examples/08-safety-alerts.nc) - See each machine safety warning. This example brings its own machine, so yours stays as it is.
 
 ## Tools
 
@@ -26,6 +27,7 @@ Click a program to open it in the editor. Each example includes comments explain
 - [Alias — toggle between numbered macros and readable names](alias.md)
 - [Orphan Killer — find undefined uses and unused definitions](orphan-killer.md)
 - [Alerts — inspect suspicious code and static diagnostics](alerts.md)
+- [Safety alerts — check tool changes, cutting feed, and spindle commands](safety.md)
 - [Syntax and editor colours — identify G-code token types](syntax.md)
 - [Reconstructor — format G-code presentation](reconstructor.md)
 - [Rangefinder — select tool and N-label ranges](rangefinder.md)

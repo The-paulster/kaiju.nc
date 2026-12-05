@@ -10,3 +10,8 @@ KAIJU.NC_PERSONAL_REFERENCE.md
 branding/
 private-notes/**
 *.log
+# README pictures: vsce points the README at them on GitHub, so the package doesn't need them.
+examples/*.png
+examples/*.gif
+examples/*.webp
+media/kaiju-nc_banner_400.png

@@ -160,7 +160,7 @@ These need someone who can test them:
 
 Deferred:
 
-- [ ] Convert `macrohunter_demo.gif` and `vision_demo.gif` to animated WebP (S)
+- [x] Convert `macrohunter_demo.gif` and `vision_demo.gif` to animated WebP (S)
 
 ## Not planned
 

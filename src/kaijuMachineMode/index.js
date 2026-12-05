@@ -153,7 +153,7 @@ function describeMachineStatus(document) {
 	const generic = machine.id === "generic";
 	const badge = TYPE_LABELS[profile.id] || profile.label;
 	const name = shortenName(machine.shortName || machine.label);
-	let text = generic ? `$(tools) Generic · Auto (${badge})` : `$(tools) ${name} · ${badge}`;
+	let text = generic ? `$(tools) Generic · Auto (${badge})` : `$(tools) ${name} · ${badge}${machineMode.exampleMachine ? " · example" : ""}`;
 	let background;
 	let mismatch;
 	// A program that clearly belongs to the other machine type.
@@ -186,6 +186,7 @@ function makeMachineTooltip(machine, machineMode, mismatch) {
 	} else {
 		lines.push([escape(describeType(machine)), machine.control ? escape(machine.control) : undefined, escape(machineMode.gCodeDialect.label)].filter(Boolean).join(" · "));
 	}
+	if (machineMode.exampleMachine) lines.push("This KAIJU example brings its own machine. Your other programs still use your current machine.");
 	if (machine.basedOn) lines.push(`Based on the ${escape(machine.basedOn.preset)} preset (v${machine.basedOn.version})`);
 	if (machine.source) lines.push(`Source: ${escape(machine.source)}${machine.checked && machine.checked.onMachine ? " · checked on the machine" : ""}`);
 	const offsets = machineMode.motionOptions.workOffsets || {};

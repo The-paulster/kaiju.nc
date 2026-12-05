@@ -164,7 +164,6 @@ flowchart TD
 	alertOptions --> motion
 	quickToggles --> alertOptions
 	quickToggles --> alertState
-	quickToggles --> machine
 
 	alias --> text
 	alias --> aliasOptions[kaijuAlias/options.js]

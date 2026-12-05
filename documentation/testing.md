@@ -172,6 +172,41 @@ and the coverage report as workflow artifacts for seven days.
 Integration testing needs VS Code download access unless an executable
 is supplied; Playwright reuses VS Code's Chromium and downloads no browser.
 
+## Regenerate the README pictures
+
+With dependencies installed and FFmpeg (with libwebp) on your PATH, run
+`npm run docs:media` to regenerate every README picture in `examples/` from
+the real extension. Pass a group or scene to redo part of it, for example
+`npm run docs:media -- coil`:
+
+| Group | Scenes | Output |
+| --- | --- | --- |
+| `vision` | `scrub`, `playback` | `vision_demo.webp` (Dual View scrubbing), `vision_3d_playback.webp` (1× 3D playback with a slow orbit) |
+| `macros` | `macros` | `macrohunter_demo.webp` (Sense and Macro Hunter on the same loop pass) |
+| `lathe` | `sense`, `lathe` | `kaiju_sense_example.png`, `kaiju_sense_example_2.png`, `kaiju_vision_example.png` |
+| `nmap` | `nmap` | `nmap_example.png` |
+| `coil` | `coil` | `coil_example.png` |
+| `format` | `format` | `reconstructor_before_after.png` |
+| `syntax` | `syntax` | `highlight_example.png` |
+
+Each group runs in its own disposable VS Code Extension Development Host
+(`test/integration/readme-media.js`), on a demo mill or lathe profile, with
+programs from `examples/` and `test/integration/fixtures/`. Animations are
+animated WebP, about a third of the size of the same clip as a GIF.
+`Complex_vision_example.png` is the one picture made by hand; its program isn't
+in the repository.
+
+Sense draws on VS Code's own hover, so the recorder sets
+`editorHoverWidget.background` to `#0A0A0A` to match Vision's overlays. It
+loads the local **Dark+ Pure Black (OLED)** theme extension and verifies it is
+active before capture. If the theme is absent, the recorder uses the built-in
+dark theme with black backgrounds. It runs without a display on Linux.
+Set `KAIJU_VSCODE_EXECUTABLE` to reuse a VS Code executable or
+`KAIJU_VSCODE_VERSION` to select the test build to download.
+
+The pictures are left out of the extension package (`.vscodeignore`): `vsce`
+points the README's relative image links at the repository on GitHub.
+
 ## Verification boundaries
 
 These checks establish the listed expectations and UI interactions. Painted

@@ -10,6 +10,10 @@ presentation, marker/label layout, including the contextual or persistent
 semantic-marker legend, the compact playback entry control, and Vision-specific
 options.
 
+Vision's tooltips, legend, position readout, and 3D view controls use the
+`kaijuNC.tooltip.background` theme colour. Its dark
+default is `#0A0A0A`, and it follows the editor hover background in light themes.
+
 ## Canned cycles
 
 Basic G17/G90 mill drilling generates rapid/feed/retract motion through the shared cycle module and Motion Engine. Generated rows retain cycle identity and source/Trace occurrence links. Other mill entries retain depth markers with explicit expansion warnings; these are schematic. Lathe references are documented-only.
