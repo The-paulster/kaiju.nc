@@ -19,7 +19,9 @@ test.beforeEach(() => {
 });
 
 function documentFor(item) {
-  return makeDocument(fs.readFileSync(path.join(contracts.examplesDirectory, item.file), 'utf8'), { uri: item.file });
+  const file = path.join(contracts.examplesDirectory, item.file);
+  // An example with its own machine is found by its path in the packaged folder.
+  return makeDocument(fs.readFileSync(file, 'utf8'), item.ownMachine ? { fsPath: file } : { uri: item.file });
 }
 function diagnosticsFor(document) {
   let diagnostics;

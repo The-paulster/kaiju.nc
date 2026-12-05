@@ -79,10 +79,10 @@ const GUIDE = {
 		summary: "Cautions on the first G01/G02/G03 or canned cycle that runs before any F word (or with F0), following the program's jumps, loops and branches. The control has no feed for it, and Chronoblade can't time it. Subprograms ending in M99 are skipped, since the caller sets their feed.",
 		example: "G00 X0 Y0 Z2.\nG01 Z-1.   →  Feed move before any feed rate is set."
 	},
-	"kaijuNC.alerts.toolChangeZ.enabled": {
-		title: "Tool change too low", core: true,
-		summary: "Warns when a tool change runs below the machine's lowest tool change Z, following the program's jumps, loops and branches. Set that Z on the machine page's Machine tab; until then nothing is checked. Switch it quickly from Quick Toggles.",
-		example: "(Lowest tool change Z: 100)\nG00 Z2.\nT0202   →  Tool change at Z2, below this machine's lowest tool change Z of 100."
+	"kaijuNC.alerts.safety.enabled": {
+		title: "Safety alerts", core: true,
+		summary: "Turns the checks configured in Machine Profile → Safety on or off together. You can also switch them from KAIJU Quick Toggles.",
+		example: "(Minimum tool change Z is 100)\nG00 Z2.\nT0202   →  Tool change at Z2, below this machine's lowest tool change Z of 100."
 	},
 	"kaijuNC.alerts.usableMacros.enabled": {
 		title: "Macro this machine can't use",

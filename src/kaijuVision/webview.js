@@ -841,6 +841,7 @@ function renderVisionHtml(document, mode, options, result) {
 			--axis-x: ${AXIS_COLORS.x};
 			--axis-y: ${AXIS_COLORS.y};
 			--axis-z: ${AXIS_COLORS.z};
+			--vision-overlay-background: var(--vscode-kaijuNC-tooltip-background, var(--vscode-editorHoverWidget-background, #0a0a0a));
 			--vision-row-height: 26px;
 		}
 
@@ -1206,7 +1207,7 @@ function renderVisionHtml(document, mode, options, result) {
 			gap: 6px;
 			border: 1px solid var(--vscode-panel-border, #3c3c3c);
 			border-radius: 6px;
-			background: var(--vscode-editorHoverWidget-background, #252526);
+			background: var(--vision-overlay-background);
 			color: var(--vscode-editorHoverWidget-foreground, #d4d4d4);
 			box-shadow: 0 2px 8px rgba(0, 0, 0, .3);
 			font: 11px var(--vscode-font-family, sans-serif);
@@ -1237,7 +1238,7 @@ function renderVisionHtml(document, mode, options, result) {
 			box-sizing: border-box;
 			border: 1.5px solid var(--vscode-descriptionForeground, #9ca3af);
 			border-radius: 50%;
-			background: var(--vscode-editorHoverWidget-background, #252526);
+			background: var(--vision-overlay-background);
 			transition: inset .1s;
 		}
 		.iso-corner:hover::before { inset: 3px; border-color: var(--vscode-focusBorder, #007fd4); }
@@ -1245,7 +1246,7 @@ function renderVisionHtml(document, mode, options, result) {
 			inset: 3px;
 			border-color: var(--vscode-button-background, #0e639c);
 			background: var(--vscode-button-background, #0e639c);
-			box-shadow: 0 0 0 2px var(--vscode-editorHoverWidget-background, #252526), 0 0 0 3px var(--vscode-button-background, #0e639c);
+			box-shadow: 0 0 0 2px var(--vision-overlay-background), 0 0 0 3px var(--vscode-button-background, #0e639c);
 		}
 		.iso-corner:focus-visible { outline: 1px solid var(--vscode-focusBorder, #007fd4); }
 		.iso-section { display: flex; flex-direction: column; gap: 5px; padding-top: 7px; border-top: 1px solid var(--vscode-panel-border, #3c3c3c); }
@@ -1279,7 +1280,7 @@ function renderVisionHtml(document, mode, options, result) {
 			max-width: min(520px, 78vw);
 			padding: 8px 10px;
 			border: 1px solid var(--vscode-panel-border,#3c3c3c);
-			background: var(--vscode-editorHoverWidget-background,#252526);
+			background: var(--vision-overlay-background);
 			color: var(--vscode-editorHoverWidget-foreground,#d4d4d4);
 			box-shadow: 0 4px 12px rgba(0,0,0,0.35);
 			font-family: Consolas, monospace;
@@ -1320,7 +1321,7 @@ function renderVisionHtml(document, mode, options, result) {
 			min-width: 170px;
 			padding: 8px 10px;
 			border: 1px solid var(--vscode-panel-border,#3c3c3c);
-			background: var(--vscode-editorHoverWidget-background,#252526);
+			background: var(--vision-overlay-background);
 			color: var(--vscode-editorHoverWidget-foreground,#d4d4d4);
 			box-shadow: 0 4px 12px rgba(0,0,0,0.35);
 			font-size: 12px;
@@ -1339,7 +1340,7 @@ function renderVisionHtml(document, mode, options, result) {
 			padding: 6px 8px;
 			border: 1px solid var(--vscode-panel-border, #3c3c3c);
 			border-radius: 3px;
-			background: var(--vscode-editorHoverWidget-background, #252526);
+			background: var(--vision-overlay-background);
 			color: var(--vscode-editorHoverWidget-foreground, #d4d4d4);
 			font: 12px var(--vscode-editor-font-family, monospace);
 			font-variant-numeric: tabular-nums;

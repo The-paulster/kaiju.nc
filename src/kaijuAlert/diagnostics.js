@@ -326,15 +326,23 @@ function getCodeRange(document, lineNumber, pattern) {
 // Arc and feed diagnostics for the lines a trace executes: GOTO, WHILE and the
 // branch taken, up to M30.
 function createMotionDiagnosticsCheck(document, options) {
-	if (options.profileError || !(options.warnIllegalArcs || options.warnMissingFeed || options.warnNotSimulated || options.warnToolChangeZ)) return undefined;
-	const check = createMotionCheck(document, options, { arcs: options.warnIllegalArcs, feed: options.warnMissingFeed, corners: options.warnNotSimulated, toolChanges: options.warnToolChangeZ });
+	const safety = options.safety;
+	const toolChanges = Boolean(safety) && (Number.isFinite(options.toolChangeZ) || Number.isFinite(options.toolChangeMaxZ));
+	const safetyChecks = safety && (Number.isFinite(safety.maxCuttingFeed) || Number.isFinite(safety.spindleWarningRpm)
+		|| safety.requireCssLimit || safety.warnMillSpindleStopped || safety.warnLatheSpindleStopped || safety.warnLiveToolStopped);
+	if (options.profileError || !(options.warnIllegalArcs || options.warnMissingFeed || options.warnNotSimulated || toolChanges || safetyChecks)) return undefined;
+	const check = createMotionCheck(document, options, {
+		arcs: options.warnIllegalArcs, feed: options.warnMissingFeed, corners: options.warnNotSimulated,
+		toolChanges, safety: safetyChecks
+	});
 	return {
 		visitLine: check.visitLine,
 		finish: () => {
-			const { arcs, missingFeeds, corners, lowToolChanges } = check.finish();
+			const { arcs, missingFeeds, corners, lowToolChanges, safetyFindings } = check.finish();
 			return [
 				...missingFeeds.map(makeMissingFeedWarning),
-				...lowToolChanges.map(item => makeToolChangeZWarning(item, options.toolChangeZ)),
+				...lowToolChanges.map(item => makeToolChangeZWarning(item, options)),
+				...safetyFindings.map(makeSafetyWarning),
 				...corners.map(corner => makeNotSimulatedNote(corner.lineNumber, corner.word, corner.message)),
 				...[...arcs].flatMap(([lineNumber, arc]) => makeIllegalArcWarnings(lineNumber, arc))
 			];
@@ -346,7 +354,7 @@ function createMotionDiagnosticsCheck(document, options) {
 function getTraceCheckSignature(document) {
 	const options = getAlertOptions(document);
 	return JSON.stringify(Object.entries(options).filter(([name]) => !name.startsWith("warn")
-		|| name === "warnIllegalArcs" || name === "warnMissingFeed" || name === "warnNotSimulated" || name === "warnToolChangeZ" || name === "warnUsableMacros" || name === "warnUnresolvedGotos"));
+		|| name === "warnIllegalArcs" || name === "warnMissingFeed" || name === "warnNotSimulated" || name === "warnUsableMacros" || name === "warnUnresolvedGotos"));
 }
 
 function makeOrphanMacroWarnings(document) {
@@ -483,16 +491,48 @@ function makeMissingFeedWarning(item) {
 	return diagnostic;
 }
 
-function makeToolChangeZWarning(item, limit) {
+function makeToolChangeZWarning(item, options) {
+	const limit = item.above ? options.toolChangeMaxZ : options.toolChangeZ;
+	const direction = item.above ? "above" : "below";
+	const bound = item.above ? "highest" : "lowest";
+	const frame = options.toolChangeZFrame;
+	const z = frame === "machine" ? "machine Z" : /^G5[4-9]$/.test(frame) ? `${frame} Z` : "Z";
+	return makeSafetyDiagnostic(item, "toolChangeZ",
+		`Tool change at ${z}${formatSafetyNumber(item.z)}, ${direction} this machine's ${bound} tool change Z of ${formatSafetyNumber(limit)}. Check the position or review the limit on the Safety tab.`);
+}
+
+function makeSafetyWarning(item) {
+	const value = formatSafetyNumber(item.value);
+	const limit = formatSafetyNumber(item.limit);
+	switch (item.kind) {
+		case "excessiveFeed": {
+			const units = item.units === "inch" ? "in/min" : "mm/min";
+			return makeSafetyDiagnostic(item, item.kind, `Cutting feed reaches ${value} ${units}, above the profile limit of ${limit} ${units}.`);
+		}
+		case "excessiveSpindleRpm":
+			return makeSafetyDiagnostic(item, item.kind,
+				`${item.css ? "Estimated CSS spindle speed reaches" : "Programmed spindle speed is"} ${value} RPM, above the profile warning threshold of ${limit} RPM.`);
+		case "missingCssLimit":
+			return makeSafetyDiagnostic(item, item.kind,
+				`Constant surface speed is running without a programmed RPM limit. Set the limit with ${item.limitWord} before running in CSS.`);
+		case "spindleStopped":
+			return makeSafetyDiagnostic(item, item.kind, `Cutting move with the ${item.spindle} stopped.`);
+	}
+}
+
+function formatSafetyNumber(value) {
+	return Number(Number(value).toFixed(4));
+}
+
+function makeSafetyDiagnostic(item, code, message) {
 	const range = item.word || { start: 0, end: 1 };
-	const number = value => String(Number(value.toFixed(4)));
 	const diagnostic = new vscode.Diagnostic(
 		new vscode.Range(item.lineNumber, range.start, item.lineNumber, range.end),
-		`Tool change at Z${number(item.z)}, below this machine's lowest tool change Z of ${number(limit)}. Retract first, or change the limit on the machine page.`,
+		message,
 		vscode.DiagnosticSeverity.Warning
 	);
 	diagnostic.source = DIAGNOSTIC_SOURCE;
-	diagnostic.code = "toolChangeZ";
+	diagnostic.code = code;
 	return diagnostic;
 }
 

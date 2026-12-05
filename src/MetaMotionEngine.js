@@ -602,7 +602,7 @@ function readModalCode(group, state, options) {
 function readWorkPosition(axis, state, options) {
 	if (state.extendedWorkOffset) return NaN;
 	const held = state.axisFrames?.[axis] || state.positionCoordinateSystem || state.coordinateSystem;
-	const isPlaced = frame => frame === "G53" || (frame !== UNKNOWN_FRAME && (isOffsetKnown(frame, axis, state, options) || Boolean(options.workReferenceShift?.[axis])));
+	const isPlaced = frame => isFramePlaced(frame, axis, state, options);
 	const value = state.position[axis];
 	if (!Number.isFinite(value)) return Number.isNaN(value) ? NaN : undefined;
 	// Between frames it depends on offsets KAIJU may not have.
@@ -610,6 +610,15 @@ function readWorkPosition(axis, state, options) {
 	const placed = { ...state, position: clonePosition(state.position) };
 	rebaseVisionPositionForCoordinateSystem(placed, state.coordinateSystem, options);
 	return placed.position[axis];
+}
+
+// Whether a position in a frame can be placed on the machine along an axis: G53
+// itself, or G54-G59 with an offset entered or set by the program, or the shared
+// work reference shift. One the program set to a value KAIJU couldn't work out isn't.
+function isFramePlaced(frame, axis, state, options) {
+	if (frame === "G53") return true;
+	if (!WORK_FRAMES.includes(frame) || state.setOffsets[frame + axis] === false) return false;
+	return isOffsetKnown(frame, axis, state, options) || Boolean(options.workReferenceShift?.[axis]);
 }
 
 // What the system variables need beyond the motion itself.
@@ -1320,7 +1329,7 @@ function analyzeArcsInDocument(document, options = {}) {
 // `corners` lists `,R`/`,C` corners that aren't applied, and why.
 // `arcs` is by line (an invalid run of a looped line wins). `missingFeeds` has
 // the first feed move of each stretch with no feed, or F0, once per line.
-// `lowToolChanges` has each line that changes tool below `options.toolChangeZ`.
+// `lowToolChanges` reports changes outside either of the tool change Z bounds.
 // A program that ends in M99 without M30/M02 is a subprogram or an endless
 // loop, which inherits its feed from the caller, so it gets no feed findings.
 function createMotionCheck(document, options = {}, checks = { arcs: true, feed: true, corners: true }) {
@@ -1328,12 +1337,15 @@ function createMotionCheck(document, options = {}, checks = { arcs: true, feed: 
 	const corners = new Map();
 	const findings = new Map();
 	const lowToolChanges = new Map();
+	const safetyFindings = new Map();
 	const lines = new Map();
 	const visited = new Uint8Array(document.lineCount);
-	if (getMotionProfileError(options)) return { visitLine() {}, finish: () => ({ arcs, missingFeeds: [], corners: [], lowToolChanges: [] }) };
+	if (getMotionProfileError(options)) return { visitLine() {}, finish: () => ({ arcs, missingFeeds: [], corners: [], lowToolChanges: [], safetyFindings: [] }) };
 	options = { ...options };
 	const state = makeInitialState(options);
-	const toolChanges = checks.toolChanges && Number.isFinite(options.toolChangeZ) ? createToolChangeZCheck(state, options) : undefined;
+	const toolChanges = checks.toolChanges && (Number.isFinite(options.toolChangeZ) || Number.isFinite(options.toolChangeMaxZ))
+		? createToolChangeZCheck(state, options) : undefined;
+	const safety = checks.safety ? createMotionSafetyCheck(state, options) : undefined;
 	const macroAliases = buildMacroAliasMap(document);
 	const macroValues = applyEmptyMacroRule(new Map(buildInitialMacroDefaults(document, macroAliases)), options.emptyMacros);
 	// Per open macro call: the caller's local macros and the call's arguments.
@@ -1349,6 +1361,7 @@ function createMotionCheck(document, options = {}, checks = { arcs: true, feed: 
 		const words = readWords(lineNumber, effectiveCodeLine);
 		if (!words.length) return;
 		const motionCode = getMotionCode(words, options);
+		const previousLiveTool = state.liveTool;
 		if (checks.corners) noteCorner(resolvePendingCorner(words, state, options));
 		applyModalState(words, motionCode, state, options);
 		if (checks.corners) notePendingCorner(words, motionCode, state, lineNumber, effectiveCodeLine);
@@ -1380,11 +1393,19 @@ function createMotionCheck(document, options = {}, checks = { arcs: true, feed: 
 			}
 		}
 
-		const lowBefore = toolChanges && toolChanges.beforeMotion(words);
-		applyPositionUpdate(words, state, options);
-		const low = toolChanges && (toolChanges.afterMotion(words) || lowBefore);
-		if (low && !lowToolChanges.has(lineNumber)) {
-			lowToolChanges.set(lineNumber, { lineNumber, z: low.z, word: toSourceRange(lineNumber, effectiveCodeLine, low.word) });
+		const beforeToolChange = toolChanges?.beforeMotion(words);
+		const safetyResult = safety?.visitBlock(words, motionCode, previousLiveTool);
+		safetyResult?.findings.forEach(finding => {
+			const key = `${lineNumber}:${finding.kind}:${finding.spindle || ""}`;
+			const previous = safetyFindings.get(key);
+			if (!previous || finding.value > previous.value || (previous.dependsOnEntry && !finding.dependsOnEntry)) {
+				safetyFindings.set(key, { ...finding, lineNumber, word: toSourceRange(lineNumber, effectiveCodeLine, finding.word) });
+			}
+		});
+		if (!safetyResult?.advancedPosition) applyPositionUpdate(words, state, options);
+		const toolChange = toolChanges?.afterMotion(words) || beforeToolChange;
+		if (toolChange && !lowToolChanges.has(lineNumber)) {
+			lowToolChanges.set(lineNumber, { ...toolChange, lineNumber, word: toSourceRange(lineNumber, effectiveCodeLine, toolChange.word) });
 		}
 	}
 
@@ -1483,7 +1504,12 @@ function createMotionCheck(document, options = {}, checks = { arcs: true, feed: 
 	function finish() {
 		// A corner with nothing after it.
 		if (checks.corners) noteCorner(resolvePendingCorner(undefined, state, options));
-		return { arcs, corners: [...corners.values()], lowToolChanges: [...lowToolChanges.values()], missingFeeds: findings.size && !inheritsFeedFromCaller() ? [...findings.values()] : [] };
+		const inheritsEntryState = (findings.size || safetyFindings.size) && inheritsFeedFromCaller();
+		return {
+			arcs, corners: [...corners.values()], lowToolChanges: [...lowToolChanges.values()],
+			missingFeeds: inheritsEntryState ? [] : [...findings.values()],
+			safetyFindings: [...safetyFindings.values()].filter(finding => !inheritsEntryState || !finding.dependsOnEntry)
+		};
 	}
 
 	function inheritsFeedFromCaller() {
@@ -1501,32 +1527,56 @@ function createMotionCheck(document, options = {}, checks = { arcs: true, feed: 
 	return { visitLine, finish };
 }
 
-// Z at each tool change, in the active work frame. A mill changes on M6, after
-// the block's own move; a lathe indexes on a T word that selects another
-// station, before it. Z that can't be relied on is never reported: not set yet,
-// unresolved, left by a call or a G30, or reached in machine coordinates (G53,
-// G28) with no Z offset to place it in the work frame.
+// Z at each tool change, in the frame toolChangeZFrame names: "work" for the work
+// frame active at the change, G54-G59 for that frame whichever is active, or
+// "machine" for machine coordinates. A mill changes on M6, after the block's own
+// move; a lathe indexes on a T word that selects another station, before it. Z
+// that can't be relied on is never reported: not set yet, unresolved, or left by
+// a call or a G30. Z reached in one frame is read in another only when the first
+// placed it on the machine at the time (G53, or a Z offset KAIJU knows) and the
+// second is placed now. An extended work offset (G54.1 P1) is never placed.
 function createToolChangeZCheck(state, options) {
-	const startOffsets = options.workOffsets || {};
-	const shiftZ = options.workReferenceShift && options.workReferenceShift.z;
-	let zKnown = Number.isFinite(state.position.z);
-	let zFromMachine = false;
+	const setting = options.toolChangeZFrame;
+	const fixedFrame = setting === "machine" ? "G53" : WORK_FRAMES.includes(setting) ? setting : undefined;
+	// Each selection of an extended work offset is a frame of its own.
+	let extendedSelections = 0;
+	const activeFrame = () => state.extendedWorkOffset ? `extended${extendedSelections}` : state.coordinateSystem;
+	// Where Z was last reached: the frame, whether that placed it on the machine,
+	// and the frame's Z offset then. Undefined while Z isn't known.
+	let reached = Number.isFinite(state.position.z) ? noteReached(state.positionCoordinateSystem || state.coordinateSystem) : undefined;
 	let station;
 
-	function lowAt(word) {
-		const frame = state.coordinateSystem;
-		if (!zKnown || (zFromMachine && !shiftZ && !(startOffsets[frame] && startOffsets[frame].z))) return undefined;
+	function noteReached(frame) {
+		return { frame, onMachine: isFramePlaced(frame, "z", state, options), offset: readZOffset(frame) };
+	}
+
+	// What a G10 or #5223 after the move changes.
+	function readZOffset(frame) {
+		return `${options.workOffsets?.[frame]?.z}:${state.setOffsets[frame + "z"]}`;
+	}
+
+	function outsideBoundsAt(word) {
+		const frame = fixedFrame || activeFrame();
+		const known = reached && ((reached.onMachine && isFramePlaced(frame, "z", state, options))
+			|| (frame === reached.frame && readZOffset(frame) === reached.offset));
+		if (!known) return undefined;
 		const placed = { ...state, position: clonePosition(state.position) };
-		rebaseVisionPositionForCoordinateSystem(placed, frame, options);
+		rebaseVisionPositionForCoordinateSystem(placed, fixedFrame || state.coordinateSystem, options);
 		const z = placed.position.z;
-		return Number.isFinite(z) && z < options.toolChangeZ - 0.000001
-			? { z, word: { start: word.start, end: word.end } } : undefined;
+		if (!Number.isFinite(z)) return undefined;
+		const range = { start: word.start, end: word.end };
+		if (Number.isFinite(options.toolChangeZ) && z < options.toolChangeZ - 0.000001) return { z, word: range };
+		if (Number.isFinite(options.toolChangeMaxZ) && z > options.toolChangeMaxZ + 0.000001) return { z, word: range, above: true };
+		return undefined;
 	}
 
 	// T in a macro call is an argument, not a tool.
-	const isCall = words => words.some(word => word.letter === "G" && [65, 66, 66.1].includes(word.value)) || hasMCode(words, 98);
+	const isCall = words => isSkippedMotionCheckCall(words, options);
 
 	function beforeMotion(words) {
+		if (resolveGCodeOperations(words, options).some(({ operation }) => G_CODE_OPERATION_DEFINITIONS[operation].extendedWorkOffset)) {
+			extendedSelections++;
+		}
 		const word = options.machineMode !== "mill" && lastWord(words, "T");
 		if (!word || isCall(words)) return undefined;
 		const value = Number.isFinite(word.value) ? Math.abs(Math.trunc(word.value)) : undefined;
@@ -1534,25 +1584,25 @@ function createToolChangeZCheck(state, options) {
 		// T0 selects no station; T0100 and T0111 only change the offset.
 		if (next === 0 || (next !== undefined && next === station)) return undefined;
 		station = next;
-		return lowAt(word);
+		return outsideBoundsAt(word);
 	}
 
 	function afterMotion(words) {
 		trackZ(words);
 		const word = options.machineMode === "mill" && words.find(item => item.letter === "M" && item.value === 6);
-		return word ? lowAt(word) : undefined;
+		return word ? outsideBoundsAt(word) : undefined;
 	}
 
 	function trackZ(words) {
 		const command = words.find(word => word.setPosition);
 		if (command) {
-			if (Number.isFinite(command.setPosition.machine.z)) zKnown = zFromMachine = true;
-			if (command.setPosition.unresolved.some(axis => axis === "Z" || axis === "W")) zKnown = false;
+			if (Number.isFinite(command.setPosition.machine.z)) reached = noteReached("G53");
+			if (command.setPosition.unresolved.some(axis => axis === "Z" || axis === "W")) reached = undefined;
 			return;
 		}
 		// The called program, or the second reference point, isn't known here.
 		if (isCall(words)) {
-			zKnown = false;
+			reached = undefined;
 			return;
 		}
 		if (isCoordinateSettingLine(words, options) || isDwellLine(words, options)) return;
@@ -1560,27 +1610,238 @@ function createToolChangeZCheck(state, options) {
 		const w = lastWord(words, "W");
 		if (!z && !w) return;
 		if ((z && !Number.isFinite(z.value)) || (w && !Number.isFinite(w.value))) {
-			zKnown = false;
+			reached = undefined;
 			return;
 		}
 		const reference = findReferenceMove(words, options);
 		if (reference && REFERENCE_RETURNS.has(reference.operation)) {
-			zKnown = zFromMachine = Number.isFinite(state.position.z);
+			reached = Number.isFinite(state.position.z) ? noteReached("G53") : undefined;
 			return;
 		}
 		// A G30 this machine doesn't have bound: anywhere.
 		if (words.some(word => word.letter === "G" && word.value === 30)) {
-			zKnown = false;
+			reached = undefined;
 			return;
 		}
 		if (hasActiveCannedCycleOperation(words, state, getCannedCycleCode(words, options), options)
 			|| !hasMotionAxisWords(words, options, state)) return;
 		if (!z || state.distanceMode === "incremental") return;
-		zKnown = true;
-		zFromMachine = hasGCodeOperation(words, G_CODE_OPERATIONS.MACHINE_COORDINATE, options);
+		const known = Number.isFinite(state.position.z) && (!isSkipMove(words, options) || Number.isFinite(state.skipPosition?.z));
+		const machine = hasGCodeOperation(words, G_CODE_OPERATIONS.MACHINE_COORDINATE, options);
+		reached = known ? noteReached(machine ? "G53" : activeFrame()) : undefined;
 	}
 
 	return { beforeMotion, afterMotion };
+}
+
+// Trace removes calls it follows. A call still in the executed block can leave
+// position, feed and spindle state unknown to the observer.
+function isSkippedMotionCheckCall(words, options) {
+	return resolveGCodeOperations(words, options).some(({ operation }) =>
+		operation === G_CODE_OPERATIONS.SUBPROGRAM_CALL || MACRO_CALL_OPERATIONS.has(operation));
+}
+
+function createMotionSafetyCheck(state, options) {
+	const settings = options.safety;
+	const mill = options.machineMode === "mill";
+	const spindleSwitch = mill ? settings.warnMillSpindleStopped : settings.warnLatheSpindleStopped;
+	const liveSwitch = !mill && settings.warnLiveToolStopped && (
+		getPreferredGCodeBinding(G_CODE_OPERATIONS.LIVE_TOOL_CLOCKWISE, options)
+		|| getPreferredGCodeBinding(G_CODE_OPERATIONS.LIVE_TOOL_COUNTERCLOCKWISE, options));
+	const rpmThreshold = settings.spindleWarningRpm;
+	const feedThreshold = settings.maxCuttingFeed;
+	const rpmLimitBinding = getPreferredGCodeBinding(G_CODE_OPERATIONS.SPINDLE_RPM_LIMIT, options);
+	const spindles = {
+		main: { running: false, speedKnown: false, cssKnown: false, reportedStopped: false },
+		live: { running: false, speedKnown: false, reportedStopped: false }
+	};
+	let selectedSpindle = "main";
+	let feedKnown = false;
+	let limitKnown = true;
+	let reportedMissingLimit = false;
+	// A CSS speed above the warning RPM over several moves is reported once,
+	// until it drops back or the speed is commanded again.
+	let reportedCssRpm = false;
+
+	function setRunning(key, running) {
+		const spindle = spindles[key];
+		spindle.running = running;
+		spindle.commanded = running !== undefined;
+		spindle.reportedStopped = false;
+	}
+
+	function noteSpindleCommands(words, matches) {
+		let spindleWord;
+		const stopping = new Set();
+		if (words.some(word => word.letter === "M" && !Number.isFinite(word.value))) {
+			setRunning("main", undefined);
+			setRunning("live", undefined);
+			selectedSpindle = undefined;
+		}
+		for (const match of matches) {
+			switch (match.operation) {
+				case G_CODE_OPERATIONS.SPINDLE_CLOCKWISE:
+				case G_CODE_OPERATIONS.SPINDLE_COUNTERCLOCKWISE:
+					setRunning("main", true);
+					selectedSpindle = "main";
+					spindleWord = match.word;
+					break;
+				case G_CODE_OPERATIONS.SPINDLE_STOP:
+				case G_CODE_OPERATIONS.SPINDLE_ORIENT:
+					setRunning("main", false);
+					stopping.add("main");
+					if (stopsLiveTool(options) && match.operation === G_CODE_OPERATIONS.SPINDLE_STOP) {
+						setRunning("live", false);
+						stopping.add("live");
+					}
+					break;
+				case G_CODE_OPERATIONS.LIVE_TOOL_CLOCKWISE:
+				case G_CODE_OPERATIONS.LIVE_TOOL_COUNTERCLOCKWISE:
+					setRunning("live", true);
+					selectedSpindle = "live";
+					spindleWord = match.word;
+					break;
+				case G_CODE_OPERATIONS.LIVE_TOOL_STOP:
+					setRunning("live", false);
+					stopping.add("live");
+					// Turning resumes on a main spindle that is still running.
+					selectedSpindle = spindles.main.running === true ? "main" : "live";
+					break;
+				case G_CODE_OPERATIONS.SPINDLE_CSS:
+				case G_CODE_OPERATIONS.SPINDLE_FIXED_RPM:
+					spindleWord = match.word;
+					break;
+			}
+		}
+		return { spindleWord, stopping };
+	}
+
+	function visitBlock(words, motionCode, previousLiveTool) {
+		if (isSkippedMotionCheckCall(words, options)) {
+			for (const key of ["main", "live"]) {
+				setRunning(key, undefined);
+				spindles[key].speedKnown = false;
+			}
+			selectedSpindle = undefined;
+			spindles.main.cssKnown = false;
+			feedKnown = limitKnown = reportedMissingLimit = reportedCssRpm = false;
+			return undefined;
+		}
+
+		const findings = [];
+		const matches = resolveGCodeOperations(words, options);
+		const s = lastWord(words, "S");
+		const f = lastWord(words, "F");
+		const { spindleWord, stopping } = noteSpindleCommands(words, matches);
+		const limitWord = s && rpmLimitBinding && words.find(word =>
+			word.letter === rpmLimitBinding.letter && word.value === rpmLimitBinding.code);
+		if (limitWord) limitKnown = matches.some(match => match.operation === G_CODE_OPERATIONS.SPINDLE_RPM_LIMIT);
+		if (f) feedKnown = Number.isFinite(f.value);
+		if (state.liveTool && !previousLiveTool) {
+			spindles.live.speedKnown = spindles.main.speedKnown && Number.isFinite(state.liveToolRpm);
+		}
+		if (s && !limitWord) {
+			const target = state.liveTool ? "live" : "main";
+			const speedField = target === "main" && state.spindleMode === "css" ? "cssKnown" : "speedKnown";
+			spindles[target][speedField] = Number.isFinite(s.value);
+			if (s.value > 0 && spindles[target].running) spindles[target].reportedStopped = false;
+		}
+
+		const main = spindles.main;
+		const cssRunning = !mill && main.running === true && state.spindleMode === "css";
+		const noLimit = cssRunning && limitKnown && !(state.rpmLimit > 0) && rpmLimitBinding;
+		if (settings.requireCssLimit && noLimit && !reportedMissingLimit) {
+			findings.push({ kind: "missingCssLimit", word: spindleWord || limitWord || words[0],
+				limitWord: getGCodeWordForOperation(G_CODE_OPERATIONS.SPINDLE_RPM_LIMIT, options) });
+		}
+		reportedMissingLimit = Boolean(noLimit);
+
+		const cycle = hasActiveCannedCycleOperation(words, state, getCannedCycleCode(words, options), options);
+		const cutting = !words.some(word => word.letter === "G" && !Number.isFinite(word.value))
+			&& isFeedMoveBlock(words, motionCode, state, options);
+		const activeMotion = motionCode ?? state.motionCode;
+		// C-axis cutting can need the live tool even before it has started.
+		const cutter = !mill && (state.polarInterpolation || state.cylinder || state.cAxisMode)
+			? "live" : selectedSpindle;
+		const spindle = cutter && spindles[cutter];
+		const css = cutter === "main" && state.spindleMode === "css";
+		const speedKnown = css ? main.cssKnown : spindle?.speedKnown;
+		const feedMode = state.threading && activeMotion === 1 ? "perRev" : state.feedMode;
+		const speed = cutter === "live" ? state.liveToolRpm : state.rpm;
+		const stopped = spindle && (spindle.running === false || (spindle.running && speedKnown
+			&& (css ? state.cssSurfaceSpeed : speed) === 0));
+		// The controller may apply a stop after the move on the same block.
+		const stopCheck = cutting && stopped && !stopping.has(cutter) && !spindle.reportedStopped
+			&& (cutter === "live" ? liveSwitch : spindleSwitch);
+		const estimateCss = cssRunning && main.cssKnown && limitKnown && Number.isFinite(rpmThreshold);
+		const estimateFeed = cutting && feedKnown && Number.isFinite(feedThreshold);
+		const needPath = stopCheck || estimateCss || (estimateFeed && (feedMode === "inverseTime" || (feedMode === "perRev" && css)));
+		let moves;
+		let advancedPosition = false;
+		const atSpindle = estimateCss ? { ...state, position: clonePosition(state.position) } : undefined;
+		if (atSpindle) rebaseVisionPositionForCoordinateSystem(atSpindle, state.coordinateSystem, options);
+		const startX = atSpindle?.position.x;
+		if (needPath && cycle) {
+			moves = expandActiveCycle(words, state, options)?.map(step => step.estimate).filter(Boolean);
+			advancedPosition = Boolean(moves);
+		} else if (needPath && REPORT_MOTION_CODES.has(activeMotion) && !findReferenceMove(words, options)
+			&& !isDwellLine(words, options) && hasMotionAxisWords(words, options, state)) {
+			moves = [estimateMotion(words, activeMotion, state, options, estimateCss)];
+			advancedPosition = true;
+		}
+		const hasTravel = !moves || moves.some(move => !Number.isFinite(move.distance) || move.distance > 0 || move.start?.c !== move.end?.c);
+		const moveWord = () => findFeedMoveWord(words, motionCode, state, options);
+		if (stopCheck && hasTravel) {
+			findings.push({ kind: "spindleStopped", spindle: cutter === "live" ? "live tool" : mill ? "mill spindle" : "lathe main spindle",
+				word: moveWord(), dependsOnEntry: spindle.running === false && !spindle.commanded });
+			spindle.reportedStopped = true;
+		}
+
+		if (Number.isFinite(rpmThreshold)) {
+			const startRpm = Number.isFinite(startX) ? getEffectiveRpm({ x: startX }, state, options) || 0 : 0;
+			const rpm = estimateCss
+				? Math.max(startRpm, ...readCssRpms(moves, move => move.safetyMaxRpm ?? move.maxRpm))
+				: !css && spindle?.speedKnown && (s && !limitWord || spindleWord) ? speed : NaN;
+			const measured = Boolean(s || spindleWord || advancedPosition);
+			const repeated = estimateCss && reportedCssRpm && !s && !spindleWord;
+			if (rpm > rpmThreshold && measured && !repeated) {
+				findings.push({ kind: "excessiveSpindleRpm", value: rpm, limit: rpmThreshold, css: estimateCss,
+					word: estimateCss ? spindleWord || (s && !limitWord ? s : moveWord()) : s || spindleWord });
+			}
+			if (!estimateCss) reportedCssRpm = false;
+			else if (measured) reportedCssRpm = rpm > rpmThreshold;
+		}
+		if (estimateFeed && hasTravel) {
+			let rate = NaN;
+			if (feedMode === "inverseTime") {
+				const move = moves?.[0];
+				if (!cycle && !move?.usedArcFallback) rate = (move?.feedDistance || move?.distance) * state.feed;
+			} else if (feedMode === "perRev") {
+				if (spindle?.running && speedKnown) {
+					const cssRpms = css ? readCssRpms(moves, move => move.maxRpm) : [];
+					// No move gives a CSS RPM (an arc fallback, say): no rate to check.
+					const rpm = css
+						? (cssRpms.length ? Math.max(...cssRpms) : NaN)
+						: cutter === "live" ? speed : getEffectiveRpm(state.position, state, options);
+					if (limitKnown || cutter === "live") rate = getFeedRatePerMinute(state.feed, rpm, feedMode);
+				}
+			} else {
+				rate = getFeedRatePerMinute(state.feed, NaN, feedMode);
+			}
+			const units = settings.cuttingFeedUnits || "mm";
+			const programUnits = state.programUnits || "mm";
+			if (units !== programUnits) rate *= units === "inch" ? 1 / MM_PER_INCH : MM_PER_INCH;
+			if (rate > feedThreshold) findings.push({ kind: "excessiveFeed", value: rate, limit: feedThreshold, units, word: f || moveWord() });
+		}
+		return { findings, advancedPosition };
+	}
+
+	// The CSS RPMs the moves reach, leaving out arcs estimated by a fallback.
+	function readCssRpms(moves, read) {
+		return (moves || []).filter(move => !move.usedArcFallback).map(read).filter(Number.isFinite);
+	}
+
+	return { visitBlock };
 }
 
 // The block's own G2/G3, or the modal one when a block with axis words
@@ -1717,7 +1978,7 @@ function lastWord(words, letter) {
 	return undefined;
 }
 
-function estimateMotion(words, motionCode, state, passOptions) {
+function estimateMotion(words, motionCode, state, passOptions, measureCssRpm = false) {
 	const options = withCylinderAxes(passOptions, state);
 	const { cylinder } = state;
 	const displayStart = clonePosition(state.position);
@@ -1861,6 +2122,8 @@ function estimateMotion(words, motionCode, state, passOptions) {
 		timeSeconds: timing.timeSeconds,
 		minRpm: timing.minRpm,
 		maxRpm: timing.maxRpm,
+		...(measureCssRpm && state.spindleMode === "css" && !path.usedArcFallback
+			? { safetyMaxRpm: estimatePathRpmRange(path, state, options).maxRpm } : {}),
 		feed: state.feed,
 		feedMode,
 		feedModeWord: feedMode === state.feedMode ? getFeedModeWord(feedMode, options) : undefined,

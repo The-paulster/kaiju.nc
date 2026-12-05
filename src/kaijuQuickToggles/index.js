@@ -1,23 +1,16 @@
 // Role: own right-click quick setting toggles for high-frequency KAIJU controls.
 const vscode = require("vscode");
 const { getOrphanAlertsEnabled } = require("../kaijuAlert/options");
-const { getMachineModeForDocument } = require("../MetaMachineMode");
 const { setOrphanAlertOverride, onDidChangeOrphanAlerts } = require("../kaijuAlert/state");
 
 const TOGGLES = {
-	toolChangeZ: {
-		commands: [
-			"kaijuNC.quickToggle.toolChangeZOn",
-			"kaijuNC.quickToggle.toolChangeZOff"
-		],
+	safety: {
+		commands: ["kaijuNC.quickToggle.safetyOn", "kaijuNC.quickToggle.safetyOff"],
 		section: "kaijuNC.alerts",
-		key: "toolChangeZ.enabled",
+		key: "safety.enabled",
 		defaultValue: true,
-		contextKey: "kaijuNC.quickToggle.toolChangeZEnabled",
-		label: "Tool Change Z Alerts",
-		// On does nothing until the machine has a Z to check against.
-		noteWhenOn: document => Number.isFinite(getMachineModeForDocument(document).machineSettings?.toolChangeZ)
-			? "" : " This machine has no lowest tool change Z yet: set it on the machine page's Machine tab."
+		contextKey: "kaijuNC.quickToggle.safetyEnabled",
+		label: "Safety Alerts"
 	},
 	blockDelete: {
 		commands: [
@@ -95,8 +88,7 @@ async function toggleSetting(toggle) {
 
 	await config.update(toggle.key, !current, target);
 	await vscode.commands.executeCommand("setContext", toggle.contextKey, !current);
-	const note = !current && toggle.noteWhenOn && editor && editor.document ? toggle.noteWhenOn(editor.document) : "";
-	vscode.window.showInformationMessage(`${toggle.label}: ${!current ? "On" : "Off"}.${note}`);
+	vscode.window.showInformationMessage(`${toggle.label}: ${!current ? "On" : "Off"}.`);
 }
 
 function updateQuickToggleContexts() {

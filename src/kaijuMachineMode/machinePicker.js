@@ -98,7 +98,9 @@ async function selectMachine() {
 
 	const picked = await vscode.window.showQuickPick(items, {
 		title: "KAIJU: Select Machine",
-		placeHolder: "Every program is checked, drawn and timed as this machine",
+		placeHolder: document && getMachineModeForDocument(document).exampleMachine
+			? "This KAIJU example keeps its own machine. The one you choose is for your other programs"
+			: "Every program is checked, drawn and timed as this machine",
 		matchOnDescription: true,
 		matchOnDetail: true
 	});

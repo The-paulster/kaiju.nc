@@ -21,6 +21,18 @@ per-program selection API (`setMachineProfile`, `setMachineMode`,
 legacy Machine Mode and G-code profile commands are hidden from the Command
 Palette and menus. Per-program work offsets are unchanged.
 
+**Example machines.** A program in the packaged `examples/` folder with a
+`kaiju-machine/1` file of the same name beside it
+(`08-safety-alerts.nc` and `08-safety-alerts.kaiju-machine.json`) is analysed
+as that machine. `getMachineModeForDocument` reads the file once
+(`parseMachineFile`), uses it instead of the current machine and any
+per-program choice, and returns `exampleMachine: true`. The match is by path,
+so a copy saved anywhere else uses the current machine. The example machine is
+never added to the user's machines. The bottom bar appends `· example` and
+says so in the tooltip; the picker's prompt says the chosen machine is for the
+user's other programs; the machine page opens on the user's current machine
+with a notice. A machine file that can't be parsed is a profile error.
+
 The bottom-bar machine item (`describeMachineStatus`) shows
 `$(tools) <short name or name> · <Mill | Lathe Ø | Lathe R>`, or
 `Generic · Auto (<type>)`. When a non-generic machine's type disagrees with a
@@ -93,8 +105,16 @@ or empty for no check. `MetaMacroEngine.parseMacroRanges` owns the format; savin
 rewrites the list in its standard spelling and refuses a part it can't read. Alert
 consumes it.
 
-**Lowest tool change Z** (`toolChangeZ`, Machine tab) is a signed work Z in
-program units, or null (empty) for no check. Alert consumes it.
+The **Safety** tab stores signed tool change Z limits (`toolChangeZ` and
+`toolChangeMaxZ`) in program units. Either bound can be null. The frame
+(`toolChangeZFrame`, **Check Z in**) is `work` (the work offset active at the
+change, the default for existing profiles), `G54` to `G59` (that offset,
+whichever is active), or `machine`. `maxCuttingFeed` uses `cuttingFeedUnits`
+(`mm` or `inch`) per minute. `spindleWarningRpm` is a separate warning threshold
+from the machine RPM cap. Positive values enable the feed and RPM checks.
+`requireCssLimit`, `warnMillSpindleStopped`, `warnLatheSpindleStopped` and
+`warnLiveToolStopped` default to off. The profile fields are saved, copied and
+shared with the machine and consumed by Alert.
 
 **Codes that aren't moves** (`nonMotionCodes`, Machine tab, under **Tailstock and machine commands**) is text such as
 `G325, M25`; missing or empty means none. `MetaMachineCommands` owns the format.

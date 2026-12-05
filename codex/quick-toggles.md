@@ -12,7 +12,7 @@ current state, and clicking it switches it.
 | **Out-of-Order N Alerts** | On | Alert marks an N number [lower than the one before it](alerts.md#out-of-order-n-sequence-number) |
 | **Unbound G-code Alerts** | Off | Alert marks a G code the machine [has no function for](alerts.md#quick-start) |
 | **Orphan alerts** | On | Alert marks a macro [used without being set](alerts.md#orphan-alerts) |
-| **Tool Change Z Alerts** | On | Alert marks a [tool change run below the machine's lowest tool change Z](alerts.md#tool-change-too-low) |
+| **Safety Alerts** | On | Alert runs the checks configured on the machine profile’s [Safety tab](safety.md) |
 
 ## Block Delete
 
@@ -39,8 +39,7 @@ still go to it. The Trace status says `block delete` while it's on.
 - **The others** change a setting, so they apply to every program that uses it. If the
   setting is saved for the workspace or folder, it's changed there; otherwise in your
   user settings.
-- **Tool Change Z Alerts** does nothing until the machine has a **Lowest tool change Z**, on the
-  machine page's **Machine** tab. Turning it on tells you if it hasn't.
+- **Safety Alerts** pauses or resumes all the Safety tab checks. It keeps the machine’s limits and individual switches.
 
 | Toggle | Setting |
 | --- | --- |
@@ -48,6 +47,6 @@ still go to it. The Trace status says `block delete` while it's on.
 | **Out-of-Order N Alerts** | `kaijuNC.alerts.sequenceNumberOrder.enabled` |
 | **Unbound G-code Alerts** | `kaijuNC.alerts.unboundGCodes.enabled` |
 | **Orphan alerts** | `kaijuNC.alerts.orphanAlerts.enabled` |
-| **Tool Change Z Alerts** | `kaijuNC.alerts.toolChangeZ.enabled` |
+| **Safety Alerts** | `kaijuNC.alerts.safety.enabled` |
 
 Every other alert and setting is in **KAIJU: Settings**.

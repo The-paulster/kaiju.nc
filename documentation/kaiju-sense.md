@@ -67,6 +67,9 @@ writes tooltip HTML.
   (dim, warning, info, increased, decreased) are VS Code theme colours.
   `kaijuNC.sense.syntaxColoredHoverValues` turns the syntax colours off and keeps
   the layout.
+- The card has no background of its own: it sits on VS Code's hover
+  (`editorHoverWidget.background`, with its 1 px `editorHoverWidget.border`),
+  since hover HTML can't style the frame's padding or border.
 - Angles come from `geometry.angles` in the Motion Engine's estimate: `plane` (the
   angle from each axis of the working plane, or none unless both move), `ramp` (out
   of that plane) and `turning` (a lathe's Z-X plane). Sense words them as Angle,

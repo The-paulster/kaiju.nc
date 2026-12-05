@@ -14,9 +14,10 @@ and preserve its existing workspace-folder, workspace, or global scope.
 **Block Delete: On/Off** flips `kaijuNC.machineProfiles.blockDelete`, owned by
 `MetaMachineMode`. The menu label shows the current state; it defaults to Off.
 
-**Tool Change Z Alerts: On/Off** flips `kaijuNC.alerts.toolChangeZ.enabled`
-(default On). Turning it on says so when the machine, read through
-`MetaMachineMode`, has no `toolChangeZ` to check against.
+**Safety Alerts: On/Off** flips `kaijuNC.alerts.safety.enabled` (default On)
+to pause or resume the checks configured in the active machine profile's Safety
+tab, including the tool change Z check. It uses the existing resource setting
+scope.
 
 ## Connections
 

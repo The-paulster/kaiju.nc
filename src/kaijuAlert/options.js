@@ -14,6 +14,8 @@ function getAlertOptions(document) {
 	const chronobladeConfig = vscode.workspace.getConfiguration("kaijuNC.chronoblade", document.uri);
 	const machineMode = getMachineModeForDocument(document);
 	const profile = machineMode.profile;
+	const machine = machineMode.machineSettings;
+	const safetyEnabled = config.get("safety.enabled", getSettingDefault("kaijuNC.alerts.safety.enabled"));
 
 	return {
 		warnNonAscii: config.get("nonAscii.enabled", getSettingDefault("kaijuNC.alerts.nonAscii.enabled")),
@@ -31,8 +33,18 @@ function getAlertOptions(document) {
 		warnNotSimulated: config.get("notSimulated.enabled", getSettingDefault("kaijuNC.alerts.notSimulated.enabled")),
 		warnDuplicateAddresses: config.get("duplicateAddresses.enabled", getSettingDefault("kaijuNC.alerts.duplicateAddresses.enabled")),
 		warnMissingFeed: config.get("missingFeed.enabled", getSettingDefault("kaijuNC.alerts.missingFeed.enabled")),
-		warnToolChangeZ: config.get("toolChangeZ.enabled", getSettingDefault("kaijuNC.alerts.toolChangeZ.enabled")),
-		toolChangeZ: machineMode.machineSettings ? machineMode.machineSettings.toolChangeZ : null,
+		toolChangeZ: machine?.toolChangeZ,
+		toolChangeMaxZ: machine?.toolChangeMaxZ,
+		toolChangeZFrame: machine?.toolChangeZFrame,
+		safety: safetyEnabled && machine ? {
+			maxCuttingFeed: machine.maxCuttingFeed,
+			cuttingFeedUnits: machine.cuttingFeedUnits,
+			spindleWarningRpm: machine.spindleWarningRpm,
+			requireCssLimit: machine.requireCssLimit,
+			warnMillSpindleStopped: machine.warnMillSpindleStopped,
+			warnLatheSpindleStopped: machine.warnLatheSpindleStopped,
+			warnLiveToolStopped: machine.warnLiveToolStopped
+		} : undefined,
 		warnUsableMacros: config.get("usableMacros.enabled", getSettingDefault("kaijuNC.alerts.usableMacros.enabled")),
 		usableMacros: machineMode.machineSettings ? machineMode.machineSettings.usableMacros : "",
 		machineLabel: machineMode.machineSettings ? machineMode.machineSettings.label : "",

@@ -4,6 +4,15 @@ All notable changes to the "KAIJU.NC" extension will be documented in this file.
 
 ## [Unreleased]
 
+## [0.9.0]
+
+- The README now opens with a 3D Vision playback demo with a rotating view, then the refreshed Dual View scrubbing demo. It adds pictures of N Map, KAIJU Coil and a Reconstructor before and after, new Sense cards and a lathe Vision view, and a short section on machine profiles. The demos are now animated WebP, about a third of the size of the GIFs, and README pictures are no longer packed into the extension.
+- Combined the README’s Sense and Macro Hunter demos into one animation showing their linked loop passes and used OLED black across the README examples.
+- Vision's floating tooltips and readouts use a near-black background by default in dark themes.
+- **Machine profile Safety tab** adds a tool-change Z range, measured in the active work offset, a chosen G54–G59 offset or machine coordinates, cutting feed and spindle RPM warnings, a programmed CSS limit check, and separate stopped-spindle checks. The former Tool Change Z quick toggle is now **Safety Alerts**, which pauses and resumes all configured safety checks. The Codex's **Safety alerts** page explains each check. The setting `kaijuNC.alerts.toolChangeZ.enabled` is now `kaijuNC.alerts.safety.enabled`; if you had turned it off, turn the new one off again.
+- **New example: Safety alerts** (`08-safety-alerts.nc`, in the Codex) shows each safety warning. It brings its own machine, marked `· example` in the bottom bar, so your machines stay as they are.
+- **Tool change Z** no longer guesses across work offsets: Z reached in one frame, such as before a switch from G54 to G55, is checked in another only when both Z offsets are known.
+
 ## [0.8.0]
 
 - **Vision and the editor are linked.** Click a move in Vision to go to its line. Put the caret on a line, or select lines, to mark their moves; a move with no length in the view, such as a plunge from above, is ringed. On a line that runs more than once, every pass is marked faintly and the chosen occurrence brightly. It's the occurrence chosen in Sense tooltips and Macro Hunter, and clicking a pass chooses it there too. Where moves overlap, click again for the next one; entries of a pinned merged node can be clicked too. Click empty space or press Esc in Vision to clear the marks.

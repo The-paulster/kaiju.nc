@@ -1,7 +1,9 @@
-// Role: own configured KAIJU machine profiles, per-document persistence, and
-// change notifications. Commands and status-bar presentation belong to the
-// kaijuMachineMode feature.
+// Role: own configured KAIJU machine profiles, per-document persistence, the
+// machines packaged examples bring, and change notifications. Commands and
+// status-bar presentation belong to the kaijuMachineMode feature.
 const vscode = require("vscode");
+const fs = require("fs");
+const path = require("path");
 const { getSettingDefault } = require("./MetaSettingDefaults");
 const { isDeepStrictEqual } = require("util");
 const {
@@ -10,7 +12,7 @@ const {
 	compileMachineCodes,
 	normalizeCodeNames
 } = require("./MetaGCodeDialect");
-const { MACHINE_FILE_FORMAT, getMachinePreset } = require("./MetaMachinePresets");
+const { MACHINE_FILE_FORMAT, MACHINE_FILE_EXTENSION, getMachinePreset } = require("./MetaMachinePresets");
 const { AFTER_DEFAULTS, normalizeAfterCode, getAfterCodeOptions, parseMachineCommandCodes, checkMachineCommandCodes } = require("./MetaMachineCommands");
 const { parseMacroRanges, formatMacroRanges } = require("./MetaMacroEngine");
 const { maskProtectedRanges } = require("./MetaTextRanges");
@@ -61,8 +63,9 @@ const GENERIC_MACHINE_PROFILE = Object.freeze({
 	// Canned-cycle machine parameters (FANUC-style defaults, program units):
 	// G83 clearance above the previous peck, G73 chip-break retract.
 	peckClearance: 1, chipBreakRetract: 0.5,
-	// The lowest work Z (program units) for a tool change; null is not set.
-	toolChangeZ: null,
+	toolChangeZ: null, toolChangeMaxZ: null, toolChangeZFrame: "work",
+	maxCuttingFeed: null, cuttingFeedUnits: "mm", spindleWarningRpm: null,
+	requireCssLimit: false, warnMillSpindleStopped: false, warnLatheSpindleStopped: false, warnLiveToolStopped: false,
 	// The macros a program can use, such as "1-33, 100-199, 1001-"; empty is not checked.
 	usableMacros: "",
 	// M98 P31000: program O31000, or (older FANUC) O1000 three times. And
@@ -141,6 +144,7 @@ function normalizeMachineProfiles(value, { validateGCodeProfiles = true } = {}) 
 			rotaryFeedRule: ["degrees", "scaledDegrees", "physical", "linearOnly"], cssSurfaceSpeedUnit: ["program", "mPerMin", "sfm"],
 			startupFeedMode: ["machine", "perMinute", "perRev"], startupPlane: ["xy", "xz", "yz"],
 			startupDistanceMode: ["absolute", "incremental"], startupSpindleMode: ["fixed", "css"],
+			toolChangeZFrame: ["work", "G54", "G55", "G56", "G57", "G58", "G59", "machine"], cuttingFeedUnits: ["mm", "inch"],
 			semicolonMode: ["endOfBlock", "comment"], emptyMacros: ["empty", "zero"], subprogramNumbers: ["program", "repeatsFirst"], rapidRateUnits: ["program", "mm", "inch"]
 		};
 		for (const [key, values] of Object.entries(choices)) {
@@ -151,8 +155,21 @@ function normalizeMachineProfiles(value, { validateGCodeProfiles = true } = {}) 
 			profile[key] = raw[key] === undefined ? GENERIC_MACHINE_PROFILE[key] : raw[key];
 			if (typeof profile[key] !== "number" || !Number.isFinite(profile[key]) || profile[key] < 0) throw new Error(`${key} must be a non-negative number.`);
 		}
-		profile.toolChangeZ = raw.toolChangeZ === undefined ? null : raw.toolChangeZ;
-		if (profile.toolChangeZ !== null && (typeof profile.toolChangeZ !== "number" || !Number.isFinite(profile.toolChangeZ))) throw new Error("Tool change Z must be a number or blank.");
+		for (const key of ["toolChangeZ", "toolChangeMaxZ"]) {
+			profile[key] = raw[key] ?? null;
+			if (profile[key] !== null && !Number.isFinite(profile[key])) throw new Error("Tool change Z must be a number or blank.");
+		}
+		if (profile.toolChangeZ !== null && profile.toolChangeMaxZ !== null && profile.toolChangeZ > profile.toolChangeMaxZ) {
+			throw new Error("Minimum tool change Z must be at or below maximum tool change Z.");
+		}
+		for (const [key, label] of [["maxCuttingFeed", "Maximum cutting feed"], ["spindleWarningRpm", "Spindle warning RPM"]]) {
+			profile[key] = raw[key] ?? null;
+			if (profile[key] !== null && (!Number.isFinite(profile[key]) || profile[key] <= 0)) throw new Error(`${label} must be positive or blank.`);
+		}
+		for (const key of ["requireCssLimit", "warnMillSpindleStopped", "warnLatheSpindleStopped", "warnLiveToolStopped"]) {
+			if (raw[key] !== undefined && typeof raw[key] !== "boolean") throw new Error("Safety switches must be on or off.");
+			profile[key] = raw[key] ?? false;
+		}
 		if (typeof raw.usableMacros === "string" && raw.usableMacros.length > 1000) throw new Error("Usable macros can be at most 1000 characters.");
 		profile.usableMacros = formatMacroRanges(parseMacroRanges(raw.usableMacros, { strict: true }));
 		if (!Number.isSafeInteger(profile.turretStationCount)) throw new Error("Turret station count must be a whole number.");
@@ -625,18 +642,44 @@ function getMachineCodes(machine) {
 	return own ? own.profile : base;
 }
 
+// ---- Packaged examples --------------------------------------------------------
+// A program in KAIJU's own examples folder with a machine file of the same name
+// beside it (08-safety-alerts.nc and 08-safety-alerts.kaiju-machine.json) is
+// analysed as that machine, whatever the current machine or the file's own
+// choices are. A copy saved anywhere else uses the current machine.
+const EXAMPLES_DIRECTORY = path.resolve(__dirname, "..", "examples");
+const exampleMachines = new Map();
+
+// { machine } or { error } for a packaged example with its own machine, else undefined.
+function getExampleMachine(document) {
+	const file = document && document.uri && document.uri.scheme === "file" ? document.uri.fsPath : undefined;
+	if (!file || path.relative(EXAMPLES_DIRECTORY, file) !== path.basename(file)) return undefined;
+	const machineFile = path.join(EXAMPLES_DIRECTORY, path.basename(file, path.extname(file)) + MACHINE_FILE_EXTENSION);
+	if (!exampleMachines.has(machineFile)) {
+		let entry;
+		try {
+			entry = { machine: parseMachineFile(fs.readFileSync(machineFile, "utf8")).machine };
+		} catch (failure) {
+			entry = failure.code === "ENOENT" ? undefined : { error: `This example's machine can't be used. ${failure.message}` };
+		}
+		exampleMachines.set(machineFile, entry);
+	}
+	return exampleMachines.get(machineFile);
+}
+
 function getMachineModeForDocument(document) {
-	const stored = getStoredMachineModes()[getMachineModeDocumentKey(document)];
+	const example = getExampleMachine(document);
+	const stored = example ? undefined : getStoredMachineModes()[getMachineModeDocumentKey(document)];
 	const { profiles, errors, error } = getMachineProfileState(document);
 	const defaultId = getDefaultMachineProfileId(document);
-	const selectedId = stored ? stored.machineProfileId || "generic" : defaultId;
-	const selected = profiles.find(candidate => candidate.id === selectedId);
-	let profileError = !selected ? `Machine "${selectedId}" is unavailable. ${errors.get(selectedId) || error || "Choose another machine."}` : undefined;
+	const selectedId = example ? example.machine?.id || "example" : stored ? stored.machineProfileId || "generic" : defaultId;
+	const selected = example ? example.machine : profiles.find(candidate => candidate.id === selectedId);
+	let profileError = example?.error || (!selected ? `Machine "${selectedId}" is unavailable. ${errors.get(selectedId) || error || "Choose another machine."}` : undefined);
 	const machineProfile = selected || { ...GENERIC_MACHINE_PROFILE, id: selectedId, label: `Unavailable: ${selectedId}`, rapidRate: 0, toolChangeSeconds: 0, extraStationSeconds: 0 };
 	// Preserve legacy Settings and saved mode records until a machine profile is selected.
 	const machineConfig = vscode.workspace.getConfiguration("kaijuNC.machineProfiles", document && document.uri);
 	const explicitDefault = getConfiguredValue(machineConfig, "defaultProfile", undefined) !== undefined;
-	const useMachineSettings = Boolean(stored && stored.machineProfileId) || (!stored && (defaultId !== "generic" || explicitDefault));
+	const useMachineSettings = Boolean(example) || Boolean(stored && stored.machineProfileId) || (!stored && (defaultId !== "generic" || explicitDefault));
 	const config = vscode.workspace.getConfiguration("kaijuNC.chronoblade", document && document.uri);
 	const configuredProfileId = useMachineSettings ? machineProfile.machineMode : config.get("machineMode", getSettingDefault("kaijuNC.chronoblade.machineMode"));
 	const inferred = !(stored && stored.profileId) && configuredProfileId === "auto" ? inferMachineModeForDocument(document) : undefined;
@@ -678,7 +721,9 @@ function getMachineModeForDocument(document) {
 		xAxisMode: stored && stored.xAxisMode || profile.xAxisMode,
 		gCodeDialect,
 		gCodeDialectId: gCodeDialect.id,
-		machineModeSource: stored ? "document" : inferred && inferred.isConfident ? "inferred" : "fallback"
+		machineModeSource: stored ? "document" : inferred && inferred.isConfident ? "inferred" : "fallback",
+		// The machine is the packaged example's own, not the current machine.
+		exampleMachine: Boolean(example)
 	};
 }
 

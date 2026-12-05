@@ -23,7 +23,7 @@ function registerMachineProfileEditor(context) {
 		const key = document.uri.toString();
 		if (panels.has(key)) {
 			const panel = panels.get(key); panel.reveal(vscode.ViewColumn.Beside);
-			if (["timing", "controls"].includes(options.tab)) void panel.webview.postMessage({ type: "showTab", tab: options.tab });
+			if (["safety", "timing", "controls"].includes(options.tab)) void panel.webview.postMessage({ type: "showTab", tab: options.tab });
 			return;
 		}
 		let profiles;
@@ -35,6 +35,9 @@ function registerMachineProfileEditor(context) {
 			return;
 		}
 		const mode = getMachineModeForDocument(document);
+		// A packaged example's own machine isn't one of the user's to edit.
+		const currentMachineId = () => getMachineModeForDocument(document).exampleMachine
+			? getDefaultMachineProfileId(document) : getMachineModeForDocument(document).machineProfile.id;
 		const inspected = vscode.workspace.getConfiguration("kaijuNC.machineProfiles", document.uri).inspect?.("customProfiles");
 		const scope = inspected?.workspaceFolderValue !== undefined ? "Workspace Folder" : inspected?.workspaceValue !== undefined ? "Workspace" : "User";
 		const panel = vscode.window.createWebviewPanel("kaijuMachineProfiles", "KAIJU Machines", vscode.ViewColumn.Beside, { enableScripts: true, retainContextWhenHidden: true });
@@ -42,7 +45,8 @@ function registerMachineProfileEditor(context) {
 		context.subscriptions.push(panel);
 		panel.onDidDispose(() => panels.delete(key));
 		panel.webview.html = renderMachineProfilesHtml({ profiles, dialects: getBuiltInGCodeDialectProfiles().map(({ id, label }) => ({ id, label })),
-			defaultId: getDefaultMachineProfileId(document), currentId: mode.machineProfile.id, tab: options.tab, scope,
+			defaultId: getDefaultMachineProfileId(document), currentId: currentMachineId(), tab: options.tab, scope,
+			notice: mode.exampleMachine ? `This KAIJU example brings its own machine, ${mode.machineProfile.label}. Changes here are to your machines, not the example's.` : undefined,
 			bindings: getBindingTableData() });
 		let busy = false;
 		panel.webview.onDidReceiveMessage(async message => {
@@ -74,7 +78,7 @@ function registerMachineProfileEditor(context) {
 					const selected = await setCurrentMachine(document, message.selectedId);
 					notice = `${selected ? selected.label : "This machine"} is now the current machine for every program.`;
 				}
-				await panel.webview.postMessage({ type: "saved", notice, defaultId: getDefaultMachineProfileId(document), currentId: getMachineModeForDocument(document).machineProfile.id });
+				await panel.webview.postMessage({ type: "saved", notice, defaultId: getDefaultMachineProfileId(document), currentId: currentMachineId() });
 			} catch (error) {
 				await panel.webview.postMessage({ type: "error", notice: error instanceof Error ? error.message : String(error) });
 			} finally { busy = false; }
@@ -140,7 +144,7 @@ ${BINDING_TABLE_STYLES}
 <form id="fields">
 <div class="field"><label for="label">Machine name</label><input id="label" maxlength="80" required></div>
 <div class="field"><label for="description">Description</label><textarea id="description" maxlength="240" rows="2"></textarea></div>
-<div class="tabs" role="tablist" aria-label="Profile settings"><button id="machineTab" type="button" role="tab" aria-controls="machinePane" aria-selected="true" class="primary">Machine</button><button id="timingTab" type="button" role="tab" aria-controls="timingPane" aria-selected="false">Timing</button><button id="offsetsTab" type="button" role="tab" aria-controls="offsetsPane" aria-selected="false">Offsets</button><button id="controlsTab" type="button" role="tab" aria-controls="controlsPane" aria-selected="false">Controls</button><button id="cyclesTab" type="button" role="tab" aria-controls="cyclesPane" aria-selected="false">Cycles</button></div>
+<div class="tabs" role="tablist" aria-label="Profile settings"><button id="machineTab" type="button" role="tab" aria-controls="machinePane" aria-selected="true" class="primary">Machine</button><button id="safetyTab" type="button" role="tab" aria-controls="safetyPane" aria-selected="false">Safety</button><button id="timingTab" type="button" role="tab" aria-controls="timingPane" aria-selected="false">Timing</button><button id="offsetsTab" type="button" role="tab" aria-controls="offsetsPane" aria-selected="false">Offsets</button><button id="controlsTab" type="button" role="tab" aria-controls="controlsPane" aria-selected="false">Controls</button><button id="cyclesTab" type="button" role="tab" aria-controls="cyclesPane" aria-selected="false">Cycles</button></div>
 <div id="machinePane" role="tabpanel" aria-labelledby="machineTab">
 <h2>Identity</h2>
 <div class="field"><label for="shortName">Short name</label><input id="shortName" maxlength="24" placeholder="Lathe 3"></div>
@@ -172,9 +176,6 @@ ${BINDING_TABLE_STYLES}
 <div class="field"><label for="rotaryFeedScale">Units per C degree</label><input id="rotaryFeedScale" type="number" min="0" step="any" required></div>
 <p id="rotaryFeedHelp" class="help"></p>
 <p class="help">Disengagement uses the machine's C-axis mode-off binding.</p>
-<h2>Tool change</h2>
-<div class="field"><label for="toolChangeZ">Lowest tool change Z</label><input id="toolChangeZ" type="number" step="any" placeholder="Not checked" aria-describedby="toolChangeZHelp"></div>
-<p id="toolChangeZHelp" class="help">Alert warns when a tool change happens below this Z. Enter it in work coordinates (the active G54 to G59), in program units. Leave it empty for no check. Turn the warning on and off in KAIJU Quick Toggles.</p>
 <h2>Tailstock and machine commands</h2>
 <div class="field"><label for="nonMotionCodes">Codes that aren't moves</label><input id="nonMotionCodes" maxlength="1000" placeholder="None" aria-describedby="nonMotionCodesHelp"></div>
 <p id="nonMotionCodesHelp" class="help">The codes this machine's builder added, such as tailstock commands, separated by commas. Take them from this machine's own manual: the same code can mean something else on another machine. Every word on a block with a listed G-code is a parameter: it moves no axis and changes no tool, speed, feed or mode. A listed M-code is only reported; a move on its line still runs. A code bound on Controls or Cycles can't be listed.</p>
@@ -189,6 +190,24 @@ ${BINDING_TABLE_STYLES}
 <div class="field"><label for="startupDistanceMode">Distance mode</label><select id="startupDistanceMode"><option value="absolute">Absolute</option><option value="incremental">Incremental</option></select></div>
 <div class="field"><label for="startupSpindleMode">Spindle mode</label><select id="startupSpindleMode"><option value="fixed">Fixed RPM</option><option value="css">Constant surface speed</option></select></div>
 <p class="help">Used until the program commands another mode. Feed and spindle values still come from the program.</p>
+</div>
+<div id="safetyPane" role="tabpanel" aria-labelledby="safetyTab" hidden>
+<h2>Tool change position</h2>
+<div class="field"><label for="toolChangeZFrame">Check Z in</label><select id="toolChangeZFrame" aria-describedby="toolChangeZFrameHelp"><option value="work">Active work coordinates</option>${['G54','G55','G56','G57','G58','G59'].map(code => `<option value="${code}">${code}</option>`).join('')}<option value="machine">Machine coordinates (G53)</option></select></div>
+<p id="toolChangeZFrameHelp" class="help">Active work coordinates measures Z in the offset in use at each tool change. G54 to G59 always measures in that offset, whichever is in use. When Z was reached in another offset, KAIJU needs both Z offsets, from the Offsets tab or the program, or it skips that tool change.</p>
+<div class="field"><label for="toolChangeZ">Minimum Z</label><input id="toolChangeZ" type="number" step="any" placeholder="No minimum" aria-describedby="toolChangeZHelp"></div>
+<div class="field"><label for="toolChangeMaxZ">Maximum Z</label><input id="toolChangeMaxZ" type="number" step="any" placeholder="No maximum" aria-describedby="toolChangeZHelp"></div>
+<p id="toolChangeZHelp" class="help">Enter the limits in program units. Leave either bound blank to check only the other bound.</p>
+<h2>Feed and spindle limits</h2>
+<div class="field"><label for="maxCuttingFeed">Maximum cutting feed</label><input id="maxCuttingFeed" type="number" step="any" placeholder="Not checked"></div>
+<div class="field"><label for="cuttingFeedUnits">Cutting feed units</label><select id="cuttingFeedUnits"><option value="mm">mm/min</option><option value="inch">in/min</option></select></div>
+<div class="field"><label for="spindleWarningRpm">Spindle warning RPM</label><input id="spindleWarningRpm" type="number" step="any" placeholder="Not checked"></div>
+<label id="requireCssLimitField"><input id="requireCssLimit" type="checkbox"> Require a programmed RPM limit while running in constant surface speed</label>
+<h2>Spindle stopped on a cutting move</h2>
+<div id="warnMillSpindleStoppedField"><label><input id="warnMillSpindleStopped" type="checkbox"> Mill spindle</label></div>
+<div id="warnLatheSpindleStoppedField"><label><input id="warnLatheSpindleStopped" type="checkbox"> Lathe main spindle</label></div>
+<div id="warnLiveToolStoppedField"><label><input id="warnLiveToolStopped" type="checkbox"> Live tool</label></div>
+<p class="help">Use KAIJU Quick Toggles → Safety Alerts to pause or resume these checks.</p>
 </div>
 <div id="timingPane" role="tabpanel" aria-labelledby="timingTab" hidden>
 <h2>Motion &amp; tool timing</h2>
@@ -239,7 +258,7 @@ const byId = id => document.getElementById(id);
 const copy = value => JSON.parse(JSON.stringify(value));
 let profiles = copy(initial.profiles), selectedId = initial.currentId, defaultId = initial.defaultId, currentId = initial.currentId;
 let dirty = false, busy = false;
-const keys = ['label','shortName','control','source','description','peckClearance','chipBreakRetract','toolChangeZ','nonMotionCodes',${Object.keys(AFTER_DEFAULTS).map(key => `'${key}'`).join(",")},'semicolonMode','emptyMacros','usableMacros','subprogramNumbers','m97LocalCall','subprogramFolder','rapidRateUnits','machineMode','gCodeDialectId','rapidRate','toolChangeSeconds','extraStationSeconds','cAxisCoordinates','cAxisResetOnDisable','requiresSemicolons','requiresPercentDelimiters','cssSurfaceSpeedUnit','maxSpindleRpm','cAxisTravel','rotaryFeedRule','rotaryFeedScale','startupFeedMode','startupPlane','startupDistanceMode','startupSpindleMode','turretStationCount','turretIndexing','rapidX','rapidY','rapidZ','rapidC'];
+const keys = ['label','shortName','control','source','description','peckClearance','chipBreakRetract','toolChangeZ','toolChangeMaxZ','toolChangeZFrame','maxCuttingFeed','cuttingFeedUnits','spindleWarningRpm','requireCssLimit','warnMillSpindleStopped','warnLatheSpindleStopped','warnLiveToolStopped','nonMotionCodes',${Object.keys(AFTER_DEFAULTS).map(key => `'${key}'`).join(",")},'semicolonMode','emptyMacros','usableMacros','subprogramNumbers','m97LocalCall','subprogramFolder','rapidRateUnits','machineMode','gCodeDialectId','rapidRate','toolChangeSeconds','extraStationSeconds','cAxisCoordinates','cAxisResetOnDisable','requiresSemicolons','requiresPercentDelimiters','cssSurfaceSpeedUnit','maxSpindleRpm','cAxisTravel','rotaryFeedRule','rotaryFeedScale','startupFeedMode','startupPlane','startupDistanceMode','startupSpindleMode','turretStationCount','turretIndexing','rapidX','rapidY','rapidZ','rapidC'];
 const axisKeys = { rapidX: 'x', rapidY: 'y', rapidZ: 'z', rapidC: 'c' };
 const shiftKeys = { workShiftX: 'x', workShiftY: 'y', workShiftZ: 'z' };
 keys.push(...Object.keys(shiftKeys));
@@ -247,10 +266,10 @@ const offsetKeys = {};
 for (const code of ['G54','G55','G56','G57','G58','G59']) for (const axis of ['x','y','z','c']) { const id = 'offset-' + code + '-' + axis; offsetKeys[id] = { code, axis }; keys.push(id); }
 const referenceKeys = {};
 for (const number of [2,3,4]) for (const axis of ['x','y','z']) { const id = 'reference-' + number + '-' + axis; referenceKeys[id] = { number, axis }; keys.push(id); }
-const checkboxes = new Set(['cAxisResetOnDisable','requiresSemicolons','requiresPercentDelimiters','m97LocalCall']);
+const checkboxes = new Set(['cAxisResetOnDisable','requiresSemicolons','requiresPercentDelimiters','m97LocalCall','requireCssLimit','warnMillSpindleStopped','warnLatheSpindleStopped','warnLiveToolStopped']);
 const numeric = new Set(['rapidRate','toolChangeSeconds','extraStationSeconds','maxSpindleRpm','rotaryFeedScale','turretStationCount','peckClearance','chipBreakRetract']);
 // Numbers that may be empty.
-const optionalNumeric = new Set(['toolChangeZ',${AFTER_NUMBER_KEYS.map(key => `'${key}'`).join(",")}]);
+const optionalNumeric = new Set(['toolChangeZ','toolChangeMaxZ','maxCuttingFeed','spindleWarningRpm',${AFTER_NUMBER_KEYS.map(key => `'${key}'`).join(",")}]);
 const timingDrafts = new Map();
 const selected = () => profiles.find(profile => profile.id === selectedId) || profiles[0];
 function option(select, value, label) { const node = document.createElement('option'); node.value = value; node.textContent = label; select.append(node); }
@@ -286,8 +305,17 @@ function render() {
   else byId(key).value = axisKeys[key] ? (profile.rapidRates && profile.rapidRates[axisKeys[key]]) ?? '' : profile[key] ?? '';
  }
  feedHelp();
+ safetyFields();
  renderTimes(); list(); controls();
  if (typeof bindingTable !== 'undefined') bindingTable.render();
+}
+function safetyFields() {
+ const profile = selected();
+ const lathe = getCodes(profile).bindings?.lathe;
+ byId('warnMillSpindleStoppedField').hidden = profile.machineMode.startsWith('lathe');
+ byId('warnLatheSpindleStoppedField').hidden = profile.machineMode === 'mill';
+ byId('requireCssLimitField').hidden = profile.machineMode === 'mill' || !lathe?.['spindle.css'];
+ byId('warnLiveToolStoppedField').hidden = profile.machineMode === 'mill' || !(lathe?.['liveTool.clockwise'] || lathe?.['liveTool.counterclockwise']);
 }
 function feedHelp() {
  const help = {
@@ -300,13 +328,14 @@ function feedHelp() {
  byId('rotaryFeedScale').parentElement.hidden = selected().rotaryFeedRule !== 'scaledDegrees';
 }
 function setTab(tab) {
- for (const name of ['machine','timing','offsets','controls','cycles']) {
+ for (const name of ['machine','safety','timing','offsets','controls','cycles']) {
   byId(name + 'Pane').hidden = name !== tab;
   byId(name + 'Tab').setAttribute('aria-selected', String(name === tab));
   byId(name + 'Tab').classList.toggle('primary', name === tab);
  }
 }
 byId('machineTab').onclick = () => setTab('machine');
+byId('safetyTab').onclick = () => setTab('safety');
 byId('timingTab').onclick = () => setTab('timing');
 byId('offsetsTab').onclick = () => setTab('offsets');
 byId('controlsTab').onclick = () => setTab('controls');
@@ -335,7 +364,7 @@ const bindingTable = (${bindingTableClient.toString()})({
  getMachine: () => selected(),
  getCodes,
  isLocked: () => busy,
- markDirty: () => markDirty(),
+ markDirty: () => { markDirty(); safetyFields(); },
  openCodex: topic => api.postMessage({ type: 'openCodex', topic })
 });
 function draftTimes(profile) {
@@ -397,6 +426,7 @@ for (const key of keys) byId(key).addEventListener('input', () => {
  else if (axisKeys[key]) { selected().rapidRates = { ...selected().rapidRates, [axisKeys[key]]: byId(key).value === '' ? null : Number(byId(key).value) }; }
  else selected()[key] = checkboxes.has(key) ? byId(key).checked : numeric.has(key) || optionalNumeric.has(key) ? (byId(key).value === '' ? null : Number(byId(key).value)) : byId(key).value;
  if (key === 'rotaryFeedRule') feedHelp();
+ if (key === 'machineMode' || key === 'gCodeDialectId') safetyFields();
  if (key === 'gCodeDialectId') notice('Now using the ' + (builtInCodes(selected())?.label || '') + ' codes' + (ownCodes.has(codesKey(selected())) ? ' with the changes made on this machine.' : '. Choose the previous set again before saving to get changed codes back.'));
  if (key === 'gCodeDialectId' || key === 'machineMode' || key === 'label') bindingTable.render();
  dirty = true; byId('heading').textContent = selected().label; list(); controls();
@@ -419,6 +449,13 @@ function send(type) {
   }
   output.push({ ...profile, bindings: builtInCodes(profile) ? ownCodes.get(codesKey(profile))?.bindings : profile.bindings, requiresSemicolons: profile.requiresSemicolons === true, requiresPercentDelimiters: profile.requiresPercentDelimiters === true, customTimes });
  }
+ const invalidSafety = profiles.find(profile => profile.toolChangeZ != null && profile.toolChangeMaxZ != null && profile.toolChangeZ > profile.toolChangeMaxZ
+  || [profile.maxCuttingFeed, profile.spindleWarningRpm].some(value => value != null && !(value > 0)));
+ if (invalidSafety) {
+  selectedId = invalidSafety.id; render(); setTab('safety');
+  notice('Minimum Z must be at or below maximum Z. Feed and RPM limits must be positive or blank.', true);
+  return;
+ }
  if (!byId('fields').reportValidity()) return;
  busy = true; notice('Saving…'); controls(); list();
  api.postMessage({ type, profiles: output, selectedId });
@@ -427,7 +464,7 @@ byId('save').onclick = () => send('save'); byId('use').onclick = () => send('use
 byId('fields').onsubmit = event => event.preventDefault();
 window.addEventListener('message', event => {
  const message = event.data;
- if (message && message.type === 'showTab' && ['timing','controls'].includes(message.tab)) { setTab(message.tab); return; }
+ if (message && message.type === 'showTab' && ['safety','timing','controls'].includes(message.tab)) { setTab(message.tab); return; }
  if (message && message.type === 'folder') {
   const machine = profiles.find(profile => profile.id === message.id);
   if (!machine || machine.id === 'generic' || busy) return;
@@ -443,7 +480,8 @@ for (const id of new Set(profiles.map(profile => profile.gCodeDialectId))) {
  if (!initial.dialects.some(dialect => dialect.id === id)) option(byId('gCodeDialectId'), id, 'Unavailable: ' + id);
 }
 render();
-setTab(['timing','offsets','controls','cycles'].includes(initial.tab) ? initial.tab : 'machine');
+setTab(['safety','timing','offsets','controls','cycles'].includes(initial.tab) ? initial.tab : 'machine');
+if (initial.notice) notice(initial.notice);
 // Handlers are attached: automation (and anything else) can interact now.
 document.body.setAttribute('data-ready', 'true');
 </script></body></html>`;

@@ -405,11 +405,13 @@ test("the Cycles tab edits the machine's peck clearance and chip-break retract",
 	assert.deepEqual(machine.normalizeMachineProfiles([sent])[0].chipBreakRetract, 0.25);
 });
 
-test("the Machine tab's lowest tool change Z can be negative or blank", () => {
+test("the Safety tab's minimum tool change Z can be negative or blank", () => {
 	setup();
 	for (const [typed, saved] of [["-50", -50], ["", null]]) {
 		const page = runPage({ profiles: [machine.GENERIC_MACHINE_PROFILE, profile("vf2", { toolChangeZ: 100 })],
 			dialects: [{ id: "dmgMori", label: "DMG" }], currentId: "vf2", defaultId: "vf2" });
+		page.elements.get('safetyTab').onclick();
+		assert.equal(page.elements.get('safetyPane').hidden, false);
 		const node = page.elements.get('toolChangeZ');
 		assert.equal(node.value, 100);
 		node.value = typed; node.handlers.input();
@@ -418,6 +420,59 @@ test("the Machine tab's lowest tool change Z can be negative or blank", () => {
 		assert.equal(sent.toolChangeZ, saved);
 		assert.equal(machine.normalizeMachineProfiles([sent])[0].toolChangeZ, saved);
 	}
+});
+
+test("the Safety tab checks tool change Z in the active offset, one chosen offset, or machine coordinates", () => {
+	setup();
+	const data = { profiles: [machine.GENERIC_MACHINE_PROFILE, profile("vf2")], dialects: [{ id: "dmgMori", label: "DMG" }], currentId: "vf2", defaultId: "vf2" };
+	const choices = [...renderMachineProfilesHtml(data).match(/<select id="toolChangeZFrame"[\s\S]*?<\/select>/)[0].matchAll(/value="([^"]+)"/g)].map(match => match[1]);
+	assert.deepEqual(choices, ["work", "G54", "G55", "G56", "G57", "G58", "G59", "machine"]);
+	const page = runPage(data);
+	const node = page.elements.get('toolChangeZFrame');
+	assert.equal(node.value, "work", "a machine without a choice measures in the active offset");
+	node.value = "G54"; node.handlers.input();
+	page.elements.get('use').onclick();
+	assert.equal(machine.normalizeMachineProfiles(page.messages[0].profiles)[0].toolChangeZFrame, "G54");
+});
+
+test("opened from an example with its own machine, the page says whose machines it edits", () => {
+	setup();
+	const page = runPage({ profiles: [machine.GENERIC_MACHINE_PROFILE, profile("vf2")], dialects: [{ id: "dmgMori", label: "DMG" }],
+		currentId: "vf2", defaultId: "vf2", notice: "This KAIJU example brings its own machine, KAIJU safety example lathe." });
+	assert.match(page.elements.get('notice').textContent, /brings its own machine/);
+	assert.equal(page.elements.get('heading').textContent, "vf2", "the user's current machine is selected");
+});
+
+test("the Safety tab validates its bounds and saves the configured checks", () => {
+	setup();
+	const page = runPage({ profiles: [machine.GENERIC_MACHINE_PROFILE, profile("shop", { machineMode: "mill" })],
+		dialects: [{ id: "dmgMori", label: "DMG" }], currentId: "shop", defaultId: "shop" });
+	const node = id => page.elements.get(id);
+	const edit = (id, value) => { node(id).value = value; node(id).handlers.input(); };
+	node('safetyTab').onclick();
+	assert.equal(node('warnMillSpindleStoppedField').hidden, false);
+	assert.equal(node('warnLiveToolStoppedField').hidden, true);
+	edit('toolChangeZ', '200');
+	edit('toolChangeMaxZ', '150');
+	node('use').onclick();
+	assert.equal(page.messages.length, 0);
+	assert.match(node('notice').textContent, /Minimum Z/);
+	edit('toolChangeZ', '100');
+	edit('toolChangeZFrame', 'machine');
+	edit('maxCuttingFeed', '600');
+	edit('cuttingFeedUnits', 'inch');
+	edit('spindleWarningRpm', '3200');
+	node('warnMillSpindleStopped').checked = true;
+	node('warnMillSpindleStopped').handlers.input();
+	node('use').onclick();
+	const [saved] = machine.normalizeMachineProfiles(page.messages[0].profiles);
+	assert.equal(saved.toolChangeZ, 100);
+	assert.equal(saved.toolChangeMaxZ, 150);
+	assert.equal(saved.toolChangeZFrame, "machine");
+	assert.equal(saved.maxCuttingFeed, 600);
+	assert.equal(saved.cuttingFeedUnits, "inch");
+	assert.equal(saved.spindleWarningRpm, 3200);
+	assert.equal(saved.warnMillSpindleStopped, true);
 });
 
 test("the Machine tab's usable macros are text, tidied when saved", () => {

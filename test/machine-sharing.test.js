@@ -191,6 +191,36 @@ test("the bottom bar names the machine, its type, and a program that looks wrong
 	assert.equal(broken.background, "statusBarItem.errorBackground");
 });
 
+test("a packaged example with a machine file beside it brings that machine, and only there", async () => {
+	setup();
+	const path = require("node:path");
+	const { describeMachineStatus } = require("../src/kaijuMachineMode");
+	const examples = path.resolve(__dirname, "../examples");
+	const at = (folder, file) => makeDocument("G96 S150 M03\nT0202", { fsPath: path.join(folder, file) });
+	const packaged = at(examples, "08-safety-alerts.nc");
+	await machine.saveMachineProfiles(packaged, [profile("vf2", { label: "VF-2" })]);
+	await machine.setCurrentMachine(packaged, "vf2");
+	// A per-file choice, such as the old machine mode commands make, doesn't replace it.
+	await machine.setMachineMode(packaged, "mill");
+
+	const mode = machine.getMachineModeForDocument(packaged);
+	assert.equal(mode.exampleMachine, true);
+	assert.equal(mode.machineProfile.label, "KAIJU safety example lathe");
+	assert.equal(mode.profile.id, "latheDiameter");
+	assert.equal(mode.machineSettings.toolChangeZ, 100);
+	assert.equal(mode.profileError, undefined);
+	assert.equal(machine.getCurrentMachineId(packaged), "vf2", "the current machine is unchanged");
+	const status = describeMachineStatus(packaged);
+	assert.equal(status.text, "$(tools) Safety example · Lathe Ø · example");
+	assert.match(status.tooltip.value, /brings its own machine/);
+
+	for (const other of [at(path.join(examples, "copy"), "08-safety-alerts.nc"), at(path.dirname(examples), "08-safety-alerts.nc"), at(examples, "07-showcase.nc")]) {
+		const elsewhere = machine.getMachineModeForDocument(other);
+		assert.equal(elsewhere.exampleMachine, false);
+		assert.equal(elsewhere.machineProfile.id, "vf2");
+	}
+});
+
 test("codes belong to one machine: changing a duplicate's codes leaves the original alone", async () => {
 	setup();
 	const document = makeDocument("G0 X0", { uri: "own-codes.nc" });

@@ -10,6 +10,7 @@ name is always in the bottom bar, on the right:
 | `Lathe 3 · Lathe Ø` | You're on *Lathe 3*, a lathe programmed in diameter. Click to switch machines. |
 | `Generic · Auto (Mill)` | No machine chosen yet: KAIJU works out mill or lathe from each program. |
 | `⚠ Lathe 3 · Lathe Ø · mill program?` | This program looks like it's for the other machine type. Switch if it is. |
+| `Safety example · Lathe Ø · example` | This KAIJU example brings its own machine, used only while it's open. Your current machine is unchanged and still used for your other programs. |
 | `KAIJU: machine unavailable` (red) | The machine's settings can't be used; click to repair them. |
 
 Hover over it for the full identity card: name, type, control, the preset it
@@ -54,7 +55,8 @@ machine; a preset never contains work offsets.
 5. In **Controls** and **Cycles**, check the codes your control uses: type a
    code into a row, or leave it empty if the machine doesn't have it. In
    **Cycles**, also set the G83 peck clearance and G73 chip-break retract.
-6. Choose **Use this machine**.
+6. In **Safety**, configure the [machine safety alerts](safety.md) you want.
+7. Choose **Use this machine**.
 
 | Action | Result |
 | --- | --- |
