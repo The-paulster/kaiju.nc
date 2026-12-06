@@ -4,6 +4,8 @@ All notable changes to the "KAIJU.NC" extension will be documented in this file.
 
 ## [Unreleased]
 
+- Moved the tool change to the right of the part in the README's lathe Vision screenshot.
+
 ## [0.9.0]
 
 - The README now opens with a 3D Vision playback demo with a rotating view, then the refreshed Dual View scrubbing demo. It adds pictures of N Map, KAIJU Coil and a Reconstructor before and after, new Sense cards and a lathe Vision view, and a short section on machine profiles. The demos are now animated WebP, about a third of the size of the GIFs, and README pictures are no longer packed into the extension.

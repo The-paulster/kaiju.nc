@@ -479,6 +479,16 @@ async function recordVision(page, directory, { id, fps }, cdp) {
 // A lathe profile in its own Z-X plane, labelled, from the Sense fixture.
 async function captureLathe(page, directory, scene) {
   let frame = await visionFrame(page);
+  await click(frame, 'offsetsToggle');
+  // Begin at the tool-change position in sense-demo.nc.
+  await frame.locator('#offsetPanel').evaluate(panel => {
+    panel.querySelector('[data-start-axis="x"]').value = '44';
+    panel.querySelector('[data-start-axis="z"]').value = '14';
+  });
+  await click(frame, 'saveOffsets');
+  await waitFor(() => frame.isDetached(), 'the lathe report with its start position');
+  frame = await visionFrame(page);
+  await click(frame, 'offsetsToggle');
   frame = await setReportOptions(page, frame, { plane: 'zx', labels: true, endpoints: true, toolColors: false });
   await sleep(500);
   await page.screenshot({ path: path.join(directory, scene.output), clip: await frameBox(frame), timeout: 5000 });

@@ -196,6 +196,9 @@ animated WebP, about a third of the size of the same clip as a GIF.
 `Complex_vision_example.png` is the one picture made by hand; its program isn't
 in the repository.
 
+The lathe Vision capture sets Assumed start to the tool-change position in
+`test/integration/fixtures/sense-demo.nc`.
+
 Sense draws on VS Code's own hover, so the recorder sets
 `editorHoverWidget.background` to `#0A0A0A` to match Vision's overlays. It
 loads the local **Dark+ Pure Black (OLED)** theme extension and verifies it is
