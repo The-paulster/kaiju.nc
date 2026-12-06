@@ -24,7 +24,7 @@ flowchart TB
 | [Settings](kaiju-settings.md) | The KAIJU Settings page: explained, searchable settings with live examples and pictures | VS Code configuration, Reconstructor formatter, human number format |
 | [Trace](kaiju-trace.md) | Passive execution-trace health status | Execution trace, Sense |
 | [Codex](kaiju-codex.md) | Packaged user-reference navigation | Shared cycle catalog |
-| [Localization](localization.md) | How text is translated (Japanese) without changing English: manifest `%keys%`, `vscode.l10n.t`, the webview overlay, `l10n/` fragments and glossary | Every feature that shows text; `MetaWebviewLocalization` |
+| [Localization](localization.md) | How text is translated (Japanese) without changing English: manifest `%keys%`, `vscode.l10n.t`, the webview overlay, `l10n/` fragments and glossary | Every feature that shows text; `MetaWebviewLocalization`, `MetaText` |
 | [Language support](language-support.md) | G-code language declaration and token scopes | VS Code editor presentation |
 | [Alert](kaiju-alert.md) | Editor diagnostics, machine safety warnings and per-file orphan-alert preferences | Text ranges, Alias state, shared macro inspection |
 | [Alias](kaiju-alias.md) | Alias editing and mode state | Macro engine, text ranges |

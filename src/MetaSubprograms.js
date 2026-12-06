@@ -9,6 +9,7 @@ const { G_CODE_OPERATIONS, getPreferredGCodeBinding } = require("./MetaGCodeDial
 const { getMachineModeForDocument, getSemicolonMode } = require("./MetaMachineMode");
 const { readNumericValueToken } = require("./MetaMacroEngine");
 const { maskProtectedRanges, maskSemicolonComment } = require("./MetaTextRanges");
+const { metaText } = require("./MetaText");
 
 const PROGRAM_EXTENSIONS = new Set(["", ...contributes.languages.find(language => language.id === "gcode").extensions]);
 const MAX_FILE_BYTES = 20 * 1024 * 1024;
@@ -285,8 +286,8 @@ function createProgramFinder(document) {
 		},
 		// Why a program wasn't found, to follow "Could not find program O1000 ".
 		describeSearch() {
-			if (!folders.extra) return "in this file or its folder.";
-			return `in this file, its folder or the subprogram folder.${listFiles(folders.extra) ? "" : ` The subprogram folder (${folders.extra}) could not be read.`}`;
+			if (!folders.extra) return metaText("in this file or its folder.");
+			return listFiles(folders.extra) ? metaText("in this file, its folder or the subprogram folder.") : metaText("in this file, its folder or the subprogram folder. The subprogram folder ({0}) could not be read.", folders.extra);
 		}
 	};
 }

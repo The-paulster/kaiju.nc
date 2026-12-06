@@ -3,6 +3,7 @@
 // people and shops as *.kaiju-machine.json files (export/import, shop folder,
 // clipboard, built-in presets). Validation and saving live in MetaMachineMode.
 const vscode = require("vscode");
+const { localizeMetaText } = require("../MetaText");
 const {
 	getMachineProfiles,
 	getMachineModeForDocument,
@@ -69,7 +70,7 @@ async function selectMachine() {
 	items.push({ label: vscode.l10n.t("Your machines"), kind: vscode.QuickPickItemKind.Separator });
 	for (const machine of [...machines].sort((left, right) => rank(left) - rank(right))) {
 		items.push({
-			label: `${machine.id === currentId ? "$(check)" : "$(tools)"} ${machine.label}`,
+			label: `${machine.id === currentId ? "$(check)" : "$(tools)"} ${localizeMetaText(machine.label, vscode.l10n.bundle)}`,
 			description: [describeType(machine), machine.control].filter(Boolean).join(" · "),
 			detail: describeProvenance(machine),
 			action: "use",

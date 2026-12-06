@@ -1,6 +1,7 @@
 // Role: own KAIJU Alert diagnostics. Keep protected-text parsing in
 // MetaTextRanges.js and nonblocking Sense fork notices in kaijuSense/fork.js.
 const vscode = require("vscode");
+const { localizeMetaText } = require("../MetaText");
 const {
 	getCommentRanges,
 	getAngleBracketRanges,
@@ -286,8 +287,8 @@ function makeBlockedWarnings(document, trace) {
 	const diagnostic = new vscode.Diagnostic(
 		getCodeRange(document, lineNumber, isGoto ? /GOTO[^;]*/i : /[^\s;][^;]*/),
 		(isGoto
-			? vscode.l10n.t("Blocked GOTO. {0} Trace stops here.", problem.message)
-			: vscode.l10n.t("Blocked call. {0} Trace stops here.", problem.message))
+			? vscode.l10n.t("Blocked GOTO. {0} Trace stops here.", localizeMetaText(problem.message, vscode.l10n.bundle))
+			: vscode.l10n.t("Blocked call. {0} Trace stops here.", localizeMetaText(problem.message, vscode.l10n.bundle)))
 		+ (zero.length ? vscode.l10n.t(" KAIJU used 0 for {0}, which this program doesn't set.", zero.join(", ")) : "")
 		+ (empty.length ? vscode.l10n.t(" KAIJU doesn't know {0}, so it read as empty.", empty.join(", ")) : ""),
 		assumed.length ? vscode.DiagnosticSeverity.Warning : vscode.DiagnosticSeverity.Error
@@ -349,7 +350,7 @@ function createMotionDiagnosticsCheck(document, options) {
 				...missingFeeds.map(makeMissingFeedWarning),
 				...lowToolChanges.map(item => makeToolChangeZWarning(item, options)),
 				...safetyFindings.map(makeSafetyWarning),
-				...corners.map(corner => makeNotSimulatedNote(corner.lineNumber, corner.word, corner.message)),
+				...corners.map(corner => makeNotSimulatedNote(corner.lineNumber, corner.word, localizeMetaText(corner.message, vscode.l10n.bundle))),
 				...[...arcs].flatMap(([lineNumber, arc]) => makeIllegalArcWarnings(lineNumber, arc))
 			];
 		}
@@ -430,7 +431,7 @@ function makeNotSimulatedNotes(line, lineNumber, options) {
 	const found = describeNotSimulatedBlock(maskProtectedRanges(line), options);
 	// Trace follows calls, and the ones it can't are reported there.
 	if (found && FOLLOWED_CALLS.has(found.operation)) return [];
-	const notes = found && found.word ? [makeNotSimulatedNote(lineNumber, found.word, found.message)] : [];
+	const notes = found && found.word ? [makeNotSimulatedNote(lineNumber, found.word, localizeMetaText(found.message, vscode.l10n.bundle))] : [];
 	const ignored = findMachineCommandMotion(maskProtectedRanges(line), options);
 	if (ignored) {
 		const note = makeNotSimulatedNote(lineNumber, ignored.word, vscode.l10n.t("{0} does nothing here: {1} is listed under codes that aren't moves, so the whole block is that command. Put the move on its own line.", ignored.motion, ignored.command));
@@ -534,7 +535,7 @@ function makeSafetyWarning(item) {
 			return makeSafetyDiagnostic(item, item.kind,
 				vscode.l10n.t("Constant surface speed is running without a programmed RPM limit. Set the limit with {0} before running in CSS.", item.limitWord));
 		case "spindleStopped":
-			return makeSafetyDiagnostic(item, item.kind, vscode.l10n.t("Cutting move with the {0} stopped.", item.spindle));
+			return makeSafetyDiagnostic(item, item.kind, vscode.l10n.t("Cutting move with the {0} stopped.", localizeMetaText(item.spindle, vscode.l10n.bundle)));
 	}
 }
 
@@ -643,7 +644,7 @@ function makeIllegalArcWarnings(lineNumber, arc) {
 	const range = arc.motionRange || { start: 0, end: 1 };
 	const diagnostic = new vscode.Diagnostic(
 		new vscode.Range(lineNumber, range.start, lineNumber, range.end),
-		vscode.l10n.t("Illegal arc: {0}", arc.validation.message),
+		vscode.l10n.t("Illegal arc: {0}", localizeMetaText(arc.validation.message, vscode.l10n.bundle)),
 		vscode.DiagnosticSeverity.Error
 	);
 	diagnostic.source = DIAGNOSTIC_SOURCE;

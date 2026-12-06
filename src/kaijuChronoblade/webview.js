@@ -3,6 +3,7 @@
 // MetaMachineMode.js.
 const { makeWebviewNonce, escapeScriptJson } = require("../MetaWebviewSecurity");
 const vscode = require("vscode");
+const { localizeMetaText } = require("../MetaText");
 const { localizeWebviewHtml } = require("../MetaWebviewLocalization");
 const { AXIS_COLORS } = require("../MetaPalette");
 const {
@@ -210,7 +211,7 @@ async function refreshMachineModeChronoblade(document) {
 function showChronobladeLiveWarning(trace) {
 	if (!chronobladePanel || !trace) return;
 	const details = [vscode.l10n.t("The newest Trace is {0}.", trace.status)];
-	for (const problem of trace.problems || []) details.push(vscode.l10n.t("Line {0}: {1}", Number(problem.lineNumber) + 1, problem.message));
+	for (const problem of trace.problems || []) details.push(vscode.l10n.t("Line {0}: {1}", Number(problem.lineNumber) + 1, localizeMetaText(problem.message, vscode.l10n.bundle)));
 	void chronobladePanel.webview.postMessage({ type: "liveTraceWarning", warning: details.join("\n") });
 }
 
@@ -717,7 +718,7 @@ function renderChronobladeHtml(options, result) {
 				<span id="liveWarning" class="trace-warning" hidden></span>
 			</div>
 			<div class="profile-control"><span>Machine</span>
-				<div class="profile-picker"><span class="machine-name" title="${escapeAttribute(options.machineProfileLabel)}">${escapeHtml(options.machineProfileLabel)}</span><button id="editMachineTiming" type="button" title="Edit machine profile timings.">Edit</button></div>
+				<div class="profile-picker"><span class="machine-name" title="${escapeAttribute(localizeMetaText(options.machineProfileLabel, vscode.l10n.bundle))}">${escapeHtml(localizeMetaText(options.machineProfileLabel, vscode.l10n.bundle))}</span><button id="editMachineTiming" type="button" title="Edit machine profile timings.">Edit</button></div>
 			</div>
 			</div>
 			<div class="report-toggles">

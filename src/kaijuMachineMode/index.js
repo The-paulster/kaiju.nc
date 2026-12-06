@@ -1,6 +1,7 @@
 // Role: own machine/profile commands, notifications, and right-side status-bar
 // presentation. Shared profile state and persistence live in MetaMachineMode.
 const vscode = require("vscode");
+const { localizeMetaText } = require("../MetaText");
 const { getSettingDefault } = require("../MetaSettingDefaults");
 const { getAliasModeState } = require("../kaijuAlias");
 const { getAliasOptions } = require("../kaijuAlias/options");
@@ -186,9 +187,9 @@ function makeMachineTooltip(machine, machineMode, mismatch) {
 	md.isTrusted = { enabledCommands: ["kaijuNC.machine.select", "kaijuNC.machineProfiles.manage", "kaijuNC.machine.export", "kaijuNC.codex"] };
 	const escape = text => String(text).replace(/[\\`*_{}\[\]()#+\-.!|<>]/g, "\\$&");
 	const lines = [];
-	lines.push(`**${escape(machine.label)}**${machine.shortName ? ` ("${escape(machine.shortName)}")` : ""}`);
+	lines.push(`**${escape(localizeMetaText(machine.label, vscode.l10n.bundle))}**${machine.shortName ? ` ("${escape(machine.shortName)}")` : ""}`);
 	if (machine.id === "generic") {
-		lines.push(vscode.l10n.t("Generic machine: KAIJU works out mill or lathe from each program (this one looks like {0}).", escape(machineMode.profile.label)));
+		lines.push(vscode.l10n.t("Generic machine: KAIJU works out mill or lathe from each program (this one looks like {0}).", escape(localizeMetaText(machineMode.profile.label, vscode.l10n.bundle))));
 	} else {
 		lines.push([escape(describeType(machine)), machine.control ? escape(machine.control) : undefined, escape(machineMode.gCodeDialect.label)].filter(Boolean).join(" · "));
 	}

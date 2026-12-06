@@ -9,7 +9,8 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { localizeWebviewHtml } = require("../src/MetaWebviewLocalization");
 const { buildBundle, render, bundlePath } = require("../l10n/build");
-const { l10nCalls } = require("./l10n-sources");
+const { l10nCalls, metaTextCalls } = require("./l10n-sources");
+const { metaText, localizeMetaText } = require("../src/MetaText");
 
 const root = path.join(__dirname, "..");
 const readJson = file => JSON.parse(fs.readFileSync(path.join(root, file), "utf8"));
@@ -91,12 +92,34 @@ test("the webview overlay translates only whole display strings", () => {
 });
 
 // Coverage: new text has to arrive with its Japanese.
-test("every manifest string has a Japanese translation", () => {
-	assert.deepEqual(Object.keys(manifestEnglish).filter(key => !Object.hasOwn(manifestJapanese, key)), [],
-		"add these keys to package.nls.ja.json");
+// Missing Japanese is a warning, not a failure: VS Code shows the English, and
+// a change never has to wait for a translator. Wrapping is still required (the
+// ratchet in japanese.test.js fails on unwrapped English).
+function warnUntranslated(t, missing, where) {
+	if (missing.length) t.diagnostic(`${missing.length} without Japanese yet (shown in English; ${where}):\n  ${missing.join("\n  ")}`);
+}
+
+test("manifest strings without Japanese are reported", t => {
+	warnUntranslated(t, Object.keys(manifestEnglish).filter(key => !Object.hasOwn(manifestJapanese, key)), "add them to package.nls.ja.json");
 });
 
-test("every vscode.l10n.t string has a Japanese translation", () => {
-	const missing = [...l10nCalls()].filter(([english]) => !Object.hasOwn(runtime, english)).map(([english, file]) => `${file}: ${english}`);
-	assert.deepEqual(missing, [], "add these to the owner's l10n/ja fragment, then npm run l10n:build");
+test("vscode.l10n.t strings without Japanese are reported", t => {
+	warnUntranslated(t, [...l10nCalls()].filter(([english]) => !Object.hasOwn(runtime, english)).map(([english, file]) => `${file}: ${english}`),
+		"add them to the owner's l10n/ja fragment, then npm run l10n:build");
+});
+
+test("metaText templates without Japanese are reported", t => {
+	warnUntranslated(t, [...metaTextCalls()].filter(([english]) => !Object.hasOwn(runtime, english)).map(([english, file]) => `${file}: ${english}`),
+		"add them to l10n/ja/meta.json, then npm run l10n:build");
+});
+
+test("metaText returns the English unchanged, and localizeMetaText translates it where it is shown", () => {
+	const reason = metaText("Probe {0} isn't calibrated", "P1");
+	const sentence = metaText("Couldn't probe {0}: {1}. Check it.", "#100", reason);
+	assert.equal(sentence, "Couldn't probe #100: Probe P1 isn't calibrated. Check it.");
+	assert.equal(localizeMetaText(sentence, undefined), sentence, "no bundle: VS Code in English");
+	const bundle = { "Probe {0} isn't calibrated": "プローブ {0} は未校正", "Couldn't probe {0}: {1}. Check it.": "{0} を測定できません（{1}）。確認してください。" };
+	assert.equal(localizeMetaText(sentence, bundle), "#100 を測定できません（プローブ P1 は未校正）。確認してください。", "values that are Meta text are translated too");
+	assert.equal(localizeMetaText("Text no template made.", bundle), "Text no template made.");
+	assert.equal(localizeMetaText(metaText("Untranslated {0} here", "X"), bundle), "Untranslated X here", "a template without a translation stays English");
 });

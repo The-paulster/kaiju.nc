@@ -16,11 +16,12 @@ const { MACHINE_FILE_FORMAT, MACHINE_FILE_EXTENSION, getMachinePreset } = requir
 const { AFTER_DEFAULTS, normalizeAfterCode, getAfterCodeOptions, parseMachineCommandCodes, checkMachineCommandCodes } = require("./MetaMachineCommands");
 const { parseMacroRanges, formatMacroRanges } = require("./MetaMacroEngine");
 const { maskProtectedRanges } = require("./MetaTextRanges");
+const { metaText } = require("./MetaText");
 
 const MACHINE_MODE_PROFILES = {
 	mill: {
 		id: "mill",
-		label: "Mill",
+		label: metaText("Mill"),
 		statusLabel: "Mill",
 		xAxisMode: "radius",
 		defaultFeedMode: "perMinute",
@@ -28,7 +29,7 @@ const MACHINE_MODE_PROFILES = {
 	},
 	latheRadius: {
 		id: "latheRadius",
-		label: "Lathe (Radius)",
+		label: metaText("Lathe (Radius)"),
 		statusLabel: "Lathe - Radius",
 		xAxisMode: "radius",
 		defaultFeedMode: "perRev",
@@ -36,7 +37,7 @@ const MACHINE_MODE_PROFILES = {
 	},
 	latheDiameter: {
 		id: "latheDiameter",
-		label: "Lathe (Diameter)",
+		label: metaText("Lathe (Diameter)"),
 		statusLabel: "Lathe - Diameter",
 		xAxisMode: "diameter",
 		defaultFeedMode: "perRev",
@@ -47,7 +48,7 @@ const MACHINE_MODE_PROFILES = {
 const MACHINE_MODE_STORAGE_KEY = "kaijuMachineMode.profilesByDocument";
 const DEFAULT_G_CODE_DIALECT_ID = getSettingDefault("kaijuNC.gCodeDialect.defaultProfile");
 const GENERIC_MACHINE_PROFILE = Object.freeze({
-	id: "generic", label: "Generic Machine", description: "General-purpose machine with automatic Mill/Lathe detection.",
+	id: "generic", label: metaText("Generic Machine"), description: metaText("General-purpose machine with automatic Mill/Lathe detection."),
 	machineMode: "auto", gCodeDialectId: "fanucIso", rapidRate: 10000,
 	toolChangeSeconds: 4, extraStationSeconds: 0.5,
 	cAxisCoordinates: "wrapped", cAxisResetOnDisable: true,

@@ -1,5 +1,6 @@
 // Shared cycle catalog. Controller words belong to MetaGCodeDialect;
 // these entries own cycle parameter/state behavior, never motion math or UI.
+const { metaText } = require('../MetaText');
 const entries = [
 	require('./mill/drilling'), require('./mill/spotDrilling'),
 	require('./mill/peckDrilling'), require('./mill/highSpeedPeck'),
@@ -19,7 +20,7 @@ function getCannedCycles(mode) { return CANNED_CYCLES.filter(entry => !mode || e
 function isBindableCycle(entry) { return Boolean(entry.createState || entry.recognised); }
 function getCycleOperationDefinitions() {
 	return Object.fromEntries(CANNED_CYCLES.filter(isBindableCycle).map(entry => [entry.id, Object.freeze({
-		label: entry.label, statusGroup: entry.createState ? 'cycle' : undefined, cycleId: entry.id,
+		label: metaText(entry.label), statusGroup: entry.createState ? 'cycle' : undefined, cycleId: entry.id,
 		mode: entry.mode, commonCode: entry.commonCode, support: entry.support, codexTopic: entry.id,
 		...(entry.createState ? {} : { nonMotion: true, notSimulated: 'cycle' })
 	})]));

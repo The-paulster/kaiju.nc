@@ -5,7 +5,7 @@ All notable changes to the "KAIJU.NC" extension will be documented in this file.
 ## [Unreleased]
 
 - Vision now syntax-colours Source and Trace lines in playback and node details.
-- **Japanese.** With VS Code's display language set to Japanese (日本語), KAIJU.NC shows its menus, commands, settings, Sense tooltips and bottom bar, messages and pages in Japanese. Anything not yet translated stays in English, and nothing changes in English. G-code KAIJU writes, Decomposition output and the Codex stay in English.
+- **Japanese.** With VS Code's display language set to Japanese (日本語), KAIJU.NC shows its menus, commands, settings, Sense tooltips and bottom bar, messages and pages in Japanese. This includes the code names in the bottom bar and Sense, motion and arc warnings, Trace problems and the built-in machine name. Anything not yet translated stays in English, and nothing changes in English. G-code KAIJU writes, Decomposition output and the Codex stay in English.
 - Moved the tool change to the right of the part in the README's lathe Vision screenshot.
 
 ## [0.9.0]

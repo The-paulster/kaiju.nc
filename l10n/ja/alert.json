@@ -24,7 +24,7 @@
   "{0} appears twice in this block ({1}{2} and {3}{4}). KAIJU uses the last one; many controls stop with an alarm.": "このブロックに{0}が2回あります（{1}{2}と{3}{4}）。KAIJUは最後の指定を使用しますが、多くのNC装置はアラームを出して停止します。",
   "G{0} is not listed in the Mill bindings for G-code profile \"{1}\".": "G{0}はGコードプロファイル「{1}」のマシニング（ミル）用の割り当てにありません。",
   "G{0} is not listed in the Lathe bindings for G-code profile \"{1}\".": "G{0}はGコードプロファイル「{1}」の旋盤用の割り当てにありません。",
-  "Illegal arc: {0}": "円弧が不正です（{0}）。",
+  "Illegal arc: {0}": "円弧が不正です。{0}",
   "Closing parenthesis has no opening parenthesis on this line.": "この行の閉じ丸括弧に対応する開き丸括弧がありません。",
   "Closing bracket has no opening bracket on this line.": "この行の閉じ角括弧に対応する開き角括弧がありません。",
   "Opening parenthesis is not closed on this line.": "この行の開き丸括弧が閉じられていません。",

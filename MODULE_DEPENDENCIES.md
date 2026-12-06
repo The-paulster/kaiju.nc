@@ -254,6 +254,23 @@ flowchart TD
 	settingsPage --> webviewL10n
 	machineProfileEditor --> webviewL10n
 	fileSettings --> webviewL10n
+	motion --> metaText[MetaText.js]
+	dialect --> metaText
+	canned --> metaText
+	trace --> metaText
+	macro --> metaText
+	machine --> metaText
+	subprograms --> metaText
+	senseStatus --> metaText
+	senseHover --> metaText
+	alert --> metaText
+	vision --> metaText
+	chronoblade --> metaText
+	coilView --> metaText
+	machineFeature --> metaText
+	machinePicker --> metaText
+	bindingTable --> metaText
+	settingsPage --> metaText
 	trace --> text
 	trace --> macro
 	trace --> machine
@@ -346,7 +363,7 @@ flowchart LR
 
 	entryModules["extension.js"]
 	featureModules["kaijuSense/<br/>kaijuAlert/<br/>kaijuReconstructor/<br/>kaijuChronoblade/<br/>kaijuVision/<br/>kaijuDecomposition/<br/>kaijuMachineMode/<br/>kaijuTrace/<br/>kaijuNMap/<br/>kaijuCoil/<br/>kaijuRangefinder/<br/>kaijuAlias/<br/>kaijuOrphanKiller/<br/>kaijuWarpaint/<br/>kaijuQuickToggles/<br/>kaijuCodex/"]
-	metaModules["MetaMotionEngine.js<br/>MetaExecutionTrace.js<br/>MetaMachineMode.js<br/>MetaGCodeDialect.js<br/>MetaCannedCycles/<br/>MetaMacroEngine.js<br/>MetaToolModel.js<br/>MetaProgramSections.js<br/>MetaHumanFormat.js<br/>MetaWebviewSecurity.js<br/>MetaWebviewLocalization.js<br/>MetaReportSource.js<br/>MetaModalDefs.json"]
+	metaModules["MetaMotionEngine.js<br/>MetaExecutionTrace.js<br/>MetaMachineMode.js<br/>MetaGCodeDialect.js<br/>MetaCannedCycles/<br/>MetaMacroEngine.js<br/>MetaToolModel.js<br/>MetaProgramSections.js<br/>MetaHumanFormat.js<br/>MetaWebviewSecurity.js<br/>MetaWebviewLocalization.js<br/>MetaText.js<br/>MetaReportSource.js<br/>MetaModalDefs.json"]
 	utilityModules["MetaTextRanges.js"]
 
 	entry --> entryModules

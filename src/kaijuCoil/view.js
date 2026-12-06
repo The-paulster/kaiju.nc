@@ -1,6 +1,7 @@
 // Role: what the Coil page shows: its fields, notes, code and drawing. The drawing
 // and its warnings are the shared engine's run of the code itself.
 const vscode = require("vscode");
+const { localizeMetaText } = require("../MetaText");
 const { MOST_TURNS } = require("./block");
 const { PLANES } = require("./code");
 const { getFollowingNotes, getLeavingNote, getPlaceNotes } = require("./place");
@@ -33,7 +34,7 @@ function makeView(session) {
 	const notes = unavailable ? [["warning", unavailable]] : arc ? getArcNotes(session) : getTurnNotes(session, v);
 	if (!unavailable) notes.push(...getPlaceNotes(session, v));
 	if (!unavailable && (S.touched || program.kind === "new") && startsElsewhere()) notes.push(["warning", vscode.l10n.t("The program comes here again from another place. Abs fits only the first."), vscode.l10n.t("Use Inc"), useIncremental]);
-	for (const text of new Set([...preview.problems, ...preview.moves.flatMap(move => move.warnings)])) notes.push(["error", text]);
+	for (const text of new Set([...preview.problems, ...preview.moves.flatMap(move => move.warnings)])) notes.push(["error", localizeMetaText(text, vscode.l10n.bundle)]);
 	if (S.touched || program.kind !== "arc") notes.push(...preview.notes);
 	// What stops it being written comes first.
 	const isError = ([kind]) => kind === "error";

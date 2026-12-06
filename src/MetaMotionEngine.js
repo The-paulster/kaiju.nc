@@ -3,6 +3,7 @@
 // product UI belong in the KAIJU feature modules. Status-bar modal definitions
 // are MetaGCodeDialect's, shown in MetaModalDefs' order.
 const { getSettingDefault } = require("./MetaSettingDefaults");
+const { metaText } = require("./MetaText");
 const {
 	getCommentRanges,
 	maskDeletedBlock,
@@ -494,10 +495,10 @@ function applyOffsetMacros(codeLine, macroValues, macroAliases, state, options) 
 		instructions.push(`${macro} writes ${name}`);
 		if (!axis) {
 			state.otherOffsets = { ...state.otherOffsets, [macro]: value };
-			warnings.push(`${macro} was not applied: KAIJU only follows the offsets of ${getOffsetAxes(options).join(", ").toUpperCase()}.`);
+			warnings.push(metaText("{0} was not applied: KAIJU only follows the offsets of {1}.", macro, getOffsetAxes(options).join(", ").toUpperCase()));
 		} else if (!Number.isFinite(value)) {
 			noteSetOffset(frame, axis, false, state);
-			warnings.push(`${macro} was not applied: its value ${value === null ? "is empty" : "couldn't be resolved"}.`);
+			warnings.push(value === null ? metaText("{0} was not applied: its value is empty.", macro) : metaText("{0} was not applied: its value couldn't be resolved.", macro));
 		} else {
 			const previousFrame = state.positionCoordinateSystem || state.coordinateSystem;
 			if (offset.frame === 0) setExternalOffset(axis, value, previousFrame, state, options);
@@ -1229,10 +1230,10 @@ function stopsLiveTool(options) {
 // first uses anything but turning.
 function getMachiningMode(state, options = {}) {
 	if (options.machineMode === "mill" || !state.usesMillTurn) return undefined;
-	if (state.cylinder) return Number.isFinite(state.cylinder.radius) ? `Cylinder R${formatCodeNumber(state.cylinder.radius)}` : "Cylinder";
-	if (state.polarInterpolation) return "Polar";
-	if (state.cAxisMode) return "C-axis";
-	return state.liveTool ? "Live tool" : "Turning";
+	if (state.cylinder) return Number.isFinite(state.cylinder.radius) ? metaText("Cylinder R{0}", formatCodeNumber(state.cylinder.radius)) : metaText("Cylinder");
+	if (state.polarInterpolation) return metaText("Polar");
+	if (state.cAxisMode) return metaText("C-axis");
+	return state.liveTool ? metaText("Live tool") : metaText("Turning");
 }
 
 // In cylindrical interpolation C is an angle along the programmed path: never the
@@ -1277,9 +1278,9 @@ function getCylinderFeedDistance(start, end, path, state, options) {
 }
 
 function validateCylinderArc(words, start, end, state, options) {
-	if (words.some(word => "IJK".includes(word.letter))) return makeInvalidArc("cylinderCentre", "In cylindrical interpolation an arc needs R: I, J and K can't be used.");
+	if (words.some(word => "IJK".includes(word.letter))) return makeInvalidArc("cylinderCentre", metaText("In cylindrical interpolation an arc needs R: I, J and K can't be used."));
 	const move = unrollMove(start, end, state);
-	if (!move && Number.isFinite(state.cylinder.radius)) return makeInvalidArc("cylinderPlane", "In cylindrical interpolation an arc needs the Z-C plane: G18 or G19 before it.");
+	if (!move && Number.isFinite(state.cylinder.radius)) return makeInvalidArc("cylinderPlane", metaText("In cylindrical interpolation an arc needs the Z-C plane: G18 or G19 before it."));
 	return move ? validateArcGeometry(words, move.start, move.end, state.arcPlane, { ...options, xAxisMode: "radius" }) : { valid: undefined };
 }
 
@@ -1792,7 +1793,7 @@ function createMotionSafetyCheck(state, options) {
 		const hasTravel = !moves || moves.some(move => !Number.isFinite(move.distance) || move.distance > 0 || move.start?.c !== move.end?.c);
 		const moveWord = () => findFeedMoveWord(words, motionCode, state, options);
 		if (stopCheck && hasTravel) {
-			findings.push({ kind: "spindleStopped", spindle: cutter === "live" ? "live tool" : mill ? "mill spindle" : "lathe main spindle",
+			findings.push({ kind: "spindleStopped", spindle: cutter === "live" ? metaText("live tool") : mill ? metaText("mill spindle") : metaText("lathe main spindle"),
 				word: moveWord(), dependsOnEntry: spindle.running === false && !spindle.commanded });
 			spindle.reportedStopped = true;
 		}
@@ -1955,7 +1956,7 @@ function getStatusModalEntries(statusState, machiningMode) {
 		.filter(entry => entry !== cycle && !(cycle && entry.key === "motion"))
 		.concat(cycle ? { ...cycle, key: "motion" } : [])
 		.sort((a, b) => a.order - b.order);
-	return machiningMode ? [{ key: "machiningMode", code: machiningMode, label: "Cutting mode" }, ...entries] : entries;
+	return machiningMode ? [{ key: "machiningMode", code: machiningMode, label: metaText("Cutting mode") }, ...entries] : entries;
 }
 
 function formatModalStateStatus(modalState, verbose) {
@@ -1998,7 +1999,7 @@ function estimateMotion(words, motionCode, state, passOptions, measureCssRpm = f
 	if (!hasKnownPosition(start) || !hasKnownPosition(end)) {
 		const lost = describeLostAxes(start, state);
 		applyPositionUpdate(words, state, options);
-		const unavailable = makeUnavailableEstimate(motionCode, displayStart, normalizeRotaryPosition(end, options, state.polarInterpolation), lost || "Start or end position is incomplete.");
+		const unavailable = makeUnavailableEstimate(motionCode, displayStart, normalizeRotaryPosition(end, options, state.polarInterpolation), lost || metaText("Start or end position is incomplete."));
 		if (lost) unavailable.lost = true;
 		if (cornerPlan && cornerPlan.reason) unavailable.warnings.push(cornerPlan.reason);
 		return { ...unavailable, ...frames };
@@ -2054,8 +2055,8 @@ function estimateMotion(words, motionCode, state, passOptions, measureCssRpm = f
 		? ["X", "C", "Z", "U", "H", "W", "F"]
 		: ["X", "Y", "Z", "C", "U", "V", "W", "H", "F"]);
 
-	if (cylinder && !Number.isFinite(cylinder.radius)) warnings.push(`The cylinder's radius isn't known: ${cylinder.word} needs a C KAIJU can work out.`);
-	else if (path.rotaryMotion && !Number.isFinite(timing.timeSeconds)) warnings.push(motionCode === 1 && options.rotaryFeedRule === "linearOnly" ? "Linear-only rotary feed needs linear travel to estimate time." : "Rotary C timing requires a known rate and supported interpolation rule.");
+	if (cylinder && !Number.isFinite(cylinder.radius)) warnings.push(metaText("The cylinder's radius isn't known: {0} needs a C KAIJU can work out.", cylinder.word));
+	else if (path.rotaryMotion && !Number.isFinite(timing.timeSeconds)) warnings.push(motionCode === 1 && options.rotaryFeedRule === "linearOnly" ? metaText("Linear-only rotary feed needs linear travel to estimate time.") : metaText("Rotary C timing requires a known rate and supported interpolation rule."));
 	const transformWarning = describeActiveTransforms(state);
 	if (transformWarning) warnings.push(transformWarning);
 	if (cornerPlan && cornerPlan.reason) warnings.push(cornerPlan.reason);
@@ -2064,45 +2065,45 @@ function estimateMotion(words, motionCode, state, passOptions, measureCssRpm = f
 	const motionWord = getMotionWord(motionCode, options, words, threading);
 	if (skip) {
 		const touch = readTouch(words, start, makeProgrammedEnd(start, words, state.distanceMode, options, state.polarInterpolation), options);
-		warnings.push(touch ? touch.note : `${motionWord} stops where the probe touches. It's drawn and timed to its end.`);
+		warnings.push(touch ? touch.note : metaText("{0} stops where the probe touches. It's drawn and timed to its end.", motionWord));
 	}
 	const cylinderArc = cylinder && (motionCode === 2 || motionCode === 3) ? validateCylinderArc(arcWords, start, end, state, arcOptions) : undefined;
 	if (cylinderArc && path.usedArcFallback) {
-		if (cylinderArc.valid === false) warnings.push(`Illegal arc: ${cylinderArc.message} It's shown as a straight line. The control would alarm.`);
+		if (cylinderArc.valid === false) warnings.push(metaText("Illegal arc: {0} It's shown as a straight line. The control would alarm.", cylinderArc.message));
 	} else if (path.usedArcFallback && (motionCode === 2 || motionCode === 3)) {
-		warnings.push("This arc can't be drawn as programmed (its radius or centre doesn't fit the end point), so it's shown as a straight line. The control would alarm.");
+		warnings.push(metaText("This arc can't be drawn as programmed (its radius or centre doesn't fit the end point), so it's shown as a straight line. The control would alarm."));
 	} else if (motionCode === 2 || motionCode === 3) {
 		// The same validator and default tolerance as Alert's illegal-arc check,
 		// so an arc the control would reject never looks fine in the report.
 		const validation = cylinderArc || validateArcGeometry(arcWords, start, end, state.arcPlane, arcOptions, state.polarInterpolation);
 		if (validation && validation.valid === false) {
 			warnings.push(validation.code === "conflictingDefinition"
-				? `Illegal arc: ${validation.message} KAIJU draws the I/J/K centre.`
-				: `Illegal arc: ${validation.message} The control would alarm.`);
+				? metaText("Illegal arc: {0} KAIJU draws the I/J/K centre.", validation.message)
+				: metaText("Illegal arc: {0} The control would alarm.", validation.message));
 		}
 	}
 	if ((Number.isFinite(rotaryFeedDistance) ? rotaryFeedDistance : distance) <= 0 && !usedUp && !(motionCode === 0 && path.rotaryMotion)) {
-		warnings.push("Move distance is zero.");
+		warnings.push(metaText("Move distance is zero."));
 	}
 
 	if (motionCode === 0 && !Number.isFinite(timing.timeSeconds)) {
-		warnings.push("Rapid rate is unknown or zero.");
+		warnings.push(metaText("Rapid rate is unknown or zero."));
 	}
 
 	if (motionCode !== 0 && (!Number.isFinite(state.feed) || state.feed <= 0)) {
-		warnings.push(feedMode === "inverseTime" ? `Feed is unknown or zero: ${getFeedModeWord(state.feedMode, options)} needs an F in each block.` : "Feed is unknown or zero.");
+		warnings.push(feedMode === "inverseTime" ? metaText("Feed is unknown or zero: {0} needs an F in each block.", getFeedModeWord(state.feedMode, options)) : metaText("Feed is unknown or zero."));
 	}
 
 	if (motionCode !== 0 && feedMode === "perRev" && spindle.spindleMode === "fixed" && (!Number.isFinite(spindle.rpm) || spindle.rpm <= 0)) {
-		warnings.push("Fixed RPM is unknown or zero.");
+		warnings.push(metaText("Fixed RPM is unknown or zero."));
 	}
 
 	if (motionCode !== 0 && feedMode === "perRev" && spindle.spindleMode === "css" && (!Number.isFinite(state.cssSurfaceSpeed) || state.cssSurfaceSpeed <= 0)) {
-		warnings.push("CSS surface speed is unknown or zero.");
+		warnings.push(metaText("CSS surface speed is unknown or zero."));
 	}
 
 	if (motionCode !== 0 && spindle.spindleMode === "css" && !Number.isFinite(getEffectiveRpmLimit(state, options))) {
-		warnings.push("No RPM limit found; CSS estimate is unclamped.");
+		warnings.push(metaText("No RPM limit found; CSS estimate is unclamped."));
 	}
 
 	applyPositionUpdate(words, state, options);
@@ -2225,26 +2226,26 @@ function planCorner(words, motionCode, state, nextWords, options) {
 	options = { ...options };
 	const cornerWords = words.filter(isCornerWord);
 	const label = cornerWords.map(word => `${word.letter}${word.raw}`).join(" and ");
-	const refuse = why => ({ reason: `${label} isn't applied: ${why}. The sharp corner is drawn and timed.` });
-	if (cornerWords.length > 1) return refuse("a block can have only one corner");
+	const refuse = why => ({ reason: metaText("{0} isn't applied: {1}. The sharp corner is drawn and timed.", label, why) });
+	if (cornerWords.length > 1) return refuse(metaText("a block can have only one corner"));
 	const [word] = cornerWords;
 	const size = word.value;
-	if (!Number.isFinite(size)) return refuse("its value couldn't be resolved");
-	if (size < 0) return refuse("its value must be positive");
+	if (!Number.isFinite(size)) return refuse(metaText("its value couldn't be resolved"));
+	if (size < 0) return refuse(metaText("its value must be positive"));
 	if (size === 0) return {};
 
 	const first = makeCornerElement(words, motionCode, state, options);
-	if (first.why) return refuse(`this block ${first.why}`);
-	if (!nextWords) return refuse("no move follows it");
+	if (first.why) return refuse(metaText("this block {0}", first.why));
+	if (!nextWords) return refuse(metaText("no move follows it"));
 	const nextState = { ...state, position: clonePosition(state.position), cornerStart: undefined };
 	applyPositionUpdate(words, nextState, options);
 	const nextMotionCode = getMotionCode(nextWords, options);
 	const coordinateSystem = nextState.coordinateSystem;
 	applyModalState(nextWords, nextMotionCode, nextState, options);
-	if (nextState.coordinateSystem !== coordinateSystem) return refuse("the next block changes the work offset");
-	if (nextState.arcPlane !== state.arcPlane) return refuse("the next block changes the plane");
+	if (nextState.coordinateSystem !== coordinateSystem) return refuse(metaText("the next block changes the work offset"));
+	if (nextState.arcPlane !== state.arcPlane) return refuse(metaText("the next block changes the plane"));
 	const second = makeCornerElement(nextWords, Number.isFinite(nextMotionCode) ? nextMotionCode : nextState.motionCode, nextState, options);
-	if (second.why) return refuse(`the next block ${second.why}`);
+	if (second.why) return refuse(metaText("the next block {0}", second.why));
 
 	const a = first.element;
 	const b = second.element;
@@ -2253,13 +2254,13 @@ function planCorner(words, motionCode, state, nextWords, options) {
 	const turn = Math.atan2(ax * by - ay * bx, ax * bx + ay * by);
 	// FANUC ignores a corner between moves within 1 degree of straight on.
 	if (Math.abs(turn) < Math.PI / 180) return {};
-	if (Math.abs(turn) > Math.PI * 179 / 180) return refuse("the next move doubles back along this one");
-	if (word.letter === ",C" && (a.kind === "arc" || b.kind === "arc")) return refuse("KAIJU chamfers only between two straight moves");
+	if (Math.abs(turn) > Math.PI * 179 / 180) return refuse(metaText("the next move doubles back along this one"));
+	if (word.letter === ",C" && (a.kind === "arc" || b.kind === "arc")) return refuse(metaText("KAIJU chamfers only between two straight moves"));
 
 	const from = state.cornerStart ? state.cornerStart.distance : 0;
 	const fit = word.letter === ",C" ? fitChamfer(a, b, size) : fitRounding(a, b, size, turn > 0 ? 1 : -1, from);
 	if (!fit || fit.distance < from - 1e-6 || fit.nextDistance > b.length + 1e-6) {
-		return refuse("it doesn't fit between this move and the next. The control would alarm");
+		return refuse(metaText("it doesn't fit between this move and the next. The control would alarm"));
 	}
 	const sweepMotionCode = turn > 0 ? 3 : 2;
 	return {
@@ -2277,19 +2278,19 @@ function planCorner(words, motionCode, state, nextWords, options) {
 // One G1/G2/G3 move in its plane's physical coordinates, or `why` it can't
 // meet a corner. Lengths are measured along it from its programmed start.
 function makeCornerElement(words, motionCode, state, options) {
-	if (motionCode !== 1 && motionCode !== 2 && motionCode !== 3) return { why: "isn't a G1, G2 or G3 move" };
+	if (motionCode !== 1 && motionCode !== 2 && motionCode !== 3) return { why: metaText("isn't a G1, G2 or G3 move") };
 	if (isDwellLine(words, options) || findReferenceMove(words, options)
 		|| hasActiveCannedCycleOperation(words, state, getCannedCycleCode(words, options), options)
-		|| !hasMotionAxisWords(words, options, state)) return { why: "isn't a G1, G2 or G3 move" };
-	if (hasGCodeOperation(words, G_CODE_OPERATIONS.MACHINE_COORDINATE, options)) return { why: "moves in machine coordinates" };
-	if (state.polarInterpolation) return { why: "is in polar interpolation" };
-	if (state.cylinder) return { why: "is in cylindrical interpolation" };
+		|| !hasMotionAxisWords(words, options, state)) return { why: metaText("isn't a G1, G2 or G3 move") };
+	if (hasGCodeOperation(words, G_CODE_OPERATIONS.MACHINE_COORDINATE, options)) return { why: metaText("moves in machine coordinates") };
+	if (state.polarInterpolation) return { why: metaText("is in polar interpolation") };
+	if (state.cylinder) return { why: metaText("is in cylindrical interpolation") };
 	const calculationState = { ...state, position: clonePosition(state.position) };
 	rebaseVisionPositionForCoordinateSystem(calculationState, state.coordinateSystem, options);
 	const start = calculationState.position;
 	const end = makeEndPosition(start, words, state.distanceMode, options);
-	if (collectUnresolvedWordWarnings(words, ["X", "Y", "Z", "C", "U", "V", "W", "H", "I", "J", "K", "R"]).length) return { why: "has a value that couldn't be resolved" };
-	if ((end.c ?? 0) !== (start.c ?? 0)) return { why: "turns the C axis" };
+	if (collectUnresolvedWordWarnings(words, ["X", "Y", "Z", "C", "U", "V", "W", "H", "I", "J", "K", "R"]).length) return { why: metaText("has a value that couldn't be resolved") };
+	if ((end.c ?? 0) !== (start.c ?? 0)) return { why: metaText("turns the C axis") };
 	const noY = options.machineMode !== "mill" && !Number.isFinite(end.y) || end.y === start.y;
 	// A lathe's straight moves are in X-Z whether or not G18 was written.
 	const plane = getArcPlaneAxes(options.machineMode !== "mill" && motionCode === 1 && state.arcPlane === "xy" && noY ? "xz" : state.arcPlane);
@@ -2299,21 +2300,21 @@ function makeCornerElement(words, motionCode, state, options) {
 	const endPoint = toPhysicalPoint({ ...end, c: undefined }, options);
 	for (const axis of ["x", "y", "z"]) {
 		if (axis !== u && axis !== v && Number.isFinite(end[axis]) && !(Math.abs(end[axis] - start[axis]) < 1e-9)) {
-			return { why: `moves ${axis.toUpperCase()}, outside the active plane` };
+			return { why: metaText("moves {0}, outside the active plane", axis.toUpperCase()) };
 		}
 	}
 	const p0 = [startPoint[u], startPoint[v]];
 	const p1 = [endPoint[u], endPoint[v]];
-	if (![...p0, ...p1].every(Number.isFinite)) return { why: "starts from a position KAIJU doesn't know" };
+	if (![...p0, ...p1].every(Number.isFinite)) return { why: metaText("starts from a position KAIJU doesn't know") };
 	if (motionCode === 1) {
 		const length = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]);
-		return length > 1e-9 ? { element: makeLineElement(p0, p1, u, v) } : { why: "doesn't move in the active plane" };
+		return length > 1e-9 ? { element: makeLineElement(p0, p1, u, v) } : { why: metaText("doesn't move in the active plane") };
 	}
 	const arcWords = toArcOffsetWords(words, start, state, options);
 	const arcOptions = withProgramUnitArcTolerance(options, state, DEFAULT_ARC_RADIUS_TOLERANCE);
 	const validation = validateArcGeometry(arcWords, start, end, state.arcPlane, arcOptions);
 	const path = buildArcPathPoints(motionCode, { ...start, c: undefined }, { ...end, c: undefined }, arcWords, state.arcPlane, arcOptions);
-	if (path.usedArcFallback || validation.valid !== true) return { why: "is an arc that can't be built as programmed" };
+	if (path.usedArcFallback || validation.valid !== true) return { why: metaText("is an arc that can't be built as programmed") };
 	const center = toPhysicalPoint(path.center, options);
 	return { element: makeArcElement([center[u], center[v]], path.radius, path.startAngle, path.sweepRadians, path.sweepMotionCode === 3 ? 1 : -1, u, v) };
 }
@@ -2501,21 +2502,21 @@ const SKIP_AXES = Object.freeze({ X: "x", Y: "y", Z: "z", U: "x", V: "y", W: "z"
 function readTouch(words, start, programmedEnd, options) {
 	const word = lastWord(words, "@");
 	if (!word || !isSkipMove(words, options)) return undefined;
-	const unused = why => ({ known: false, note: `The touch in the comment isn't used: ${why}. The move is drawn and timed to its end.` });
-	if (!Number.isFinite(word.value)) return unused("its value couldn't be resolved");
+	const unused = why => ({ known: false, note: metaText("The touch in the comment isn't used: {0}. The move is drawn and timed to its end.", why) });
+	if (!Number.isFinite(word.value)) return unused(metaText("its value couldn't be resolved"));
 	const moving = ["x", "y", "z", "c"].filter(key => Number.isFinite(programmedEnd[key]) && !(Math.abs(programmedEnd[key] - start[key]) < 1e-9));
 	const linear = moving.filter(key => key !== "c");
 	const axis = word.axis || (linear.length === 1 ? linear[0] : undefined);
-	if (!axis) return unused(linear.length ? "this move has more than one axis, so it needs a letter, as in [@X5.]" : "this move has no distance");
+	if (!axis) return unused(linear.length ? metaText("this move has more than one axis, so it needs a letter, as in [@X5.]") : metaText("this move has no distance"));
 	const label = `${axis.toUpperCase()}${Number(word.value.toFixed(4))}`;
 	const part = Number.isFinite(start[axis]) ? (word.value - start[axis]) / (programmedEnd[axis] - start[axis]) : 1;
 	if (!moving.includes(axis) || part < -1e-9 || part > 1 + 1e-9) {
-		return { known: true, note: `The touch in the comment, ${label}, isn't on this move, so it goes to its end.` };
+		return { known: true, note: metaText("The touch in the comment, {0}, isn't on this move, so it goes to its end.", label) };
 	}
 	const end = { ...programmedEnd };
 	for (const key of moving) if (Number.isFinite(start[key])) end[key] = start[key] + (programmedEnd[key] - start[key]) * part;
 	end[axis] = word.value;
-	return { end, known: true, note: `Stops at ${label}, the touch in the comment.` };
+	return { end, known: true, note: metaText("Stops at {0}, the touch in the comment.", label) };
 }
 
 // One of the machine's own commands left the turret somewhere else: no move.
@@ -2547,7 +2548,7 @@ function collectUnresolvedWordWarnings(words, letters) {
 		const word = lastWord(words, letter);
 
 		if (word && !Number.isFinite(word.value)) {
-			warnings.push(`Could not resolve ${letter}${word.raw}.`);
+			warnings.push(metaText("Could not resolve {0}.", `${letter}${word.raw}`));
 		}
 	}
 
@@ -3006,12 +3007,12 @@ function validateArcGeometry(words, start, end, arcPlane, options, polarInterpol
 	if (rWord && hasAnyOffset) {
 		// Controls disagree on which wins (many use R, some refuse the block), so
 		// mixing them is always flagged as a mistake to fix.
-		return makeInvalidArc("conflictingDefinition", "Arc gives both R and I/J/K centre offsets. Controls disagree on which one wins (many use R, some alarm), so use one or the other.");
+		return makeInvalidArc("conflictingDefinition", metaText("Arc gives both R and I/J/K centre offsets. Controls disagree on which one wins (many use R, some alarm), so use one or the other."));
 	}
 
 	if (!rWord && !hasPlaneOffset) {
 		const planeName = arcPlane === "xz" ? "G18 (I/K)" : arcPlane === "yz" ? "G19 (J/K)" : "G17 (I/J)";
-		return makeInvalidArc("missingDefinition", `Arc has no R or centre-offset definition for ${planeName}.`);
+		return makeInvalidArc("missingDefinition", metaText("Arc has no R or centre-offset definition for {0}.", planeName));
 	}
 
 	if ((rWord && !Number.isFinite(rWord.value))
@@ -3034,15 +3035,15 @@ function validateArcGeometry(words, start, end, arcPlane, options, polarInterpol
 		const radius = Math.abs(rWord.value);
 
 		if (radius <= 0) {
-			return makeInvalidArc("zeroRadius", "Arc radius R must be greater than zero.");
+			return makeInvalidArc("zeroRadius", metaText("Arc radius R must be greater than zero."));
 		}
 
 		if (isNearlyZero(chordLength, radius)) {
-			return makeInvalidArc("ambiguousRadiusCircle", "R cannot define a full circle; use centre offsets instead.");
+			return makeInvalidArc("ambiguousRadiusCircle", metaText("R cannot define a full circle; use centre offsets instead."));
 		}
 
 		if (chordLength / 2 > radius + getArcTolerance([radius, chordLength], options)) {
-			return makeInvalidArc("radiusTooSmall", `Arc chord ${formatArcValue(chordLength)} is longer than diameter ${formatArcValue(radius * 2)} allowed by R${formatArcValue(rWord.value)}.`);
+			return makeInvalidArc("radiusTooSmall", metaText("Arc chord {0} is longer than diameter {1} allowed by R{2}.", formatArcValue(chordLength), formatArcValue(radius * 2), formatArcValue(rWord.value)));
 		}
 
 		return { valid: true };
@@ -3057,13 +3058,13 @@ function validateArcGeometry(words, start, end, arcPlane, options, polarInterpol
 	);
 
 	if (isNearlyZero(startRadius, endRadius)) {
-		return makeInvalidArc("zeroRadius", "Arc centre is at its start point, giving a zero radius.");
+		return makeInvalidArc("zeroRadius", metaText("Arc centre is at its start point, giving a zero radius."));
 	}
 
 	const mismatch = Math.abs(startRadius - endRadius);
 
 	if (mismatch > getArcTolerance([startRadius, endRadius], options)) {
-		return makeInvalidArc("centerRadiusMismatch", `Arc centre offsets give start radius ${formatArcValue(startRadius)} and end radius ${formatArcValue(endRadius)} (difference ${formatArcValue(mismatch)}).`);
+		return makeInvalidArc("centerRadiusMismatch", metaText("Arc centre offsets give start radius {0} and end radius {1} (difference {2}).", formatArcValue(startRadius), formatArcValue(endRadius), formatArcValue(mismatch)));
 	}
 
 	return { valid: true };
@@ -3532,7 +3533,9 @@ function hasLostAxis(position) {
 
 function describeLostAxes(position, state) {
 	const axes = ["x", "y", "z"].filter(axis => Number.isNaN(position[axis])).map(axis => axis.toUpperCase());
-	return axes.length ? `${axes.join(" and ")} ${axes.length > 1 ? "aren't" : "isn't"} known since ${state.positionLostAt || "a reference return"}.` : undefined;
+	if (!axes.length) return undefined;
+	const since = state.positionLostAt || metaText("a reference return");
+	return axes.length > 1 ? metaText("{0} aren't known since {1}.", axes.join(" and "), since) : metaText("{0} isn't known since {1}.", axes[0], since);
 }
 
 // For rows: a lost axis has no value.
@@ -4181,7 +4184,7 @@ function expandReferenceReturn(words, state, options) {
 		const point = Object.fromEntries(axes.filter(axis => Number.isFinite(state.intermediatePoint?.[axis])).map(axis => [axis, state.intermediatePoint[axis]]));
 		if (Object.keys(point).length) runStep(toWords(point), "intermediate", "absolute");
 		runStep(axisWords, "target");
-		if (!state.intermediatePoint) steps.at(-1).estimate.warnings.push(`${code} has no reference return before it, so there is no intermediate point. The control may alarm.`);
+		if (!state.intermediatePoint) steps.at(-1).estimate.warnings.push(metaText("{0} has no reference return before it, so there is no intermediate point. The control may alarm.", code));
 		return steps;
 	}
 
@@ -4224,7 +4227,7 @@ function readReferencePosition(match, words, options) {
 	return { name, position: options.referencePositions?.[number] || {} };
 }
 
-const REFERENCE_MOVE_TITLES = Object.freeze({ target: "Return from reference", check: "Reference position check" });
+const REFERENCE_MOVE_TITLES = Object.freeze({ target: metaText("Return from reference"), check: metaText("Reference position check") });
 
 // A reference move's steps as one estimate, or undefined when it names no axis.
 function joinReferenceSteps(steps) {
@@ -4245,7 +4248,7 @@ function joinReferenceSteps(steps) {
 			kind: "referenceMove",
 			delta: Object.fromEntries(["x", "y", "z"].map(axis => [axis, sum(estimate => estimate.geometry?.delta?.[axis] ?? estimate.end[axis] - estimate.start[axis])]))
 		},
-		referenceMove: { title: REFERENCE_MOVE_TITLES[steps.at(-1).phase] || "Reference return", to: steps.at(-1).to },
+		referenceMove: { title: REFERENCE_MOVE_TITLES[steps.at(-1).phase] || metaText("Reference return"), to: steps.at(-1).to },
 		warnings: [...new Set(moving.flatMap(estimate => estimate.warnings))]
 	};
 }
@@ -4351,7 +4354,7 @@ function describeSecondBlock(codeLine, options = {}) {
 	if (firstCode === -1) return undefined;
 	const start = index + 1 + firstCode;
 	return {
-		message: "Text after \";\" is a second block on this machine. KAIJU reads one block per line, so it's treated as part of this block. Put it on its own line.",
+		message: metaText("Text after \";\" is a second block on this machine. KAIJU reads one block per line, so it's treated as part of this block. Put it on its own line."),
 		word: { start, end: codeLine.trimEnd().length },
 		kind: "secondBlock"
 	};
@@ -4392,10 +4395,10 @@ function describeNotSimulated(found, executionEntry) {
 	const { match, definition } = found;
 	const word = formatMatchedWord(match);
 	if (definition.notSimulated === "call" && executionEntry?.call?.kind === "skipped") return `${word} ${definition.label}: ${executionEntry.call.message}`;
-	if (definition.notSimulated === "cycle") return `${word} ${definition.label}: recognised, but KAIJU doesn't simulate this cycle yet. Its passes aren't drawn and its time is unknown.`;
-	if (definition.notSimulated === "call") return `${word} ${definition.label}: followed in Trace mode. As written, the called program's moves aren't drawn or timed here.`;
-	if (definition.transform) return `${word} ${definition.label}: recognised, but not applied yet. Moves while it's on are drawn as programmed.`;
-	return `${word} ${definition.label}: recognised, but KAIJU doesn't apply it yet. Later moves are drawn in the unshifted frame.`;
+	if (definition.notSimulated === "cycle") return metaText("{0} {1}: recognised, but KAIJU doesn't simulate this cycle yet. Its passes aren't drawn and its time is unknown.", word, definition.label);
+	if (definition.notSimulated === "call") return metaText("{0} {1}: followed in Trace mode. As written, the called program's moves aren't drawn or timed here.", word, definition.label);
+	if (definition.transform) return metaText("{0} {1}: recognised, but not applied yet. Moves while it's on are drawn as programmed.", word, definition.label);
+	return metaText("{0} {1}: recognised, but KAIJU doesn't apply it yet. Later moves are drawn in the unshifted frame.", word, definition.label);
 }
 
 function getCannedCycleCode(words, options) {
@@ -4727,7 +4730,7 @@ function makeVisionCycleRow(lineNumber, state, words, options, toolRange) {
 	if (Number.isFinite(cycle.z)) {
 		bottom.z = cycle.z;
 	} else {
-		warnings.push(`G${cycle.code} cycle has no Z depth.`);
+		warnings.push(metaText("G{0} cycle has no Z depth.", cycle.code));
 	}
 
 	const hasDrawableDepth = Number.isFinite(top.x)

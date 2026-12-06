@@ -3,6 +3,7 @@
 // the consuming feature modules.
 const { getSettingDefault } = require("./MetaSettingDefaults");
 const vscode = require("vscode");
+const { metaText } = require("./MetaText");
 const { EventEmitter } = require("events");
 const {
 	getCommentRanges,
@@ -465,7 +466,7 @@ function startExecutionTrace(document, options = {}) {
 					return false;
 				}
 				if (++steps > traceOptions.maxExecutionSteps) {
-					addProblem(context, lineNumber, `Stopped after ${traceOptions.maxExecutionSteps} execution steps.`);
+					addProblem(context, lineNumber, metaText("Stopped after {0} execution steps.", traceOptions.maxExecutionSteps));
 					stopReason = "capped";
 					break;
 				}
@@ -476,7 +477,7 @@ function startExecutionTrace(document, options = {}) {
 					const stateKey = makeExecutionStateKey(context);
 					const previousStates = context.lineStates.get(lineNumber) || new Set();
 					if (previousStates.has(stateKey)) {
-						addProblem(context, lineNumber, "Stopped after reaching this line again with the same macro values.");
+						addProblem(context, lineNumber, metaText("Stopped after reaching this line again with the same macro values."));
 						stopReason = "repeating";
 						break;
 					}
@@ -567,7 +568,7 @@ function startExecutionTrace(document, options = {}) {
 				if (following < program.startLine || following > program.endLine) {
 					// The end of the program's text. A called one must return.
 					if (context.calls.length) {
-						addProblem(context, lineNumber, `${context.calls.at(-1).name} has no M99 to return with.`, "blockedCall");
+						addProblem(context, lineNumber, metaText("{0} has no M99 to return with.", context.calls.at(-1).name), "blockedCall");
 						stopReason = "error";
 					}
 					break;
@@ -575,7 +576,7 @@ function startExecutionTrace(document, options = {}) {
 				lineNumber = following;
 			}
 		} catch (error) {
-			addProblem(context, lineNumber, `Trace error: ${error.message || String(error)}`);
+			addProblem(context, lineNumber, metaText("Trace error: {0}", error.message || String(error)));
 			stopReason = "error";
 		}
 		return true;
@@ -933,7 +934,7 @@ function executeControlLine(codeLine, lineNumber, context) {
 		const condition = evaluateConditionDetails(whileStart.condition, lineNumber, context);
 		if (condition.value && isRunawayWhile(lineNumber, whileStart, condition, context)) {
 			const inputs = [...new Set(Object.keys(condition.macroValues).map(macro => resolveMacroAlias(macro, context.macroAliases)))].join(", ");
-			addProblem(context, lineNumber, `This WHILE loop can never end: its condition reads ${inputs}, which the loop doesn't change, and nothing inside the loop jumps out.`);
+			addProblem(context, lineNumber, metaText("This WHILE loop can never end: its condition reads {0}, which the loop doesn't change, and nothing inside the loop jumps out.", inputs));
 			return {
 				handled: true,
 				repeating: true,
@@ -952,7 +953,7 @@ function executeControlLine(codeLine, lineNumber, context) {
 		}
 		const endLine = findMatchingEnd(context.document, lineNumber, whileStart.doNumber, context.maskedLines);
 		if (endLine === undefined) {
-			addProblem(context, lineNumber, `Could not find matching END${whileStart.doNumber}.`);
+			addProblem(context, lineNumber, metaText("Could not find matching END{0}.", whileStart.doNumber));
 			return {
 				handled: true,
 				detail: { kind: "while", condition, body: `DO${whileStart.doNumber}`, doNumber: whileStart.doNumber, taken: false }
@@ -970,7 +971,7 @@ function executeControlLine(codeLine, lineNumber, context) {
 	if (loopEnd) {
 		const loop = findOpenLoop(context.loopStack, loopEnd.doNumber);
 		if (!loop) {
-			addProblem(context, lineNumber, `END${loopEnd.doNumber} has no active WHILE DO${loopEnd.doNumber}.`);
+			addProblem(context, lineNumber, metaText("END{0} has no active WHILE DO{0}.", loopEnd.doNumber));
 			return { handled: true, effectiveCodeLine: "", detail: { kind: "loopEnd", doNumber: loopEnd.doNumber } };
 		}
 		context.loopStack.splice(context.loopStack.indexOf(loop), 1);
@@ -993,7 +994,7 @@ function applyAssignments(codeLine, lineNumber, context) {
 		}
 		const resolved = resolveMacroReference(assignment.macro, context.macroValues, context.macroAliases);
 		if (!resolved) {
-			addProblem(context, lineNumber, `Could not resolve assignment target ${assignment.macro}.`);
+			addProblem(context, lineNumber, metaText("Could not resolve assignment target {0}.", assignment.macro));
 			continue;
 		}
 		if (lineNumber < context.firstExecutableLine && context.initialOverrides.has(resolved)) {
@@ -1035,7 +1036,7 @@ function evaluateConditionDetails(conditionText, lineNumber, context) {
 	assumeUnknownMacros(conditionText, lineNumber, context);
 	const result = evaluateConditionExpression(conditionText, context);
 	if (result.error) {
-		addProblem(context, lineNumber, `Couldn't evaluate the condition ${String(conditionText).trim()}: ${result.error}. KAIJU treats it as false.`);
+		addProblem(context, lineNumber, metaText("Couldn't evaluate the condition {0}: {1}. KAIJU treats it as false.", String(conditionText).trim(), result.error));
 	}
 	return {
 		text: conditionText,
@@ -1169,12 +1170,12 @@ function evaluateExpression(expression, lineNumber, context) {
 	if (!result.error) return result.value;
 	const text = String(expression).trim();
 	if (result.error.code === "divideByZero") {
-		const message = `Division by zero in ${text}: the control would alarm and stop here.`;
+		const message = metaText("Division by zero in {0}: the control would alarm and stop here.", text);
 		addProblem(context, lineNumber, message);
 		context.pendingAlarmReason = message;
 		return NaN;
 	}
-	addProblem(context, lineNumber, `Couldn't evaluate ${text}: ${describeNumericExpressionError(result.error)}. The macro is left without a value.`);
+	addProblem(context, lineNumber, metaText("Couldn't evaluate {0}: {1}. The macro is left without a value.", text, describeNumericExpressionError(result.error)));
 	return NaN;
 }
 
@@ -1371,9 +1372,9 @@ function buildConditionalStructures(document, maskedLines = getMaskedLines(docum
 		if (blockElse) {
 			const open = stack[stack.length - 1];
 			if (!open) {
-				problems.push({ lineNumber, message: "ELSE has no matching IF THEN before it." });
+				problems.push({ lineNumber, message: metaText("ELSE has no matching IF THEN before it.") });
 			} else if (open.elseLine !== undefined) {
-				problems.push({ lineNumber, message: "IF THEN block already has an ELSE." });
+				problems.push({ lineNumber, message: metaText("IF THEN block already has an ELSE.") });
 			} else {
 				open.elseLine = lineNumber;
 			}
@@ -1383,7 +1384,7 @@ function buildConditionalStructures(document, maskedLines = getMaskedLines(docum
 		if (!blockEnd) continue;
 		const open = stack.pop();
 		if (!open) {
-			problems.push({ lineNumber, message: "ENDIF has no matching IF THEN before it." });
+			problems.push({ lineNumber, message: metaText("ENDIF has no matching IF THEN before it.") });
 			continue;
 		}
 		const structure = { startLine: open.lineNumber, elseLine: open.elseLine, endLine: lineNumber };
@@ -1392,7 +1393,7 @@ function buildConditionalStructures(document, maskedLines = getMaskedLines(docum
 	}
 
 	for (const open of stack) {
-		problems.push({ lineNumber: open.lineNumber, message: "IF THEN has no matching ENDIF." });
+		problems.push({ lineNumber: open.lineNumber, message: metaText("IF THEN has no matching ENDIF.") });
 	}
 	return { blocks, elses, problems };
 }
@@ -1652,20 +1653,20 @@ function callSubprogram(call, lineNumber, program, context) {
 	for (const [key, letter] of [["program", "P"], ["sequence", "N number"], ["repeats", "L"]]) {
 		if (call[key] === undefined) continue;
 		values[key] = readCallNumber(call[key], lineNumber, context);
-		if (values[key] === undefined) return blocked(`This call's ${letter} (${call[key]}) must be a whole number.`);
+		if (values[key] === undefined) return blocked(metaText("This call's {0} ({1}) must be a whole number.", letter === "N number" ? metaText("N number") : letter, call[key]));
 	}
-	if (values.program === undefined && values.sequence === undefined) return blocked("This call has no program (P) or N number (H or Q) that KAIJU can follow.");
+	if (values.program === undefined && values.sequence === undefined) return blocked(metaText("This call has no program (P) or N number (H or Q) that KAIJU can follow."));
 
 	const long = values.program === undefined || call.repeats !== undefined ? { number: values.program } : splitLongNumber(values.program, context.callSettings);
 	const repeats = values.repeats ?? long.repeats ?? 1;
 	const called = long.number === undefined ? program : findCalledProgram(long.number, context);
 	if (!called) {
-		const hint = values.program >= 10000 && context.callSettings.longNumbers === "program"
-			? ` If this machine reads it as O${values.program % 10000}, ${Math.floor(values.program / 10000)} times, change Subprogram numbers on its machine page.` : "";
-		return blocked(`Could not find program O${long.number} ${context.programFinder.describeSearch()}${hint}`);
+		return blocked(values.program >= 10000 && context.callSettings.longNumbers === "program"
+			? metaText("Could not find program O{0} {1} If this machine reads it as O{2}, {3} times, change Subprogram numbers on its machine page.", long.number, context.programFinder.describeSearch(), values.program % 10000, Math.floor(values.program / 10000))
+			: metaText("Could not find program O{0} {1}", long.number, context.programFinder.describeSearch()));
 	}
 	const startLine = values.sequence === undefined ? called.startLine : findLabel(values.sequence, called, context);
-	if (startLine === undefined) return blocked(`Could not find N${values.sequence}${long.number === undefined ? "" : ` in O${long.number}`}.`);
+	if (startLine === undefined) return blocked(long.number === undefined ? metaText("Could not find N{0}.", values.sequence) : metaText("Could not find N{0} in O{1}.", values.sequence, long.number));
 	if (repeats === 0) return {};
 	if (context.calls.length >= MAX_CALL_DEPTH) return blocked(CALLS_TOO_DEEP);
 
@@ -1673,24 +1674,24 @@ function callSubprogram(call, lineNumber, program, context) {
 	return enterProgram(called, startLine, { name, lineNumber, repeats }, context);
 }
 
-const CALLS_TOO_DEEP = `Calls are nested more than ${MAX_CALL_DEPTH} deep.`;
+const CALLS_TOO_DEEP = metaText("Calls are nested more than {0} deep.", MAX_CALL_DEPTH);
 
 // The program a macro call runs: { number, repeats, called }, or { skipped, detail }.
 // Macro programs are often in the control, so a call to one that isn't found is
 // skipped, and the run goes on.
 function readMacroTarget(call, lineNumber, context) {
 	const skipped = reason => {
-		const message = `Skipped this macro call: ${reason} Anything it moves or sets is missing.`;
+		const message = metaText("Skipped this macro call: {0} Anything it moves or sets is missing.", reason);
 		addProblem(context, lineNumber, message, "skippedCall");
 		return { skipped: true, detail: { kind: "skipped", message } };
 	};
-	if (call.program === undefined) return skipped("it has no program number (P).");
+	if (call.program === undefined) return skipped(metaText("it has no program number (P)."));
 	const number = readCallNumber(call.program, lineNumber, context);
-	if (number === undefined) return skipped(`its P (${call.program}) must be a whole number.`);
+	if (number === undefined) return skipped(metaText("its P ({0}) must be a whole number.", call.program));
 	const repeats = call.repeats === undefined ? 1 : readCallNumber(call.repeats, lineNumber, context);
-	if (repeats === undefined) return skipped(`its L (${call.repeats}) must be a whole number.`);
+	if (repeats === undefined) return skipped(metaText("its L ({0}) must be a whole number.", call.repeats));
 	const called = findCalledProgram(number, context);
-	return called ? { number, repeats, called } : skipped(`could not find program O${number} ${context.programFinder.describeSearch()}`);
+	return called ? { number, repeats, called } : skipped(metaText("could not find program O{0} {1}", number, context.programFinder.describeSearch()));
 }
 
 // G65, or a block in G66.1 (`modal`): as callSubprogram, with local macros of its own.
@@ -1737,7 +1738,7 @@ function setModalCall(call, lineNumber, context) {
 }
 
 function cancelModalCall(lineNumber, context) {
-	if (!context.modalCalls.length) addProblem(context, lineNumber, "G67 has no G66 to end. Many controls stop with an alarm.");
+	if (!context.modalCalls.length) addProblem(context, lineNumber, metaText("G67 has no G66 to end. Many controls stop with an alarm."));
 	context.modalCalls = context.modalCalls.slice(0, -1);
 	return {};
 }
@@ -1754,7 +1755,7 @@ function readArgument(text, lineNumber, context) {
 	assumeUnknownMacros(text, lineNumber, context);
 	const { value, error } = explainNumericExpression(text, context.macroValues, context.macroAliases);
 	if (!error) return value;
-	addProblem(context, lineNumber, `Couldn't evaluate the argument ${text}: ${describeNumericExpressionError(error)}. It is left out.`);
+	addProblem(context, lineNumber, metaText("Couldn't evaluate the argument {0}: {1}. It is left out.", text, describeNumericExpressionError(error)));
 	return getEmptyMacroValue(context.macroValues);
 }
 
@@ -1812,8 +1813,8 @@ function returnFromSubprogram(call, lineNumber, program, context) {
 	const targetLine = target === undefined ? undefined : findLabel(target, destination, context);
 	if (call.sequence !== undefined && targetLine === undefined) {
 		addProblem(context, lineNumber, target === undefined
-			? `This M99's P (${call.sequence}) must be a whole number.`
-			: `M99 P${target}: could not find N${target}${frame ? " in the calling program" : ""}.`, "blockedCall");
+			? metaText("This M99's P ({0}) must be a whole number.", call.sequence)
+			: (frame ? metaText("M99 P{0}: could not find N{0} in the calling program.", target) : metaText("M99 P{0}: could not find N{0}.", target)), "blockedCall");
 		return { invalid: true };
 	}
 	if (!frame) return targetLine === undefined ? { ends: true } : { nextLine: targetLine };
@@ -1841,7 +1842,7 @@ function resolveGoto(target, lineNumber, context) {
 		value = evaluateNumericExpression(target, context.macroValues, context.macroAliases);
 	}
 	if (!Number.isSafeInteger(value) || value < 0) {
-		addProblem(context, lineNumber, `GOTO ${target} must resolve to a non-negative whole sequence number.`, "blockedGoto");
+		addProblem(context, lineNumber, metaText("GOTO {0} must resolve to a non-negative whole sequence number.", target), "blockedGoto");
 		return { invalid: true };
 	}
 	const sequence = String(value);
@@ -1852,7 +1853,7 @@ function resolveGoto(target, lineNumber, context) {
 function resolveTargetLabel(target, lineNumber, context) {
 	const targetLine = findLabel(target, getProgramAt(lineNumber, context), context);
 	if (targetLine === undefined) {
-		addProblem(context, lineNumber, `Could not find target N${target}.`, "blockedGoto");
+		addProblem(context, lineNumber, metaText("Could not find target N{0}.", target), "blockedGoto");
 	}
 	return targetLine;
 }
@@ -1936,7 +1937,7 @@ function attachTraceOutputLines(trace, decompositionLines) {
 function addProblem(context, lineNumber, message, kind) {
 	if (lineNumber >= context.mainLineCount) {
 		const place = getExternalPlace(lineNumber, context);
-		message = `${place.name}, line ${place.lineNumber + 1}: ${message}`;
+		message = metaText("{0}, line {1}: {2}", place.name, place.lineNumber + 1, message);
 		lineNumber = getMainLine(lineNumber, context);
 	}
 	const entry = { lineNumber: Math.max(0, lineNumber), message, ...(kind ? { kind } : {}) };

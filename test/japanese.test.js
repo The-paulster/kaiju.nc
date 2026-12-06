@@ -23,6 +23,7 @@ overlay.localizeWebviewHtml = (html, strings, bundle) => {
 };
 
 const { capture } = require("./english-baseline/capture");
+const { getMetaTemplates } = require("../src/MetaText");
 const { baselinePath, hash } = require("./english-baseline/record");
 const { englishPhrases } = require("./english-baseline/phrases");
 const untranslatedPath = path.join(__dirname, "english-baseline", "untranslated-ja.json");
@@ -49,31 +50,54 @@ test("in Japanese, every surface still renders, and program text stays English",
 	assert.deepEqual(problems, []);
 });
 
-test("every display string a webview page lists has a Japanese translation", () => {
+// Missing Japanese is a warning, not a failure: the English shows instead, and
+// a change never has to wait for a translator.
+function warnUntranslated(t, missing, where) {
+	if (missing.length) t.diagnostic(`${missing.length} without Japanese yet (shown in English; ${where}):\n  ${missing.join("\n  ")}`);
+}
+
+// English that is wrapped for translation but has no Japanese yet.
+function getPendingEnglish() {
+	const { l10nCalls, metaTextCalls } = require("./l10n-sources");
+	return [...new Set([...l10nCalls().keys(), ...metaTextCalls().keys(), ...getMetaTemplates(), ...listed])]
+		.filter(english => !Object.hasOwn(bundle, english));
+}
+
+test("webview display strings without Japanese are reported", t => {
 	assert.ok(listed.size > 0, "translated pages pass their strings through the overlay");
-	assert.deepEqual([...listed].filter(english => !Object.hasOwn(bundle, english)).sort(), [],
-		"add these to the page's l10n/ja fragment, then npm run l10n:build");
+	warnUntranslated(t, [...listed].filter(english => !Object.hasOwn(bundle, english)).sort(), "add them to the page's l10n/ja fragment, then npm run l10n:build");
 });
 
-// The ratchet. Any English still on screen in Japanese is either translated or
-// on the reviewed list in untranslated-ja.json (today: text from Meta modules,
-// text page scripts assemble, machine and profile names). New English fails
-// here until it is translated or a person adds it to the list on purpose; a
-// phrase that has since been translated must come off the list.
-test("in Japanese, no English appears beyond the reviewed untranslated list", () => {
+// The ratchet. Any English still on screen in Japanese is translated, wrapped
+// and waiting for its Japanese (a warning), or on the reviewed list in
+// untranslated-ja.json (text page scripts assemble, machine preset data). New
+// English that isn't wrapped fails here until it is wrapped or a person adds it
+// to the list on purpose; a phrase that has since been translated must come off
+// the list.
+test("in Japanese, no unwrapped English appears beyond the reviewed untranslated list", t => {
 	const reviewed = new Set(JSON.parse(fs.readFileSync(untranslatedPath, "utf8")).phrases);
 	const shown = englishPhrases(surfaces);
-	const fresh = shown.filter(phrase => !reviewed.has(phrase));
+	const pending = getPendingEnglish().flatMap(english => english.split(/{\d+}/));
+	const isPending = phrase => pending.some(part => part.includes(phrase));
+	const waiting = shown.filter(phrase => !reviewed.has(phrase) && isPending(phrase));
+	if (waiting.length) t.diagnostic(`${waiting.length} English phrases are wrapped and wait for Japanese:\n  ${waiting.join("\n  ")}`);
+	const fresh = shown.filter(phrase => !reviewed.has(phrase) && !isPending(phrase));
 	const gone = [...reviewed].filter(phrase => !shown.includes(phrase));
-	assert.deepEqual(fresh, [], "New English in Japanese: translate it (vscode.l10n.t or the page's overlay list, plus the l10n/ja fragment), or if it must stay English, add it with: node test/english-baseline/record.js --untranslated");
+	assert.deepEqual(fresh, [], "New English that isn't wrapped for translation: wrap it (vscode.l10n.t, metaText, or the page's overlay list), or if it must stay English, add it with: node test/english-baseline/record.js --untranslated");
 	assert.deepEqual(gone, [], "Translated now, so take these off test/english-baseline/untranslated-ja.json (record.js --untranslated rewrites it)");
 });
 
-// No stale translations: every bundle key is the English of an l10n.t call or
-// a string a page listed for the overlay.
+// Meta text made from data (canned-cycle labels) is only known once it has been
+// made; the capture runs every example, so each one shown has been.
+test("Meta text templates made while capturing without Japanese are reported", t => {
+	warnUntranslated(t, getMetaTemplates().filter(english => !Object.hasOwn(bundle, english)), "add them to l10n/ja/meta.json, then npm run l10n:build");
+});
+
+// No stale translations: every bundle key is the English of an l10n.t call, a
+// metaText template, or a string a page listed for the overlay.
 test("every runtime translation answers an English string the extension shows", () => {
-	const { l10nCalls } = require("./l10n-sources");
-	const known = new Set([...l10nCalls().keys(), ...listed]);
+	const { l10nCalls, metaTextCalls } = require("./l10n-sources");
+	const known = new Set([...l10nCalls().keys(), ...metaTextCalls().keys(), ...getMetaTemplates(), ...listed]);
 	assert.deepEqual(Object.keys(bundle).filter(english => !known.has(english)), [],
-		"remove these from their l10n/ja fragment: no l10n.t call or page list uses them now");
+		"remove these from their l10n/ja fragment: no l10n.t call, metaText template or page list uses them now");
 });

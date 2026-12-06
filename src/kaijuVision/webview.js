@@ -3,6 +3,7 @@
 // MetaMachineMode.js.
 const { makeWebviewNonce, escapeScriptJson } = require("../MetaWebviewSecurity");
 const vscode = require("vscode");
+const { localizeMetaText } = require("../MetaText");
 const { localizeWebviewHtml } = require("../MetaWebviewLocalization");
 const { G_CODE_OPERATIONS, G_CODE_OPERATION_DEFINITIONS, getGCodeWordForOperation } = require("../MetaGCodeDialect");
 const {
@@ -923,6 +924,15 @@ const VISION_STRINGS = Object.freeze([
 	"Notes",
 ]);
 
+// Meta's words on a row, in the display language: the page only shows them.
+function localizeVisionRow(row) {
+	if (!row.warnings?.length && !row.machiningMode) return row;
+	const localized = { ...row };
+	if (row.warnings?.length) localized.warnings = row.warnings.map(text => localizeMetaText(text, vscode.l10n.bundle));
+	if (row.machiningMode) localized.machiningMode = localizeMetaText(row.machiningMode, vscode.l10n.bundle);
+	return localized;
+}
+
 function renderVisionHtml(document, mode, options, result) {
 	const nonce = makeWebviewNonce();
 	const codeHighlightCss = getCodeHighlightCss(vscode.workspace.getConfiguration("editor", document.uri).get("tokenColorCustomizations"));
@@ -954,7 +964,7 @@ function renderVisionHtml(document, mode, options, result) {
 		coordinateFrameLabels,
 		workFrameDisplayOffsets: Object.fromEntries(VISION_COORDINATE_FRAME_CODES.map(code => [code, getWorkFrameDisplayOffset(code, options)])),
 		workFrameOrigins: result.workFrameOrigins || {},
-		rows: result.rows,
+		rows: vscode.l10n.bundle ? result.rows.map(localizeVisionRow) : result.rows,
 		positionEvents: result.positionEvents || [],
 		options,
 		lineFilter: result.lineFilter,

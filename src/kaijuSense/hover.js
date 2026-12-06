@@ -2,6 +2,7 @@
 // G-code profile. Keep status bar rendering in statusBar.js and macro hovers
 // in macro.js.
 const vscode = require("vscode");
+const { localizeMetaText } = require("../MetaText");
 const {
 	advancePathWalk,
 	estimateMotionAtLine,
@@ -92,8 +93,8 @@ function makeDefinitionHover({ word, operations, machineCommand }, options) {
 	const code = `${word.letter}${word.value}`;
 	const fixed = operations.length ? undefined : code === "M97" && options.m97LocalCall ? LOCAL_CALL : FIXED_CODES[code];
 	const meaning = machineCommand ? getCodeName({ code }, options) || "Machine command"
-		: operations.map(operation => getCodeName({ operation, code }, options) || getOperationLabel(operation, options)).join(", ")
-			|| getCodeName({ code }, options) || fixed && fixed.label;
+		: operations.map(operation => getCodeName({ operation, code }, options) || localizeMetaText(getOperationLabel(operation, options), vscode.l10n.bundle)).join(", ")
+			|| getCodeName({ code }, options) || fixed && localizeMetaText(fixed.label, vscode.l10n.bundle);
 	if (!meaning) return undefined;
 
 	const card = createHoverCard(getHoverStyle(options.syntaxColoredHoverValues));
@@ -116,12 +117,12 @@ function renderKaijuSenseHover(estimate, options, { stepper, note }) {
 	const word = estimate.motionWord || `G${estimate.motionCode}`;
 
 	card.header(card.badge(word, estimate.motionCode === 0 ? "rapid" : "cut"), {
-		title: estimate.skip ? vscode.l10n.t("Skip move (probing)") : estimate.threading ? vscode.l10n.t("Threading") : estimate.referenceMove ? estimate.referenceMove.title : MOTION_TITLES[estimate.motionCode],
+		title: estimate.skip ? vscode.l10n.t("Skip move (probing)") : estimate.threading ? vscode.l10n.t("Threading") : estimate.referenceMove ? localizeMetaText(estimate.referenceMove.title, vscode.l10n.bundle) : MOTION_TITLES[estimate.motionCode],
 		subtitle: estimate.referenceMove ? estimate.referenceMove.to && vscode.l10n.t("to {0}", estimate.referenceMove.to) : describeShape(estimate, geometry),
 		stepper,
 		note
 	});
-	card.warnings(estimate.warnings || []);
+	card.warnings((estimate.warnings || []).map(text => localizeMetaText(text, vscode.l10n.bundle)));
 	card.rule();
 	card.table(makePositionRows(card, estimate, geometry, humanFormat));
 	card.rule();

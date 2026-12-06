@@ -4,6 +4,7 @@
 // live examples from the real code, and pictures. Feature behaviour stays in
 // the owning modules.
 const vscode = require("vscode");
+const { localizeMetaText } = require("../MetaText");
 const { localizeWebviewHtml } = require("../MetaWebviewLocalization");
 const { makeWebviewNonce, escapeScriptJson } = require("../MetaWebviewSecurity");
 const { getMachineProfiles, setCurrentMachine } = require("../MetaMachineMode");
@@ -112,7 +113,7 @@ function titleFromKey(key) {
 // shown by name instead of as an ID to type.
 function getDynamicChoices(document) {
 	return {
-		"kaijuNC.machineProfiles.defaultProfile": getMachineProfiles(document).map(machine => ({ value: machine.id, label: machine.label })),
+		"kaijuNC.machineProfiles.defaultProfile": getMachineProfiles(document).map(machine => ({ value: machine.id, label: localizeMetaText(machine.label, vscode.l10n.bundle) })),
 		"kaijuNC.gCodeDialect.defaultProfile": getGCodeDialectProfiles().map(profile => ({ value: profile.id, label: profile.label }))
 	};
 }

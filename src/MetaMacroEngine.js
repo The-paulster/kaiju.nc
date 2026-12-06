@@ -6,6 +6,7 @@ const {
 	getCommentRanges,
 	maskProtectedRanges
 } = require("./MetaTextRanges");
+const { metaText } = require("./MetaText");
 
 const MACRO_REGEX = /#(?:\d+|[A-Za-z_][A-Za-z0-9_]*)/g;
 
@@ -470,18 +471,18 @@ function explainNumericExpression(expression, macroValues, macroAliases = new Ma
 function describeNumericExpressionError(error) {
 	if (!error) return "";
 	switch (error.code) {
-		case "divideByZero": return "it divides by zero (the control would alarm)";
-		case "domain": return `${error.name} is undefined for ${formatErrorArgument(error.argument)}`;
-		case "unsupportedFunction": return `KAIJU doesn't evaluate ${error.name} yet`;
-		case "unknownName": return `"${error.name}" isn't a macro function or operator`;
-		case "nonInteger": return "AND, OR and XOR need whole numbers";
-		case "vacant": return "it reads a macro that has no value";
-		default: return "the expression couldn't be read";
+		case "divideByZero": return metaText("it divides by zero (the control would alarm)");
+		case "domain": return metaText("{0} is undefined for {1}", error.name, formatErrorArgument(error.argument));
+		case "unsupportedFunction": return metaText("KAIJU doesn't evaluate {0} yet", error.name);
+		case "unknownName": return metaText("\"{0}\" isn't a macro function or operator", error.name);
+		case "nonInteger": return metaText("AND, OR and XOR need whole numbers");
+		case "vacant": return metaText("it reads a macro that has no value");
+		default: return metaText("the expression couldn't be read");
 	}
 }
 
 function formatErrorArgument(value) {
-	return Number.isFinite(value) ? String(Number(value.toFixed(6))) : "this value";
+	return Number.isFinite(value) ? String(Number(value.toFixed(6))) : metaText("this value");
 }
 
 // Sticky patterns: tokenizing never copies the remaining text.

@@ -5,6 +5,7 @@
 // profile gives it its own copy of the bindings. The client function is
 // injected into the page as real code, never run in Node.
 const vscode = require("vscode");
+const { localizeMetaText } = require("../MetaText");
 const {
 	G_CODE_OPERATIONS,
 	G_CODE_OPERATION_DEFINITIONS,
@@ -48,8 +49,8 @@ function getBindingTableData() {
 		workOffsetRules: WORK_OFFSET_WRITE_RULES,
 		workOffsetTargets: STANDARD_WORK_OFFSET_TARGETS,
 		operations: Object.fromEntries(Object.entries(G_CODE_OPERATION_DEFINITIONS).map(([operation, definition]) => [operation, {
-			label: definition.label || operation,
-			latheLabel: definition.latheLabel,
+			label: localizeMetaText(definition.label, vscode.l10n.bundle) || operation,
+			latheLabel: localizeMetaText(definition.latheLabel, vscode.l10n.bundle),
 			wordLetter: definition.wordLetter || "G",
 			cycleId: definition.cycleId,
 			mode: definition.mode,
@@ -57,7 +58,7 @@ function getBindingTableData() {
 			sharesCodeWith: definition.sharesCodeWith
 		}])),
 		codeNameLength: CODE_NAME_LENGTH,
-		cycles: getCannedCycles().map(({ id, label, mode, commonCode, support }) => ({ id, label, mode, commonCode, support })),
+		cycles: getCannedCycles().map(({ id, label, mode, commonCode, support }) => ({ id, label: localizeMetaText(label, vscode.l10n.bundle), mode, commonCode, support })),
 		builtIns: getBuiltInGCodeDialectProfiles().map(profile => serializeProfile(profile, true))
 	};
 }

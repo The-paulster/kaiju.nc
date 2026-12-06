@@ -1,6 +1,7 @@
 // Role: render the left-side KAIJU Sense cursor-state status bar. Keep motion
 // interpretation in ../MetaMotionEngine.js and keep hover content in hover.js.
 const vscode = require("vscode");
+const { localizeMetaText } = require("../MetaText");
 const { CUT_COLOR, RAPID_COLOR } = require("../MetaPalette");
 const { G_CODE_OPERATIONS } = require("../MetaGCodeDialect");
 const {
@@ -131,7 +132,7 @@ function makeModalTooltip(state, options, line, note, stepper) {
 	});
 	card.rule();
 	const cells = state.modalGroups.map(entry => [
-		card.chip(entry.code, getModalStatusColor(entry)),
+		card.chip(localizeMetaText(entry.code, vscode.l10n.bundle), getModalStatusColor(entry)),
 		`&nbsp;${escapeHtml(entry.label || "")}&nbsp;&nbsp;&nbsp;&nbsp;`
 	]);
 	// Down the first column, then the second, in the order of the bar.
@@ -149,7 +150,7 @@ function applyModalNames(state, options) {
 		...state,
 		modalGroups: state.modalGroups.map(entry => ({
 			...entry,
-			label: getCodeName(entry, options) || entry.label
+			label: getCodeName(entry, options) || localizeMetaText(entry.label, vscode.l10n.bundle)
 		}))
 	};
 }
@@ -174,7 +175,8 @@ function renderColoredKaijuSenseStatusBar(statusBar, context, state, verbose) {
 			continue;
 		}
 
-		item.text = verbose ? `${entry.code} (${entry.label})` : entry.code;
+		const code = localizeMetaText(entry.code, vscode.l10n.bundle);
+		item.text = verbose ? `${code} (${entry.label})` : code;
 		item.tooltip = statusBar.tooltip;
 		item.color = getModalStatusColor(entry);
 		item.show();
