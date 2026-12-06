@@ -94,7 +94,7 @@ function installFakeHost() {
 				return makeUri(`${scheme || ""}${path.posix.join(rest, ...parts)}`);
 			}
 		},
-		env: { clipboard: { readText: async () => host.clipboard.text, writeText: async text => { host.clipboard.text = text; } } },
+		env: { ...vscode.env, clipboard: { readText: async () => host.clipboard.text, writeText: async text => { host.clipboard.text = text; } } },
 		commands: {
 			registerCommand(id, handler) {
 				assert.ok(!host.registered.commands.has(id), `${id} is registered once`);

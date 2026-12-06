@@ -31,14 +31,14 @@ function registerKaijuNMap(context) {
 function openNMap() {
 	const editor = vscode.window.activeTextEditor;
 	if (!editor || editor.document.languageId !== "gcode") {
-		vscode.window.showWarningMessage("Open a G-code document before opening the N Map.");
+		vscode.window.showWarningMessage(vscode.l10n.t("Open a G-code document before opening the N Map."));
 		return;
 	}
 	source.capture(editor);
 	shownVersion = undefined;
 	if (!panel) {
 		pageReady = false;
-		panel = vscode.window.createWebviewPanel("kaijuNMap", "KAIJU N Map", { viewColumn: vscode.ViewColumn.Beside, preserveFocus: true }, { enableScripts: true, retainContextWhenHidden: true });
+		panel = vscode.window.createWebviewPanel("kaijuNMap", vscode.l10n.t("KAIJU N Map"), { viewColumn: vscode.ViewColumn.Beside, preserveFocus: true }, { enableScripts: true, retainContextWhenHidden: true });
 		panel.onDidDispose(() => {
 			panel = undefined;
 			source.clear();

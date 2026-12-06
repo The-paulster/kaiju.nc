@@ -25,7 +25,8 @@ rather than replicate its capabilities.
 | `MetaGCodeDialect.js` | Versioned canonical G-code operations, validated controller bindings, companion-word requirements, built-in profiles, and the live custom-profile registry | Machine Mode, Motion Engine |
 | `MetaHumanFormat.js` | Formatting already-calculated values for UI, and the one reader of the `kaijuNC.display` decimal-place settings (`getHumanFormatOptions`) | Motion Engine, Sense, Vision, Chronoblade, Settings page |
 | `MetaSettingDefaults.js` | Setting defaults, read from `package.json` (`getSettingDefault`); code never repeats a default as a literal | Every configuration reader |
-| `MetaPalette.js` | Rapid, cut, cycle and axis colours; the G0/G1 syntax colours in `package.json` are tested against it | Vision, Chronoblade, Sense status bar, Settings pictures |
+| `MetaPalette.js` | Rapid, cut, cycle and axis colours, manifest syntax foregrounds with editor overrides, and contrast adjustment | Vision, Chronoblade, Sense, Settings pictures |
+| `MetaWebviewLocalization.js` | The translation overlay for webview pages (`localizeWebviewHtml`): swaps a page's listed English display strings for the loaded `vscode.l10n.bundle`'s translations; returns the page unchanged, byte for byte, when there is no bundle. Pure. See [Localization](localization.md) | Every translated KAIJU webview |
 | `MetaWebviewSecurity.js` | Random Content-Security-Policy nonces (`makeWebviewNonce`) and JSON that is safe inside a `<script>` element (`escapeScriptJson`) | Every KAIJU webview: Chronoblade, Vision, Orphan Killer, the G-code profile editor, Macro History, KAIJU Settings |
 | `MetaReportSource.js` | Binds a report panel to the program and selected lines it was opened on (`createReportSource`); never falls back to the active editor. `getSelectedLines` reads a selection's whole lines | Vision, Chronoblade, N Map |
 | `MetaModalDefs.json` | The order of the Sense bar's status groups | Motion Engine |

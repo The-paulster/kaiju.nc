@@ -93,7 +93,7 @@ function provideMacroHover(document, position, token) {
 	const badge = card.badge(hoveredMacro, "macro");
 
 	if (!definition) {
-		card.header(badge).warnings(["No definition found above or in document."]);
+		card.header(badge).warnings([vscode.l10n.t("No definition found above or in document.")]);
 		return new vscode.Hover(card.markdown());
 	}
 
@@ -103,7 +103,7 @@ function provideMacroHover(document, position, token) {
 		card.rule();
 		addMacroValues(card, reading);
 		card.rule();
-		card.facts([{ icon: "symbol-variable", label: "Source", value: escapeHtml(definition.identityLabel) }]);
+		card.facts([{ icon: "symbol-variable", label: vscode.l10n.t("Source"), value: escapeHtml(definition.identityLabel) }]);
 		if (definition.identityLineText.trim()) card.code(definition.identityLineText);
 		return new vscode.Hover(card.markdown());
 	};
@@ -120,7 +120,7 @@ function provideMacroHover(document, position, token) {
 function getMacroReading(document, position, macro, macroAliases, staticValue) {
 	const trace = getExecutionTrace(document);
 	const history = trace && getMacroHistory(trace, position.line, macro, macroAliases);
-	if (!history) return { value: staticValue, reason: trace ? "No executed value" : "Trace running" };
+	if (!history) return { value: staticValue, reason: trace ? vscode.l10n.t("No executed value") : vscode.l10n.t("Trace running") };
 	const { occurrence = 0, count } = getSenseExecution(document, position.line);
 	return {
 		history,
@@ -169,26 +169,30 @@ function addMacroValues(card, reading) {
 
 	if (!history) {
 		const note = card.paint(escapeHtml(reason), "info");
-		card.facts([{ icon: "pass", label: "Resolved", value: value === null || Number.isFinite(value) ? `${bigNumber(value)}&nbsp;&nbsp;${note}` : note }]);
+		card.facts([{ icon: "pass", label: vscode.l10n.t("Resolved"), value: value === null || Number.isFinite(value) ? `${bigNumber(value)}&nbsp;&nbsp;${note}` : note }]);
 		return;
 	}
 	const valueAt = index => walked && walked.has(index) ? walked.get(index) : getRecordedValue(history, index);
 	if (history.count === 1 && !(stepper.count > 1)) {
-		card.facts([{ icon: "pass", label: "Resolved", value: bigNumber(valueAt(0)) }]);
+		card.facts([{ icon: "pass", label: vscode.l10n.t("Resolved"), value: bigNumber(valueAt(0)) }]);
 		return;
 	}
 	if (!numbered) {
-		const of = stepper.count ? `of ${stepper.count} occurrences` : "occurrences";
-		card.facts([{ icon: "history", label: "Resolved in", value: `${card.number(String(history.count))}&nbsp;${card.dim(of)}` }]);
+		const count = card.number(String(history.count));
+		const [open, close] = card.dimParts();
+		const value = stepper.count
+			? vscode.l10n.t("{0}&nbsp;{1}of {2} occurrences{3}", count, open, stepper.count, close)
+			: vscode.l10n.t("{0}&nbsp;{1}occurrences{2}", count, open, close);
+		card.facts([{ icon: "history", label: vscode.l10n.t("Resolved in"), value }]);
 	}
 
 	// Each occurrence's number is boxed with its value.
 	const rows = getShownOccurrences(reading);
 	const width = Math.max(...rows.flat().map(index => formatMacroValue(valueAt(index)).length));
 	card.table([
-		...(numbered ? [[card.label("pass", "Resolved"), { html: bigNumber(valueAt(stepper.occurrence)), colspan: VALUES_IN_ROW }]] : []),
+		...(numbered ? [[card.label("pass", vscode.l10n.t("Resolved")), { html: bigNumber(valueAt(stepper.occurrence)), colspan: VALUES_IN_ROW }]] : []),
 		...rows.map((indexes, row) => [
-			...(numbered ? [`${card.label(row ? "blank" : "history", "Occurrence")}<br>${card.label("blank", "Value")}`] : []),
+			...(numbered ? [`${card.label(row ? "blank" : "history", vscode.l10n.t("Occurrence"))}<br>${card.label("blank", vscode.l10n.t("Value"))}`] : []),
 			...indexes.map(index => ({
 				html: card.box([
 					...(numbered ? [makeOccurrenceNumber(card, stepper, index)] : []),
@@ -202,7 +206,7 @@ function addMacroValues(card, reading) {
 
 function makeOccurrenceNumber(card, { place, occurrence }, index) {
 	const text = String(index + 1);
-	return index === occurrence ? card.badge(text, "macro") : card.occurrenceLink(card.number(text), place, index, `Occurrence ${text}`);
+	return index === occurrence ? card.badge(text, "macro") : card.occurrenceLink(card.number(text), place, index, vscode.l10n.t("Occurrence {0}", text));
 }
 
 // As in Macro Hunter: green went up from the occurrence before, red went down.
@@ -212,7 +216,7 @@ function makeMacroValue(card, value, previous, width) {
 }
 
 function formatMacroValue(value) {
-	return Number.isFinite(value) ? formatMacroNumber(value) : value === null ? "empty" : "—";
+	return Number.isFinite(value) ? formatMacroNumber(value) : value === null ? vscode.l10n.t("empty") : "—";
 }
 
 function getMacroAtPosition(document, position) {
@@ -254,10 +258,10 @@ function buildMacroDefinitionTable(document, macroAliases) {
 			numericValue: NaN,
 			name: entry.phrase || entry.comment || entry.alias,
 			alias: entry.alias,
-			definedLabel: lineNumber >= 0 ? `Line ${lineNumber + 1}` : "Alias comment",
+			definedLabel: lineNumber >= 0 ? vscode.l10n.t("Line {0}", lineNumber + 1) : vscode.l10n.t("Alias comment"),
 			lineNumber,
 			lineText,
-			identityLabel: lineNumber >= 0 ? `Line ${lineNumber + 1}` : "Alias comment",
+			identityLabel: lineNumber >= 0 ? vscode.l10n.t("Line {0}", lineNumber + 1) : vscode.l10n.t("Alias comment"),
 			identityLineText: lineText,
 			identityLineNumber: lineNumber,
 			identityMacro: normalizedMacro,
@@ -299,7 +303,7 @@ function buildMacroDefinitionTable(document, macroAliases) {
 
 			const definedLabel = blockNumber
 				? blockNumber
-				: `Line ${lineNumber + 1}`;
+				: vscode.l10n.t("Line {0}", lineNumber + 1);
 
 			const definition = {
 				value,

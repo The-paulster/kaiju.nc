@@ -86,7 +86,7 @@ class CoilViewProvider {
 		if (!this.view || !this.view.visible) return;
 		const place = this.getPlace();
 		if (!place) {
-			this.view.webview.postMessage({ type: "model", model: { unavailable: "Open a G-code program to use Coil." } });
+			this.view.webview.postMessage({ type: "model", model: { unavailable: vscode.l10n.t("Open a G-code program to use Coil.") } });
 			return;
 		}
 		const options = getMotionOptions(place.document);
@@ -126,9 +126,9 @@ class CoilViewProvider {
 	describe() {
 		const { kind, lineNumber, block, arc, unavailable, replaceBlank } = this.session.program;
 		if (unavailable) return "";
-		if (kind === "block") return `lines ${block.start + 1} to ${block.end + 1}`;
-		if (kind === "arc" && this.session.state.shape === "arc") return arc.lineOut ? `lines ${lineNumber + 1} and ${arc.lineOut.lineNumber + 1}` : `line ${lineNumber + 1}`;
-		return replaceBlank ? `new, on line ${lineNumber + 1}` : `new, after line ${lineNumber + 1}`;
+		if (kind === "block") return vscode.l10n.t("lines {0} to {1}", block.start + 1, block.end + 1);
+		if (kind === "arc" && this.session.state.shape === "arc") return arc.lineOut ? vscode.l10n.t("lines {0} and {1}", lineNumber + 1, arc.lineOut.lineNumber + 1) : vscode.l10n.t("line {0}", lineNumber + 1);
+		return replaceBlank ? vscode.l10n.t("new, on line {0}", lineNumber + 1) : vscode.l10n.t("new, after line {0}", lineNumber + 1);
 	}
 
 	// Marks the lines Replace would write again.

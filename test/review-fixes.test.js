@@ -109,7 +109,7 @@ test("moving the caret does not re-read the program's N labels", () => {
 test("Chronoblade marks totals and sections with untimed operations", () => {
 	const fs = require("node:fs"), vm = require("node:vm");
 	const text = fs.readFileSync(require.resolve("../src/kaijuChronoblade/webview.js"), "utf8").replace(/\r\n/g, "\n");
-	const context = vm.createContext({ escapeHtml: String, formatVirtualSignificant: String, formatVirtualTime: value => `${value} s`,
+	const context = vm.createContext({ vscode: require("./helpers").vscode, escapeHtml: String, formatVirtualSignificant: String, formatVirtualTime: value => `${value} s`,
 		formatChronobladeMetricTime: value => `${value} s`, renderMetric: (...parts) => parts.join("|") });
 	for (const [name, indent] of [["renderVirtualSectionTime", "\t\t"], ["renderTotalMetric", ""]]) {
 		const start = text.indexOf(`\n${indent}function ${name}(`);

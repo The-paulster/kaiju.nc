@@ -70,8 +70,9 @@ function checkForResolvedForks(document, snapshots, output) {
 		output.appendLine(detail);
 		output.appendLine("");
 
-		vscode.window.showWarningMessage("Kaiju Alert: Fork eliminated", "Show Details").then(selection => {
-			if (selection === "Show Details") {
+		const showDetails = vscode.l10n.t("Show Details");
+		vscode.window.showWarningMessage(vscode.l10n.t("Kaiju Alert: Fork eliminated"), showDetails).then(selection => {
+			if (selection === showDetails) {
 				output.show(true);
 			}
 		});
@@ -159,27 +160,30 @@ function formatForkEliminatedDetail(reference, deletedTarget) {
 	const target = reference.targets[0];
 
 	return [
-		"Fork eliminated",
-		"Origin:",
+		vscode.l10n.t("Fork eliminated"),
+		vscode.l10n.t("Origin:"),
 		formatOriginLine(reference),
-		"Deleted Target:",
+		vscode.l10n.t("Deleted Target:"),
 		formatTargetLine(deletedTarget),
-		"Target:",
+		vscode.l10n.t("Target:"),
 		formatTargetLine(target)
 	].join("\n");
 }
 
 function formatOriginLine(reference) {
-	const labelText = reference.originLabelText ? ` label ${reference.originLabelText}` : "";
-	return `Line ${reference.lineNumber + 1}${labelText} ${reference.kind} ${reference.targetText}${formatComment(reference.comment)}`;
+	const line = reference.lineNumber + 1;
+	const comment = formatComment(reference.comment);
+	return reference.originLabelText
+		? vscode.l10n.t("Line {0} label {1} {2} {3}{4}", line, reference.originLabelText, reference.kind, reference.targetText, comment)
+		: vscode.l10n.t("Line {0} {1} {2}{3}", line, reference.kind, reference.targetText, comment);
 }
 
 function formatTargetLine(target) {
 	if (!target) {
-		return "Line unknown";
+		return vscode.l10n.t("Line unknown");
 	}
 
-	return `Line ${target.lineNumber + 1}${formatComment(target.comment)}`;
+	return vscode.l10n.t("Line {0}{1}", target.lineNumber + 1, formatComment(target.comment));
 }
 
 function formatComment(comment) {

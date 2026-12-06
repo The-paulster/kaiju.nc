@@ -21,7 +21,7 @@ async function runMacroAliasCommand() {
 	const editor = vscode.window.activeTextEditor;
 
 	if (!editor || editor.document.languageId !== "gcode") {
-		vscode.window.showWarningMessage("Open a G-code document before using aliases.");
+		vscode.window.showWarningMessage(vscode.l10n.t("Open a G-code document before using aliases."));
 		return;
 	}
 
@@ -29,7 +29,7 @@ async function runMacroAliasCommand() {
 	const aliasedEntries = entries.filter(entry => entry.alias);
 
 	if (!entries.length) {
-		vscode.window.showInformationMessage("KAIJU.NC: No macro variables found before the first G/M block.");
+		vscode.window.showInformationMessage(vscode.l10n.t("KAIJU.NC: No macro variables found before the first G/M block."));
 		return;
 	}
 
@@ -41,7 +41,7 @@ async function runMacroAliasCommand() {
 
 	if (!aliasedEntries.length) {
 		if (conflictMessage) return;
-		vscode.window.showWarningMessage("KAIJU.NC: No alias comments found before the first G/M block.");
+		vscode.window.showWarningMessage(vscode.l10n.t("KAIJU.NC: No alias comments found before the first G/M block."));
 		return;
 	}
 
@@ -54,7 +54,7 @@ function describeAliasConflicts(entries) {
 
 	for (const entry of entries.filter(candidate => candidate.conflictingAlias)) {
 		const declarations = conflicts.get(entry.conflictingAlias) || [];
-		declarations.push(`${entry.macro} (${entry.phrase}, line ${entry.sourceLine + 1})`);
+		declarations.push(vscode.l10n.t("{0} ({1}, line {2})", entry.macro, entry.phrase, entry.sourceLine + 1));
 		conflicts.set(entry.conflictingAlias, declarations);
 	}
 
@@ -62,8 +62,12 @@ function describeAliasConflicts(entries) {
 		return "";
 	}
 
-	const details = [...conflicts].map(([alias, declarations]) => `${declarations.join(" and ")} share #${alias}`);
-	return `KAIJU.NC: ${details.join("; ")}. They keep their numbers: give each its own name to alias them.`;
+	const details = [...conflicts].map(([alias, declarations]) => {
+		const macros = declarations.reduce((list, declaration) => vscode.l10n.t("{0} and {1}", list, declaration));
+		return vscode.l10n.t("{0} share #{1}", macros, alias);
+	});
+	const conflictList = details.reduce((list, detail) => vscode.l10n.t("{0}; {1}", list, detail));
+	return vscode.l10n.t("KAIJU.NC: {0}. They keep their numbers: give each its own name to alias them.", conflictList);
 }
 
 async function toggleAliases(editor, entries, options = {}) {
@@ -82,15 +86,16 @@ async function toggleAliases(editor, entries, options = {}) {
 	const changed = await replaceAliases(editor, replacements, entries, aliasOptions);
 
 	if (!changed) {
-		const direction = shouldConvertToNumbers ? "aliases" : "numeric macros";
-		vscode.window.showInformationMessage(`KAIJU.NC: No ${direction} found to toggle.`);
+		vscode.window.showInformationMessage(shouldConvertToNumbers
+			? vscode.l10n.t("KAIJU.NC: No aliases found to toggle.")
+			: vscode.l10n.t("KAIJU.NC: No numeric macros found to toggle."));
 		return;
 	}
 
 	vscode.window.showInformationMessage(
 		shouldConvertToNumbers
-			? "KAIJU.NC: Toggled aliases back to numbers."
-			: "KAIJU.NC: Toggled numbers to aliases."
+			? vscode.l10n.t("KAIJU.NC: Toggled aliases back to numbers.")
+			: vscode.l10n.t("KAIJU.NC: Toggled numbers to aliases.")
 	);
 }
 

@@ -1,6 +1,7 @@
 // Role: Coil's panel state: what it shows for a place in the program, what each
 // change there does, and the lines it would write. It never touches the editor or the
 // page; reader.js reads the program and the shared engine draws the result.
+const vscode = require("vscode");
 const { getFreedoms, makeShape, solveArc, give } = require("./arc");
 const { PLANES, getAxisScale, getTurnCount, writeTurns, writeArc } = require("./code");
 const { followMacros } = require("./formulas");
@@ -295,14 +296,14 @@ function createSession() {
 		const from = typing && typing.name === name ? typing : { given: arc.given, shape: arc.shape };
 		const value = JOINS.includes(name) ? true : toSolver(name, evaluate(text));
 		if (Number.isNaN(value)) {
-			S.message = { kind: "error", text: isMacro(text) ? `${text} has no value here.` : `${getLabels()[name]} needs a number, a macro or an expression.` };
+			S.message = { kind: "error", text: isMacro(text) ? vscode.l10n.t("{0} has no value here.", text) : vscode.l10n.t("{0} needs a number, a macro or an expression.", getLabels()[name]) };
 			return false;
 		}
 		const result = give({ ...makeProblem(from.given), turn: from.shape.turn }, from.shape, solverName(name), value);
 		if (result.result.failed) {
 			arc.given = from.given;
 			arc.shape = from.shape;
-			S.message = { kind: "error", text: "No arc fits that with the other values." };
+			S.message = { kind: "error", text: vscode.l10n.t("No arc fits that with the other values.") };
 			return false;
 		}
 		arc.given = {};
@@ -310,7 +311,7 @@ function createSession() {
 		arc.shape = result.result.shape;
 		arc.others = result.result.others;
 		const released = result.released.map(fieldName).filter(item => !(item in arc.given) && !(name === "tangentIn" && item === "startAngle"));
-		S.message = released.length ? { kind: "", text: `Let go of ${released.map(item => getLabels()[item]).join(" and ")} to fit it.` } : undefined;
+		S.message = released.length ? { kind: "", text: vscode.l10n.t("Let go of {0} to fit it.", released.map(item => getLabels()[item]).join(" and ")) } : undefined;
 		return true;
 	}
 
@@ -522,11 +523,11 @@ function createSession() {
 			=== JSON.stringify([program.kind, program.unavailable, program.state && [program.state.position, program.state.arcPlane, program.state.distanceMode], program.arc && [program.arc.start, program.arc.lineIn && program.arc.lineIn.angle, program.arc.text]]);
 		if (!sameStart) {
 			load(next);
-			S.message = { kind: "", text: "The program changed here, so this starts again." };
+			S.message = { kind: "", text: vscode.l10n.t("The program changed here, so this starts again.") };
 			return;
 		}
 		program = next;
-		if (S.shape === "arc" && S.arc && !resolve()) S.message = { kind: "error", text: "No arc fits with the macros' values now." };
+		if (S.shape === "arc" && S.arc && !resolve()) S.message = { kind: "error", text: vscode.l10n.t("No arc fits with the macros' values now.") };
 	}
 
 	function setField(name, text) {
@@ -588,10 +589,10 @@ function createSession() {
 			if (result || !(name in arc.given)) continue;
 			delete held[name];
 			result = attempt(held);
-			if (result) S.message = { kind: "", text: `Let go of ${getLabels()[name]} to turn that way.` };
+			if (result) S.message = { kind: "", text: vscode.l10n.t("Let go of {0} to turn that way.", getLabels()[name]) };
 		}
 		if (!result) {
-			S.message = { kind: "error", text: `No ${turn > 0 ? program.codes.ccw : program.codes.cw} arc fits these values.` };
+			S.message = { kind: "error", text: vscode.l10n.t("No {0} arc fits these values.", turn > 0 ? program.codes.ccw : program.codes.cw) };
 			return;
 		}
 		Object.assign(arc, { given: held, shape: result.shape, others: result.others });
@@ -641,7 +642,7 @@ function createSession() {
 			}
 			S.incremental = incremental;
 			arc.given = given;
-			if (!resolve()) S.message = { kind: "error", text: "No arc fits these values." };
+			if (!resolve()) S.message = { kind: "error", text: vscode.l10n.t("No arc fits these values.") };
 			return;
 		}
 		const fields = { ...S.fields };
@@ -657,7 +658,7 @@ function createSession() {
 				if (incremental && name !== "bottom") fields[name] = "0.";
 			}
 		}
-		if (unknown.length) S.message = { kind: "warning", text: `The position isn't known here in ${[...new Set(unknown)].join(" and ")}: check these numbers.` };
+		if (unknown.length) S.message = { kind: "warning", text: vscode.l10n.t("The position isn't known here in {0}: check these numbers.", [...new Set(unknown)].join(" and ")) };
 		S.fields = fields;
 		S.incremental = incremental;
 	}
@@ -677,7 +678,7 @@ function createSession() {
 			arc.hasLine = false;
 			arc.given = Object.fromEntries(Object.entries(arc.given).filter(([name]) => !LINE_FIELDS.includes(name) && name !== "tangentOut"));
 		}
-		if (!resolve()) S.message = { kind: "error", text: "No arc fits these values." };
+		if (!resolve()) S.message = { kind: "error", text: vscode.l10n.t("No arc fits these values.") };
 	}
 
 	// A handle dragged in the drawing: u and v are in the plane, w is down from the top.
@@ -801,10 +802,9 @@ function createSession() {
 	function getLabels() {
 		const { u, v, w, i, j } = axes();
 		const d = S.incremental ? "Δ" : "";
-		const last = { helix: "Final", spiral: "At", circle: "At" }[S.shape];
 		return S.shape === "arc"
-			? { startAngle: "Start angle", endAngle: "End angle", radius: "Radius", sweep: "Sweep", endU: `End ${d}${u}`, endV: `End ${d}${v}`, centreU: S.incremental ? i : `Centre ${u}`, centreV: S.incremental ? j : `Centre ${v}`, outAngle: "Line angle", outLength: "Length", outU: `Line ${d}${u}`, outV: `Line ${d}${v}`, tangentIn: "Tangent in", tangentOut: "Tangent out" }
-			: { centreU: `Centre ${d}${u}`, centreV: `Centre ${d}${v}`, hole: S.shape === "spiral" ? "Pocket ⌀" : "Hole ⌀", tool: "Tool ⌀", radius: "Path radius", startAngle: "Start at °", top: `Top ${d}${w}`, bottom: S.incremental && S.shape === "helix" ? `Depth Δ${w}` : `${last} ${d}${w}`, pitch: "Per turn", turns: "Turns", ramp: "Ramp °", step: "Step", feed: "Feed", loop: "Loop" };
+			? { startAngle: vscode.l10n.t("Start angle"), endAngle: vscode.l10n.t("End angle"), radius: vscode.l10n.t("Radius"), sweep: vscode.l10n.t("Sweep"), endU: vscode.l10n.t("End {0}{1}", d, u), endV: vscode.l10n.t("End {0}{1}", d, v), centreU: S.incremental ? i : vscode.l10n.t("Centre {0}", u), centreV: S.incremental ? j : vscode.l10n.t("Centre {0}", v), outAngle: vscode.l10n.t("Line angle"), outLength: vscode.l10n.t("Length"), outU: vscode.l10n.t("Line {0}{1}", d, u), outV: vscode.l10n.t("Line {0}{1}", d, v), tangentIn: vscode.l10n.t("Tangent in"), tangentOut: vscode.l10n.t("Tangent out") }
+			: { centreU: vscode.l10n.t("Centre {0}{1}", d, u), centreV: vscode.l10n.t("Centre {0}{1}", d, v), hole: S.shape === "spiral" ? vscode.l10n.t("Pocket ⌀") : vscode.l10n.t("Hole ⌀"), tool: vscode.l10n.t("Tool ⌀"), radius: vscode.l10n.t("Path radius"), startAngle: vscode.l10n.t("Start at °"), top: vscode.l10n.t("Top {0}{1}", d, w), bottom: S.incremental && S.shape === "helix" ? vscode.l10n.t("Depth Δ{0}", w) : (S.shape === "helix" ? vscode.l10n.t("Final {0}{1}", d, w) : vscode.l10n.t("At {0}{1}", d, w)), pitch: vscode.l10n.t("Per turn"), turns: vscode.l10n.t("Turns"), ramp: vscode.l10n.t("Ramp °"), step: vscode.l10n.t("Step"), feed: vscode.l10n.t("Feed"), loop: vscode.l10n.t("Loop") };
 	}
 
 	function getText(name) {

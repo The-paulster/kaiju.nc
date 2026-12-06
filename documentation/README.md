@@ -24,6 +24,7 @@ flowchart TB
 | [Settings](kaiju-settings.md) | The KAIJU Settings page: explained, searchable settings with live examples and pictures | VS Code configuration, Reconstructor formatter, human number format |
 | [Trace](kaiju-trace.md) | Passive execution-trace health status | Execution trace, Sense |
 | [Codex](kaiju-codex.md) | Packaged user-reference navigation | Shared cycle catalog |
+| [Localization](localization.md) | How text is translated (Japanese) without changing English: manifest `%keys%`, `vscode.l10n.t`, the webview overlay, `l10n/` fragments and glossary | Every feature that shows text; `MetaWebviewLocalization` |
 | [Language support](language-support.md) | G-code language declaration and token scopes | VS Code editor presentation |
 | [Alert](kaiju-alert.md) | Editor diagnostics, machine safety warnings and per-file orphan-alert preferences | Text ranges, Alias state, shared macro inspection |
 | [Alias](kaiju-alias.md) | Alias editing and mode state | Macro engine, text ranges |
@@ -48,6 +49,8 @@ flowchart TB
   [Data access contracts](data-access.md) for the existing shared read model.
 - A user setting stays beside the feature that owns its behavior. A quick
   toggle may expose that setting, but it does not own the behavior it toggles.
+- Text a user reads is translated where it is presented, following
+  [Localization](localization.md); English output never changes.
 - A grammar/token color change belongs in [Language support](language-support.md),
   not in an extension-host feature.
 

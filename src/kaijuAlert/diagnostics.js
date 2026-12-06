@@ -111,7 +111,7 @@ function updateAlertDiagnostics(document, diagnostics, updateOptions = {}) {
 	const options = getAlertOptions(document);
 	if (options.profileError) {
 		const diagnostic = new vscode.Diagnostic(new vscode.Range(0, 0, 0, Math.max(1, document.lineAt(0).text.length)),
-			`${options.profileError} Switch machines from the KAIJU Machine item in the bottom bar. Motion checks are paused until then.`, vscode.DiagnosticSeverity.Warning);
+			vscode.l10n.t("{0} Switch machines from the KAIJU Machine item in the bottom bar. Motion checks are paused until then.", options.profileError), vscode.DiagnosticSeverity.Warning);
 		diagnostic.source = DIAGNOSTIC_SOURCE;
 		diagnostic.code = "profileUnavailable";
 		warnings.push(diagnostic);
@@ -285,7 +285,11 @@ function makeBlockedWarnings(document, trace) {
 	const [empty, zero] = [assumed.filter(macro => trace.assumedEmpty.has(macro)), assumed.filter(macro => !trace.assumedEmpty.has(macro))];
 	const diagnostic = new vscode.Diagnostic(
 		getCodeRange(document, lineNumber, isGoto ? /GOTO[^;]*/i : /[^\s;][^;]*/),
-		`Blocked ${isGoto ? "GOTO" : "call"}. ${problem.message} Trace stops here.${zero.length ? ` KAIJU used 0 for ${zero.join(", ")}, which this program doesn't set.` : ""}${empty.length ? ` KAIJU doesn't know ${empty.join(", ")}, so it read as empty.` : ""}`,
+		(isGoto
+			? vscode.l10n.t("Blocked GOTO. {0} Trace stops here.", problem.message)
+			: vscode.l10n.t("Blocked call. {0} Trace stops here.", problem.message))
+		+ (zero.length ? vscode.l10n.t(" KAIJU used 0 for {0}, which this program doesn't set.", zero.join(", ")) : "")
+		+ (empty.length ? vscode.l10n.t(" KAIJU doesn't know {0}, so it read as empty.", empty.join(", ")) : ""),
 		assumed.length ? vscode.DiagnosticSeverity.Warning : vscode.DiagnosticSeverity.Error
 	);
 	diagnostic.source = DIAGNOSTIC_SOURCE;
@@ -306,7 +310,9 @@ function makeSkippedCallWarnings(document, trace) {
 		const others = lines.length - 1;
 		const diagnostic = new vscode.Diagnostic(
 			getCodeRange(document, Math.min(...lines), /[^\s;][^;]*/),
-			`${message}${others ? ` The same on ${others} other ${others === 1 ? "line" : "lines"}.` : ""}`,
+			message + (others === 1
+				? vscode.l10n.t(" The same on 1 other line.")
+				: others > 1 ? vscode.l10n.t(" The same on {0} other lines.", others) : ""),
 			vscode.DiagnosticSeverity.Warning
 		);
 		diagnostic.source = DIAGNOSTIC_SOURCE;
@@ -362,7 +368,7 @@ function makeOrphanMacroWarnings(document) {
 		const first = item.occurrences[0];
 		const diagnostic = new vscode.Diagnostic(
 			new vscode.Range(first.line, first.start, first.line, first.end),
-			`${item.macro} is used without an assignment or an Alias declaration in this file. It may be supplied by a calling program or the controller. Turn off via KAIJU Quick Toggles > Orphan alerts for this file, or disable Orphan Alerts in Settings.`,
+			vscode.l10n.t("{0} is used without an assignment or an Alias declaration in this file. It may be supplied by a calling program or the controller. Turn off via KAIJU Quick Toggles > Orphan alerts for this file, or disable Orphan Alerts in Settings.", item.macro),
 			vscode.DiagnosticSeverity.Warning
 		);
 		diagnostic.source = DIAGNOSTIC_SOURCE;
@@ -381,7 +387,11 @@ function makeUnlistedMacroWarnings(items, options) {
 		const others = lines.length - 1;
 		const diagnostic = new vscode.Diagnostic(
 			new vscode.Range(first.line, first.start, first.line, first.end),
-			`${macro}${name ? ` (${name})` : ""} isn't in the usable macros of ${options.machineLabel}: ${options.usableMacros}.${others ? ` It is used on ${others} other ${others === 1 ? "line" : "lines"}.` : ""} Change the list on the machine page's Machine tab.`,
+			vscode.l10n.t("{0} isn't in the usable macros of {1}: {2}.", name ? `${macro} (${name})` : macro, options.machineLabel, options.usableMacros)
+			+ (others === 1
+				? vscode.l10n.t(" It is used on 1 other line.")
+				: others > 1 ? vscode.l10n.t(" It is used on {0} other lines.", others) : "")
+			+ vscode.l10n.t(" Change the list on the machine page's Machine tab."),
 			vscode.DiagnosticSeverity.Warning
 		);
 		diagnostic.source = DIAGNOSTIC_SOURCE;
@@ -423,7 +433,7 @@ function makeNotSimulatedNotes(line, lineNumber, options) {
 	const notes = found && found.word ? [makeNotSimulatedNote(lineNumber, found.word, found.message)] : [];
 	const ignored = findMachineCommandMotion(maskProtectedRanges(line), options);
 	if (ignored) {
-		const note = makeNotSimulatedNote(lineNumber, ignored.word, `${ignored.motion} does nothing here: ${ignored.command} is listed under codes that aren't moves, so the whole block is that command. Put the move on its own line.`);
+		const note = makeNotSimulatedNote(lineNumber, ignored.word, vscode.l10n.t("{0} does nothing here: {1} is listed under codes that aren't moves, so the whole block is that command. Put the move on its own line.", ignored.motion, ignored.command));
 		note.severity = vscode.DiagnosticSeverity.Warning;
 		note.code = "machineCommandMotion";
 		notes.push(note);
@@ -454,7 +464,7 @@ function makeRapidFeedWarnings(line, lineNumber, options) {
 		const last = motionWords[motionWords.length - 1];
 		const diagnostic = new vscode.Diagnostic(
 			new vscode.Range(lineNumber, motionWords[0].start, lineNumber, last.end),
-			`This block has more than one motion code (${motionWords.map(word => `G${word.raw}`).join(", ")}). The control uses the last one, G${last.raw}.`,
+			vscode.l10n.t("This block has more than one motion code ({0}). The control uses the last one, G{1}.", motionWords.map(word => `G${word.raw}`).join(", "), last.raw),
 			vscode.DiagnosticSeverity.Warning
 		);
 		diagnostic.source = DIAGNOSTIC_SOURCE;
@@ -467,7 +477,7 @@ function makeRapidFeedWarnings(line, lineNumber, options) {
 	return warnings.concat(words.filter(word => word.letter === "F").map(word => {
 		const diagnostic = new vscode.Diagnostic(
 			new vscode.Range(lineNumber, word.start, lineNumber, word.end),
-			"Feed rate on a rapid block. Check whether a feed move was intended.",
+			vscode.l10n.t("Feed rate on a rapid block. Check whether a feed move was intended."),
 			vscode.DiagnosticSeverity.Warning
 		);
 		diagnostic.source = DIAGNOSTIC_SOURCE;
@@ -482,8 +492,8 @@ function makeMissingFeedWarning(item) {
 	const diagnostic = new vscode.Diagnostic(
 		new vscode.Range(item.lineNumber, range.start, item.lineNumber, range.end),
 		item.zeroFeed
-			? "Feed move with a zero feed rate. The control alarms or doesn't move; set a positive F."
-			: "Feed move before any feed rate is set. No block run before it gives an F word, so the control has no feed for it (FANUC alarms). Add F here or earlier.",
+			? vscode.l10n.t("Feed move with a zero feed rate. The control alarms or doesn't move; set a positive F.")
+			: vscode.l10n.t("Feed move before any feed rate is set. No block run before it gives an F word, so the control has no feed for it (FANUC alarms). Add F here or earlier."),
 		vscode.DiagnosticSeverity.Warning
 	);
 	diagnostic.source = DIAGNOSTIC_SOURCE;
@@ -493,12 +503,18 @@ function makeMissingFeedWarning(item) {
 
 function makeToolChangeZWarning(item, options) {
 	const limit = item.above ? options.toolChangeMaxZ : options.toolChangeZ;
-	const direction = item.above ? "above" : "below";
-	const bound = item.above ? "highest" : "lowest";
 	const frame = options.toolChangeZFrame;
-	const z = frame === "machine" ? "machine Z" : /^G5[4-9]$/.test(frame) ? `${frame} Z` : "Z";
-	return makeSafetyDiagnostic(item, "toolChangeZ",
-		`Tool change at ${z}${formatSafetyNumber(item.z)}, ${direction} this machine's ${bound} tool change Z of ${formatSafetyNumber(limit)}. Check the position or review the limit on the Safety tab.`);
+	const z = /^G5[4-9]$/.test(frame) ? `${frame} Z` : "Z";
+	const position = formatSafetyNumber(item.z);
+	const bound = formatSafetyNumber(limit);
+	const message = frame === "machine"
+		? (item.above
+			? vscode.l10n.t("Tool change at machine Z{0}, above this machine's highest tool change Z of {1}. Check the position or review the limit on the Safety tab.", position, bound)
+			: vscode.l10n.t("Tool change at machine Z{0}, below this machine's lowest tool change Z of {1}. Check the position or review the limit on the Safety tab.", position, bound))
+		: (item.above
+			? vscode.l10n.t("Tool change at {0}{1}, above this machine's highest tool change Z of {2}. Check the position or review the limit on the Safety tab.", z, position, bound)
+			: vscode.l10n.t("Tool change at {0}{1}, below this machine's lowest tool change Z of {2}. Check the position or review the limit on the Safety tab.", z, position, bound));
+	return makeSafetyDiagnostic(item, "toolChangeZ", message);
 }
 
 function makeSafetyWarning(item) {
@@ -507,16 +523,18 @@ function makeSafetyWarning(item) {
 	switch (item.kind) {
 		case "excessiveFeed": {
 			const units = item.units === "inch" ? "in/min" : "mm/min";
-			return makeSafetyDiagnostic(item, item.kind, `Cutting feed reaches ${value} ${units}, above the profile limit of ${limit} ${units}.`);
+			return makeSafetyDiagnostic(item, item.kind, vscode.l10n.t("Cutting feed reaches {0} {1}, above the profile limit of {2} {3}.", value, units, limit, units));
 		}
 		case "excessiveSpindleRpm":
 			return makeSafetyDiagnostic(item, item.kind,
-				`${item.css ? "Estimated CSS spindle speed reaches" : "Programmed spindle speed is"} ${value} RPM, above the profile warning threshold of ${limit} RPM.`);
+				item.css
+					? vscode.l10n.t("Estimated CSS spindle speed reaches {0} RPM, above the profile warning threshold of {1} RPM.", value, limit)
+					: vscode.l10n.t("Programmed spindle speed is {0} RPM, above the profile warning threshold of {1} RPM.", value, limit));
 		case "missingCssLimit":
 			return makeSafetyDiagnostic(item, item.kind,
-				`Constant surface speed is running without a programmed RPM limit. Set the limit with ${item.limitWord} before running in CSS.`);
+				vscode.l10n.t("Constant surface speed is running without a programmed RPM limit. Set the limit with {0} before running in CSS.", item.limitWord));
 		case "spindleStopped":
-			return makeSafetyDiagnostic(item, item.kind, `Cutting move with the ${item.spindle} stopped.`);
+			return makeSafetyDiagnostic(item, item.kind, vscode.l10n.t("Cutting move with the {0} stopped.", item.spindle));
 	}
 }
 
@@ -585,7 +603,7 @@ function makeDuplicateAddressWarnings(line, lineNumber, options) {
 		for (const { first, word } of repeats) {
 			const diagnostic = new vscode.Diagnostic(
 				new vscode.Range(lineNumber, blockOffset + word.start, lineNumber, blockOffset + word.end),
-				`${word.letter} appears twice in this block (${first.letter}${first.raw} and ${word.letter}${word.raw}). KAIJU uses the last one; many controls stop with an alarm.`,
+				vscode.l10n.t("{0} appears twice in this block ({1}{2} and {3}{4}). KAIJU uses the last one; many controls stop with an alarm.", word.letter, first.letter, first.raw, word.letter, word.raw),
 				vscode.DiagnosticSeverity.Warning
 			);
 			diagnostic.source = DIAGNOSTIC_SOURCE;
@@ -605,7 +623,9 @@ function makeUnboundGCodeWarnings(line, lineNumber, options, mode, boundGCodes) 
 		if (boundGCodes.some(code => Math.abs(code - word.value) < 0.000000001)) continue;
 		const diagnostic = new vscode.Diagnostic(
 			new vscode.Range(lineNumber, word.start, lineNumber, word.end),
-			`G${word.raw} is not listed in the ${mode === "mill" ? "Mill" : "Lathe"} bindings for G-code profile "${options.gCodeDialect.label}".`,
+			mode === "mill"
+				? vscode.l10n.t("G{0} is not listed in the Mill bindings for G-code profile \"{1}\".", word.raw, options.gCodeDialect.label)
+				: vscode.l10n.t("G{0} is not listed in the Lathe bindings for G-code profile \"{1}\".", word.raw, options.gCodeDialect.label),
 			vscode.DiagnosticSeverity.Warning
 		);
 		diagnostic.source = DIAGNOSTIC_SOURCE;
@@ -623,7 +643,7 @@ function makeIllegalArcWarnings(lineNumber, arc) {
 	const range = arc.motionRange || { start: 0, end: 1 };
 	const diagnostic = new vscode.Diagnostic(
 		new vscode.Range(lineNumber, range.start, lineNumber, range.end),
-		`Illegal arc: ${arc.validation.message}`,
+		vscode.l10n.t("Illegal arc: {0}", arc.validation.message),
 		vscode.DiagnosticSeverity.Error
 	);
 	diagnostic.source = DIAGNOSTIC_SOURCE;
@@ -1058,7 +1078,7 @@ function makeUnbalancedDelimiterWarnings(line, lineNumber) {
 			openParentheses.push(index);
 		} else if (character === ")") {
 			if (!openParentheses.length) {
-				warnings.push(makeDelimiterWarning(lineNumber, index, "Closing parenthesis has no opening parenthesis on this line."));
+				warnings.push(makeDelimiterWarning(lineNumber, index, vscode.l10n.t("Closing parenthesis has no opening parenthesis on this line.")));
 			}
 			openParentheses.pop();
 		} else if (openParentheses.length) {
@@ -1070,17 +1090,17 @@ function makeUnbalancedDelimiterWarnings(line, lineNumber) {
 			openBrackets.push(index);
 		} else if (character === "]") {
 			if (!openBrackets.length) {
-				warnings.push(makeDelimiterWarning(lineNumber, index, "Closing bracket has no opening bracket on this line."));
+				warnings.push(makeDelimiterWarning(lineNumber, index, vscode.l10n.t("Closing bracket has no opening bracket on this line.")));
 			}
 			openBrackets.pop();
 		}
 	}
 
 	for (const index of openParentheses) {
-		warnings.push(makeDelimiterWarning(lineNumber, index, "Opening parenthesis is not closed on this line."));
+		warnings.push(makeDelimiterWarning(lineNumber, index, vscode.l10n.t("Opening parenthesis is not closed on this line.")));
 	}
 	for (const index of openBrackets) {
-		warnings.push(makeDelimiterWarning(lineNumber, index, "Opening bracket is not closed on this line."));
+		warnings.push(makeDelimiterWarning(lineNumber, index, vscode.l10n.t("Opening bracket is not closed on this line.")));
 	}
 
 	return warnings;
@@ -1104,7 +1124,7 @@ function makeMultipleCommentParenthesisWarning(lineNumber, character) {
 
 	const warning = new vscode.Diagnostic(
 		range,
-		"Two sets of comment brackets on one line may not be readable by some controls. KAIJU Reconstructor converts nested parentheses to square brackets.",
+		vscode.l10n.t("Two sets of comment brackets on one line may not be readable by some controls. KAIJU Reconstructor converts nested parentheses to square brackets."),
 		vscode.DiagnosticSeverity.Warning
 	);
 
@@ -1117,7 +1137,7 @@ function makeAddressInsideBracketWarning(lineNumber, start, end, address) {
 
 	const warning = new vscode.Diagnostic(
 		range,
-		`Address word "${address.toUpperCase()}" is inside a bracket expression. Put the address before the bracket, such as ${address.toUpperCase()}[...].`,
+		vscode.l10n.t("Address word \"{0}\" is inside a bracket expression. Put the address before the bracket, such as {1}[...].", address.toUpperCase(), address.toUpperCase()),
 		vscode.DiagnosticSeverity.Error
 	);
 
@@ -1130,7 +1150,7 @@ function makeDuplicateSequenceNumberWarning(lineNumber, start, end, sequenceNumb
 
 	const warning = new vscode.Diagnostic(
 		range,
-		`Duplicate sequence number "${sequenceNumber}". First used on line ${firstLineNumber + 1}.`,
+		vscode.l10n.t("Duplicate sequence number \"{0}\". First used on line {1}.", sequenceNumber, firstLineNumber + 1),
 		vscode.DiagnosticSeverity.Error
 	);
 
@@ -1143,7 +1163,7 @@ function makeOutOfOrderSequenceNumberWarning(lineNumber, start, end, sequenceNum
 
 	const warning = new vscode.Diagnostic(
 		range,
-		`Sequence number "${sequenceNumber}" is out of order. Previous sequence number is "${previousSequenceNumber}" on line ${previousLineNumber + 1}.`,
+		vscode.l10n.t("Sequence number \"{0}\" is out of order. Previous sequence number is \"{1}\" on line {2}.", sequenceNumber, previousSequenceNumber, previousLineNumber + 1),
 		vscode.DiagnosticSeverity.Error
 	);
 
@@ -1156,7 +1176,7 @@ function makeUnresolvedGotoTargetWarning(lineNumber, start, end, target) {
 
 	const warning = new vscode.Diagnostic(
 		range,
-		`GOTO target "${target}" has no matching N label.`,
+		vscode.l10n.t("GOTO target \"{0}\" has no matching N label.", target),
 		vscode.DiagnosticSeverity.Error
 	);
 
@@ -1169,7 +1189,7 @@ function makeUnmatchedLoopEndWarning(lineNumber, start, end, doNumber) {
 
 	const warning = new vscode.Diagnostic(
 		range,
-		`END${doNumber} has no matching WHILE DO${doNumber} before it.`,
+		vscode.l10n.t("END{0} has no matching WHILE DO{1} before it.", doNumber, doNumber),
 		vscode.DiagnosticSeverity.Error
 	);
 
@@ -1182,7 +1202,7 @@ function makeUnmatchedWhileWarning(lineNumber, start, end, doNumber) {
 
 	const warning = new vscode.Diagnostic(
 		range,
-		`WHILE DO${doNumber} has no matching END${doNumber}.`,
+		vscode.l10n.t("WHILE DO{0} has no matching END{1}.", doNumber, doNumber),
 		vscode.DiagnosticSeverity.Error
 	);
 
@@ -1196,7 +1216,7 @@ function makeNonAsciiWarning(lineNumber, start, end, character, codePoint) {
 
 	const warning = new vscode.Diagnostic(
 		range,
-		`Non-ASCII character "${character}" (${codePointText}) may not be readable by some lathe controls.`,
+		vscode.l10n.t("Non-ASCII character \"{0}\" ({1}) may not be readable by some lathe controls.", character, codePointText),
 		vscode.DiagnosticSeverity.Warning
 	);
 
@@ -1209,7 +1229,7 @@ function makeAdjacentOperatorWarning(lineNumber, start, end, firstOperator, seco
 
 	const warning = new vscode.Diagnostic(
 		range,
-		`Adjacent math operators "${firstOperator}${secondOperator}" may not be accepted by some lathe controls.`,
+		vscode.l10n.t("Adjacent math operators \"{0}{1}\" may not be accepted by some lathe controls.", firstOperator, secondOperator),
 		vscode.DiagnosticSeverity.Error
 	);
 
@@ -1222,7 +1242,7 @@ function makeMixedAliasModeWarning(occurrence) {
 
 	const warning = new vscode.Diagnostic(
 		range,
-		`Mixed KAIJU Alias mode: use either "${occurrence.alias}" aliases or "${occurrence.macro}" numeric macros consistently.`,
+		vscode.l10n.t("Mixed KAIJU Alias mode: use either \"{0}\" aliases or \"{1}\" numeric macros consistently.", occurrence.alias, occurrence.macro),
 		vscode.DiagnosticSeverity.Error
 	);
 
@@ -1235,7 +1255,7 @@ function makeUndefinedAliasWarning(occurrence) {
 
 	const warning = new vscode.Diagnostic(
 		range,
-		`Undefined KAIJU Alias "${occurrence.text}". Add a matching alias definition before the first G/M block or use a numeric macro.`,
+		vscode.l10n.t("Undefined KAIJU Alias \"{0}\". Add a matching alias definition before the first G/M block or use a numeric macro.", occurrence.text),
 		vscode.DiagnosticSeverity.Error
 	);
 
@@ -1248,7 +1268,7 @@ function makeMissingDecimalWarning(lineNumber, start, end, text) {
 
 	const warning = new vscode.Diagnostic(
 		range,
-		`Numeric value "${text}" is missing a decimal point.`,
+		vscode.l10n.t("Numeric value \"{0}\" is missing a decimal point.", text),
 		vscode.DiagnosticSeverity.Warning
 	);
 

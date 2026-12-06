@@ -1,0 +1,682 @@
+{
+	"note": "Hashes of every English text KAIJU.NC shows, from test/english-baseline/capture.js. Re-record only for a deliberate English wording change (see record.js).",
+	"recordedFrom": "eee70c2 English, re-recorded with Vision syntax colouring (markup only; no English words changed)",
+	"surfaces": {
+		"01-reconstructor.nc/chronoblade": {
+			"sha256": "ac961179791e2ee6052283c890c822f99288fd1ca6de2e45188ea38345e8103c",
+			"length": 30146
+		},
+		"01-reconstructor.nc/decomposition": {
+			"sha256": "8c24057aabe2cab126ca5c459efae86b868a6b69070c9f7e5937cc9d081a1b27",
+			"length": 774
+		},
+		"01-reconstructor.nc/decorations": {
+			"sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+			"length": 0
+		},
+		"01-reconstructor.nc/diagnostics": {
+			"sha256": "b7200fb52ce24e792db5b28c92709bf06994e7b1df35a6bcb43bd34c5d526496",
+			"length": 71
+		},
+		"01-reconstructor.nc/hovers": {
+			"sha256": "bbd1f47923b7f756efa0baf7d5f9a2a6f9c6d882fad78c3b432e8d95589b1391",
+			"length": 89317
+		},
+		"01-reconstructor.nc/nMap": {
+			"sha256": "09d765212d97f0cd933f5cb336a094db4357e76302dbebf1fdf39910193ee7b5",
+			"length": 91
+		},
+		"01-reconstructor.nc/orphanKiller": {
+			"sha256": "00170d46d4cc5e20eb5edf6f831462d57913e1e75b73ff2e64f6b74756296ff0",
+			"length": 7662
+		},
+		"01-reconstructor.nc/statusBar": {
+			"sha256": "c738c9882da054e2280a6cb22ba0389cc4fcc17983d3c79df0b281607daad62c",
+			"length": 383111
+		},
+		"01-reconstructor.nc/vision": {
+			"sha256": "31c98e651513cb681dd877dbad9ec4904d3eb91818bf9f540e6e39ccec211835",
+			"length": 274848
+		},
+		"01-reconstructor.nc/visionPlayback": {
+			"sha256": "8a3b88e0581c99894d5224972f55225967e4248916e22a889560e6266f5b9ec8",
+			"length": 294747
+		},
+		"02-diagnostics-and-orphan-killer.nc/chronoblade": {
+			"sha256": "a29ea8ab3666bbe9afb5f2b73c9e051402eaaaa523215109c8864d37e373fe12",
+			"length": 30543
+		},
+		"02-diagnostics-and-orphan-killer.nc/decomposition": {
+			"sha256": "dcfc645f983219d65f0f49516e11273a3c51904eb3b0a25b4b4a669a72d5d429",
+			"length": 934
+		},
+		"02-diagnostics-and-orphan-killer.nc/decorations": {
+			"sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+			"length": 0
+		},
+		"02-diagnostics-and-orphan-killer.nc/diagnostics": {
+			"sha256": "c68036d2b183928b3a585d266e77b0c62d7a99296c848f707771d8cc047c57fe",
+			"length": 663
+		},
+		"02-diagnostics-and-orphan-killer.nc/hovers": {
+			"sha256": "c5e865c956514a1fab6adf4910de5abe882f4e579b561a49a259551335a590e1",
+			"length": 45652
+		},
+		"02-diagnostics-and-orphan-killer.nc/nMap": {
+			"sha256": "2712f9c6fe37663cf8c2742991b086793a516a1c5e5d5c4560cf4b4a85433e42",
+			"length": 1327
+		},
+		"02-diagnostics-and-orphan-killer.nc/orphanKiller": {
+			"sha256": "b93b3b3dc72e4242908280d3d22749b2dc7f71e8e03aaa54c37479591a98ea9a",
+			"length": 8593
+		},
+		"02-diagnostics-and-orphan-killer.nc/statusBar": {
+			"sha256": "e19a4f0134780898518997e0a921e738f8197752c4459d21a3001ba6353e4ad6",
+			"length": 429309
+		},
+		"02-diagnostics-and-orphan-killer.nc/vision": {
+			"sha256": "b7d4e5684d11203b0302777ea3e8bf9dee550990e391b3688e592cdc67a27242",
+			"length": 275114
+		},
+		"02-diagnostics-and-orphan-killer.nc/visionPlayback": {
+			"sha256": "72ec08e6a25cef5da9abcc0b464a9f2d8811a1edfe539a4adf2bfab72820ee05",
+			"length": 297096
+		},
+		"03-syntax-gallery.nc/chronoblade": {
+			"sha256": "3d327218851919edde5efbf5215ef5e3a4e6a099413d9490a87d2000765d8900",
+			"length": 32660
+		},
+		"03-syntax-gallery.nc/decomposition": {
+			"sha256": "1981332b8c22249650079e4385954a5005e99672c2a0dc118e298677dd38866c",
+			"length": 1899
+		},
+		"03-syntax-gallery.nc/decorations": {
+			"sha256": "a5af0355437067cb789899fd3b0d920d29fdf5e404a453498841d926764cdcbe",
+			"length": 13
+		},
+		"03-syntax-gallery.nc/diagnostics": {
+			"sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+			"length": 0
+		},
+		"03-syntax-gallery.nc/hovers": {
+			"sha256": "a3778b54aa91804b1738d9ee53203b9a8a05d8d132caad335ad3f3f7e26c70d5",
+			"length": 166624
+		},
+		"03-syntax-gallery.nc/nMap": {
+			"sha256": "e7d4b501a73487cabe182b1aac294466be69e817af0b2de4a0ced79cb6d905d7",
+			"length": 2172
+		},
+		"03-syntax-gallery.nc/orphanKiller": {
+			"sha256": "be66cab9d8bd18fda2c3aa0e32e201a00d65c1c850d9b8fe80ee1f08b9d6e210",
+			"length": 9362
+		},
+		"03-syntax-gallery.nc/statusBar": {
+			"sha256": "bcacdd48d49b401803d1033e1899fc32658208ac5b48266216e3d8606e3bf867",
+			"length": 1241862
+		},
+		"03-syntax-gallery.nc/vision": {
+			"sha256": "5c1b8c1d425e58692726b385c7d0fec46e68325e8565f3ed516f03ffc76d4f95",
+			"length": 285425
+		},
+		"03-syntax-gallery.nc/visionPlayback": {
+			"sha256": "3072b30fd8950447bf4444cb4c752540c00820a608f042606a88a2b4c2c22e3b",
+			"length": 321521
+		},
+		"04-vision-and-chronoblade.nc/chronoblade": {
+			"sha256": "9d1e681d415eebe41e8a353e7d65a3a74ba8c30d58a10962f5f02587baeb98bb",
+			"length": 42631
+		},
+		"04-vision-and-chronoblade.nc/decomposition": {
+			"sha256": "90942d8f42b3ad49a8944fccb96e08e0713f59e897301301083c21c5d0f17eda",
+			"length": 1827
+		},
+		"04-vision-and-chronoblade.nc/decorations": {
+			"sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+			"length": 0
+		},
+		"04-vision-and-chronoblade.nc/diagnostics": {
+			"sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+			"length": 0
+		},
+		"04-vision-and-chronoblade.nc/hovers": {
+			"sha256": "2cae9e9325f14bd07f77bf419afffbed4f6383b328efbe0dd5d69014f6cf26cc",
+			"length": 220699
+		},
+		"04-vision-and-chronoblade.nc/nMap": {
+			"sha256": "ef233471c4a51298c6bc8236dfd4fb33c3288ab8540073d935b690432ededdac",
+			"length": 1176
+		},
+		"04-vision-and-chronoblade.nc/orphanKiller": {
+			"sha256": "00170d46d4cc5e20eb5edf6f831462d57913e1e75b73ff2e64f6b74756296ff0",
+			"length": 7662
+		},
+		"04-vision-and-chronoblade.nc/statusBar": {
+			"sha256": "ac8482b33060d6f7b5f485748781b6d8c424c345352022358073466b03973766",
+			"length": 1021728
+		},
+		"04-vision-and-chronoblade.nc/vision": {
+			"sha256": "6d7145656461407b713e9cf10468aa3884e66d25090f94d69ddbfef5e7596f56",
+			"length": 314394
+		},
+		"04-vision-and-chronoblade.nc/visionPlayback": {
+			"sha256": "a91908dc8ef68e90b9d6f13a7d2cdfdc5b5b680fe8dc827409fbe3f43f74a77a",
+			"length": 350718
+		},
+		"05-c-axis-and-polar.nc/chronoblade": {
+			"sha256": "40c55ddc69bff523d9ef29a4da057fd69638cebc18a24cdb8b5cbb4fa2f8e16d",
+			"length": 38437
+		},
+		"05-c-axis-and-polar.nc/decomposition": {
+			"sha256": "5e3854473ff1ae066e6e2d2d854d9954fba294f4fb164d3787b83798e3deea90",
+			"length": 926
+		},
+		"05-c-axis-and-polar.nc/decorations": {
+			"sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+			"length": 0
+		},
+		"05-c-axis-and-polar.nc/diagnostics": {
+			"sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+			"length": 0
+		},
+		"05-c-axis-and-polar.nc/hovers": {
+			"sha256": "5634b78c7cf0101666e923bd43841213c43cbc6c1112f2fb852b7e00f6aa63e0",
+			"length": 143778
+		},
+		"05-c-axis-and-polar.nc/nMap": {
+			"sha256": "6c81bf6393b9049dc4fc35b164fc2c3db2b19e15bd54041b9ec64b281cb90da2",
+			"length": 1843
+		},
+		"05-c-axis-and-polar.nc/orphanKiller": {
+			"sha256": "00170d46d4cc5e20eb5edf6f831462d57913e1e75b73ff2e64f6b74756296ff0",
+			"length": 7662
+		},
+		"05-c-axis-and-polar.nc/statusBar": {
+			"sha256": "a41fbb981cc5db7f19d4b59b1c197fd46ad2821e29c2e8237a9ce72f38b6a187",
+			"length": 729532
+		},
+		"05-c-axis-and-polar.nc/vision": {
+			"sha256": "89060b9cef6a7acb0692ed2bfe33a286d90909602cd7ebb89487799cf4b6d6f2",
+			"length": 371052
+		},
+		"05-c-axis-and-polar.nc/visionPlayback": {
+			"sha256": "1a23e9a1f70d084a685ba77a792fcc719b9b8b56d418b04881a08610ebb3fc68",
+			"length": 399237
+		},
+		"06-macros-sense-hunter-and-alias.nc/chronoblade": {
+			"sha256": "79acb132a3ef9a97463775d1f499b06b33780ae48aed3fda8b7bcd46fe45ba7c",
+			"length": 34075
+		},
+		"06-macros-sense-hunter-and-alias.nc/decomposition": {
+			"sha256": "d7d9eb1a071bfb3074716bd2002ed503be3d438993217ebf4d37cb1a79ac0ff0",
+			"length": 3265
+		},
+		"06-macros-sense-hunter-and-alias.nc/decorations": {
+			"sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+			"length": 0
+		},
+		"06-macros-sense-hunter-and-alias.nc/diagnostics": {
+			"sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+			"length": 0
+		},
+		"06-macros-sense-hunter-and-alias.nc/hovers": {
+			"sha256": "e394469a01a7582eeceabd57d280c4d06df5654030a8ace8e44796625c244640",
+			"length": 245991
+		},
+		"06-macros-sense-hunter-and-alias.nc/nMap": {
+			"sha256": "28f491dfd8303b552042a5f13002718e3d6a129d1fb8c1f903996ac5ae0f5c4f",
+			"length": 1134
+		},
+		"06-macros-sense-hunter-and-alias.nc/orphanKiller": {
+			"sha256": "00170d46d4cc5e20eb5edf6f831462d57913e1e75b73ff2e64f6b74756296ff0",
+			"length": 7662
+		},
+		"06-macros-sense-hunter-and-alias.nc/statusBar": {
+			"sha256": "b008d40c0a9eef994ea610f93e7b21afe390985c2d32352061cd496548436ae3",
+			"length": 1009768
+		},
+		"06-macros-sense-hunter-and-alias.nc/vision": {
+			"sha256": "f438b104eabfc35cd15f5f543788188582a75f2800cc840b176e8fe904da327e",
+			"length": 282774
+		},
+		"06-macros-sense-hunter-and-alias.nc/visionPlayback": {
+			"sha256": "9ebfc49dcf4b2521a4abdfadd6b0bb849326c592b5afde83baa20302145636ee",
+			"length": 433714
+		},
+		"07-showcase.nc/chronoblade": {
+			"sha256": "f5e08447d597bec31a9f669c55d2b2a7d00a407b7ec89cb85734af9ac1a33122",
+			"length": 50665
+		},
+		"07-showcase.nc/decomposition": {
+			"sha256": "d916a39e9156264d98887ca9ecad7867b448af4f8e14eb370e7902831fac5dbe",
+			"length": 3414
+		},
+		"07-showcase.nc/decorations": {
+			"sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+			"length": 0
+		},
+		"07-showcase.nc/diagnostics": {
+			"sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+			"length": 0
+		},
+		"07-showcase.nc/hovers": {
+			"sha256": "24f6041d5cc80eb30eb0ea50f670671bb3fa5e40820352c4bc111cfff01bff94",
+			"length": 373172
+		},
+		"07-showcase.nc/nMap": {
+			"sha256": "6230702b490c74bec49b26c707c2581092101f6a225b231de3a1c74bf32c1534",
+			"length": 1552
+		},
+		"07-showcase.nc/orphanKiller": {
+			"sha256": "00170d46d4cc5e20eb5edf6f831462d57913e1e75b73ff2e64f6b74756296ff0",
+			"length": 7662
+		},
+		"07-showcase.nc/statusBar": {
+			"sha256": "f29ac8fd5475ac32698f064e113538306cf8cedba5548bcfa8b848037462d5d4",
+			"length": 1622661
+		},
+		"07-showcase.nc/vision": {
+			"sha256": "c49115b01e03f4834ec5dc3e5df0137be128bb9f5839b0b11c29e3d6ae3cf677",
+			"length": 325125
+		},
+		"07-showcase.nc/visionPlayback": {
+			"sha256": "bc7d259a6409aae4f76130c3cee3a39f5854728cb929d021d415dfb71e203362",
+			"length": 379448
+		},
+		"08-safety-alerts.nc/chronoblade": {
+			"sha256": "1592a70bc5822dd181dd09c3cbc7dfcef5dc948031eb07b42b2ee0b9a0d2a8a4",
+			"length": 32937
+		},
+		"08-safety-alerts.nc/decomposition": {
+			"sha256": "df70f3e2360aa9acbc96843bb481cbf4f5925a24bf20c12b3865d863c2f6ce9a",
+			"length": 613
+		},
+		"08-safety-alerts.nc/decorations": {
+			"sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+			"length": 0
+		},
+		"08-safety-alerts.nc/diagnostics": {
+			"sha256": "8340e75491ebea3e5a9a2a59a8af04294d56a70d2d60aca325d748dce82666dc",
+			"length": 739
+		},
+		"08-safety-alerts.nc/hovers": {
+			"sha256": "568ac83862d67a4c72d52781555bc312867951ae120abb76a2ff406e69d70cd5",
+			"length": 99867
+		},
+		"08-safety-alerts.nc/nMap": {
+			"sha256": "09d765212d97f0cd933f5cb336a094db4357e76302dbebf1fdf39910193ee7b5",
+			"length": 91
+		},
+		"08-safety-alerts.nc/orphanKiller": {
+			"sha256": "00170d46d4cc5e20eb5edf6f831462d57913e1e75b73ff2e64f6b74756296ff0",
+			"length": 7662
+		},
+		"08-safety-alerts.nc/statusBar": {
+			"sha256": "873cb3f0129aace31e0431df886e83e86a6bc88f8d973515bd5750bbe35c780c",
+			"length": 1000941
+		},
+		"08-safety-alerts.nc/vision": {
+			"sha256": "0321fa495705e206fc50698eeb32c86d22fbee69fdc85bd0ff12b2c1ed8cae52",
+			"length": 281467
+		},
+		"08-safety-alerts.nc/visionPlayback": {
+			"sha256": "fd66e947d7bd08603f6e5737bc17f0ec40f9c3c424b539ab635119ac2f63c8bb",
+			"length": 308424
+		},
+		"chronoblade/unavailable": {
+			"sha256": "9492f4d1fbbb76753d2a53afe761f85e5609ba4d232f679948941f78cfa93ace",
+			"length": 1072
+		},
+		"codex/alerts.md": {
+			"sha256": "e6940cc97f012f32db3452add928b5a1c3d71aa07f7cfa6bccd326bfb27239ce",
+			"length": 13308
+		},
+		"codex/alias.md": {
+			"sha256": "1e38b559a1883687bc0244bfc2eb79653d2af55c2430f5d920eab54a18cd53d0",
+			"length": 4975
+		},
+		"codex/canned-cycles/lathe/fanuc/faceGroovingTwoBlock.md": {
+			"sha256": "b14723cf28d592508df225df28e594754bcdcc0c46b846dc33c39ab141a47857",
+			"length": 2204
+		},
+		"codex/canned-cycles/lathe/fanuc/facingTwoBlock.md": {
+			"sha256": "7c57dbfd450e22e035e5ea0172b38aab328604db197bb84eff7e3241c213a666",
+			"length": 2198
+		},
+		"codex/canned-cycles/lathe/fanuc/finishing.md": {
+			"sha256": "db3094dd14efbff2054f5a04ff584dfcf2c43f0251bf8807c19dcc4c87e30514",
+			"length": 2233
+		},
+		"codex/canned-cycles/lathe/fanuc/groovingTwoBlock.md": {
+			"sha256": "509e7e2620cc047ffc6e702553296da921271e565ac112ab84fff120003ab8de",
+			"length": 2156
+		},
+		"codex/canned-cycles/lathe/fanuc/patternTwoBlock.md": {
+			"sha256": "47b603b23ab234727a105488444cb9038797e30b728d9cc024cd33aa1208f827",
+			"length": 2295
+		},
+		"codex/canned-cycles/lathe/fanuc/roughingTwoBlock.md": {
+			"sha256": "c9bbceea80796977fbe3a7e07bf1ec018c297defbba9fff083c741ec0653f8a4",
+			"length": 2315
+		},
+		"codex/canned-cycles/lathe/fanuc/threadingTwoBlock.md": {
+			"sha256": "cb220bf5e7f225b2cfc87eed9be5967d3dc7dd7324aaa462d0e88fdc5890e816",
+			"length": 2346
+		},
+		"codex/canned-cycles/mill/fanuc/backBoring.md": {
+			"sha256": "6230edb0f49d4c0d06a4808be4948ed89c8776c7421f0984b926618937edcdea",
+			"length": 2100
+		},
+		"codex/canned-cycles/mill/fanuc/drilling.md": {
+			"sha256": "89643b71d7d199eafe88109e989ccbf8dcc27360fe1eeecd0e5bd655864d5392",
+			"length": 2248
+		},
+		"codex/canned-cycles/mill/fanuc/dwellBoring.md": {
+			"sha256": "7e6183ce6f9be12a3efaa798914fb9d2079635d19b955afb444f9835354ad305",
+			"length": 2238
+		},
+		"codex/canned-cycles/mill/fanuc/feedBoring.md": {
+			"sha256": "835f7f30fd76d12f116fb926302fe194dc4f5ef21a18cf516f1a239b02504354",
+			"length": 2141
+		},
+		"codex/canned-cycles/mill/fanuc/fineBoring.md": {
+			"sha256": "743925523abee9f8f76a6ba8b0ba7aeb07557b5c99a442d171fbe6bd4971df13",
+			"length": 2382
+		},
+		"codex/canned-cycles/mill/fanuc/highSpeedPeck.md": {
+			"sha256": "c884335b3ec166cc88a7c3cb9a34251c022372633cb6a18b8488b9ea5ab34633",
+			"length": 2505
+		},
+		"codex/canned-cycles/mill/fanuc/leftTapping.md": {
+			"sha256": "57ad1358035769fca0a79e51fb4b92d936d5b834f07c87502caa9bcd2e5eb555",
+			"length": 2322
+		},
+		"codex/canned-cycles/mill/fanuc/manualBoring.md": {
+			"sha256": "7746ae2e919a6513c4fc411acec2c63cabd555fb54c5a2d9bcdfd7a8c84fbf04",
+			"length": 2057
+		},
+		"codex/canned-cycles/mill/fanuc/peckDrilling.md": {
+			"sha256": "084c2aeb157b69ff011b9044dd4f66f73198b20c899e8d76d8198b881350fab1",
+			"length": 2595
+		},
+		"codex/canned-cycles/mill/fanuc/spotDrilling.md": {
+			"sha256": "9ae27b85e137129d1bc5ebe7829c9bfeec5ac12e590c5be276a021fb6b5a93fb",
+			"length": 2328
+		},
+		"codex/canned-cycles/mill/fanuc/stopBoring.md": {
+			"sha256": "1644d86fed97ea6295ff029935c95fb153da1e1306747013a9419f85d777ade4",
+			"length": 2234
+		},
+		"codex/canned-cycles/mill/fanuc/tapping.md": {
+			"sha256": "b05be7a3aecd7723717c962a062d01c2a94079fdbc22470d6edbba3e8cb19e1b",
+			"length": 2471
+		},
+		"codex/canned-cycles/README.md": {
+			"sha256": "f8b9d9f60eb2cec850cfd6fb7b1b92a60b330baf735cff51eff143503d57b8b3",
+			"length": 2736
+		},
+		"codex/chronoblade.md": {
+			"sha256": "3951cdc76cb60852b9ae82312b807bdcc5c51e096e9ff2ed9d12cb375cd3e10d",
+			"length": 6785
+		},
+		"codex/coil.md": {
+			"sha256": "c2646c572f138a67e66483b472e679cb30df47d1eca5ca3ab47fc8d4a93138b2",
+			"length": 5271
+		},
+		"codex/conditionals.md": {
+			"sha256": "64e01ff0dc437ee897d1fc140b1ff540984d7c5bbdad1c64ab00c51d39a29c2f",
+			"length": 5065
+		},
+		"codex/decomposition.md": {
+			"sha256": "dc5ab34b446388946c96ed5c60f6d9134e75986f39de77739979ddf012745807",
+			"length": 8253
+		},
+		"codex/machine-mode.md": {
+			"sha256": "47ff78665065eaf08cf220d3d7c0bdcb123caadf251d7ea810fe4e10b2559034",
+			"length": 18500
+		},
+		"codex/macro-hunter.md": {
+			"sha256": "ee9971bea9ba17bca5160d19ab97cc4122b7c5131e895b0f15b2b1bbfa2834ed",
+			"length": 5296
+		},
+		"codex/mill-turn.md": {
+			"sha256": "9f07bb86210c8f26f11c8eb30e6d072d2007f048ff2ee89b87c1d39e8add5ab9",
+			"length": 3209
+		},
+		"codex/n-map.md": {
+			"sha256": "1d360e4553f410806717e78f90a43974f9c85bf0da6b4de7eed94a3e5fe4d625",
+			"length": 2389
+		},
+		"codex/orphan-killer.md": {
+			"sha256": "5621253eebd9f0a23a6549db6a5c3bfe4cf8604af5e1acf4ccf9fe7659f849dc",
+			"length": 6536
+		},
+		"codex/quick-toggles.md": {
+			"sha256": "4415bb0d368311525e3b6304151baa1d5b1cbf015e5bd02641ce3b512993fc66",
+			"length": 2302
+		},
+		"codex/rangefinder.md": {
+			"sha256": "3c9123de8277315b54e935d1b9d7c95af4a3d419669202bbf24e913011a8633f",
+			"length": 3129
+		},
+		"codex/README.md": {
+			"sha256": "9282c601ab40bfaa0149caeff206383f986169271660e2e4a07abca360d7c3cd",
+			"length": 3232
+		},
+		"codex/reconstructor.md": {
+			"sha256": "f04fef10ae0d5195f336d410acc928122bc8b5054f3227a3e723599085514d0d",
+			"length": 4876
+		},
+		"codex/safety.md": {
+			"sha256": "1ac0544dcd2184f3d0818d962216a4e8bbadfd8bb4e573a0cf568f9ae9989102",
+			"length": 4893
+		},
+		"codex/sense.md": {
+			"sha256": "27e3dfb06779b6e74ce9289f95359843a0f41719b3ad106a3a461d9626c97f35",
+			"length": 11345
+		},
+		"codex/subprograms.md": {
+			"sha256": "9124977b8350072ee9a38f52d34cdf0139ae54b1d64e356d09834a652bd08ae7",
+			"length": 13628
+		},
+		"codex/syntax.md": {
+			"sha256": "ded2d7f8829637e6e65323b8d951dcd5ae65436fcb1ebb5a7f0873bfacd3eab9",
+			"length": 5011
+		},
+		"codex/vision.md": {
+			"sha256": "a965bf4f87127bd48f56cba019cd7488174b18fc305d74bd7f1c46caed0a2ade",
+			"length": 17313
+		},
+		"coil/page": {
+			"sha256": "cfc7c890e9a806e8439b8594509f9fb40565f4a8a96f126bbb2c7a0aa8a6d4de",
+			"length": 33219
+		},
+		"command/kaijuNC.aliasMacros": {
+			"sha256": "30389eaf79a55dbe4eb08598067a865a55099084327657e52c7093230858a5b4",
+			"length": 51
+		},
+		"command/kaijuNC.chronoblade": {
+			"sha256": "40fe1c452c3f0b6ac6389b5df7de7a881fc071145e18ba8bc07c1479c03fcb02",
+			"length": 52337
+		},
+		"command/kaijuNC.codex": {
+			"sha256": "d751ed1e4f31a6333d878ad6d7a40d00f71c43c587d1ddadb7c28d3923399deb",
+			"length": 45
+		},
+		"command/kaijuNC.coil": {
+			"sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+			"length": 0
+		},
+		"command/kaijuNC.decompose": {
+			"sha256": "662759dd3d2c827ee6f7fd3f8f28df17a11002c47396fc589316eac97a89029b",
+			"length": 19
+		},
+		"command/kaijuNC.fileSettings": {
+			"sha256": "27d706b1e51379e785b12d4cb4aa56ef7b323c5b1450b91989fee9b0e5b0b1b5",
+			"length": 303743
+		},
+		"command/kaijuNC.formatDocument": {
+			"sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+			"length": 0
+		},
+		"command/kaijuNC.gCodeDialect.dmgMori": {
+			"sha256": "369e3c46f801838fdd57435f03a0134b6c9b40b670cbaaa6470324e61fd7af1d",
+			"length": 68
+		},
+		"command/kaijuNC.gCodeDialect.fanucIso": {
+			"sha256": "e22468add617488637215b6340105ae90d6dcf0446e5636000d988e4f58510b6",
+			"length": 71
+		},
+		"command/kaijuNC.gCodeDialect.manage": {
+			"sha256": "e968f2a5e56782d7a9b7fa14820385719dfbd275d92d8bf216668dfe64f14135",
+			"length": 104414
+		},
+		"command/kaijuNC.machine.addFromPreset": {
+			"sha256": "baf21240d28c5feddcc4598cfd324bf2b61998bee7b838016e57f0bda3197eb2",
+			"length": 6019
+		},
+		"command/kaijuNC.machine.copy": {
+			"sha256": "8e6187f0ff40452b363eeb7d2985d9484a25fdd6d381d968c533741fc1d84e39",
+			"length": 84
+		},
+		"command/kaijuNC.machine.export": {
+			"sha256": "8e6187f0ff40452b363eeb7d2985d9484a25fdd6d381d968c533741fc1d84e39",
+			"length": 84
+		},
+		"command/kaijuNC.machine.import": {
+			"sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+			"length": 0
+		},
+		"command/kaijuNC.machine.paste": {
+			"sha256": "c27788512d20de3c7ef981a35c2b2ca1d86b782482ce21dddf5e4aa52ffb7a6c",
+			"length": 69
+		},
+		"command/kaijuNC.machine.select": {
+			"sha256": "28b944a70062a777226e4fd5c79a0caaf9505ec6f053349080109b792b4589b7",
+			"length": 936
+		},
+		"command/kaijuNC.machineMode.latheDiameter": {
+			"sha256": "2534cc73d3010d9418c89df7238688547a55baa3ad19474279d3c539d00c5111",
+			"length": 74
+		},
+		"command/kaijuNC.machineMode.latheRadius": {
+			"sha256": "6a9d469fc42beace625219c8ad164a9dc79fd848a305f13e2608a111ec2855ff",
+			"length": 72
+		},
+		"command/kaijuNC.machineMode.mill": {
+			"sha256": "17fb30e66b2123905b131773483c1fe9a1b2c5b38b4e8e7829251ddb47733637",
+			"length": 62
+		},
+		"command/kaijuNC.machineProfiles.manage": {
+			"sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+			"length": 0
+		},
+		"command/kaijuNC.macroHistory": {
+			"sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+			"length": 0
+		},
+		"command/kaijuNC.nMap": {
+			"sha256": "02741c7e545a132e9d1541025101475c6f604dae6477ff1416657e1260e7dc1a",
+			"length": 15013
+		},
+		"command/kaijuNC.orphanKiller": {
+			"sha256": "b4e24def3780b8f51b2010f1a5c721f477ff288ff0c00ced883d96f28cf65f3c",
+			"length": 7695
+		},
+		"command/kaijuNC.quickToggle.blockDeleteOff": {
+			"sha256": "13063ad5a53074c1cb144529da78c1f179fc714f5dcb2ae8db4dd7742f18476d",
+			"length": 31
+		},
+		"command/kaijuNC.quickToggle.blockDeleteOn": {
+			"sha256": "66526abe90daef4f49a87d0f35c0cbda294e33827cd2832cd8dc869de37d8bed",
+			"length": 32
+		},
+		"command/kaijuNC.quickToggle.orphanAlertsOff": {
+			"sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+			"length": 0
+		},
+		"command/kaijuNC.quickToggle.orphanAlertsOn": {
+			"sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+			"length": 0
+		},
+		"command/kaijuNC.quickToggle.safetyOff": {
+			"sha256": "593bbd2ab10e891551aefc176bdf0d57e918adfd5a67acc6c07b332af6a287f5",
+			"length": 33
+		},
+		"command/kaijuNC.quickToggle.safetyOn": {
+			"sha256": "4e68a5dc489cdbe857080452983cef9bec4deafbca586c43fe0b90e2d04a9047",
+			"length": 32
+		},
+		"command/kaijuNC.quickToggle.sequenceNumberOrderOff": {
+			"sha256": "b849425158eef1e1825f2393052634781f1c3302bd7ddd473b57de626af9af16",
+			"length": 41
+		},
+		"command/kaijuNC.quickToggle.sequenceNumberOrderOn": {
+			"sha256": "63b518e046d25201aa8f3424014567882067c5e8d41f0222a17d718e8fe7d277",
+			"length": 40
+		},
+		"command/kaijuNC.quickToggle.unboundGCodesOff": {
+			"sha256": "89c2493067b3a9ec06cbada0b6296bf5df2445324e88312fccdff4807ea164f4",
+			"length": 40
+		},
+		"command/kaijuNC.quickToggle.unboundGCodesOn": {
+			"sha256": "dd15622a0c47580e5a387bdfa97c42f862494e99037fa06ac5b2db1c1e44451e",
+			"length": 41
+		},
+		"command/kaijuNC.rangefinder": {
+			"sha256": "eec6e95eab40cd219103cf083b8626fef34cb50dc25d0e84ed05a87ac29a7209",
+			"length": 521
+		},
+		"command/kaijuNC.sense.openMacroHunter": {
+			"sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+			"length": 0
+		},
+		"command/kaijuNC.sense.selectOccurrence": {
+			"sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+			"length": 0
+		},
+		"command/kaijuNC.settings": {
+			"sha256": "ef9f093f25ce89205b6583cc15e002b24808c9b9d277113d6c99879b69437049",
+			"length": 69668
+		},
+		"command/kaijuNC.vision": {
+			"sha256": "c346d52c446d6f52e838e3bd6195dc469ef73177197d7d7c1e911ef48e878eab",
+			"length": 328891
+		},
+		"fileSettings/page": {
+			"sha256": "93cb2c3fc26af5f357b2160ec6b9f374f69c56878eb0d6a8ebf42c63d7d21af9",
+			"length": 4856
+		},
+		"machineProfiles/page": {
+			"sha256": "cdf82d20356a50b062c3be6bc82f848d1a6025e1d5299898718c1a7ae25ff2ec",
+			"length": 104284
+		},
+		"macroHistory/page": {
+			"sha256": "f7021322440ecf99a714849b9aa438ed01cea616ba6fcbe71057ce327137229f",
+			"length": 10959
+		},
+		"manifest": {
+			"sha256": "a3e7ed09bff39fdaada173fce126202c533bb04ff92669cd2b6fa13d1167c40a",
+			"length": 59118
+		},
+		"nMap/page": {
+			"sha256": "54efc5c579c5b7f89b8705dd6ea3ebaeca704df115b05e31d0836d92ba8e5451",
+			"length": 14993
+		},
+		"settings/page": {
+			"sha256": "1bbed51bd45f0093476764948e7c018e69796d258a7231e9760ff0c0e4284558",
+			"length": 69645
+		},
+		"view/kaijuNC.coil": {
+			"sha256": "ad5c40d6521c44fbd2899607d027038334b0ef4cbe02dcc02f314c42f8671544",
+			"length": 57476
+		},
+		"view/kaijuNC.macroHistory": {
+			"sha256": "793f5b6b3c082fd46ca6376004b4c4ec643fcd4a67aa6328c3fde15ef11815b4",
+			"length": 39687
+		},
+		"vision/unavailable": {
+			"sha256": "9e60c9d6084da945b96ef6ca2adfbde855e4d34aaba2e1c8ff33507c353934c4",
+			"length": 1074
+		}
+	}
+}

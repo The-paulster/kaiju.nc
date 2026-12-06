@@ -1,9 +1,31 @@
+const vscode = require("vscode");
+const { localizeWebviewHtml } = require("../MetaWebviewLocalization");
 // Role: the N map's page: lays out the blocks and arrows of a map built by
 // model.js. It calculates positions only; every count comes with the map.
 const { makeWebviewNonce } = require("../MetaWebviewSecurity");
 
+const WEBVIEW_STRINGS = Object.freeze([
+	"KAIJU N Map",
+	"N Map",
+	"jump forward",
+	"loop back",
+	"not taken",
+	"Only what ran",
+	"This program has been closed. Open it and run KAIJU N Map again.",
+	"Waiting for Trace: nothing is counted yet.",
+	"always",
+	"skipped, not found",
+	"not reached or taken",
+	"not run",
+	"not reached",
+	"never ran",
+	"Alarm",
+	"Program end",
+	"There are no N codes to map in this program.",
+]);
+
 function renderNMapHtml(nonce = makeWebviewNonce()) {
-	return `<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-${nonce}';"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>KAIJU N Map</title><style>
+	const html = `<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-${nonce}';"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>KAIJU N Map</title><style>
 	body { margin: 0; padding: 0; color: var(--vscode-foreground); background: var(--vscode-editor-background); font: 13px var(--vscode-font-family); --forward: var(--vscode-charts-blue, #3794ff); --back: var(--vscode-charts-orange, #d18616); --plain: var(--vscode-descriptionForeground, #999); }
 	header { position: sticky; top: 0; z-index: 2; background: var(--vscode-editor-background); border-bottom: 1px solid var(--vscode-panel-border); padding: 8px 14px; }
 	.bar { display: flex; gap: 6px 16px; align-items: center; flex-wrap: wrap; } .bar b { font-size: 14px; } .key { display: inline-flex; gap: 6px; align-items: center; color: var(--vscode-descriptionForeground); } .key i { width: 22px; border-top: 2px solid; }
@@ -164,6 +186,7 @@ function renderNMapHtml(nonce = makeWebviewNonce()) {
 		for (const node of mapElement.querySelectorAll(".block")) { const here = Boolean(block) && node.dataset.id === String(block.id); node.classList.toggle("here", here); if (here && scroll) node.scrollIntoView({ block: "nearest" }); }
 	}
 	</script></body></html>`;
+	return localizeWebviewHtml(html, WEBVIEW_STRINGS, vscode.l10n.bundle);
 }
 
 module.exports = { renderNMapHtml };

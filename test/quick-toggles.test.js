@@ -1,8 +1,8 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { vscode, makeDocument, configurationValues } = require("./helpers");
+const { vscode, makeDocument, configurationValues, localizedManifest } = require("./helpers");
 const { registerKaijuQuickToggles } = require("../src/kaijuQuickToggles");
-const manifest = require("../package.json");
+const manifest = localizedManifest();
 
 test("unbound G-code quick toggle updates setting, context and reacts to configuration changes", async () => {
 	const commands = new Map();

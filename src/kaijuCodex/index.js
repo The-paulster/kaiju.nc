@@ -42,7 +42,7 @@ function registerKaijuCodex(context) {
 			await vscode.workspace.openTextDocument(documentUri);
 			await vscode.commands.executeCommand("markdown.showPreviewToSide", documentUri);
 		} catch (error) {
-			vscode.window.showErrorMessage(`KAIJU Codex could not open ${fileName}.`);
+			vscode.window.showErrorMessage(vscode.l10n.t("KAIJU Codex could not open {0}.", fileName));
 		}
 	}));
 }

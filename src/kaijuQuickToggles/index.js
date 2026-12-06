@@ -10,7 +10,9 @@ const TOGGLES = {
 		key: "safety.enabled",
 		defaultValue: true,
 		contextKey: "kaijuNC.quickToggle.safetyEnabled",
-		label: "Safety Alerts"
+		message: enabled => enabled
+			? vscode.l10n.t("Safety Alerts: On.")
+			: vscode.l10n.t("Safety Alerts: Off.")
 	},
 	blockDelete: {
 		commands: [
@@ -21,7 +23,9 @@ const TOGGLES = {
 		key: "blockDelete",
 		defaultValue: false,
 		contextKey: "kaijuNC.quickToggle.blockDeleteEnabled",
-		label: "Block Delete"
+		message: enabled => enabled
+			? vscode.l10n.t("Block Delete: On.")
+			: vscode.l10n.t("Block Delete: Off.")
 	},
 	unboundGCodes: {
 		commands: [
@@ -32,7 +36,9 @@ const TOGGLES = {
 		key: "unboundGCodes.enabled",
 		defaultValue: false,
 		contextKey: "kaijuNC.quickToggle.unboundGCodesEnabled",
-		label: "Unbound G-code Alerts"
+		message: enabled => enabled
+			? vscode.l10n.t("Unbound G-code Alerts: On.")
+			: vscode.l10n.t("Unbound G-code Alerts: Off.")
 	},
 	sequenceNumberOrder: {
 		commands: [
@@ -43,7 +49,9 @@ const TOGGLES = {
 		key: "sequenceNumberOrder.enabled",
 		defaultValue: true,
 		contextKey: "kaijuNC.quickToggle.sequenceNumberOrderEnabled",
-		label: "Out-of-Order N Alerts"
+		message: enabled => enabled
+			? vscode.l10n.t("Out-of-Order N Alerts: On.")
+			: vscode.l10n.t("Out-of-Order N Alerts: Off.")
 	}
 };
 
@@ -88,7 +96,7 @@ async function toggleSetting(toggle) {
 
 	await config.update(toggle.key, !current, target);
 	await vscode.commands.executeCommand("setContext", toggle.contextKey, !current);
-	vscode.window.showInformationMessage(`${toggle.label}: ${!current ? "On" : "Off"}.`);
+	vscode.window.showInformationMessage(toggle.message(!current));
 }
 
 function updateQuickToggleContexts() {

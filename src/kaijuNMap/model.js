@@ -1,6 +1,7 @@
 // Role: turn a program's sections and its Trace into the N map's blocks, rows
 // and arrows. Sections belong to ../MetaProgramSections.js and every run and
 // jump count to ../MetaExecutionTrace.js; nothing is executed here.
+const vscode = require("vscode");
 const { getLineOccurrence, getAssumedMacros } = require("../MetaExecutionTrace");
 const { getProgramSections } = require("../MetaProgramSections");
 const { TOOL_COLORS } = require("../MetaToolModel");
@@ -49,7 +50,7 @@ function makeBlocks(sections, toolGroups, flow) {
 	const blocks = sections.map(section => ({ id: section.lineNumber, line: section.lineNumber, endLine: section.endLine, name: section.text, comment: section.comment, rows: [] }));
 	const first = sections.length ? sections[0].lineNumber : 0;
 	const hasCodeBefore = flow.codeLines.slice(0, first).some(line => line.replace(/^\s*(?:%|O\d+)\s*;?\s*$/i, "").trim());
-	if (hasCodeBefore) blocks.unshift({ id: 0, line: 0, endLine: first - 1, name: "Start", comment: "", rows: [] });
+	if (hasCodeBefore) blocks.unshift({ id: 0, line: 0, endLine: first - 1, name: vscode.l10n.t("Start"), comment: "", rows: [] });
 	for (const block of blocks) {
 		const calls = toolGroups.filter(group => group.lineNumber >= block.line && group.lineNumber <= block.endLine);
 		const active = calls[0] || toolGroups.findLast(group => group.startLine <= block.line && group.endLine >= block.line);
@@ -179,7 +180,7 @@ function markOpenCounts(blocks, jumps, stopLines) {
 
 function getStopMessage(trace) {
 	const problem = trace.problems.findLast(item => item.lineNumber === trace.stopLine) || trace.problems[trace.problems.length - 1];
-	return problem ? problem.message : "Trace stopped here.";
+	return problem ? problem.message : vscode.l10n.t("Trace stopped here.");
 }
 
 function formatCondition(condition) {

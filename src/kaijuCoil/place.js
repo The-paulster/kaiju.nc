@@ -1,5 +1,6 @@
 // Role: what stands in the way where Coil's code would go, and what the lines after it
 // would do differently. The shared engine runs them both ways; nothing is worked out here.
+const vscode = require("vscode");
 const { maskCodeLine, parseWords } = require("../MetaMotionEngine");
 const { PLANES } = require("./code");
 const { runLines } = require("./reader");
@@ -66,21 +67,21 @@ function getFollowingNotes(following, before, after) {
 	for (const [index, { lineNumber }] of following.lines.entries()) {
 		if (!was.has(index) || !now.has(index)) continue;
 		const [old, next] = [last(was.get(index)), last(now.get(index))];
-		const name = `line ${lineNumber + 1}`;
+		const number = lineNumber + 1;
 		if (old.motionCode !== next.motionCode) {
-			put("error", "motion", `L${name.slice(1)} has no G code of its own, so it would become a G${next.motionCode}. Give it one first.`);
+			put("error", "motion", vscode.l10n.t("Line {0} has no G code of its own, so it would become a G{1}. Give it one first.", number, next.motionCode));
 			break;
 		}
 		const isNew = text => /arc/i.test(text) && !old.warnings.includes(text);
 		if (next.motionCode > 1 && next.warnings.some(isNew)) {
-			put("warning", "arc", `The arc on ${name} starts where this ends, and no longer fits.`);
+			put("warning", "arc", vscode.l10n.t("The arc on line {0} starts where this ends, and no longer fits.", number));
 			continue;
 		}
 		const axes = ["x", "y", "z"];
-		if (axes.some(axis => Math.abs(old.end[axis] - old.start[axis]) > 1e-6 && Math.abs(old.end[axis] - next.end[axis]) > 1e-3)) put("warning", "shift", `From ${name} on, the program would be somewhere else: it is incremental from here.`);
+		if (axes.some(axis => Math.abs(old.end[axis] - old.start[axis]) > 1e-6 && Math.abs(old.end[axis] - next.end[axis]) > 1e-3)) put("warning", "shift", vscode.l10n.t("From line {0} on, the program would be somewhere else: it is incremental from here.", number));
 		const sameStart = axes.every(axis => Math.abs(old.start[axis] - next.start[axis]) < 1e-4);
 		const rate = move => move.distance / move.timeSeconds;
-		if (old.motionCode > 0 && sameStart && Math.abs(rate(old) / rate(next) - 1) > 0.005) put("warning", "feed", `L${name.slice(1)} would cut at another feed.`);
+		if (old.motionCode > 0 && sameStart && Math.abs(rate(old) / rate(next) - 1) > 0.005) put("warning", "feed", vscode.l10n.t("Line {0} would cut at another feed.", number));
 	}
 	return notes;
 }
@@ -93,11 +94,11 @@ function getLeavingNote(following, plane, before, after) {
 	if (!at) return [];
 	const travel = axis => Math.abs(first.end[axis.toLowerCase()] - first.start[axis.toLowerCase()]);
 	if (travel(u) < 1e-6 && travel(v) < 1e-6) return [];
-	if (first.motionCode === 0) return [["warning", `Line ${at.lineNumber + 1} rapids sideways from the bottom. Retract in ${w} before it.`]];
+	if (first.motionCode === 0) return [["warning", vscode.l10n.t("Line {0} rapids sideways from the bottom. Retract in {1} before it.", at.lineNumber + 1, w)]];
 	const axis = w.toLowerCase();
 	const old = before.find(move => move.line === first.line);
 	if (!old || Math.abs(old.end[axis] - first.end[axis]) < 1e-4) return [];
-	return [["warning", `Line ${at.lineNumber + 1} would cut at ${w}${formatNumber(first.end[axis], 3)} and not at ${w}${formatNumber(old.end[axis], 3)} as it does now.`]];
+	return [["warning", vscode.l10n.t("Line {0} would cut at {1}{2} and not at {3}{4} as it does now.", at.lineNumber + 1, w, formatNumber(first.end[axis], 3), w, formatNumber(old.end[axis], 3))]];
 }
 
 // Notes on the place itself: the modes that are on, and the height it starts at.
@@ -108,14 +109,14 @@ function getPlaceNotes(session, v) {
 	const isThere = program.kind === "arc" && isArc;
 	const notes = [];
 	if (state.feedMode === "inverseTime") {
-		if (!isThere) notes.push(["error", "F is inverse time here: every move needs its own, which Coil doesn't write."]);
-		else if (S.touched) notes.push(["warning", "F is inverse time here, so check it for the new length."]);
+		if (!isThere) notes.push(["error", vscode.l10n.t("F is inverse time here: every move needs its own, which Coil doesn't write.")]);
+		else if (S.touched) notes.push(["warning", vscode.l10n.t("F is inverse time here, so check it for the new length.")]);
 	}
-	if (!isThere && program.kind !== "block" && isPastEnd(program, program.kind === "new" ? program.insertLine : program.lineNumber + 1)) notes.push(["error", "The program has ended here, so this would never run."]);
-	if (!isThere && state.cannedCycle) notes.push(["error", `${state.cannedCycle} is on here, and this would end it. Put it before the cycle or after it.`]);
-	if (!isArc && state.cutterCompensation) notes.push(["error", `${state.cutterCompensation} is on here. Coil writes the path of the tool's centre, so cancel it first.`]);
-	if (!isThere || S.touched) for (const word of Object.values(state.activeTransforms)) notes.push(["warning", `${word} is on here, and the drawing doesn't show what it does.`]);
-	if (isArc && program.kind === "new" && !Number.isFinite(state.feed) && state.feedMode !== "inverseTime") notes.push(["warning", "No feed is set here."]);
+	if (!isThere && program.kind !== "block" && isPastEnd(program, program.kind === "new" ? program.insertLine : program.lineNumber + 1)) notes.push(["error", vscode.l10n.t("The program has ended here, so this would never run.")]);
+	if (!isThere && state.cannedCycle) notes.push(["error", vscode.l10n.t("{0} is on here, and this would end it. Put it before the cycle or after it.", state.cannedCycle)]);
+	if (!isArc && state.cutterCompensation) notes.push(["error", vscode.l10n.t("{0} is on here. Coil writes the path of the tool's centre, so cancel it first.", state.cutterCompensation)]);
+	if (!isThere || S.touched) for (const word of Object.values(state.activeTransforms)) notes.push(["warning", vscode.l10n.t("{0} is on here, and the drawing doesn't show what it does.", word)]);
+	if (isArc && program.kind === "new" && !Number.isFinite(state.feed) && state.feedMode !== "inverseTime") notes.push(["warning", vscode.l10n.t("No feed is set here.")]);
 	if (!isArc) notes.push(...getHeightNotes(session, v));
 	return notes;
 }
@@ -127,9 +128,11 @@ function getHeightNotes({ program, state: S, getCentre, fmt, getAxisValue }, v) 
 	const here = [u, second].map(getAxisValue);
 	if (here.every((value, index) => Math.abs(value - centre[index]) < 1e-6)) return [];
 	const at = program.state.position[w.toLowerCase()];
-	if (!Number.isFinite(at)) return [["warning", `${w} isn't known here, so check that the rapid to the centre is clear.`]];
+	if (!Number.isFinite(at)) return [["warning", vscode.l10n.t("{0} isn't known here, so check that the rapid to the centre is clear.", w)]];
 	const top = S.shape === "helix" ? S.incremental ? at + v.top : v.top : Math.max(0, S.incremental ? at + v.bottom : v.bottom);
-	return at < top - 1e-6 ? [["warning", `The rapid to the centre is at ${w}${formatNumber(at, 3)}, below ${S.shape === "helix" ? "the top" : `${w}${fmt(top)}`}. Retract first.`]] : [];
+	return at < top - 1e-6 ? [["warning", S.shape === "helix"
+		? vscode.l10n.t("The rapid to the centre is at {0}{1}, below the top. Retract first.", w, formatNumber(at, 3))
+		: vscode.l10n.t("The rapid to the centre is at {0}{1}, below {2}{3}. Retract first.", w, formatNumber(at, 3), w, fmt(top))]] : [];
 }
 
 module.exports = { readFollowing, needsMotion, getFollowingNotes, getLeavingNote, getPlaceNotes };

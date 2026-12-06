@@ -264,7 +264,7 @@ function buildSelectionHighlightDecorations(document, selections, options = {}) 
 			for (const reference of labelReferences) {
 				incomingReferenceLines.set(reference.lineNumber, {
 					lineNumber: reference.lineNumber,
-					makeMessage: () => formatHighlightMessage(style, card => `References ${card.badge(labelInfo.text, "label")} on line ${lineNumber + 1}.`)
+					makeMessage: () => formatHighlightMessage(style, card => vscode.l10n.t("References {0} on line {1}.", card.badge(labelInfo.text, "label"), lineNumber + 1))
 				});
 			}
 		}
@@ -275,7 +275,7 @@ function buildSelectionHighlightDecorations(document, selections, options = {}) 
 			if (target) {
 				targetLabelLines.set(target.lineNumber, {
 					lineNumber: target.lineNumber,
-					makeMessage: () => formatHighlightMessage(style, card => `${card.badge(reference.kind, "logic")} on line ${lineNumber + 1} targets ${card.badge(target.text, "label")}.`)
+					makeMessage: () => formatHighlightMessage(style, card => vscode.l10n.t("{0} on line {1} targets {2}.", card.badge(reference.kind, "logic"), lineNumber + 1, card.badge(target.text, "label")))
 				});
 			}
 		}
@@ -467,8 +467,10 @@ function addReference(references, label, reference) {
 function formatReferenceDetail(document, labelInfo, references) {
 	const card = createLabelCard(document);
 	card.header(card.badge(labelInfo.text, "label"), {
-		title: "Label references",
-		subtitle: `${references.length} GOTO${references.length === 1 ? " jumps" : "s jump"} here`
+		title: vscode.l10n.t("Label references"),
+		subtitle: references.length === 1
+			? vscode.l10n.t("1 GOTO jumps here")
+			: vscode.l10n.t("{0} GOTOs jump here", references.length)
 	});
 	card.rule();
 	card.table(references.map(reference => [
@@ -481,12 +483,12 @@ function formatReferenceDetail(document, labelInfo, references) {
 function formatGotoReferenceDetail(document, reference, target) {
 	const card = createLabelCard(document);
 	card.header(card.badge(reference.kind, "logic"), {
-		title: `Jumps to ${target.text}`,
+		title: vscode.l10n.t("Jumps to {0}", target.text),
 		subtitle: `L${target.lineNumber + 1}`
 	});
 	card.rule();
 	card.code(document.lineAt(target.lineNumber).text);
-	card.line(`${card.icon("link", "dim")}&nbsp;&nbsp;${card.dim(`Ctrl+Click to jump to ${escapeHtml(target.text)}.`)}`);
+	card.line(`${card.icon("link", "dim")}&nbsp;&nbsp;${card.dim(vscode.l10n.t("Ctrl+Click to jump to {0}.", escapeHtml(target.text)))}`);
 	return card.markdown();
 }
 
@@ -500,7 +502,7 @@ function formatHighlightMessage(style, describe) {
 }
 
 function formatReferenceCount(count) {
-	return `${count} ref${count === 1 ? "" : "s"}`;
+	return count === 1 ? vscode.l10n.t("1 ref") : vscode.l10n.t("{0} refs", count);
 }
 
 function makeLabelRange(labelInfo) {

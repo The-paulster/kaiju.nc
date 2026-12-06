@@ -217,16 +217,28 @@ test("a hidden tab's missing frames don't jump ahead", () => {
 	near(page.position().x, 1.25);
 });
 
-test("the panel prepares the steps with the playback it opens", async () => {
+test("the panel opens prepared playback with coloured Source and Trace lines", async () => {
 	let receive;
 	const webview = { html: "", onDidReceiveMessage: handler => { receive = handler; }, async postMessage() {} };
 	vscode.window.createWebviewPanel = () => ({ webview, onDidDispose() {}, reveal() {} });
 	await host.activate();
-	await host.showEditor(host.makeTextDocument(PROGRAM, "playback.nc"), 0);
+	const source = PROGRAM.replace("G1 Y20.", "G1 Y[#1*4] (X99 & <tag>)");
+	await host.showEditor(host.makeTextDocument(source, "playback.nc"), 0);
 	await vscode.commands.executeCommand("kaijuNC.vision");
 	const payload = () => JSON.parse(webview.html.match(/id="vision-data"[^>]*>([\s\S]*?)<\/script>/)[1]);
 	assert.equal(payload().playback, undefined, "an ordinary report has none");
 	await receive({ type: "startVisionPlayback" });
 	assert.equal(payload().playback.steps.filter(([, isMotion]) => isMotion).length, 3);
+	const page = runVision(webview.html);
+	const run = code => vm.runInContext(code, page.context);
+	run("setPlaybackCursor(5)");
+	const context = page.get("playbackContext");
+	assert.match(context.innerHTML, /<span>S6<\/span><code>[\s\S]*data-gcode-scope="support.axis.y.gcode">Y\[#1\*4\]<\/span>/);
+	assert.match(context.innerHTML, /data-gcode-scope="comment.line.gcode">\(X99 &amp; &lt;tag&gt;\)<\/span>/);
+	page.get("lineData").value = "trace";
+	run("updatePlaybackPanel()");
+	assert.match(context.innerHTML, /<span>T\d+<\/span><code>.*data-gcode-scope="keyword.motion.cut.gcode">G0?1<\/span>.*data-gcode-scope="support.axis.y.gcode">Y20(?:\.0*)?<\/span>/);
+	const nodeMarkup = run('makePointHoverHtml({}, data.rows.find(row => row.sourceLine?.includes("Y[#1*4]")))');
+	assert.match(nodeMarkup, /data-gcode-scope="support.axis.y.gcode">Y20(?:\.0*)?<\/span>/);
 	for (const item of host.context.subscriptions) item?.dispose?.();
 });

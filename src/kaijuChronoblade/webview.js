@@ -3,6 +3,7 @@
 // MetaMachineMode.js.
 const { makeWebviewNonce, escapeScriptJson } = require("../MetaWebviewSecurity");
 const vscode = require("vscode");
+const { localizeWebviewHtml } = require("../MetaWebviewLocalization");
 const { AXIS_COLORS } = require("../MetaPalette");
 const {
 	analyzeChronobladeRange,
@@ -21,6 +22,50 @@ const { onDidChangeMachineMode, onDidChangeWorkOffsets } = require("../MetaMachi
 const { getChronobladeOptions } = require("./options");
 
 const { createReportSource } = require("../MetaReportSource");
+
+const PROFILE_UNAVAILABLE_STRINGS = Object.freeze([
+	"Machine unavailable",
+	"Time analysis is unavailable until the machine is repaired or another machine is chosen.",
+	"Open Machines"
+]);
+
+const CHRONOBLADE_STRINGS = Object.freeze([
+	"Extra station",
+	"Additional time for each turret station beyond an adjacent tool swap, in seconds.",
+	"G0 rate",
+	"Base rapid rate in program units per minute. Machine axis rates take precedence; this rate supplies unspecified X/Y/Z rates.",
+	"Tool swap",
+	"Base time added for each tool change, in seconds.",
+	"Motion",
+	"As written",
+	"Line",
+	"Source",
+	"⚠ TRACE WARNING",
+	"Machine",
+	"Edit",
+	"Edit machine profile timings.",
+	"Live",
+	"Trim zeros",
+	"Hide zero labels",
+	"Group labels",
+	"Show values without insignificant trailing fractional zeros while retaining a decimal point.",
+	"Hide N-label sections whose total estimated time is zero. Sections with untimed operations stay visible.",
+	"Combine consecutive repeated N-label sections or label sequences. Expand a group to inspect every execution occurrence.",
+	"Collapse this label section",
+	"Tool change",
+	"unknown",
+	"No motion or tool-change rows found.",
+	"Code",
+	"Start",
+	"End",
+	"G1 rotary C moves use controller feed length: 1 C degree = 1 linear unit. This is not physical cutter travel.",
+	"Feed",
+	"Spindle",
+	"RPM Used",
+	"Time",
+	"Total",
+	"Distance"
+]);
 
 const chronobladeSource = createReportSource();
 let chronobladePanel;
@@ -50,7 +95,7 @@ async function runChronoblade() {
 	const editor = vscode.window.activeTextEditor;
 
 	if (!editor || editor.document.languageId !== "gcode") {
-		vscode.window.showWarningMessage("Open a G-code document before running Chronoblade.");
+		vscode.window.showWarningMessage(vscode.l10n.t("Open a G-code document before running Chronoblade."));
 		return;
 	}
 
@@ -90,7 +135,7 @@ async function showChronobladePanel(editor, mode, options) {
 			if (!["setChronobladeAnalysis", "setChronobladeLive", "setChronobladeGroupLabels"].includes(message.type)) return;
 			const sourceEditor = getChronobladeSourceEditor();
 			if (!sourceEditor) {
-				vscode.window.showWarningMessage("The program this Chronoblade report shows is closed. Open it and run Chronoblade again.");
+				vscode.window.showWarningMessage(vscode.l10n.t("The program this Chronoblade report shows is closed. Open it and run Chronoblade again."));
 				return;
 			}
 			await saveDocumentChronobladeSettings(sourceEditor.document, message.options || {});
@@ -110,7 +155,8 @@ async function showChronobladePanel(editor, mode, options) {
 // Shown instead of the report while the machine or its codes can't be loaded.
 function renderProfileUnavailableHtml(profileError) {
 	const nonce = makeWebviewNonce();
-	return `<!DOCTYPE html><html><head><meta charset="UTF-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-${nonce}';"><style>body{font:13px var(--vscode-font-family);color:var(--vscode-foreground);padding:8px 16px;max-width:60em;}h2{font-weight:600;}button{font:inherit;color:var(--vscode-button-foreground);background:var(--vscode-button-background);border:1px solid var(--vscode-button-border,transparent);border-radius:2px;padding:4px 12px;cursor:pointer;}button:hover{background:var(--vscode-button-hoverBackground);}button:focus-visible{outline:1px solid var(--vscode-focusBorder);outline-offset:2px;}</style></head><body><h2>Machine unavailable</h2><p>${escapeHtml(profileError)}</p><p>Time analysis is unavailable until the machine is repaired or another machine is chosen.</p><button id="openProfiles">Open Machines</button><script nonce="${nonce}">const api=acquireVsCodeApi();document.getElementById('openProfiles').addEventListener('click',()=>api.postMessage({type:'openProfiles'}));</script></body></html>`;
+	const html = `<!DOCTYPE html><html><head><meta charset="UTF-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-${nonce}';"><style>body{font:13px var(--vscode-font-family);color:var(--vscode-foreground);padding:8px 16px;max-width:60em;}h2{font-weight:600;}button{font:inherit;color:var(--vscode-button-foreground);background:var(--vscode-button-background);border:1px solid var(--vscode-button-border,transparent);border-radius:2px;padding:4px 12px;cursor:pointer;}button:hover{background:var(--vscode-button-hoverBackground);}button:focus-visible{outline:1px solid var(--vscode-focusBorder);outline-offset:2px;}</style></head><body><h2>Machine unavailable</h2><p>${escapeHtml(profileError)}</p><p>Time analysis is unavailable until the machine is repaired or another machine is chosen.</p><button id="openProfiles">Open Machines</button><script nonce="${nonce}">const api=acquireVsCodeApi();document.getElementById('openProfiles').addEventListener('click',()=>api.postMessage({type:'openProfiles'}));</script></body></html>`;
+	return localizeWebviewHtml(html, PROFILE_UNAVAILABLE_STRINGS, vscode.l10n.bundle);
 }
 
 async function renderChronobladePanel(editor, mode, options) {
@@ -121,7 +167,7 @@ async function renderChronobladePanel(editor, mode, options) {
 	const range = mode === "selection" ? chronobladeSource.getSelectedRange(editor.document) : undefined;
 
 	if (mode === "selection" && !range) {
-		vscode.window.showWarningMessage("Select a G-code section before sending the selection to Chronoblade.");
+		vscode.window.showWarningMessage(vscode.l10n.t("Select a G-code section before sending the selection to Chronoblade."));
 		return;
 	}
 
@@ -163,8 +209,8 @@ async function refreshMachineModeChronoblade(document) {
 
 function showChronobladeLiveWarning(trace) {
 	if (!chronobladePanel || !trace) return;
-	const details = [`The newest Trace is ${trace.status}.`];
-	for (const problem of trace.problems || []) details.push(`Line ${Number(problem.lineNumber) + 1}: ${problem.message}`);
+	const details = [vscode.l10n.t("The newest Trace is {0}.", trace.status)];
+	for (const problem of trace.problems || []) details.push(vscode.l10n.t("Line {0}: {1}", Number(problem.lineNumber) + 1, problem.message));
 	void chronobladePanel.webview.postMessage({ type: "liveTraceWarning", warning: details.join("\n") });
 }
 
@@ -174,9 +220,16 @@ async function getChronobladeTrace(document) {
 		? await decomposeDocument(document, { promptForUnknownMacros: false, executionTrace: trace })
 		: undefined;
 	if (decomposition) attachTraceOutputLines(trace, decomposition.decompositionLines);
+	const assumedWarning = trace?.status === "assumed"
+		? trace.assumedEmpty.size
+			? vscode.l10n.t("Trace used assumed macro values.")
+			: vscode.l10n.t("Trace used assumed-zero macro values.")
+		: "";
 	return {
 		trace,
-		warning: !isUsableChronobladeTrace(trace) ? `Trace is ${trace.status}; showing as-written timing.` : trace.status === "assumed" ? `Trace used assumed${trace.assumedEmpty.size ? "" : "-zero"} macro values.` : ""
+		warning: !isUsableChronobladeTrace(trace)
+			? vscode.l10n.t("Trace is {0}; showing as-written timing.", trace.status)
+			: assumedWarning
 	};
 }
 
@@ -248,7 +301,7 @@ function renderChronobladeHtml(options, result) {
 	const nonce = makeWebviewNonce();
 	const summary = result.summary;
 
-	return `<!DOCTYPE html>
+	const html = `<!DOCTYPE html>
 <html lang="en">
 <head>
 	<meta charset="UTF-8">
@@ -626,13 +679,13 @@ function renderChronobladeHtml(options, result) {
 	<section class="controls">
 		<section class="summary">
 			${renderTotalMetric(summary)}
-			${renderMetric("Cutting", formatChronobladeMetricTime(summary.cuttingTimeSeconds))}
-			${renderMetric("G0", formatChronobladeMetricTime(summary.rapidTimeSeconds), "Total estimated G0 rapid-traverse time.")}
-			${renderMetric("Dwell", formatChronobladeMetricTime(summary.dwellTimeSeconds))}
-			${renderMetric("Tool", formatChronobladeMetricTime(summary.toolTimeSeconds))}
-			${renderMetric("Distance", formatNumber(summary.totalDistance, options.humanFormat), "Total reported path distance. G1 rotary C moves use controller feed length: 1 C degree = 1 linear unit.")}
-			${renderMetric("Cut distance", formatNumber(summary.cuttingDistance, options.humanFormat), "Total non-G0 path distance. G1 rotary C moves use controller feed length: 1 C degree = 1 linear unit.")}
-			${renderMetric("Other", formatChronobladeMetricTime(summary.otherTimeSeconds), "Time from custom M-code entries in the active machine profile.")}
+			${renderMetric(vscode.l10n.t("Cutting"), formatChronobladeMetricTime(summary.cuttingTimeSeconds))}
+			${renderMetric("G0", formatChronobladeMetricTime(summary.rapidTimeSeconds), vscode.l10n.t("Total estimated G0 rapid-traverse time."))}
+			${renderMetric(vscode.l10n.t("Dwell"), formatChronobladeMetricTime(summary.dwellTimeSeconds))}
+			${renderMetric(vscode.l10n.t("Tool"), formatChronobladeMetricTime(summary.toolTimeSeconds))}
+			${renderMetric(vscode.l10n.t("Distance"), formatNumber(summary.totalDistance, options.humanFormat), vscode.l10n.t("Total reported path distance. G1 rotary C moves use controller feed length: 1 C degree = 1 linear unit."))}
+			${renderMetric(vscode.l10n.t("Cut distance"), formatNumber(summary.cuttingDistance, options.humanFormat), vscode.l10n.t("Total non-G0 path distance. G1 rotary C moves use controller feed length: 1 C degree = 1 linear unit."))}
+			${renderMetric(vscode.l10n.t("Other"), formatChronobladeMetricTime(summary.otherTimeSeconds), vscode.l10n.t("Time from custom M-code entries in the active machine profile."))}
 		</section>
 		<div class="settings-controls">
 			<div class="settings-primary">
@@ -967,14 +1020,17 @@ function renderChronobladeHtml(options, result) {
 	</script>
 </body>
 </html>`;
+	return localizeWebviewHtml(html, CHRONOBLADE_STRINGS, vscode.l10n.bundle);
 }
 
 function renderTotalMetric(summary) {
 	const time = formatChronobladeMetricTime(summary.totalTimeSeconds);
 	const count = summary.unknownTimeRows;
-	return count
-		? renderMetric(`Known time · ${count} untimed`, time, `${count} operation${count === 1 ? "" : "s"} KAIJU can't time ${count === 1 ? "is" : "are"} not included in this total.`)
-		: renderMetric("Total", time);
+	if (!count) return renderMetric(vscode.l10n.t("Total"), time);
+	const tooltip = count === 1
+		? vscode.l10n.t("{0} operation KAIJU can't time is not included in this total.", count)
+		: vscode.l10n.t("{0} operations KAIJU can't time are not included in this total.", count);
+	return renderMetric(vscode.l10n.t("Known time · {0} untimed", count), time, tooltip);
 }
 
 function renderMetric(label, value, tooltip = "") {

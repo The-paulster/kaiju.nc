@@ -61,7 +61,7 @@ tooltip. The module that owns a tooltip decides what it says and calls the card
 for badges, chips, coloured numbers, tables and labelled facts; nothing else
 writes tooltip HTML.
 
-- Colours are the editor's own G-code syntax colours: the manifest's defaults
+- `MetaPalette` provides the editor's G-code syntax colours: the manifest's defaults
   with the user's `editor.tokenColorCustomizations` over them, shifted only as
   far as needed for a 4.5:1 contrast on a dark or light hover. Status colours
   (dim, warning, info, increased, decreased) are VS Code theme colours.

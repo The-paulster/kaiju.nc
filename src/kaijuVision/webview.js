@@ -3,6 +3,7 @@
 // MetaMachineMode.js.
 const { makeWebviewNonce, escapeScriptJson } = require("../MetaWebviewSecurity");
 const vscode = require("vscode");
+const { localizeWebviewHtml } = require("../MetaWebviewLocalization");
 const { G_CODE_OPERATIONS, G_CODE_OPERATION_DEFINITIONS, getGCodeWordForOperation } = require("../MetaGCodeDialect");
 const {
 	analyzeVisionRange,
@@ -36,6 +37,7 @@ const { createReportSource } = require("../MetaReportSource");
 const { onDidChangeSelectedOccurrence, selectOccurrence } = require("../kaijuSense/occurrence");
 const { getChosenLines, makeLinkTarget, nameLines, numberLineRuns } = require("./link");
 const { makePlaybackSteps } = require("./playback");
+const { createCodeHighlighter, getCodeHighlightCss, grammar } = require("./codeHighlight");
 
 const visionSource = createReportSource();
 // The lines Isolate was used on.
@@ -85,7 +87,7 @@ async function runKaijuVision() {
 	const editor = vscode.window.activeTextEditor;
 
 	if (!editor || editor.document.languageId !== "gcode") {
-		vscode.window.showWarningMessage("Open a G-code document before running KAIJU Vision.");
+		vscode.window.showWarningMessage(vscode.l10n.t("Open a G-code document before running KAIJU Vision."));
 		return;
 	}
 
@@ -107,7 +109,7 @@ async function showVisionPanel(editor, mode, options) {
 	if (!visionPanel) {
 		visionPanel = vscode.window.createWebviewPanel(
 			"kaijuVision",
-			"KAIJU Vision",
+			vscode.l10n.t("KAIJU Vision"),
 			vscode.ViewColumn.Beside,
 			{
 				enableScripts: true,
@@ -133,7 +135,7 @@ async function showVisionPanel(editor, mode, options) {
 				return;
 			}
 			if (!getVisionSourceEditor() && message.type !== "offsetDraft") {
-				vscode.window.showWarningMessage("The program this Vision report shows is closed. Open it and run KAIJU Vision again.");
+				vscode.window.showWarningMessage(vscode.l10n.t("The program this Vision report shows is closed. Open it and run KAIJU Vision again."));
 				return;
 			}
 			if (message.type === "openProfiles") {
@@ -263,7 +265,7 @@ async function saveOffsetsFromWebview(offsets, referenceFrame, rawOptions) {
 	const editor = getVisionSourceEditor();
 
 	if (!editor || editor.document.languageId !== "gcode") {
-		vscode.window.showWarningMessage("Focus a G-code document before saving Vision offsets.");
+		vscode.window.showWarningMessage(vscode.l10n.t("Focus a G-code document before saving Vision offsets."));
 		return;
 	}
 
@@ -471,8 +473,8 @@ function sendLinkTarget(editor) {
 function sendChosenLines() {
 	const { document } = getVisionSourceEditor();
 	const chosen = linkEditor && !linkEditor.document.isClosed && getChosenLines(linkEditor);
-	const problem = !chosen ? "Select lines in the program, or put the caret in an N block."
-		: document.version !== shownVersion ? "The program was edited. Turn on Live, or run KAIJU Vision again."
+	const problem = !chosen ? vscode.l10n.t("Select lines in the program, or put the caret in an N block.")
+		: document.version !== shownVersion ? vscode.l10n.t("The program was edited. Turn on Live, or run KAIJU Vision again.")
 		: undefined;
 	void visionPanel.webview.postMessage({ type: "chosenLines", problem, lines: problem ? undefined : makeLineFilter(linkEditor.document, chosen, document) });
 }
@@ -525,10 +527,17 @@ async function revealVisionSourceLine(rawLineNumber, externalUri, externalLine) 
 	sourceEditor.revealRange(new vscode.Range(position, position), vscode.TextEditorRevealType.InCenterIfOutsideViewport);
 }
 
+const VISION_PROFILE_STRINGS = Object.freeze([
+	"Machine unavailable",
+	"Motion analysis is unavailable until the machine is repaired or another machine is chosen.",
+	"Open Machines",
+]);
+
 // Shown instead of the report while the machine or its codes can't be loaded.
 function renderProfileUnavailableHtml(profileError) {
 	const nonce = makeWebviewNonce();
-	return `<!DOCTYPE html><html><head><meta charset="UTF-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-${nonce}';"><style>body{font:13px var(--vscode-font-family);color:var(--vscode-foreground);padding:8px 16px;max-width:60em;}h2{font-weight:600;}button{font:inherit;color:var(--vscode-button-foreground);background:var(--vscode-button-background);border:1px solid var(--vscode-button-border,transparent);border-radius:2px;padding:4px 12px;cursor:pointer;}button:hover{background:var(--vscode-button-hoverBackground);}button:focus-visible{outline:1px solid var(--vscode-focusBorder);outline-offset:2px;}</style></head><body><h2>Machine unavailable</h2><p>${escapeHtml(profileError)}</p><p>Motion analysis is unavailable until the machine is repaired or another machine is chosen.</p><button id="openProfiles">Open Machines</button><script nonce="${nonce}">const api=acquireVsCodeApi();document.getElementById('openProfiles').addEventListener('click',()=>api.postMessage({type:'openProfiles'}));</script></body></html>`;
+	const html = `<!DOCTYPE html><html><head><meta charset="UTF-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-${nonce}';"><style>body{font:13px var(--vscode-font-family);color:var(--vscode-foreground);padding:8px 16px;max-width:60em;}h2{font-weight:600;}button{font:inherit;color:var(--vscode-button-foreground);background:var(--vscode-button-background);border:1px solid var(--vscode-button-border,transparent);border-radius:2px;padding:4px 12px;cursor:pointer;}button:hover{background:var(--vscode-button-hoverBackground);}button:focus-visible{outline:1px solid var(--vscode-focusBorder);outline-offset:2px;}</style></head><body><h2>Machine unavailable</h2><p>${escapeHtml(profileError)}</p><p>Motion analysis is unavailable until the machine is repaired or another machine is chosen.</p><button id="openProfiles">Open Machines</button><script nonce="${nonce}">const api=acquireVsCodeApi();document.getElementById('openProfiles').addEventListener('click',()=>api.postMessage({type:'openProfiles'}));</script></body></html>`;
+	return localizeWebviewHtml(html, VISION_PROFILE_STRINGS, vscode.l10n.bundle);
 }
 
 async function renderVisionPanel(editor, mode, options) {
@@ -539,7 +548,7 @@ async function renderVisionPanel(editor, mode, options) {
 	const range = mode === "selection" ? visionSource.getSelectedRange(editor.document) : undefined;
 
 	if (mode === "selection" && !range) {
-		vscode.window.showWarningMessage("Select a G-code section before sending the selection to KAIJU Vision.");
+		vscode.window.showWarningMessage(vscode.l10n.t("Select a G-code section before sending the selection to KAIJU Vision."));
 		return;
 	}
 
@@ -564,7 +573,7 @@ async function renderVisionPanel(editor, mode, options) {
 	if (analysisOptions.executionTrace) numberLineRuns(result.rows, analysisOptions.executionTrace.executionEntries);
 	result.lineFilter = getLineFilter(editor.document);
 
-	visionPanel.title = "KAIJU Vision";
+	visionPanel.title = vscode.l10n.t("KAIJU Vision");
 	shownVersion = version;
 	visionPanel.webview.html = renderVisionHtml(editor.document, mode, options, result);
 	await compactVisionPanelEditorGroup(options);
@@ -608,15 +617,15 @@ function makeLiveTraceWarning(traceOrError) {
 	const isTrace = traceOrError && typeof traceOrError === "object" && typeof traceOrError.status === "string";
 	const details = [];
 	if (isTrace) {
-		details.push(`The newest trace is ${traceOrError.status}.`);
+		details.push(vscode.l10n.t("The newest trace is {0}.", traceOrError.status));
 		for (const problem of traceOrError.problems || []) {
-			details.push(`Line ${Number(problem.lineNumber) + 1}: ${problem.message}`);
+			details.push(vscode.l10n.t("Line {0}: {1}", Number(problem.lineNumber) + 1, problem.message));
 		}
 	} else if (traceOrError) {
-		details.push(`The newest trace could not be read: ${traceOrError.message || String(traceOrError)}`);
+		details.push(vscode.l10n.t("The newest trace could not be read: {0}", traceOrError.message || String(traceOrError)));
 	}
 	return [
-		"Vision is still showing the last usable trace, not the current document version.",
+		vscode.l10n.t("Vision is still showing the last usable trace, not the current document version."),
 		...details
 	].join("\n");
 }
@@ -636,17 +645,20 @@ async function getVisionTrace(document, includePlaybackData = false) {
 	const warningItems = [];
 	if (trace.status === "assumed") {
 		const { zero, empty } = getAssumedMacros(trace);
-		warningItems.push(empty.length ? "Trace used assumed macro values." : "Trace used assumed-zero macro values.");
-		if (zero.length) warningItems.push(`Assumed zero: ${zero.join(", ")}.`);
-		if (empty.length) warningItems.push(`Unknown system variables, read as empty: ${empty.join(", ")}.`);
-		warningItems.push("Set values in Macro values to inspect a specific result.");
+		warningItems.push(empty.length ? vscode.l10n.t("Trace used assumed macro values.") : vscode.l10n.t("Trace used assumed-zero macro values."));
+		if (zero.length) warningItems.push(vscode.l10n.t("Assumed zero: {0}.", zero.join(", ")));
+		if (empty.length) warningItems.push(vscode.l10n.t("Unknown system variables, read as empty: {0}.", empty.join(", ")));
+		warningItems.push(vscode.l10n.t("Set values in Macro values to inspect a specific result."));
 	}
 	if (decomposition && decomposition.warnings.length) {
-		warningItems.push(`Decomposition line data has ${decomposition.warnings.length} warning${decomposition.warnings.length === 1 ? "" : "s"}.`);
+		const count = decomposition.warnings.length;
+		warningItems.push(count === 1
+			? vscode.l10n.t("Decomposition line data has 1 warning.")
+			: vscode.l10n.t("Decomposition line data has {0} warnings.", count));
 	}
 	if (!isUsableVisionTrace(trace)) {
-		warningItems.push(`Trace is ${trace.status}.`);
-		warningItems.push("Vision is showing as-written motion.");
+		warningItems.push(vscode.l10n.t("Trace is {0}.", trace.status));
+		warningItems.push(vscode.l10n.t("Vision is showing as-written motion."));
 	}
 	return {
 		trace,
@@ -779,8 +791,141 @@ function isSimpleSideBySideLayout(layout) {
 		&& layout.groups.every(group => !Array.isArray(group.groups));
 }
 
+const VISION_STRINGS = Object.freeze([
+	"No tool",
+	"Program units between grid lines. Set Size in the View panel; it is widened when the lines would be too dense.",
+	"Grid planes",
+	"Middle-drag rotates. Drag or Ctrl+middle-drag pans; Shift+middle-drag zooms. Click a dot to view from that corner.",
+	"Alias",
+	"Motion data",
+	"As written",
+	"Node line",
+	"Source program",
+	"Trace output",
+	"Live",
+	"Plane",
+	"Unrolled cylinder",
+	"View",
+	"Toggle a synchronized second projection",
+	"Dual View",
+	"Single View",
+	"Shared axis",
+	"X horizontal",
+	"X vertical",
+	"Y horizontal",
+	"Y vertical",
+	"Z horizontal",
+	"Z vertical",
+	"Offsets",
+	"Macro",
+	"Show only the lines selected in the editor, or the N block its caret is in",
+	"Isolate",
+	"Fit View",
+	"Zoom -",
+	"Zoom +",
+	"Motion table",
+	"Play program",
+	"Program playback",
+	"Play or pause (Space)",
+	"Play",
+	"Pause",
+	"Speed. Real time uses Chronoblade's times; a move or event without a known time takes one step.",
+	"Playback speed",
+	"Steps",
+	"Previous event",
+	"Next event",
+	"Playback position",
+	"Show macro values",
+	"Macros",
+	"Use arrows, Page Up/Down, Home/End, Space, or mouse wheel to navigate playback.",
+	"Playback macro values",
+	"Macro values",
+	"Macro sort order",
+	"Number",
+	"Recently updated",
+	"Close macro values",
+	"Value",
+	"View zoom",
+	"Show all moves again",
+	"Open Motion table to see which offset writes were skipped.",
+	"Work-offset warning",
+	"⚠ TRACE WARNING",
+	"⚠ LIVE WARNING",
+	"3D viewpoint",
+	"Plane grids",
+	"Show the X-Y plane grid",
+	"Show the X-Z plane grid",
+	"Show the Y-Z plane grid",
+	"Grid plane position",
+	"Box: grids on the far faces around the toolpath. A work coordinate system: grids through its zero.",
+	"Box",
+	"No resolved macro values yet.",
+	"Exit playback",
+	"No drawable moves found for the selected plane.",
+	"No WCS",
+	"Tool change",
+	" (Lathe mode; retained)",
+	" (Lathe mode)",
+	"Program edited",
+	"Lines and moves aren't linked, because this report shows the program before your edits. Turn on Live, or run KAIJU Vision again.",
+	"Program end",
+	"M00 / M01 stop",
+	"Current G00 rapid",
+	"Current G01/G02/G03 cut",
+	"Spindle speed change",
+	"Current macro maths",
+	"Current M command",
+	"Compensation on",
+	"Compensation off",
+	"▼ Enter subprogram",
+	"▲ Leave subprogram",
+	"Recognised, not simulated",
+	"Current flow / modal",
+	"Preview — not applied",
+	"Using program overrides",
+	"Using machine defaults",
+	"Use this coordinate frame as the display reference",
+	"C offset in degrees",
+	"Vision draws the first move from this assumed physical tool position. The coordinates are expressed in the selected frame.",
+	"Assumed start",
+	"Frame",
+	"Ref.",
+	"Show axes",
+	"C (degrees)",
+	"Note",
+	"Apply",
+	"Reset to machine defaults",
+	"Labels",
+	"WCS numbers",
+	"Endpoints",
+	"Zero lines",
+	"Tool colors",
+	"Legend",
+	"Draw a subtle program-unit grid behind the toolpath.",
+	"Grid",
+	"Program units between grid lines.",
+	"Size",
+	"Tools",
+	"Program initial value",
+	"No initial value",
+	"Reset to defaults",
+	"Values replace header macro initialisations before the first executable G/M block. With override off, only macros without an initial value are shown.",
+	"Override program initial values",
+	"Program state",
+	"Initial value",
+	"No macro variables in this program.",
+	"None",
+	"No motion rows found.",
+	"Line",
+	"Move",
+	"Start",
+	"Distance",
+	"Notes",
+]);
+
 function renderVisionHtml(document, mode, options, result) {
 	const nonce = makeWebviewNonce();
+	const codeHighlightCss = getCodeHighlightCss(vscode.workspace.getConfiguration("editor", document.uri).get("tokenColorCustomizations"));
 	const coordinateFrameLabels = getVisionCoordinateFrameLabels(options);
 	const coordinateFrameNumbers = { G53: "M" };
 	for (let number = 1; number <= 6; number++) {
@@ -788,12 +933,12 @@ function renderVisionHtml(document, mode, options, result) {
 		coordinateFrameNumbers[G_CODE_OPERATION_DEFINITIONS[operation].coordinateSystem] = String(number);
 	}
 	const rangeText = result.range.startLine === 0 && result.range.endLine === document.lineCount - 1
-		? "Whole program"
-		: `Lines ${result.range.startLine + 1}-${result.range.endLine + 1}`;
+		? vscode.l10n.t("Whole program")
+		: vscode.l10n.t("Lines {0}-{1}", result.range.startLine + 1, result.range.endLine + 1);
 	const summary = summarizeVisionRows(result.rows);
 	const workOffsetRows = result.rows.filter(row => row.markerKind === "workOffset");
 	const hasWorkOffsetWarnings = workOffsetRows.some(row => row.warnings?.length);
-	const rapidMotionLabel = result.motionDisplayWords && result.motionDisplayWords.rapid || "Rapid";
+	const rapidMotionLabel = result.motionDisplayWords && result.motionDisplayWords.rapid || vscode.l10n.t("Rapid");
 	const cuttingMotionLabel = result.motionDisplayWords && result.motionDisplayWords.cutting.length
 		? result.motionDisplayWords.cutting.join("/")
 		: "Cutting";
@@ -828,7 +973,7 @@ function renderVisionHtml(document, mode, options, result) {
 			: undefined
 	};
 
-	return `<!DOCTYPE html>
+	const html = `<!DOCTYPE html>
 <html lang="en">
 <head>
 	<meta charset="UTF-8">
@@ -961,6 +1106,7 @@ function renderVisionHtml(document, mode, options, result) {
 		.playback-context-line { display: grid; grid-template-columns: 6ch minmax(0, 1fr); gap: 8px; padding: 1px 5px; border-radius: 2px; color: var(--vscode-descriptionForeground); }
 		.playback-context-line code { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 		.playback-context-line.current { color: var(--vscode-editor-foreground); background: var(--vscode-list-activeSelectionBackground); }
+		${codeHighlightCss}
 		.playback-macro-panel { display: none; position: fixed; z-index: 8; top: 8px; right: 8px; bottom: 16px; box-sizing: border-box; width: 390px; overflow: auto; padding: 8px; border: 1px solid var(--vscode-panel-border); border-radius: 4px; background: var(--vscode-editorWidget-background, var(--vscode-editor-background)); }
 		.playback-macro-panel.open { display: block; animation: playback-macro-slide-in .12s ease-out; }
 		.playback-macro-header { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; font-size: 12px; }
@@ -1548,12 +1694,12 @@ function renderVisionHtml(document, mode, options, result) {
 	</section>
 
 	${renderVisionViewPanel(options, result.rows, coordinateFrameLabels)}
-	${renderVisionOffsetPanel(options.workOffsets, options.referenceFrame, options.initialPosition, options.offsetPanelOpen, coordinateFrameLabels, options.offsetsDirty ? "Preview — not applied" : options.workOffsetsSource === "program" ? "Using program overrides" : "Using machine defaults", options.workReferenceShift)}
+	${renderVisionOffsetPanel(options.workOffsets, options.referenceFrame, options.initialPosition, options.offsetPanelOpen, coordinateFrameLabels, options.offsetsDirty ? vscode.l10n.t("Preview — not applied") : options.workOffsetsSource === "program" ? vscode.l10n.t("Using program overrides") : vscode.l10n.t("Using machine defaults"), options.workReferenceShift)}
 	${renderVisionMacroPanel(macroVariables, savedMacroInputs, options.overrideProgramInitialValues)}
 	<section class="summary">
-		<span>${escapeHtml(summary.moveCount)} move(s)</span>
-		<span>${escapeHtml(formatNumber(summary.totalDistance, options.humanFormat))} total distance</span>
-		${summary.unknownRows ? `<span>${escapeHtml(summary.unknownRows)} row(s) have incomplete path data</span>` : ""}
+		<span>${escapeHtml(vscode.l10n.t("{0} move(s)", summary.moveCount))}</span>
+		<span>${escapeHtml(vscode.l10n.t("{0} total distance", formatNumber(summary.totalDistance, options.humanFormat)))}</span>
+		${summary.unknownRows ? `<span>${escapeHtml(vscode.l10n.t("{0} row(s) have incomplete path data", summary.unknownRows))}</span>` : ""}
 		<span class="legend"><span><span class="swatch" style="background: var(--rapid)"></span>${escapeHtml(rapidMotionLabel)}</span><span><span class="swatch" style="background: var(--cut)"></span>${escapeHtml(cuttingMotionLabel)}</span><span id="zoomLabel" class="zoom-readout" title="View zoom">100%</span></span>
 		<span id="linkReadout" class="zoom-readout" hidden></span>
 		<button id="filterReadout" class="filter-readout" type="button" title="Show all moves again" hidden></button>
@@ -1610,6 +1756,7 @@ function renderVisionHtml(document, mode, options, result) {
 	<script nonce="${nonce}">
 		const vscode = acquireVsCodeApi();
 		const data = JSON.parse(document.getElementById("vision-data").textContent);
+		const highlightCode = (${createCodeHighlighter})(${escapeScriptJson(grammar)}, svgEscape);
 		const savedWebviewState = vscode.getState() || {};
 		const savedViewport = savedWebviewState.viewport && (savedWebviewState.dualView === true || String(savedWebviewState.viewport.plane).replace(/^iso_.*/, "iso") === data.options.plane)
 			? savedWebviewState.viewport
@@ -3020,7 +3167,7 @@ function renderVisionHtml(document, mode, options, result) {
 					: contextEntry.external ? contextEntry.external.name + ":" + (contextEntry.external.lineNumber + 1) : Number(contextEntry.lineNumber) + 1;
 				const external = contextEntry.external ? ' data-external-uri="' + escapeAttribute(contextEntry.external.uri) + '" data-external-line="' + contextEntry.external.lineNumber + '"' : '';
 				const code = showTrace ? (contextEntry.traceLine || contextEntry.sourceLine) : contextEntry.sourceLine;
-				return '<div class="playback-context-line' + (index === playback.cursor ? ' current' : '') + '" data-source-line="' + contextEntry.lineNumber + '"' + external + ' title="Open source line ' + (Number(contextEntry.lineNumber) + 1) + '"><span>' + (showTrace ? 'T' : 'S') + svgEscape(lineNumber) + '</span><code>' + svgEscape(code || '') + '</code></div>';
+				return '<div class="playback-context-line' + (index === playback.cursor ? ' current' : '') + '" data-source-line="' + contextEntry.lineNumber + '"' + external + ' title="Open source line ' + (Number(contextEntry.lineNumber) + 1) + '"><span>' + (showTrace ? 'T' : 'S') + svgEscape(lineNumber) + '</span><code>' + highlightCode(code || '') + '</code></div>';
 			}).join("");
 			if (!playbackMacroPanel.classList.contains("open")) return;
 			const aliases = new Map((data.macroVariables || []).map(variable => [variable.macro, variable.label]));
@@ -3889,7 +4036,7 @@ function renderVisionHtml(document, mode, options, result) {
 			const lines = ['<div class="tooltip-line">' + svgEscape((lineLabel + " " + instruction).trim()) + '</div>'];
 			lines.push('<div class="tooltip-line">' + svgEscape(getNodeWcsLabel(row, isStart)) + '</div>');
 			const codeLine = showTraceLine ? row.traceLine : row && row.sourceLine;
-			if (codeLine) lines.push('<div class="tooltip-line">' + svgEscape(codeLine.trim()) + '</div>');
+			if (codeLine) lines.push('<div class="tooltip-line">' + highlightCode(codeLine.trim()) + '</div>');
 			if (row && row.machiningMode) lines.push('<div class="tooltip-line">' + svgEscape(row.machiningMode) + '</div>');
 
 			for (const axis of ["x", "y", "z", "c"]) {
@@ -6102,6 +6249,7 @@ function renderVisionHtml(document, mode, options, result) {
 	</script>
 </body>
 </html>`;
+	return localizeWebviewHtml(html, VISION_STRINGS, vscode.l10n.bundle);
 }
 
 function getVisionCoordinateFrameLabels(options = {}) {
@@ -6110,7 +6258,7 @@ function getVisionCoordinateFrameLabels(options = {}) {
 		const operation = G_CODE_OPERATIONS[`WORK_COORDINATE_${number}`];
 		const frame = G_CODE_OPERATION_DEFINITIONS[operation].coordinateSystem;
 		const word = getGCodeWordForOperation(operation, options);
-		labels[frame] = `WCS${number} (${word || "unbound"})`;
+		labels[frame] = word ? `WCS${number} (${word})` : vscode.l10n.t("WCS{0} (unbound)", number);
 	}
 	return labels;
 }
@@ -6128,7 +6276,7 @@ function renderVisionOffsetPanel(workOffsets, referenceFrame, initialPosition, i
 		return `<tr data-offset-code="${escapeAttribute(code)}">
 			<td><code>${escapeHtml(frameLabels[code] || code)}</code></td>
 			<td><input data-offset-reference type="radio" name="offsetReference" value="${escapeAttribute(code)}"${code === reference ? " checked" : ""} title="Use this coordinate frame as the display reference"></td>
-			<td><input data-offset-zero type="checkbox"${offset.showZeroLines ? " checked" : ""} title="Show this frame's origin axes when View > Zero lines is enabled"></td>
+			<td><input data-offset-zero type="checkbox"${offset.showZeroLines ? " checked" : ""} title="${vscode.l10n.t("Show this frame's origin axes when View > Zero lines is enabled").replace(/"/g, "&quot;")}"></td>
 			<td><input data-offset-axis="x" type="number" step="0.001" value="${escapeAttribute(formatOffsetInputValue(offset.x))}"${isReference ? " disabled" : ""}></td>
 			<td><input data-offset-axis="y" type="number" step="0.001" value="${escapeAttribute(formatOffsetInputValue(offset.y))}"${isReference ? " disabled" : ""}></td>
 			<td><input data-offset-axis="z" type="number" step="0.001" value="${escapeAttribute(formatOffsetInputValue(offset.z))}"${isReference ? " disabled" : ""}></td>
@@ -6139,7 +6287,7 @@ function renderVisionOffsetPanel(workOffsets, referenceFrame, initialPosition, i
 	return `<section id="offsetPanel" class="offset-panel${isOpen ? " open" : ""}">
 		<p id="offsetSource">${escapeHtml(sourceLabel)}</p>
 		${workReferenceShift && Object.values(workReferenceShift).some(value => value !== 0)
-			? `<p id="workReferenceShift">Machine profile shared shift ${["x", "y", "z"].map(axis => `${axis.toUpperCase()}${escapeHtml(formatOffsetInputValue(workReferenceShift[axis] ?? 0))}`).join(" ")}</p>`
+			? `<p id="workReferenceShift">${escapeHtml(vscode.l10n.t("Machine profile shared shift {0}", ["x", "y", "z"].map(axis => `${axis.toUpperCase()}${formatOffsetInputValue(workReferenceShift[axis] ?? 0)}`).join(" ")))}</p>`
 			: ""}
 		<div class="offset-actions" title="Vision draws the first move from this assumed physical tool position. The coordinates are expressed in the selected frame.">
 			<label>Assumed start
@@ -6282,7 +6430,7 @@ function renderRows(rows, humanFormat) {
 					<th>Move</th>
 					<th>WCS</th>
 					<th>Start</th>
-					<th>End</th>
+					<th>${escapeHtml(vscode.l10n.t("End"))}</th>
 					<th>Distance</th>
 					<th>Notes</th>
 				</tr>

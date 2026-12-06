@@ -55,7 +55,7 @@ async function runKaijuDecompositionCommand() {
 	const editor = vscode.window.activeTextEditor;
 
 	if (!editor || editor.document.languageId !== "gcode") {
-		vscode.window.showWarningMessage("Open a G-code document before using KAIJU Decomposition.");
+		vscode.window.showWarningMessage(vscode.l10n.t("Open a G-code document before using KAIJU Decomposition."));
 		return;
 	}
 
@@ -80,11 +80,13 @@ async function runKaijuDecompositionCommand() {
 		viewColumn: vscode.ViewColumn.Beside
 	});
 
-	const warningText = result.warnings.length
-		? ` ${result.warnings.length} warning${result.warnings.length === 1 ? "" : "s"} added.`
-		: "";
-
-	vscode.window.showInformationMessage(`KAIJU Decomposition opened an execution trace as a temporary document.${warningText}`);
+	const warningCount = result.warnings.length;
+	const message = warningCount === 0
+		? vscode.l10n.t("KAIJU Decomposition opened an execution trace as a temporary document.")
+		: warningCount === 1
+		? vscode.l10n.t("KAIJU Decomposition opened an execution trace as a temporary document. 1 warning added.")
+		: vscode.l10n.t("KAIJU Decomposition opened an execution trace as a temporary document. {0} warnings added.", warningCount);
+	vscode.window.showInformationMessage(message);
 }
 
 async function decomposeDocument(document, runtimeOptions = {}) {
@@ -229,10 +231,10 @@ async function buildResolvedDecompositionTrace(document, runtimeOptions, traceIn
 		for (const [macro, lines] of unknowns) {
 			const lineNumber = Math.min(...lines);
 			const entered = await vscode.window.showInputBox({
-				title: "KAIJU Decomposition",
-				prompt: `Line ${lineNumber + 1}: enter a numeric value for ${formatMacroPromptTarget(macro, macro, context)}`,
-				placeHolder: "Example: 12.5",
-				validateInput: value => Number.isFinite(Number(value.trim())) ? undefined : "Enter a numeric value."
+				title: vscode.l10n.t("KAIJU Decomposition"),
+				prompt: vscode.l10n.t("Line {0}: enter a numeric value for {1}", lineNumber + 1, formatMacroPromptTarget(macro, macro, context)),
+				placeHolder: vscode.l10n.t("Example: 12.5"),
+				validateInput: value => Number.isFinite(Number(value.trim())) ? undefined : vscode.l10n.t("Enter a numeric value.")
 			});
 			if (entered === undefined) return undefined;
 			const value = Number(entered.trim());

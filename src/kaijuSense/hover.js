@@ -66,7 +66,7 @@ function makeHover(document, position, hoveredMotion, options, { execution, occu
 	if (!estimate && execution) {
 		// Such as an inline IF whose move this occurrence skips.
 		estimate = estimateMotionAtLine(document, position.line, hoveredMotion, options);
-		note = "Move not made; read top to bottom";
+		note = vscode.l10n.t("Move not made; read top to bottom");
 	}
 
 	if (!estimate) {
@@ -103,11 +103,11 @@ function makeDefinitionHover({ word, operations, machineCommand }, options) {
 	return new vscode.Hover(card.markdown());
 }
 
-const MOTION_TITLES = { 0: "Rapid move", 1: "Linear feed", 2: "Arc", 3: "Arc" };
-const FEED_UNITS = { perMinute: "per min", perRev: "per rev", inverseTime: "inverse time" };
+const MOTION_TITLES = { 0: vscode.l10n.t("Rapid move"), 1: vscode.l10n.t("Linear feed"), 2: vscode.l10n.t("Arc"), 3: vscode.l10n.t("Arc") };
+const FEED_UNITS = { perMinute: vscode.l10n.t("per min"), perRev: vscode.l10n.t("per rev"), inverseTime: vscode.l10n.t("inverse time") };
 // Where the machine says M97 P calls an N number (Haas).
-const LOCAL_CALL = { label: "Local subprogram call", codexTopic: "subprograms" };
-const DIRECTION_NAMES = { CW: "clockwise", CCW: "counter-clockwise" };
+const LOCAL_CALL = { label: vscode.l10n.t("Local subprogram call"), codexTopic: "subprograms" };
+const DIRECTION_NAMES = { CW: vscode.l10n.t("clockwise"), CCW: vscode.l10n.t("counter-clockwise") };
 
 function renderKaijuSenseHover(estimate, options, { stepper, note }) {
 	const geometry = estimate.geometry || {};
@@ -116,8 +116,8 @@ function renderKaijuSenseHover(estimate, options, { stepper, note }) {
 	const word = estimate.motionWord || `G${estimate.motionCode}`;
 
 	card.header(card.badge(word, estimate.motionCode === 0 ? "rapid" : "cut"), {
-		title: estimate.skip ? "Skip move (probing)" : estimate.threading ? "Threading" : estimate.referenceMove ? estimate.referenceMove.title : MOTION_TITLES[estimate.motionCode],
-		subtitle: estimate.referenceMove ? estimate.referenceMove.to && `to ${estimate.referenceMove.to}` : describeShape(estimate, geometry),
+		title: estimate.skip ? vscode.l10n.t("Skip move (probing)") : estimate.threading ? vscode.l10n.t("Threading") : estimate.referenceMove ? estimate.referenceMove.title : MOTION_TITLES[estimate.motionCode],
+		subtitle: estimate.referenceMove ? estimate.referenceMove.to && vscode.l10n.t("to {0}", estimate.referenceMove.to) : describeShape(estimate, geometry),
 		stepper,
 		note
 	});
@@ -128,8 +128,8 @@ function renderKaijuSenseHover(estimate, options, { stepper, note }) {
 	const angles = makeAngleFacts(card, estimate, geometry, humanFormat);
 	card.facts([
 		...makeArcFacts(card, estimate, geometry, angles.ramp, humanFormat),
-		{ icon: "symbol-ruler", label: "Path length", value: `<b>${card.number(formatNumber(estimate.distance, humanFormat))}</b>` },
-		{ icon: "watch", label: "Time", value: `<b>${card.number(formatTime(estimate.timeSeconds))}</b>` },
+		{ icon: "symbol-ruler", label: vscode.l10n.t("Path length"), value: `<b>${card.number(formatNumber(estimate.distance, humanFormat))}</b>` },
+		{ icon: "watch", label: vscode.l10n.t("Time"), value: `<b>${card.number(formatTime(estimate.timeSeconds))}</b>` },
 		angles.plane,
 		geometry.kind !== "arc" && angles.ramp,
 		...makeCuttingFacts(card, estimate, humanFormat)
@@ -140,7 +140,7 @@ function renderKaijuSenseHover(estimate, options, { stepper, note }) {
 
 function describeShape(estimate, geometry) {
 	const plane = geometry.plane && [...geometry.plane.toLowerCase()].map(axis => getAxisName(estimate, axis).toUpperCase()).join("");
-	return [DIRECTION_NAMES[geometry.direction] || geometry.direction, plane && `${plane} plane`]
+	return [DIRECTION_NAMES[geometry.direction] || geometry.direction, plane && vscode.l10n.t("{0} plane", plane)]
 		.filter(Boolean)
 		.join(" · ");
 }
@@ -159,6 +159,7 @@ function makeAngleFacts(card, estimate, geometry, humanFormat) {
 	const signOf = ({ travel }) => travel > 0 ? "+" : "-";
 	// The selector keeps the arrow text, not an emoji.
 	const arrow = angles => card.paint(`<b>${ARROWS[angles.map(signOf).join("")]}&#65038;</b>`, estimate.motionCode === 0 ? "rapid" : "cut");
+	const [dimOpen, dimClose] = card.dimParts();
 	const degrees = angle => card.number(formatDegrees(angle.degrees, humanFormat));
 	const letter = (angle, sign = "") => {
 		const axis = getAxisName(estimate, angle.axis);
@@ -167,14 +168,14 @@ function makeAngleFacts(card, estimate, geometry, humanFormat) {
 	return {
 		plane: plane && {
 			icon: "compass",
-			label: turning && estimate.motionCode !== 0 ? "Taper" : "Angle",
-			value: `${arrow(plane)}&nbsp;${plane.map(angle => `${degrees(angle)} ${card.dim("from")} ${letter(angle)}`).join("&nbsp;&nbsp; ")}`,
+			label: turning && estimate.motionCode !== 0 ? vscode.l10n.t("Taper") : vscode.l10n.t("Angle"),
+			value: `${arrow(plane)}&nbsp;${plane.map(angle => vscode.l10n.t("{0} {1}from{2} {3}", degrees(angle), dimOpen, dimClose, letter(angle))).join("&nbsp;&nbsp; ")}`,
 			wide: true
 		},
 		ramp: ramp && {
 			icon: "graph-line",
-			label: "Ramp",
-			value: `${arrow([ramp])}&nbsp;${degrees(ramp)} ${ramp.axis === "z" ? card.dim(ramp.travel > 0 ? "up" : "down") : `${card.dim("toward")} ${letter(ramp, signOf(ramp))}`}`
+			label: vscode.l10n.t("Ramp"),
+			value: `${arrow([ramp])}&nbsp;${degrees(ramp)} ${ramp.axis === "z" ? card.dim(ramp.travel > 0 ? vscode.l10n.t("up") : vscode.l10n.t("down")) : vscode.l10n.t("{0}toward{1} {2}", dimOpen, dimClose, letter(ramp, signOf(ramp)))}`
 		}
 	};
 }
@@ -189,7 +190,7 @@ function makePositionRows(card, estimate, geometry, humanFormat) {
 	const [startFrame, endFrame] = estimate.startCoordinateSystem !== estimate.endCoordinateSystem
 		? [estimate.startCoordinateSystem, estimate.endCoordinateSystem]
 		: [];
-	const value = (axis, number, format) => Number.isFinite(number) ? card.number(format(number, humanFormat), getAxisName(estimate, axis)) : card.dim("unknown");
+	const value = (axis, number, format) => Number.isFinite(number) ? card.number(format(number, humanFormat), getAxisName(estimate, axis)) : card.dim(vscode.l10n.t("unknown"));
 	const isZero = number => Number(formatNumber(number, humanFormat)) === 0;
 	const change = (axis, number) => Number.isFinite(number) && isZero(number)
 		? card.dim(card.number(formatNumber(0, humanFormat)))
@@ -200,7 +201,7 @@ function makePositionRows(card, estimate, geometry, humanFormat) {
 	const changes = { ...delta, c: turn };
 	const axes = ["x", "y", "z"].filter(axis => Number.isFinite(start[axis]) || Number.isFinite(end[axis]));
 	if (Number.isFinite(turn) && !isZero(turn)) axes.push("c");
-	if (!axes.length) return [[card.dim("Position unknown")]];
+	if (!axes.length) return [[card.dim(vscode.l10n.t("Position unknown"))]];
 
 	const rows = axes.map(axis => [
 		card.chip(getAxisName(estimate, axis).toUpperCase(), getAxisName(estimate, axis)),
@@ -208,7 +209,7 @@ function makePositionRows(card, estimate, geometry, humanFormat) {
 		cell(value(axis, end[axis], formatNumber)),
 		cell(change(axis, changes[axis]))
 	]);
-	return [["", heading(withFrame("Start", startFrame)), heading(withFrame("End", endFrame)), heading("Change")], ...rows];
+	return [["", heading(withFrame(vscode.l10n.t("Start"), startFrame)), heading(withFrame(vscode.l10n.t("End"), endFrame)), heading(vscode.l10n.t("Change"))], ...rows];
 }
 
 function withFrame(label, frame) {
@@ -220,11 +221,11 @@ function makeArcFacts(card, estimate, geometry, ramp, humanFormat) {
 	// A flat arc's path is the same length, apart from sampling; a helix's isn't.
 	const isHelix = Number.isFinite(geometry.arcLength) && Math.abs(estimate.distance - geometry.arcLength) > geometry.arcLength * 0.005;
 	return [
-		Number.isFinite(geometry.radius) && { icon: "circle-large-outline", label: "Radius", value: card.number(`R${formatNumber(geometry.radius, humanFormat)}`, "radius") },
-		Number.isFinite(geometry.sweepDegrees) && { icon: geometry.direction === "CCW" ? "discard" : "redo", label: "Sweep", value: card.number(formatDegrees(geometry.sweepDegrees, humanFormat)) },
-		geometry.center && { icon: "target", label: "Center", value: formatCenter(card, estimate, geometry, humanFormat), wide: !ramp },
+		Number.isFinite(geometry.radius) && { icon: "circle-large-outline", label: vscode.l10n.t("Radius"), value: card.number(`R${formatNumber(geometry.radius, humanFormat)}`, "radius") },
+		Number.isFinite(geometry.sweepDegrees) && { icon: geometry.direction === "CCW" ? "discard" : "redo", label: vscode.l10n.t("Sweep"), value: card.number(formatDegrees(geometry.sweepDegrees, humanFormat)) },
+		geometry.center && { icon: "target", label: vscode.l10n.t("Center"), value: formatCenter(card, estimate, geometry, humanFormat), wide: !ramp },
 		ramp,
-		isHelix && { icon: "circle-outline", label: "Circle length", value: card.number(formatNumber(geometry.arcLength, humanFormat)) }
+		isHelix && { icon: "circle-outline", label: vscode.l10n.t("Circle length"), value: card.number(formatNumber(geometry.arcLength, humanFormat)) }
 	];
 }
 
@@ -233,9 +234,9 @@ function makeCuttingFacts(card, estimate, humanFormat) {
 		? `${card.number(`F${formatNumber(estimate.feed, humanFormat)}`, "feed")} ${card.dim(FEED_UNITS[estimate.feedMode])}`
 		: "";
 	return [
-		{ icon: "dashboard", label: "Feed", value: feed },
-		{ icon: "pulse", label: "RPM used", value: formatRpmRange(card, estimate) },
-		{ icon: "sync", label: "Spindle", value: formatSpindle(card, estimate, humanFormat), wide: estimate.spindleMode === "css" }
+		{ icon: "dashboard", label: vscode.l10n.t("Feed"), value: feed },
+		{ icon: "pulse", label: vscode.l10n.t("RPM used"), value: formatRpmRange(card, estimate) },
+		{ icon: "sync", label: vscode.l10n.t("Spindle"), value: formatSpindle(card, estimate, humanFormat), wide: estimate.spindleMode === "css" }
 	];
 }
 
@@ -243,7 +244,7 @@ function formatSpindle(card, estimate, humanFormat) {
 	const speed = value => card.number(`S${formatCompactModalNumber(value, humanFormat)}`, "spindle");
 	if (estimate.spindleMode === "css") {
 		const limit = Number.isFinite(estimate.rpmLimit)
-			? ` ${card.dim("limit")} ${card.number(estimate.rpmLimitWord || "G50", "gcode")} ${speed(estimate.rpmLimit)}`
+			? ` ${card.dim(vscode.l10n.t("limit"))} ${card.number(estimate.rpmLimitWord || "G50", "gcode")} ${speed(estimate.rpmLimit)}`
 			: "";
 		return `${card.number(estimate.spindleModeWord || "G96", "gcode")} ${speed(estimate.cssSurfaceSpeed)}${limit}`;
 	}
@@ -255,7 +256,9 @@ function formatRpmRange(card, estimate) {
 	if (!Number.isFinite(estimate.minRpm) || !Number.isFinite(estimate.maxRpm)) return "";
 	if (estimate.spindleMode !== "css" && estimate.minRpm === estimate.rpm && estimate.maxRpm === estimate.rpm) return "";
 	const [low, high] = [estimate.minRpm, estimate.maxRpm].map(rpm => `S${Math.round(rpm)}`);
-	return low === high ? card.number(low, "spindle") : `${card.number(low, "spindle")} ${card.dim("to")} ${card.number(high, "spindle")}`;
+	if (low === high) return card.number(low, "spindle");
+	const [dimOpen, dimClose] = card.dimParts();
+	return vscode.l10n.t("{0} {1}to{2} {3}", card.number(low, "spindle"), dimOpen, dimClose, card.number(high, "spindle"));
 }
 
 // In the arc's plane: along the third axis an arc has no centre.

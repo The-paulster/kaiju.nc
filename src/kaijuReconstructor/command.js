@@ -18,7 +18,7 @@ async function runFormatCommand() {
 	const editor = vscode.window.activeTextEditor;
 
 	if (!editor || editor.document.languageId !== "gcode") {
-		vscode.window.showWarningMessage("Open a G-code document before formatting.");
+		vscode.window.showWarningMessage(vscode.l10n.t("Open a G-code document before formatting."));
 		return;
 	}
 
@@ -33,7 +33,7 @@ async function runFormatCommand() {
 	const formattedText = formatDocumentText(originalText, options);
 
 	if (formattedText === originalText) {
-		vscode.window.showInformationMessage("KAIJU.NC: No formatting changes needed.");
+		vscode.window.showInformationMessage(vscode.l10n.t("KAIJU.NC: No formatting changes needed."));
 		return;
 	}
 
@@ -52,20 +52,22 @@ function showFormatOptions(document) {
 		const defaults = getFormattingOptions(document);
 		const quickPick = vscode.window.createQuickPick();
 		const decimalItems = Array.from({ length: 10 }, (_, decimalPlaces) => ({
-			label: `Decimal places: ${decimalPlaces}`,
-			description: `${decimalPlaces} digit${decimalPlaces === 1 ? "" : "s"} after the decimal`,
+			label: vscode.l10n.t("Decimal places: {0}", decimalPlaces),
+			description: decimalPlaces === 1
+				? vscode.l10n.t("1 digit after the decimal")
+				: vscode.l10n.t("{0} digits after the decimal", decimalPlaces),
 			decimalPlaces
 		}));
 		const semicolonItem = {
-			label: "Auto semicolon inserter",
-			description: "Add ; after code, before comments",
+			label: vscode.l10n.t("Auto semicolon inserter"),
+			description: vscode.l10n.t("Add ; after code, before comments"),
 			autoSemicolon: true
 		};
 		let activeDecimalItem = decimalItems[defaults.decimalPlaces] || decimalItems[3];
 		let accepted = false;
 
-		quickPick.title = "KAIJU.NC Format Options";
-		quickPick.placeholder = "Choose options, then press Enter. Escape cancels.";
+		quickPick.title = vscode.l10n.t("KAIJU.NC Format Options");
+		quickPick.placeholder = vscode.l10n.t("Choose options, then press Enter. Escape cancels.");
 		quickPick.canSelectMany = true;
 		quickPick.items = [
 			...decimalItems,

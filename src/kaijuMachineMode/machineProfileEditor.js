@@ -1,6 +1,7 @@
 // Role: own machine-profile webview presentation. Shared profiles, validation,
 // defaults, and per-program selection belong to MetaMachineMode.
 const vscode = require("vscode");
+const { localizeWebviewHtml } = require("../MetaWebviewLocalization");
 const path = require("path");
 const { randomBytes } = require("crypto");
 const { getBuiltInGCodeDialectProfiles } = require("../MetaGCodeDialect");
@@ -12,12 +13,220 @@ const {
 	saveMachineProfiles, setCurrentMachine
 } = require("../MetaMachineMode");
 
+const MACHINE_PROFILE_STRINGS = Object.freeze([
+	"Machines",
+	"New",
+	"Duplicate",
+	"Delete",
+	"Delete machine",
+	"Cancel",
+	"Name",
+	"Copy settings from",
+	"Create",
+	"Save machines",
+	"Every program is checked, drawn and timed as the current machine",
+	"Use this machine",
+	"Machine name",
+	"Description",
+	"Profile settings",
+	"Machine",
+	"Safety",
+	"Timing",
+	"Offsets",
+	"Controls",
+	"Cycles",
+	"Identity",
+	"Short name",
+	"Control",
+	"Source",
+	"Where these settings came from, e.g. the machine's programming manual",
+	"General",
+	"Machine type",
+	"Automatic",
+	"Lathe (Diameter)",
+	"Lathe (Radius)",
+	"Built-in codes",
+	"A ; in the middle of a line",
+	"Ends the block (FANUC, Haas)",
+	"Starts a comment (LinuxCNC, Mach)",
+	"Requires semicolons",
+	"Add ; when formatting",
+	"Requires % delimiters",
+	"Add % at the start and end when formatting",
+	"Empty macros",
+	"Not the same as 0 (usual)",
+	"Same as 0",
+	"Usable macros",
+	"Not checked",
+	"Subprogram numbers",
+	"M98 P31000 runs O31000",
+	"M98 P31000 runs O1000 three times (older FANUC)",
+	"M97 P21 calls N21 in this program (Haas)",
+	"None",
+	"Browse…",
+	"CSS surface-speed units",
+	"By G20/G21",
+	"Maximum spindle RPM",
+	"C-axis",
+	"Coordinates after a move",
+	"Wrap angle to 0–360°",
+	"Continuous angle (can exceed 360°)",
+	"Reset on disengagement",
+	"Reset C to zero",
+	"Absolute C travel",
+	"Use programmed angle",
+	"Shortest route",
+	"Positive direction",
+	"Negative direction",
+	"Rotary feed interpretation",
+	"Degrees contribute to feed (current default)",
+	"Scaled degrees contribute to feed",
+	"Physical swept distance",
+	"Linear-axis distance only",
+	"Units per C degree",
+	"Tailstock and machine commands",
+	"Codes that aren't moves",
+	"Turret position after a code",
+	"Code",
+	"Unchanged",
+	"Startup modes",
+	"Feed mode",
+	"Machine type default",
+	"Feed per minute",
+	"Feed per revolution",
+	"Arc plane",
+	"X-Y on a mill, X-Z on a lathe",
+	"Distance mode",
+	"Absolute",
+	"Incremental",
+	"Spindle mode",
+	"Fixed RPM",
+	"Constant surface speed",
+	"Tool change position",
+	"Check Z in",
+	"Active work coordinates",
+	"Machine coordinates (G53)",
+	"Minimum Z",
+	"No minimum",
+	"Maximum Z",
+	"No maximum",
+	"Feed and spindle limits",
+	"Maximum cutting feed",
+	"Cutting feed units",
+	"Spindle warning RPM",
+	"Require a programmed RPM limit while running in constant surface speed",
+	"Spindle stopped on a cutting move",
+	"Mill spindle",
+	"Lathe main spindle",
+	"Live tool",
+	"Motion & tool timing",
+	"G0 rapid rate",
+	"Rapid rate units",
+	"Program units per minute (as the program)",
+	"X rapid rate",
+	"Use G0 rapid rate",
+	"Y rapid rate",
+	"Z rapid rate",
+	"C rapid rate (degrees/min)",
+	"Unknown",
+	"Tool change (seconds)",
+	"Extra station (seconds)",
+	"Turret station count",
+	"Turret indexing",
+	"Increasing station numbers",
+	"Decreasing station numbers",
+	"Custom M-code timings",
+	"Add M code",
+	"Shared work reference shift",
+	"Reference positions (G30)",
+	"Position",
+	"Not set",
+	"Default work offsets",
+	"Frame",
+	"C (degrees)",
+	"Cycle parameters",
+	"G83 peck clearance",
+	"G73 chip-break retract",
+	"Search by name or code, e.g. G92 or thread",
+	"Lathe",
+	"Function",
+	"The code this machine uses; empty means not on this machine",
+	"What Sense calls this code on this machine; empty keeps the name shown in grey",
+	"The FANUC / ISO default, for comparison",
+	"Default",
+	"Simulated",
+	"Reset",
+	"Write rule",
+	"P to work frame",
+	"Search controls",
+	"Search cycles",
+	"Reset controls to defaults",
+	"Reset cycles to defaults",
+	"Shown in the bottom bar, so you always know which machine you're on. Leave it empty to show the full name.",
+	"FANUC and Haas end the block at ;. LinuxCNC and Mach treat the rest of the line as a comment.",
+	"An empty macro: #100=#0, or an argument left out of a G65 call. The usual rule is that EQ and NE tell it from 0, and X#100 is ignored.",
+	"The macros programs on this machine can use, such as 1-33, 100-199, 500-999, 1001-. Alert warns about any other. Include the system variables you use; 1001- is 1001 and up. Leave it empty for no check.",
+	"Only matters for M98 P numbers of five digits or more, without an L.",
+	"Searched when a called program isn't in the program's file or folder: for example, stand-ins for probing macros that are in the control. Keep them apart from your programs, so one isn't loaded over the real macro. A relative path is from the workspace folder.",
+	"The unit of G96 S. By G20/G21: ft/min in an inch program, otherwise m/min.",
+	"Zero leaves the machine limit unspecified. Estimates use the lower of this limit and the program's spindle limit.",
+	"From C350 to C10, the programmed route is -340 degrees; the shortest route is +20 degrees. Incremental H and G91 moves keep their commanded travel. These rules apply to lathe C motion outside polar interpolation.",
+	"Disengagement uses the machine's C-axis mode-off binding.",
+	"The codes this machine's builder added, such as tailstock commands, separated by commas. Take them from this machine's own manual: the same code can mean something else on another machine. Every word on a block with a listed G-code is a parameter: it moves no axis and changes no tool, speed, feed or mode. A listed M-code is only reported; a move on its line still runs. A code bound on Controls or Cycles can't be listed.",
+	"Optional, for one listed G-code that leaves the turret somewhere else, such as one that fetches the tailstock. KAIJU draws no move for it; the next move starts from here. X, Y and Z are machine positions (G53); U, V and W shift X, Y and Z from where they were. Leave a box empty to keep that axis. A letter takes the value from that word on the block instead: V beside X uses the block's V as X. The number is used when the block doesn't have that word.",
+	"Used until the program commands another mode. Feed and spindle values still come from the program.",
+	"Active work coordinates measures Z in the offset in use at each tool change. G54 to G59 always measures in that offset, whichever is in use. When Z was reached in another offset, KAIJU needs both Z offsets, from the Offsets tab or the program, or it skips that tool change.",
+	"Enter the limits in program units. Leave either bound blank to check only the other bound.",
+	"Use KAIJU Quick Toggles → Safety Alerts to pause or resume these checks.",
+	"The unit you entered the rapid rates in. mm/min or in/min are converted for G20 (inch) and G21 (mm) programs.",
+	"Rapid rate is in machine units per minute. Zero leaves rapid time unknown.",
+	"X/Y/Z rates use physical axis travel in machine units/minute. With axis rates, the longest moving-axis time sets the rapid estimate. Acceleration is not included.",
+	"Base time for a tool change, including a move to an adjacent turret station.",
+	"Added for each indexing step beyond an adjacent move. A three-step move adds twice this value to the base time.",
+	"A station count enables wrap-around indexing: on a 12-station turret, 12 to 1 is adjacent in the increasing direction. Zero keeps the existing station-number difference estimate.",
+	"Add an M code and the seconds it takes, such as M05 or M86. Each executed occurrence contributes to Chronoblade's Other time.",
+	"Use this when all tools are touched off to the same reference and the work origin in Vision needs to match that reference on the machine. Enter signed values in machine units, with X in the profile’s radius or diameter convention. If the G54 Z offset is −220 and the shared touch-off puts work Z0 at machine Z+100, enter +320 for Z. This shift applies to G54–G59. G53 uses machine coordinates.",
+	"Where G30 sends each axis, in machine coordinates (G53): P2 (or no P), P3 and P4. They are parameters on the control. X follows the profile’s radius or diameter convention. Leave an axis empty if you don’t know it: KAIJU then doesn’t draw the move there, and the axis is unknown until the program moves it again. G28 goes to machine zero.",
+	"Frame origins relative to G53 machine zero. X/Y/Z use machine units and the selected radius/diameter convention; C uses degrees. Vision and Chronoblade use these unless this program has saved offset overrides. Offsets shift coordinates; selecting another frame does not itself move the tool.",
+	"How far above the last bottom a G83 peck rapids back to before feeding again (a FANUC parameter, in program units). Typical values are 0.5 to 1 mm.",
+	"How far a G73 peck backs off to break the chip (a FANUC parameter, in program units).",
+	"Built in",
+	"Current machine",
+	"This program",
+	"Each C degree counts as one linear unit, combined with X/Y/Z travel. This preserves the current timing rule.",
+	"Each C degree counts as the configured number of linear units, combined with X/Y/Z travel.",
+	"Feed follows the physical swept path, including rotation at the changing radius and simultaneous linear motion.",
+	"Feed follows X/Y/Z travel only. A pure C move has unknown time under this rule.",
+	"M code",
+	"Duration in seconds",
+	"Remove",
+	"Enter a name of up to 80 characters.",
+	"Shared work reference shift needs finite X, Y, and Z values.",
+	"Each work offset needs finite X/Y/Z/C values.",
+	"Each profile needs a name and valid non-negative timings.",
+	"Check the station count, axis rates, and angular feed scale.",
+	"Minimum Z must be at or below maximum Z. Feed and RPM limits must be positive or blank.",
+	"Saving…",
+	"Enter a G word, or a work-offset write such as G10 L2 P.",
+	"Use distinct P values mapped to G54 through G59, for example P1=G54, P2=G55.",
+	"Choose one of the listed write rules.",
+	"G10 write rule changed.",
+	"G10 P map changed.",
+	"Undo",
+	"Generic Machine uses the built-in bindings. Add or choose your own machine to change them.",
+	"Undone.",
+	"Reset to the FANUC / ISO defaults.",
+	"KAIJU Machines",
+	"Mill",
+	"Subprogram folder",
+]);
+
 function registerMachineProfileEditor(context) {
 	const panels = new Map();
 	context.subscriptions.push(vscode.commands.registerCommand("kaijuNC.machineProfiles.manage", (options = {}) => {
 		const document = options.document || vscode.window.activeTextEditor && vscode.window.activeTextEditor.document;
 		if (!document || document.languageId !== "gcode") {
-			vscode.window.showWarningMessage("Open a G-code document before editing machine profiles.");
+			vscode.window.showWarningMessage(vscode.l10n.t("Open a G-code document before editing machine profiles."));
 			return;
 		}
 		const key = document.uri.toString();
@@ -29,8 +238,9 @@ function registerMachineProfileEditor(context) {
 		let profiles;
 		try { profiles = getMachineProfiles(document); }
 		catch (error) {
-			void vscode.window.showErrorMessage(`${error.message} Repair the custom machine profiles in Settings.`, "Open Settings").then(choice => {
-				if (choice === "Open Settings") return vscode.commands.executeCommand("workbench.action.openSettings", "kaijuNC.machineProfiles.customProfiles");
+			const openSettings = vscode.l10n.t("Open Settings");
+			void vscode.window.showErrorMessage(vscode.l10n.t("{0} Repair the custom machine profiles in Settings.", error.message), openSettings).then(choice => {
+				if (choice === openSettings) return vscode.commands.executeCommand("workbench.action.openSettings", "kaijuNC.machineProfiles.customProfiles");
 			});
 			return;
 		}
@@ -40,13 +250,13 @@ function registerMachineProfileEditor(context) {
 			? getDefaultMachineProfileId(document) : getMachineModeForDocument(document).machineProfile.id;
 		const inspected = vscode.workspace.getConfiguration("kaijuNC.machineProfiles", document.uri).inspect?.("customProfiles");
 		const scope = inspected?.workspaceFolderValue !== undefined ? "Workspace Folder" : inspected?.workspaceValue !== undefined ? "Workspace" : "User";
-		const panel = vscode.window.createWebviewPanel("kaijuMachineProfiles", "KAIJU Machines", vscode.ViewColumn.Beside, { enableScripts: true, retainContextWhenHidden: true });
+		const panel = vscode.window.createWebviewPanel("kaijuMachineProfiles", vscode.l10n.t("KAIJU Machines"), vscode.ViewColumn.Beside, { enableScripts: true, retainContextWhenHidden: true });
 		panels.set(key, panel);
 		context.subscriptions.push(panel);
 		panel.onDidDispose(() => panels.delete(key));
 		panel.webview.html = renderMachineProfilesHtml({ profiles, dialects: getBuiltInGCodeDialectProfiles().map(({ id, label }) => ({ id, label })),
 			defaultId: getDefaultMachineProfileId(document), currentId: currentMachineId(), tab: options.tab, scope,
-			notice: mode.exampleMachine ? `This KAIJU example brings its own machine, ${mode.machineProfile.label}. Changes here are to your machines, not the example's.` : undefined,
+			notice: mode.exampleMachine ? vscode.l10n.t("This KAIJU example brings its own machine, {0}. Changes here are to your machines, not the example's.", mode.machineProfile.label) : undefined,
 			bindings: getBindingTableData() });
 		let busy = false;
 		panel.webview.onDidReceiveMessage(async message => {
@@ -63,20 +273,21 @@ function registerMachineProfileEditor(context) {
 			if (!message || !["save", "use", "default"].includes(message.type) || busy) return;
 			busy = true;
 			try {
-				if (!["generic", ...(Array.isArray(message.profiles) ? message.profiles.map(profile => profile && profile.id) : [])].includes(message.selectedId)) throw new Error("Select an existing machine profile.");
+				if (!["generic", ...(Array.isArray(message.profiles) ? message.profiles.map(profile => profile && profile.id) : [])].includes(message.selectedId)) throw new Error(vscode.l10n.t("Select an existing machine profile."));
 				const currentId = getDefaultMachineProfileId(document);
 				const deletedCurrent = getMachineProfiles(document).some(profile => profile.id === currentId)
 					&& currentId !== "generic" && !message.profiles.some(profile => profile && profile.id === currentId);
 				await saveMachineProfiles(document, message.profiles);
-				let notice = "Machines saved.";
+				let notice = vscode.l10n.t("Machines saved.");
 				if (deletedCurrent && message.type === "save") {
 					await setCurrentMachine(document, "generic");
-					notice = "Machines saved. The current machine was deleted, so Generic Machine is now current.";
+					notice = vscode.l10n.t("Machines saved. The current machine was deleted, so Generic Machine is now current.");
 				}
 				// One current machine for every program ("I'm on this machine").
 				if (message.type === "use" || message.type === "default") {
 					const selected = await setCurrentMachine(document, message.selectedId);
-					notice = `${selected ? selected.label : "This machine"} is now the current machine for every program.`;
+					notice = selected ? vscode.l10n.t("{0} is now the current machine for every program.", selected.label)
+						: vscode.l10n.t("This machine is now the current machine for every program.");
 				}
 				await panel.webview.postMessage({ type: "saved", notice, defaultId: getDefaultMachineProfileId(document), currentId: currentMachineId() });
 			} catch (error) {
@@ -91,7 +302,7 @@ async function browseSubprogramFolder(document, current) {
 	const folder = typeof current === "string" && path.isAbsolute(current.trim()) ? vscode.Uri.file(current.trim())
 		: document.uri.scheme === "file" ? vscode.Uri.file(path.dirname(document.uri.fsPath)) : undefined;
 	const picked = await vscode.window.showOpenDialog({
-		title: "Subprogram folder", openLabel: "Use this folder", defaultUri: folder,
+		title: vscode.l10n.t("Subprogram folder"), openLabel: vscode.l10n.t("Use this folder"), defaultUri: folder,
 		canSelectFiles: false, canSelectFolders: true, canSelectMany: false
 	});
 	return picked && picked[0] ? picked[0].fsPath : undefined;
@@ -102,7 +313,10 @@ function renderMachineProfilesHtml(data) {
 	const { program, ...profileData } = data;
 	if (!profileData.bindings) profileData.bindings = getBindingTableData();
 	const initial = JSON.stringify(profileData).replace(/</g, "\\u003c");
-	return `<!DOCTYPE html>
+	const savedIn = data.scope === "Workspace Folder"
+		? vscode.l10n.t("Saved in: Workspace Folder")
+		: data.scope === "Workspace" ? vscode.l10n.t("Saved in: Workspace") : vscode.l10n.t("Saved in: User");
+	const html = `<!DOCTYPE html>
 <html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-${nonce}';">
 <title>KAIJU Machines</title><style>
@@ -134,7 +348,7 @@ ${BINDING_TABLE_STYLES}
 @media(max-width:650px) { main { grid-template-columns:1fr; } aside { border-right:0; border-bottom:1px solid var(--vscode-panel-border); } .field { grid-template-columns:1fr; gap:4px; } }
 </style></head><body>
 <script nonce="${nonce}" type="application/json" id="profileData">${initial}</script>
-<main><aside><h1>Machines</h1><p>Saved in: ${["User", "Workspace", "Workspace Folder"].includes(data.scope) ? data.scope : "User"}</p><div class="actions"><button id="newProfile">New</button><button id="copyProfile">Duplicate</button><button id="deleteProfile">Delete</button></div>
+<main><aside><h1>Machines</h1><p>${savedIn}</p><div class="actions"><button id="newProfile">New</button><button id="copyProfile">Duplicate</button><button id="deleteProfile">Delete</button></div>
 <div id="deleteForm" hidden><p id="deleteText"></p><div class="actions"><button id="confirmDelete" class="primary">Delete machine</button><button id="cancelDelete">Cancel</button></div></div>
 <div id="createForm" hidden><label for="newName">Name</label><input id="newName" maxlength="80"><label for="copyFrom">Copy settings from</label><select id="copyFrom"></select><div class="actions"><button id="createProfile" class="primary">Create</button><button id="cancelCreate">Cancel</button></div></div>
 <div id="profileList"></div></aside>
@@ -182,7 +396,7 @@ ${BINDING_TABLE_STYLES}
 <h3>Turret position after a code</h3>
 <div class="field"><label for="afterCode">Code</label><input id="afterCode" maxlength="20" placeholder="None" aria-describedby="afterCodeHelp"></div>
 <div class="pairs">${["X", "Y", "Z", "U", "V", "W"].map(axis => `<div class="field"><label for="after${axis}">${axis}</label><input id="after${axis}" type="number" step="any" placeholder="Unchanged"></div>
-<div class="field"><label for="after${axis}Word">${axis} from word</label><input id="after${axis}Word" maxlength="1" placeholder="None"></div>`).join("\n")}</div>
+<div class="field"><label for="after${axis}Word">${vscode.l10n.t("{0} from word", axis)}</label><input id="after${axis}Word" maxlength="1" placeholder="None"></div>`).join("\n")}</div>
 <p id="afterCodeHelp" class="help">Optional, for one listed G-code that leaves the turret somewhere else, such as one that fetches the tailstock. KAIJU draws no move for it; the next move starts from here. X, Y and Z are machine positions (G53); U, V and W shift X, Y and Z from where they were. Leave a box empty to keep that axis. A letter takes the value from that word on the block instead: V beside X uses the block's V as X. The number is used when the block doesn't have that word.</p>
 <h2>Startup modes</h2>
 <div class="field"><label for="startupFeedMode">Feed mode</label><select id="startupFeedMode"><option value="machine">Machine type default</option><option value="perMinute">Feed per minute</option><option value="perRev">Feed per revolution</option></select></div>
@@ -233,16 +447,16 @@ ${BINDING_TABLE_STYLES}
 <div id="offsetsPane" role="tabpanel" aria-labelledby="offsetsTab" hidden>
 <h2>Shared work reference shift</h2>
 <p id="workReferenceShiftHelp" class="help">Use this when all tools are touched off to the same reference and the work origin in Vision needs to match that reference on the machine. Enter signed values in machine units, with X in the profile’s radius or diameter convention. If the G54 Z offset is −220 and the shared touch-off puts work Z0 at machine Z+100, enter +320 for Z. This shift applies to G54–G59. G53 uses machine coordinates.</p>
-${['X','Y','Z'].map(axis => `<div class="field"><label for="workShift${axis}">${axis} shift</label><input id="workShift${axis}" type="number" step="any" required aria-describedby="workReferenceShiftHelp"></div>`).join('')}
+${['X','Y','Z'].map(axis => `<div class="field"><label for="workShift${axis}">${vscode.l10n.t("{0} shift", axis)}</label><input id="workShift${axis}" type="number" step="any" required aria-describedby="workReferenceShiftHelp"></div>`).join('')}
 <h2>Reference positions (G30)</h2>
 <p id="referencePositionsHelp" class="help">Where G30 sends each axis, in machine coordinates (G53): P2 (or no P), P3 and P4. They are parameters on the control. X follows the profile’s radius or diameter convention. Leave an axis empty if you don’t know it: KAIJU then doesn’t draw the move there, and the axis is unknown until the program moves it again. G28 goes to machine zero.</p>
 <table><thead><tr><th>Position</th><th>X</th><th>Y</th><th>Z</th></tr></thead><tbody>
-${[2,3,4].map(number => `<tr><th>P${number}</th>${['x','y','z'].map(axis => `<td><input id="reference-${number}-${axis}" aria-label="Reference position ${number} ${axis.toUpperCase()}" aria-describedby="referencePositionsHelp" type="number" step="any" placeholder="Not set"></td>`).join('')}</tr>`).join('')}
+${[2,3,4].map(number => `<tr><th>P${number}</th>${['x','y','z'].map(axis => `<td><input id="reference-${number}-${axis}" aria-label="${vscode.l10n.t("Reference position {0} {1}", number, axis.toUpperCase())}" aria-describedby="referencePositionsHelp" type="number" step="any" placeholder="Not set"></td>`).join('')}</tr>`).join('')}
 </tbody></table>
 <h2>Default work offsets</h2>
 <p class="help">Frame origins relative to G53 machine zero. X/Y/Z use machine units and the selected radius/diameter convention; C uses degrees. Vision and Chronoblade use these unless this program has saved offset overrides. Offsets shift coordinates; selecting another frame does not itself move the tool.</p>
 <table><thead><tr><th>Frame</th><th>X</th><th>Y</th><th>Z</th><th>C (degrees)</th></tr></thead><tbody>
-${['G54','G55','G56','G57','G58','G59'].map(code => `<tr><th>${code}</th>${['x','y','z','c'].map(axis => `<td><input id="offset-${code}-${axis}" aria-label="${code} ${axis.toUpperCase()} offset" type="number" step="any" required></td>`).join('')}</tr>`).join('')}
+${['G54','G55','G56','G57','G58','G59'].map(code => `<tr><th>${code}</th>${['x','y','z','c'].map(axis => `<td><input id="offset-${code}-${axis}" aria-label="${vscode.l10n.t("{0} {1} offset", code, axis.toUpperCase())}" type="number" step="any" required></td>`).join('')}</tr>`).join('')}
 </tbody></table>
 </div>
 ${renderBindingTablePanes({ beforeCycles: `<h2>Cycle parameters</h2>
@@ -485,6 +699,7 @@ if (initial.notice) notice(initial.notice);
 // Handlers are attached: automation (and anything else) can interact now.
 document.body.setAttribute('data-ready', 'true');
 </script></body></html>`;
+	return localizeWebviewHtml(html, MACHINE_PROFILE_STRINGS, vscode.l10n.bundle);
 }
 
 module.exports = { registerMachineProfileEditor, renderMachineProfilesHtml };

@@ -17,29 +17,29 @@ async function runKaijuRangefinderCommand() {
 	const editor = vscode.window.activeTextEditor;
 
 	if (!editor || editor.document.languageId !== "gcode") {
-		vscode.window.showWarningMessage("Open a G-code document before using KAIJU Rangefinder.");
+		vscode.window.showWarningMessage(vscode.l10n.t("Open a G-code document before using KAIJU Rangefinder."));
 		return;
 	}
 
 	const action = await vscode.window.showQuickPick([
 		{
-			label: "Current Tool Range",
-			description: "Select the tool section at the cursor",
+			label: vscode.l10n.t("Current Tool Range"),
+			description: vscode.l10n.t("Select the tool section at the cursor"),
 			rangefinderAction: "currentTool"
 		},
 		{
-			label: "Tool Range...",
-			description: "Pick a tool section to select",
+			label: vscode.l10n.t("Tool Range..."),
+			description: vscode.l10n.t("Pick a tool section to select"),
 			rangefinderAction: "tool"
 		},
 		{
-			label: "Between N Labels...",
-			description: "Pick a start and end N label",
+			label: vscode.l10n.t("Between N Labels..."),
+			description: vscode.l10n.t("Pick a start and end N label"),
 			rangefinderAction: "labels"
 		},
 		{
-			label: "Current N Block",
-			description: "Select from the current N label to the next one",
+			label: vscode.l10n.t("Current N Block"),
+			description: vscode.l10n.t("Select from the current N label to the next one"),
 			rangefinderAction: "currentNBlock"
 		}
 	], {
@@ -66,7 +66,7 @@ function selectCurrentToolRange(editor) {
 	const currentRange = findCurrentToolRange(toolRanges, editor.selection.active.line);
 
 	if (!currentRange) {
-		vscode.window.showWarningMessage("KAIJU Rangefinder could not find a tool range at the cursor.");
+		vscode.window.showWarningMessage(vscode.l10n.t("KAIJU Rangefinder could not find a tool range at the cursor."));
 		return;
 	}
 
@@ -78,7 +78,7 @@ async function selectPickedToolRange(editor) {
 	const toolRanges = getToolRanges(editor.document, getMachineModeForDocument(editor.document).motionOptions);
 
 	if (!toolRanges.length) {
-		vscode.window.showWarningMessage("KAIJU Rangefinder could not find any tool ranges in this file.");
+		vscode.window.showWarningMessage(vscode.l10n.t("KAIJU Rangefinder could not find any tool ranges in this file."));
 		return;
 	}
 
@@ -88,7 +88,7 @@ async function selectPickedToolRange(editor) {
 		detail: getLinePreview(editor.document, range.startLine),
 		range
 	})), {
-		placeHolder: "Select a tool range"
+		placeHolder: vscode.l10n.t("Select a tool range")
 	});
 
 	if (!item) {
@@ -103,12 +103,12 @@ async function selectBetweenLabels(editor) {
 	const labels = buildLabelItems(editor.document);
 
 	if (labels.length < 2) {
-		vscode.window.showWarningMessage("KAIJU Rangefinder needs at least two N labels to select between labels.");
+		vscode.window.showWarningMessage(vscode.l10n.t("KAIJU Rangefinder needs at least two N labels to select between labels."));
 		return;
 	}
 
 	const start = await vscode.window.showQuickPick(labels, {
-		placeHolder: "Start N label"
+		placeHolder: vscode.l10n.t("Start N label")
 	});
 
 	if (!start) {
@@ -116,7 +116,7 @@ async function selectBetweenLabels(editor) {
 	}
 
 	const end = await vscode.window.showQuickPick(labels, {
-		placeHolder: "End N label"
+		placeHolder: vscode.l10n.t("End N label")
 	});
 
 	if (!end) {
@@ -126,14 +126,14 @@ async function selectBetweenLabels(editor) {
 	const startLine = Math.min(start.lineNumber, end.lineNumber);
 	const endLine = Math.max(start.lineNumber, end.lineNumber);
 	applyLineSelection(editor, startLine, endLine);
-	vscode.window.showInformationMessage(`KAIJU Rangefinder selected ${formatLineSpan(startLine, endLine)}.`);
+	vscode.window.showInformationMessage(vscode.l10n.t("KAIJU Rangefinder selected {0}.", formatLineSpan(startLine, endLine)));
 }
 
 function selectCurrentNBlock(editor) {
 	const block = findCurrentNBlock(editor.document, editor.selection.active.line);
 
 	if (!block) {
-		vscode.window.showWarningMessage("KAIJU Rangefinder could not find an N block at the cursor.");
+		vscode.window.showWarningMessage(vscode.l10n.t("KAIJU Rangefinder could not find an N block at the cursor."));
 		return;
 	}
 
@@ -212,7 +212,7 @@ function clampLine(document, lineNumber) {
 }
 
 function formatSelectionMessage(name, startLine, endLine) {
-	return `KAIJU Rangefinder selected ${name}: ${formatLineSpan(startLine, endLine)}.`;
+	return vscode.l10n.t("KAIJU Rangefinder selected {0}: {1}.", name, formatLineSpan(startLine, endLine));
 }
 
 function formatLineSpan(startLine, endLine) {

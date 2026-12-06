@@ -1,0 +1,22 @@
+{
+  "Open a G-code document before opening the N Map.": "N Map を開く前にGコードのドキュメントを開いてください。",
+  "KAIJU N Map": "KAIJU N Map",
+  "Start": "開始",
+  "Trace stopped here.": "ここでTraceが停止しました。",
+  "N Map": "N Map",
+  "jump forward": "前方ジャンプ",
+  "loop back": "ループの戻り",
+  "not taken": "分岐未実行",
+  "Only what ran": "実行箇所のみ",
+  "This program has been closed. Open it and run KAIJU N Map again.": "このプログラムは閉じられています。プログラムを開いてKAIJU N Map を再実行してください。",
+  "Waiting for Trace: nothing is counted yet.": "Traceの完了を待機しています。実行回数はまだ集計されていません。",
+  "always": "無条件",
+  "skipped, not found": "呼び出し先が見つからずスキップ",
+  "not reached or taken": "未到達または分岐未実行",
+  "not run": "未実行",
+  "not reached": "未到達",
+  "never ran": "実行回数ゼロ",
+  "Alarm": "アラーム",
+  "Program end": "プログラム終了",
+  "There are no N codes to map in this program.": "このプログラムにはマップに表示するNコードがありません。"
+}

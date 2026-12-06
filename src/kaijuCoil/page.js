@@ -1,9 +1,37 @@
 // Role: the Coil sidebar page: its markup and styles around client.js's script.
+const vscode = require("vscode");
+const { localizeWebviewHtml } = require("../MetaWebviewLocalization");
 const { makeWebviewNonce } = require("../MetaWebviewSecurity");
 const { runCoilPage } = require("./client");
 
+const COIL_DISPLAY_STRINGS = Object.freeze([
+	"Open a G-code program to use Coil.",
+	"Shape",
+	"Direction",
+	"Plane",
+	"Distance",
+	"Drawing of the toolpath",
+	"Code",
+	"Follow the tool",
+	"Reset",
+	"Insert",
+	"Clockwise",
+	"Counterclockwise",
+	"Absolute",
+	"Incremental",
+	"Held tangent. Click to let go of it.",
+	"Tangent now. Click to keep it so.",
+	"Click to make it tangent.",
+	"No line out",
+	"no macro",
+	"Worked out",
+	"Worked out. Click the name to hold it.",
+	"Given. Click the name to let go of it.",
+	"Stop",
+]);
+
 function renderCoilHtml(nonce = makeWebviewNonce()) {
-	return `<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-${nonce}';"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>KAIJU Coil</title><style>
+	const html = `<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-${nonce}';"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>KAIJU Coil</title><style>
 	body { margin: 0; padding: 0; color: var(--vscode-foreground); font: 13px/1.4 var(--vscode-font-family); font-variant-ligatures: none; --line: var(--vscode-panel-border, #3a3a3a); --mute: var(--vscode-descriptionForeground, #9a9a9a); --cut: #ffd500; --cut-dim: #d9a400; --rapid: #ff8800; --other: #4fc3ff; --good: #7fc97a; --warn: var(--vscode-editorWarning-foreground, #e2b340); --error: var(--vscode-errorForeground, #ff7b72); --stock: #2b2e33; --sketch: #8a8f97; }
 	body.vscode-light { --cut: #a17a00; --cut-dim: #c79a1a; --rapid: #b85c00; --other: #0070c0; --good: #2e7d32; --stock: #dfe3e8; --sketch: #7a828c; }
 	* { box-sizing: border-box; min-width: 0; } [hidden] { display: none !important; }
@@ -28,6 +56,7 @@ function renderCoilHtml(nonce = makeWebviewNonce()) {
 	#foot { padding: 7px 10px 10px; display: flex; gap: 6px; align-items: center; } #facts { color: var(--mute); font-size: 12px; margin-right: auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .plain { height: 24px; border-radius: 3px; padding: 0 10px; border: 1px solid var(--line); font-size: 12px; } .primary { height: 24px; border-radius: 3px; padding: 0 12px; font-size: 12px; background: var(--vscode-button-background); color: var(--vscode-button-foreground); } .primary:hover:enabled { background: var(--vscode-button-hoverBackground); }
 	@media (max-width: 230px) { #fields { grid-template-columns: minmax(0, 1fr); } #foot { flex-wrap: wrap; } }
 	</style></head><body><div id="unavailable">Open a G-code program to use Coil.</div><div id="main" hidden><div id="bar"><div class="segments" id="shape" role="group" aria-label="Shape"></div><div class="segments" id="turn" role="group" aria-label="Direction"></div><select id="plane" aria-label="Plane"></select><div class="segments" id="mode" role="group" aria-label="Distance"></div></div><div id="draw"><svg id="svg" role="img" aria-label="Drawing of the toolpath"></svg></div><div id="fields"></div><div id="options"></div><div id="notes" aria-live="polite"></div><div id="code" aria-label="Code" tabindex="0"></div><div id="foot"><span id="facts"></span><button type="button" class="plain" id="play" aria-label="Follow the tool">▶</button><button type="button" class="plain" id="reset">Reset</button><button type="button" class="primary" id="apply">Insert</button></div></div><script nonce="${nonce}">(${runCoilPage})();</script></body></html>`;
+	return localizeWebviewHtml(html, COIL_DISPLAY_STRINGS, vscode.l10n.bundle);
 }
 
 module.exports = { renderCoilHtml };

@@ -1,6 +1,7 @@
 // Role: read the program around a line for Coil: where the tool is, the arc or KAIJU
 // block there, and what surrounds it. Everything is the shared engine's answer; this
 // file only picks out what Coil needs.
+const vscode = require("vscode");
 const { buildExecutionTrace, getPathStep, readProgramFlow } = require("../MetaExecutionTrace");
 const { analyzeVisionRange, estimateMotionAtLine, getProgramStateAtLine, maskCodeLine, parseWords, getMotionCode } = require("../MetaMotionEngine");
 const { G_CODE_OPERATIONS, getGCodeWordForOperation } = require("../MetaGCodeDialect");
@@ -62,9 +63,9 @@ function finish(program, state, lineNumber, after = false) {
 		return Number.isFinite(value) ? value : NaN;
 	};
 	const { polarCoordinates } = state.activeTransforms;
-	const unavailable = polarCoordinates ? `Coil doesn't write polar coordinates (${polarCoordinates}).`
-		: state.polarInterpolation || state.cylindricalInterpolation ? "Coil doesn't write code for polar or cylindrical interpolation."
-		: state.arcCenterMode === "absolute" ? "I, J and K are absolute centres here (G90.1). Coil writes them from the start of the arc."
+	const unavailable = polarCoordinates ? vscode.l10n.t("Coil doesn't write polar coordinates ({0}).", polarCoordinates)
+		: state.polarInterpolation || state.cylindricalInterpolation ? vscode.l10n.t("Coil doesn't write code for polar or cylindrical interpolation.")
+		: state.arcCenterMode === "absolute" ? vscode.l10n.t("I, J and K are absolute centres here (G90.1). Coil writes them from the start of the arc.")
 			: undefined;
 	// On a lathe in absolute mode U and W are the incremental words; otherwise G91 is.
 	const resolveMacro = name => resolveMacroAlias(normalizeMacro(name), aliases);

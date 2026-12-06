@@ -1,0 +1,19 @@
+{
+  "KAIJU Trace: running": "KAIJU Trace：実行中",
+  "KAIJU Trace is waiting for the document to settle.": "KAIJU Trace はドキュメントの編集が落ち着くまで待機しています。",
+  "KAIJU Trace: ready, calls skipped": "KAIJU Trace：完了（一部の呼び出しをスキップ）",
+  "KAIJU Trace: step cap": "KAIJU Trace：実行ステップ数の上限に到達",
+  "KAIJU Trace: repeating": "KAIJU Trace：実行状態の繰り返しを検出",
+  "KAIJU Trace: problem": "KAIJU Trace：問題あり",
+  "Assumed-zero macros:": "ゼロと仮定したマクロ変数：",
+  "System variables KAIJU doesn't know, read as empty:": "KAIJUが空として読み取った不明なシステム変数：",
+  "Trace problems:": "実行トレースの問題：",
+  "KAIJU Trace: ready": "KAIJU Trace：完了",
+  "{0} · block delete": "{0} · オプショナルブロックスキップ",
+  "KAIJU Trace completed {0} execution steps.": "KAIJU Trace は{0}実行ステップを完了しました。",
+  "KAIJU Trace completed {0} execution steps. Block delete is on: / blocks are skipped.": "KAIJU Trace は{0}実行ステップを完了しました。オプショナルブロックスキップがオンのため、/付きのブロックはスキップされます。",
+  "KAIJU Trace: {0} assumed": "KAIJU Trace：{0}個の変数に仮定値",
+  "KAIJU Trace: {0} assumed zero": "KAIJU Trace：{0}個の変数をゼロと仮定",
+  "Tip: To set an assumed default for a macro variable, add a header comment such as (#100 [@3.000]) before the first executable G/M block.": "ヒント：マクロ変数の既定値を指定するには、最初の実行可能なG/Mブロックより前に (#100 [@3.000]) のようなヘッダーコメントを追加してください。",
+  "Line {0}: {1}": "{0}行目：{1}"
+}

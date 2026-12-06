@@ -4,6 +4,7 @@
 // live examples from the real code, and pictures. Feature behaviour stays in
 // the owning modules.
 const vscode = require("vscode");
+const { localizeWebviewHtml } = require("../MetaWebviewLocalization");
 const { makeWebviewNonce, escapeScriptJson } = require("../MetaWebviewSecurity");
 const { getMachineProfiles, setCurrentMachine } = require("../MetaMachineMode");
 const { getGCodeDialectProfiles } = require("../MetaGCodeDialect");
@@ -13,6 +14,36 @@ const palette = require("../MetaPalette");
 const { formatDocumentText, getFormattingOptions } = require("../kaijuReconstructor/formatter");
 const { formatHumanNumber, getHumanFormatOptions } = require("../MetaHumanFormat");
 const packageJson = require("../../package.json");
+
+const SETTINGS_PAGE_STRINGS = Object.freeze([
+	"KAIJU Settings",
+	"Search settings, e.g. arc, decimal, rapid",
+	"Search settings",
+	"Show",
+	"All",
+	"Core",
+	"Changed",
+	"Choose machine…",
+	"Edit machines…",
+	"Setting groups",
+	"(empty)",
+	"none",
+	"Edit in settings.json",
+	"VS Code description",
+	"Using the default",
+	"Reset to default",
+	"Before",
+	"After",
+	"No settings match. Try another word, or show All.",
+	"rapid",
+	"cut",
+	"chord",
+	"Toolpath preview: a dashed rapid and a cut, with end points, a start point and a label",
+	"G00 (Rapid)",
+	"G90 (Absolute)",
+	"Bottom bar preview: modal codes on the left, the current machine on the right",
+	"An arc over a chord: the radius must reach at least half the chord, within the tolerance"
+]);
 
 const FORMAT_SAMPLE = "G0 X10 Z2\nG1 Z-2.5 F.2\nT1 M6\nG43 H1 Z50\nG81 X5 Y5 Z-10 R2 F100 K3";
 const NUMBER_SAMPLES = [12.5, 0.1, 3.14159, 100];
@@ -34,9 +65,34 @@ function getScopeDocument() {
 	return editor && editor.document && editor.document.languageId === "gcode" ? editor.document : undefined;
 }
 
+// The settings' words as VS Code shows them: package.json holds %keys%, filled
+// from package.nls.json and, in another display language, from that
+// language's package.nls.<language>.json where it has the key.
+let localizedConfiguration;
+function readNls(name) {
+	try { return require(`../../${name}`); } catch { return {}; }
+}
+function getLocalizedConfiguration() {
+	if (localizedConfiguration) return localizedConfiguration;
+	const language = (vscode.env && vscode.env.language) || "en";
+	const nls = { ...readNls("package.nls.json"), ...(language === "en" ? {} : readNls(`package.nls.${language}.json`)) };
+	const fill = value => {
+		if (typeof value === "string") {
+			const match = /^%(.+)%$/.exec(value);
+			const entry = match && nls[match[1]];
+			return entry === undefined || entry === null ? value : typeof entry === "string" ? entry : entry.message;
+		}
+		if (Array.isArray(value)) return value.map(fill);
+		if (value && typeof value === "object") return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, fill(item)]));
+		return value;
+	};
+	localizedConfiguration = fill(packageJson.contributes.configuration || []);
+	return localizedConfiguration;
+}
+
 function getSettingSchemas() {
 	const schemas = [];
-	for (const section of packageJson.contributes.configuration || []) {
+	for (const section of getLocalizedConfiguration()) {
 		for (const [key, schema] of Object.entries(section.properties || {})) schemas.push({ key, section: section.title, schema });
 	}
 	return schemas;
@@ -69,9 +125,9 @@ function getPageData() {
 		const guide = GUIDE[key] || {};
 		const type = Array.isArray(schema.type) ? schema.type[0] : schema.type;
 		const inspected = typeof config.inspect === "function" ? config.inspect(key) : undefined;
-		const scope = inspected && inspected.workspaceFolderValue !== undefined ? "Workspace folder"
-			: inspected && inspected.workspaceValue !== undefined ? "Workspace"
-				: inspected && inspected.globalValue !== undefined ? "User" : undefined;
+		const scope = inspected && inspected.workspaceFolderValue !== undefined ? vscode.l10n.t("Workspace folder")
+			: inspected && inspected.workspaceValue !== undefined ? vscode.l10n.t("Workspace")
+				: inspected && inspected.globalValue !== undefined ? vscode.l10n.t("User") : undefined;
 		const description = plainText(schema.markdownDescription || schema.description);
 		return {
 			key,
@@ -101,7 +157,7 @@ function getPageData() {
 // A saved value that no longer exists stays visible, marked, rather than vanishing.
 function withCurrentChoice(choices, value) {
 	if (!choices) return undefined;
-	return choices.some(choice => choice.value === value) ? choices : [...choices, { value, label: `${value} (not found)` }];
+	return choices.some(choice => choice.value === value) ? choices : [...choices, { value, label: vscode.l10n.t("{0} (not found)", value) }];
 }
 
 // Group-level examples produced by the real formatter and number formatter.
@@ -110,13 +166,13 @@ function getLiveExamples(document) {
 	try {
 		const sampleDocument = document || { uri: { toString: () => "kaiju-settings-sample.nc" }, languageId: "gcode", lineCount: 0, lineAt() { return { text: "" }; }, version: 1 };
 		const options = getFormattingOptions(sampleDocument, { machineMode: "mill", gCodeDialectId: "fanucIso" });
-		examples.format = { title: "Live example: Format Document with your settings (on a mill)", before: FORMAT_SAMPLE, after: formatDocumentText(FORMAT_SAMPLE, options) };
+		examples.format = { title: vscode.l10n.t("Live example: Format Document with your settings (on a mill)"), before: FORMAT_SAMPLE, after: formatDocumentText(FORMAT_SAMPLE, options) };
 	} catch (error) {
-		examples.format = { title: "Live example", before: FORMAT_SAMPLE, after: `Couldn't format the sample: ${error.message}` };
+		examples.format = { title: vscode.l10n.t("Live example"), before: FORMAT_SAMPLE, after: vscode.l10n.t("Couldn't format the sample: {0}", error.message) };
 	}
 	const humanFormat = getHumanFormatOptions(document);
 	examples.display = {
-		title: "Live example: how KAIJU shows numbers with your settings",
+		title: vscode.l10n.t("Live example: how KAIJU shows numbers with your settings"),
 		before: NUMBER_SAMPLES.join("   "),
 		after: NUMBER_SAMPLES.map(number => formatHumanNumber(number, humanFormat)).join("   ")
 	};
@@ -126,29 +182,29 @@ function getLiveExamples(document) {
 // Never trust the page: only known, editable settings with valid values.
 function validateUpdate(key, value, document = getScopeDocument()) {
 	const found = getSettingSchemas().find(entry => entry.key === key);
-	if (!found) throw new Error("That isn't a KAIJU setting.");
+	if (!found) throw new Error(vscode.l10n.t("That isn't a KAIJU setting."));
 	const schema = found.schema;
 	const type = Array.isArray(schema.type) ? schema.type[0] : schema.type;
 	if (type === "boolean") {
-		if (typeof value !== "boolean") throw new Error("Choose on or off.");
+		if (typeof value !== "boolean") throw new Error(vscode.l10n.t("Choose on or off."));
 		return value;
 	}
 	if (type === "number" || type === "integer") {
 		const number = Number(value);
-		if (value === "" || value === null || !Number.isFinite(number)) throw new Error("Enter a number.");
-		if (type === "integer" && !Number.isInteger(number)) throw new Error("Enter a whole number.");
-		if (schema.minimum !== undefined && number < schema.minimum) throw new Error(`The smallest allowed value is ${schema.minimum}.`);
-		if (schema.maximum !== undefined && number > schema.maximum) throw new Error(`The largest allowed value is ${schema.maximum}.`);
+		if (value === "" || value === null || !Number.isFinite(number)) throw new Error(vscode.l10n.t("Enter a number."));
+		if (type === "integer" && !Number.isInteger(number)) throw new Error(vscode.l10n.t("Enter a whole number."));
+		if (schema.minimum !== undefined && number < schema.minimum) throw new Error(vscode.l10n.t("The smallest allowed value is {0}.", schema.minimum));
+		if (schema.maximum !== undefined && number > schema.maximum) throw new Error(vscode.l10n.t("The largest allowed value is {0}.", schema.maximum));
 		return number;
 	}
 	if (type === "string") {
-		if (typeof value !== "string" || value.length > 500) throw new Error("Enter some text (up to 500 characters).");
-		if (schema.enum && !schema.enum.includes(value)) throw new Error("Choose one of the listed options.");
+		if (typeof value !== "string" || value.length > 500) throw new Error(vscode.l10n.t("Enter some text (up to 500 characters)."));
+		if (schema.enum && !schema.enum.includes(value)) throw new Error(vscode.l10n.t("Choose one of the listed options."));
 		const choices = getDynamicChoices(document)[key];
-		if (choices && !choices.some(choice => choice.value === value)) throw new Error("Choose one of the listed options.");
+		if (choices && !choices.some(choice => choice.value === value)) throw new Error(vscode.l10n.t("Choose one of the listed options."));
 		return value;
 	}
-	throw new Error("Edit this setting in settings.json.");
+	throw new Error(vscode.l10n.t("Edit this setting in settings.json."));
 }
 
 function getUpdateTarget(config, key) {
@@ -185,7 +241,7 @@ async function showSettingsPage(focusKey) {
 	if (panel) {
 		panel.reveal(vscode.ViewColumn.Active);
 	} else {
-		panel = vscode.window.createWebviewPanel("kaijuSettings", "KAIJU Settings", vscode.ViewColumn.Active, { enableScripts: true, retainContextWhenHidden: true, localResourceRoots: [] });
+		panel = vscode.window.createWebviewPanel("kaijuSettings", vscode.l10n.t("KAIJU Settings"), vscode.ViewColumn.Active, { enableScripts: true, retainContextWhenHidden: true, localResourceRoots: [] });
 		panel.onDidDispose(() => { panel = undefined; });
 		panel.webview.onDidReceiveMessage(handleMessage);
 		panel.webview.html = renderSettingsHtml(getPageData(), focusKey);
@@ -198,7 +254,7 @@ function renderSettingsHtml(data, focusKey) {
 	const nonce = makeWebviewNonce();
 	const initial = escapeScriptJson({ data, focusKey });
 	const settingDefaults = escapeScriptJson(Object.fromEntries(getSettingSchemas().map(({ key, schema }) => [key, schema.default])));
-	return `<!DOCTYPE html>
+	const html = `<!DOCTYPE html>
 <html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'nonce-${nonce}'; img-src data:; script-src 'nonce-${nonce}';">
 <title>KAIJU Settings</title>
@@ -266,6 +322,7 @@ pre.setting-example { margin:8px 0 0; padding:6px 9px; border-radius:4px; backgr
 const pictures = (${settingsPictures.toString()})(${settingDefaults}, ${escapeScriptJson(palette)});
 (${settingsClient.toString()})(pictures);
 </script></body></html>`;
+	return localizeWebviewHtml(html, SETTINGS_PAGE_STRINGS, vscode.l10n.bundle);
 }
 
 // Client: runs in the webview.

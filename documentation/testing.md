@@ -18,6 +18,17 @@ Some suites deserve a note:
   keep files in memory (`host.files`), and read back registered commands and
   providers, status bar items, decorations and messages. Settings writes fire
   configuration events as in VS Code. Extend it there, not in `helpers.js`.
+- `english-baseline.test.js` is the English guard: it captures every text
+  KAIJU.NC shows (manifest, hovers, bottom bar, decorations, diagnostics,
+  Decomposition output, every webview page and command, the Codex) through
+  `english-baseline/capture.js` and compares it with
+  `english-baseline/baseline.json`, so a translation cannot change one English
+  character. Re-recording the baseline is a person's decision; see
+  `english-baseline/record.js` and [Localization](localization.md).
+  `japanese.test.js` runs the same capture in Japanese and holds the
+  untranslated-English ratchet (`english-baseline/untranslated-ja.json`);
+  `localization.test.js` checks the translation files and that every new
+  string has Japanese.
 - `extension-activation.test.js` uses it to check that every contributed
   command and menu command is registered, and drives Sense's motion and macro
   hovers, bottom bar, N-label navigation and tool marks, the Trace item, and

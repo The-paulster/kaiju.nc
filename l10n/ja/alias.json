@@ -1,0 +1,14 @@
+{
+  "Open a G-code document before using aliases.": "エイリアスを使用するには、Gコードのドキュメントを開いてください。",
+  "KAIJU.NC: No macro variables found before the first G/M block.": "KAIJU.NC：最初のG/Mブロックより前にマクロ変数が見つかりませんでした。",
+  "KAIJU.NC: No alias comments found before the first G/M block.": "KAIJU.NC：最初のG/Mブロックより前にエイリアスのコメントが見つかりませんでした。",
+  "KAIJU.NC: Toggled aliases back to numbers.": "KAIJU.NC：エイリアスをマクロ変数番号に戻しました。",
+  "KAIJU.NC: Toggled numbers to aliases.": "KAIJU.NC：マクロ変数番号をエイリアスに切り替えました。",
+  "{0} ({1}, line {2})": "{0}（{1}、{2}行目）",
+  "{0} and {1}": "{0}と{1}",
+  "{0} share #{1}": "{0}が共有する#{1}",
+  "{0}; {1}": "{0}、{1}",
+  "KAIJU.NC: {0}. They keep their numbers: give each its own name to alias them.": "KAIJU.NC：エイリアスの重複は{0}です。マクロ変数番号を維持します。エイリアスを使用するには、それぞれに異なる名前を付けてください。",
+  "KAIJU.NC: No aliases found to toggle.": "KAIJU.NC：切り替え対象のエイリアスが見つかりませんでした。",
+  "KAIJU.NC: No numeric macros found to toggle.": "KAIJU.NC：切り替え対象の番号指定のマクロ変数が見つかりませんでした。"
+}

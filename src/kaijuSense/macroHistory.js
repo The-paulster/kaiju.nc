@@ -7,6 +7,30 @@ const { getDetailedExecutionTrace } = require("../MetaExecutionTrace");
 const { getSelectedOccurrence, onDidChangeSelectedOccurrence, selectOccurrence } = require("./occurrence");
 const { makeWebviewNonce } = require("../MetaWebviewSecurity");
 
+const { localizeWebviewHtml } = require("../MetaWebviewLocalization");
+
+const MACRO_HISTORY_STRINGS = Object.freeze([
+	"Move the caret through a G-code program.",
+	"This source line was not reached by the current Trace.",
+	"No resolved macro values.",
+	"Occurrence",
+	"Execution occurrence",
+	"Scroll to change occurrence",
+	"Follow the caret",
+	"Pin this source line",
+	"Unpin",
+	"Pin",
+	"Macro table horizontal scroll",
+	"Most recently read or assigned first",
+	"Macro",
+	"Green or red: higher or lower than at the previous occurrence of this line",
+	"Value",
+	"Change since the line executed just before this one",
+	"Change",
+	"Name",
+	"new"
+]);
+
 const VIEW_ID = "kaijuNC.macroHistory";
 const COMMAND_ID = "kaijuNC.macroHistory";
 const CHECKPOINT_INTERVAL = 200;
@@ -103,7 +127,7 @@ class MacroHistoryViewProvider {
 		if (!this.view || !this.view.visible) return;
 		const target = this.pinned ? getPinnedTarget(this.pinned) : getActiveTarget();
 		if (!target) {
-			this.view.webview.postMessage({ type: "state", pinned: Boolean(this.pinned), unavailable: "Open a G-code program to use Macro Hunter." });
+			this.view.webview.postMessage({ type: "state", pinned: Boolean(this.pinned), unavailable: vscode.l10n.t("Open a G-code program to use Macro Hunter.") });
 			return;
 		}
 		const payload = this.getPayload(target.document, target.lineNumber);
@@ -185,7 +209,7 @@ function applyMacroChanges(values, changes) {
 }
 
 function renderMacroHistoryHtml(nonce = makeWebviewNonce()) {
-	return `<!DOCTYPE html><html><head><meta charset="UTF-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-${nonce}';"><meta name="viewport" content="width=device-width, initial-scale=1.0"><style>
+	const html = `<!DOCTYPE html><html><head><meta charset="UTF-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-${nonce}';"><meta name="viewport" content="width=device-width, initial-scale=1.0"><style>
 		body { padding: 0 10px; color: var(--vscode-foreground); font: 12px var(--vscode-font-family); }
 		header { position: sticky; top: 0; padding: 7px 0 5px; background: var(--vscode-sideBar-background); z-index: 1; }
 		.toolbar { display: flex; align-items: center; gap: 6px; } .pin { color: var(--vscode-button-foreground); background: var(--vscode-button-background); border: 1px solid var(--vscode-button-background); border-radius: 3px; padding: 4px 9px; cursor: pointer; font: inherit; font-weight: 600; box-shadow: inset 0 -1px rgba(0, 0, 0, .16); } .pin:hover { background: var(--vscode-button-hoverBackground); border-color: var(--vscode-button-hoverBackground); } .note { color: var(--vscode-descriptionForeground); }
@@ -216,6 +240,7 @@ function renderMacroHistoryHtml(nonce = makeWebviewNonce()) {
 		}
 		function renderHistory(occurrences) { const history = document.getElementById('history'); if (!history) return; const values = occurrences.map((item, index) => { const value = restore(item.index).get(selectedMacro); return '<tr><td>' + (index + 1) + '</td><td><code>' + (Number.isFinite(value) ? esc(format(value)) : '—') + '</code></td></tr>'; }).join(''); history.innerHTML = '<strong>' + esc(selectedMacro) + ' across all occurrences</strong><table><thead><tr><th>Occurrence</th><th>Value</th></tr></thead><tbody>' + values + '</tbody></table>'; }
 	</script></body></html>`;
+	return localizeWebviewHtml(html, MACRO_HISTORY_STRINGS, vscode.l10n.bundle);
 }
 
 module.exports = {

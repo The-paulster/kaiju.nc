@@ -1,4 +1,5 @@
 // Role: present a read-only, document-bound settings snapshot from existing owners.
+const { localizeWebviewHtml } = require("../MetaWebviewLocalization");
 const vscode = require("vscode");
 const { randomBytes } = require("crypto");
 const manifest = require("../../package.json");
@@ -14,10 +15,10 @@ const { getFormattingOptions } = require("../kaijuReconstructor/options");
 const { getDecompositionOptions } = require("../kaijuDecomposition/options");
 
 const CONFIGURATION_LAYERS = [
-	["defaultValue", "Default"], ["globalValue", "User"],
-	["workspaceValue", "Workspace"], ["workspaceFolderValue", "Workspace folder"],
-	["defaultLanguageValue", "Language default"], ["globalLanguageValue", "User language override"],
-	["workspaceLanguageValue", "Workspace language override"], ["workspaceFolderLanguageValue", "Workspace folder language override"]
+	["defaultValue", vscode.l10n.t("Default")], ["globalValue", vscode.l10n.t("User")],
+	["workspaceValue", vscode.l10n.t("Workspace")], ["workspaceFolderValue", vscode.l10n.t("Workspace folder")],
+	["defaultLanguageValue", vscode.l10n.t("Language default")], ["globalLanguageValue", vscode.l10n.t("User language override")],
+	["workspaceLanguageValue", vscode.l10n.t("Workspace language override")], ["workspaceFolderLanguageValue", vscode.l10n.t("Workspace folder language override")]
 ];
 
 function collectConfiguration(document) {
@@ -28,10 +29,10 @@ function collectConfiguration(document) {
 		const inspected = typeof config.inspect === "function" ? config.inspect(key) : undefined;
 		const layers = CONFIGURATION_LAYERS.filter(([field]) => inspected && inspected[field] !== undefined)
 			.map(([field, source]) => ({ source, value: inspected[field] }));
-		if (!layers.length) layers.push({ source: "Default", value: properties[key].default });
+		if (!layers.length) layers.push({ source: vscode.l10n.t("Default"), value: properties[key].default });
 		const value = config.get(key, properties[key].default);
 		const merged = value && typeof value === "object" && !Array.isArray(value) && layers.length > 1;
-		return { key, value, source: merged ? "Merged configuration layers" : layers[layers.length - 1].source, layers };
+		return { key, value, source: merged ? vscode.l10n.t("Merged configuration layers") : layers[layers.length - 1].source, layers };
 	});
 }
 
@@ -68,21 +69,21 @@ function snapshotRows(snapshot) {
 	const add = (group, values, source) => {
 		for (const row of flatten(values)) rows.push({ group, ...row, source: typeof source === "function" ? source(row.key) : source });
 	};
-	add("Machine", snapshot.machine, key => {
-		if (key.startsWith("motionOptions.workOffsets")) return snapshot.program.workOffsets ? "Saved program offsets" : "Resolved machine defaults";
-		if (key.startsWith("gCodeDialect")) return snapshot.program.selection.gCodeDialectId ? "Saved program G-code selection" : "Resolved G-code profile";
-		if (key.startsWith("machineProfile") || key.startsWith("machineSettings")) return snapshot.program.selection.machineProfileId ? "Saved program machine selection" : "Resolved machine profile";
-		return key.startsWith("profile.") && snapshot.machine.machineModeSource === "inferred" ? "Automatic inference" : "Shared machine resolver";
+	add(vscode.l10n.t("Machine"), snapshot.machine, key => {
+		if (key.startsWith("motionOptions.workOffsets")) return snapshot.program.workOffsets ? vscode.l10n.t("Saved program offsets") : vscode.l10n.t("Resolved machine defaults");
+		if (key.startsWith("gCodeDialect")) return snapshot.program.selection.gCodeDialectId ? vscode.l10n.t("Saved program G-code selection") : vscode.l10n.t("Resolved G-code profile");
+		if (key.startsWith("machineProfile") || key.startsWith("machineSettings")) return snapshot.program.selection.machineProfileId ? vscode.l10n.t("Saved program machine selection") : vscode.l10n.t("Resolved machine profile");
+		return key.startsWith("profile.") && snapshot.machine.machineModeSource === "inferred" ? vscode.l10n.t("Automatic inference") : vscode.l10n.t("Shared machine resolver");
 	});
-	add("Saved program overrides", snapshot.program, "Saved program state (empty means inherit)");
+	add(vscode.l10n.t("Saved program overrides"), snapshot.program, vscode.l10n.t("Saved program state (empty means inherit)"));
 	for (const [name, feature] of Object.entries(snapshot.features)) {
 		add(name, feature.effective, key => feature.saved && Object.prototype.hasOwnProperty.call(feature.saved, key.split(".")[0]) && feature.saved[key.split(".")[0]] !== undefined
-			? "Saved program choice; normalized by feature" : `${name} resolver (configuration / machine / default)`);
+			? vscode.l10n.t("Saved program choice; normalized by feature") : vscode.l10n.t("{0} resolver (configuration / machine / default)", name));
 		for (const [key, value] of Object.entries(feature)) {
-			if (key !== "effective") add(`${name}: ${key}`, value, key === "state" ? "Current document Alias state" : "Saved program state");
+			if (key !== "effective") add(`${name}: ${key}`, value, key === "state" ? vscode.l10n.t("Current document Alias state") : vscode.l10n.t("Saved program state"));
 		}
 	}
-	for (const entry of snapshot.configuration) rows.push({ group: "VS Code configuration", ...entry });
+	for (const entry of snapshot.configuration) rows.push({ group: vscode.l10n.t("VS Code configuration"), ...entry });
 	return rows;
 }
 
@@ -92,12 +93,12 @@ function registerFileSettings(context) {
 		const document = uri && typeof uri.scheme === "string"
 			? await vscode.workspace.openTextDocument(uri) : vscode.window.activeTextEditor && vscode.window.activeTextEditor.document;
 		if (!document || document.languageId !== "gcode") {
-			vscode.window.showWarningMessage("Open a G-code file to inspect its KAIJU settings.");
+			vscode.window.showWarningMessage(vscode.l10n.t("Open a G-code file to inspect its KAIJU settings."));
 			return;
 		}
 		const key = document.uri.toString();
 		if (panels.has(key)) { panels.get(key).reveal(); return; }
-		const panel = vscode.window.createWebviewPanel("kaijuFileSettings", "KAIJU File Settings", vscode.ViewColumn.Beside,
+		const panel = vscode.window.createWebviewPanel("kaijuFileSettings", vscode.l10n.t("KAIJU File Settings"), vscode.ViewColumn.Beside,
 			{ enableScripts: true, retainContextWhenHidden: true, localResourceRoots: [] });
 		panels.set(key, panel);
 		context.subscriptions.push(panel);
@@ -107,7 +108,7 @@ function registerFileSettings(context) {
 				const current = vscode.workspace.textDocuments.find(item => item.uri.toString() === key) || document;
 				snapshot = buildFileSettingsSnapshot(current);
 				panel.webview.html = renderFileSettingsHtml(snapshot);
-			} catch (error) { vscode.window.showErrorMessage(`KAIJU File Settings: ${error.message}`); }
+			} catch (error) { vscode.window.showErrorMessage(vscode.l10n.t("KAIJU File Settings: {0}", error.message)); }
 		};
 		context.subscriptions.push(panel.onDidDispose(() => panels.delete(key)), panel.webview.onDidReceiveMessage(async message => {
 			if (message && message.type === "refresh") refresh();
@@ -125,13 +126,29 @@ function escapeHtml(value) {
 }
 
 function displayValue(value) {
-	return value === undefined ? "Unset / inherited" : typeof value === "string" ? value : JSON.stringify(value, null, 2);
+	return value === undefined ? vscode.l10n.t("Unset / inherited") : typeof value === "string" ? value : JSON.stringify(value, null, 2);
 }
+
+const WEBVIEW_STRINGS = Object.freeze([
+	"KAIJU File Settings",
+	"Search settings",
+	"Search settings, values, sources",
+	"Refresh",
+	"Copy JSON",
+	"Inspect the settings KAIJU uses for this file and where they come from, including machine profiles, saved program overrides, and VS Code settings. This viewer is read-only. Refresh updates the snapshot; Copy JSON copies all settings, including those hidden by search.",
+	"Group",
+	"Setting",
+	"Effective value",
+	"Source / stored values",
+	"Configuration layers",
+	"No matching settings.",
+	"JSON copied.",
+]);
 
 function renderFileSettingsHtml(snapshot) {
 	const nonce = randomBytes(16).toString("hex");
 	const rows = snapshotRows(snapshot);
-	return `<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8">
+	const html = `<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'nonce-${nonce}'; script-src 'nonce-${nonce}';">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style nonce="${nonce}">
@@ -142,7 +159,7 @@ input{background:var(--vscode-input-background);color:var(--vscode-input-foregro
 </style></head><body>
 <div class="toolbar"><h1>KAIJU File Settings</h1><input id="search" type="search" aria-label="Search settings" placeholder="Search settings, values, sources"><button id="refresh">Refresh</button><button id="copy">Copy JSON</button></div>
 <p class="intro">Inspect the settings KAIJU uses for this file and where they come from, including machine profiles, saved program overrides, and VS Code settings. This viewer is read-only. Refresh updates the snapshot; Copy JSON copies all settings, including those hidden by search.</p>
-<div class="file">${escapeHtml(snapshot.file)}</div><div class="meta">Read-only snapshot · Version ${escapeHtml(snapshot.version)} · ${escapeHtml(snapshot.capturedAt)} · <span id="count">${rows.length}</span> settings</div>
+<div class="file">${escapeHtml(snapshot.file)}</div><div class="meta">${vscode.l10n.t("Read-only snapshot · Version {0} · {1} · {2} settings", escapeHtml(snapshot.version), escapeHtml(snapshot.capturedAt), `<span id="count">${rows.length}</span>`)}</div>
 <div class="scroll"><table><thead><tr><th>Group</th><th>Setting</th><th>Effective value</th><th>Source / stored values</th></tr></thead><tbody>
 ${rows.map(row => `<tr><td>${escapeHtml(row.group)}</td><td>${escapeHtml(row.key)}</td><td><pre>${escapeHtml(displayValue(row.value))}</pre></td><td>${escapeHtml(row.source)}${row.layers ? `<details><summary>Configuration layers</summary>${row.layers.map(layer => `<div>${escapeHtml(layer.source)}<pre>${escapeHtml(displayValue(layer.value))}</pre></div>`).join("")}</details>` : ""}</td></tr>`).join("")}
 </tbody></table></div><p id="empty" hidden>No matching settings.</p><span id="status" role="status"></span>
@@ -162,6 +179,7 @@ document.getElementById('refresh').addEventListener('click', () => vscode.postMe
 document.getElementById('copy').addEventListener('click', () => vscode.postMessage({ type: 'copy' }));
 window.addEventListener('message', event => { if (event.data && event.data.type === 'copied') document.getElementById('status').textContent = 'JSON copied.'; });
 </script></body></html>`;
+	return localizeWebviewHtml(html, WEBVIEW_STRINGS, vscode.l10n.bundle);
 }
 
 module.exports = { registerFileSettings, buildFileSettingsSnapshot, collectConfiguration, snapshotRows, renderFileSettingsHtml };

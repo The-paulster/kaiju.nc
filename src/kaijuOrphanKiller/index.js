@@ -1,6 +1,7 @@
 // Role: render and run KAIJU Orphan Killer macro definition/reference reports.
 // Keep alias command behavior in kaijuAlias/ and Sense macro hovers in
 // kaijuSense/macro.js.
+const { localizeWebviewHtml } = require("../MetaWebviewLocalization");
 const { makeWebviewNonce, escapeScriptJson } = require("../MetaWebviewSecurity");
 const vscode = require("vscode");
 const { inspectOrphanMacros } = require("../MetaMacroInspection");
@@ -47,7 +48,7 @@ async function runOrphanKiller() {
 	const editor = vscode.window.activeTextEditor;
 
 	if (!editor || editor.document.languageId !== "gcode") {
-		vscode.window.showWarningMessage("Open a G-code document before running Orphan Killer.");
+		vscode.window.showWarningMessage(vscode.l10n.t("Open a G-code document before running Orphan Killer."));
 		return;
 	}
 
@@ -58,7 +59,7 @@ async function runOrphanKiller() {
 	if (!orphanPanel) {
 		orphanPanel = vscode.window.createWebviewPanel(
 			"kaijuOrphanKiller",
-			"KAIJU Orphan Killer",
+			vscode.l10n.t("KAIJU Orphan Killer"),
 			vscode.ViewColumn.Beside,
 			{
 				enableScripts: true,
@@ -83,7 +84,7 @@ async function runOrphanKiller() {
 				await setOrphanLive(document, message.live === true);
 			} else if (message && message.type === "navigate") {
 				navigationQueue = navigationQueue.then(() => navigateOrphan(message)).catch(() => {
-					vscode.window.showWarningMessage("Could not reveal the orphan macro. Refresh the report and try again.");
+					vscode.window.showWarningMessage(vscode.l10n.t("Could not reveal the orphan macro. Refresh the report and try again."));
 				});
 				await navigationQueue;
 			}
@@ -155,7 +156,7 @@ async function renderOrphanPanel(document) {
 	orphanState.stale = false;
 	orphanState.reportId = ++reportSerial;
 
-	orphanPanel.title = "KAIJU Orphan Killer";
+	orphanPanel.title = vscode.l10n.t("KAIJU Orphan Killer");
 	orphanPanel.webview.html = renderOrphanHtml(document, result, orphanState.live, orphanState);
 	updateOrphanHighlights();
 	await compactOrphanPanelEditorGroup(document, options);
@@ -251,16 +252,39 @@ function isSimpleSideBySideLayout(layout) {
 		&& layout.groups.every(group => !Array.isArray(group.groups));
 }
 
+const WEBVIEW_STRINGS = Object.freeze([
+	"KAIJU Orphan Killer",
+	"Refresh this report automatically after edits to this program.",
+	"Live",
+	"Refresh",
+	"Undefined uses",
+	"Unused definitions",
+	"Total findings",
+	"Orphan navigation",
+	"Previous occurrence (Shift+Enter)",
+	"Previous",
+	"Next occurrence (Enter)",
+	"Next",
+	"Used but not defined",
+	"Defined but not used",
+	"Source changed — Refresh to navigate",
+	"None found.",
+	"Macro",
+	"Name",
+	"Lines",
+	"Reveal first occurrence",
+]);
+
 function renderOrphanHtml(document, result, live, navigation = {}) {
 	const nonce = makeWebviewNonce();
 	const undefinedRows = renderRows(result.undefinedUses);
 	const unusedRows = renderRows(result.unusedDefinitions);
 	const totalCount = result.undefinedUses.length + result.unusedDefinitions.length;
 	const summary = totalCount === 0
-		? "No orphan macros found."
-		: `${result.undefinedUses.length} undefined used, ${result.unusedDefinitions.length} defined but unused.`;
+		? vscode.l10n.t("No orphan macros found.")
+		: vscode.l10n.t("{0} undefined used, {1} defined but unused.", result.undefinedUses.length, result.unusedDefinitions.length);
 
-	return `<!DOCTYPE html>
+	const html = `<!DOCTYPE html>
 <html lang="en">
 <head>
 	<meta charset="UTF-8">
@@ -409,6 +433,7 @@ function renderOrphanHtml(document, result, live, navigation = {}) {
 	</script>
 </body>
 </html>`;
+	return localizeWebviewHtml(html, WEBVIEW_STRINGS, vscode.l10n.bundle);
 }
 
 function renderRows(items) {
@@ -426,7 +451,7 @@ function renderRows(items) {
 		return `<div class="row" data-macro="${escapeHtml(item.macro)}">
 			<div class="cell"><button class="finding" aria-pressed="false" title="Reveal first occurrence"><code>${escapeHtml(item.macro)}</code></button></div>
 			<div class="cell">${escapeHtml(item.name || "-")}</div>
-			<div class="cell">${item.lines.map(line => `<button class="line-link" data-line="${line}" title="Reveal occurrence on line ${line}">${line}</button>`).join(", ")}</div>
+			<div class="cell">${item.lines.map(line => `<button class="line-link" data-line="${line}" title="${escapeHtml(vscode.l10n.t("Reveal occurrence on line {0}", line))}">${line}</button>`).join(", ")}</div>
 		</div>`;
 	}).join("");
 

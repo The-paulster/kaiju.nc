@@ -2,6 +2,7 @@
 // belongs to, and the lines the editor's caret or selection is on. webview.js
 // draws the link. Which run of a line is chosen belongs to Sense, and N sections
 // to ../MetaProgramSections.js.
+const vscode = require("vscode");
 const { getProgramSections } = require("../MetaProgramSections");
 const { getSelectedLines } = require("../MetaReportSource");
 const { getSelectedOccurrence } = require("../kaijuSense/occurrence");
@@ -71,7 +72,7 @@ function getChosenLines({ document, selection }) {
 function nameLines(document, { start, end }) {
 	const section = getProgramSections(document).sections.find(item => item.lineNumber === start && item.endLine === end);
 	if (section) return section.text;
-	return start === end ? `line ${start + 1}` : `lines ${start + 1}–${end + 1}`;
+	return start === end ? vscode.l10n.t("line {0}", start + 1) : vscode.l10n.t("lines {0}–{1}", start + 1, end + 1);
 }
 
 module.exports = { numberLineRuns, makeLinkTarget, getChosenLines, nameLines };

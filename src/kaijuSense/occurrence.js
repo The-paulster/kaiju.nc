@@ -39,9 +39,9 @@ function onDidChangeSelectedOccurrence(listener) {
 // to bottom, and note says why.
 function getSenseExecution(document, lineNumber, wanted = getSelectedOccurrence(document, lineNumber)) {
 	const trace = getExecutionTrace(document);
-	if (!trace || !trace.executionPath) return { execution: undefined, note: "Trace not ready; read top to bottom" };
+	if (!trace || !trace.executionPath) return { execution: undefined, note: vscode.l10n.t("Trace not ready; read top to bottom") };
 	const found = getLineOccurrence(trace, lineNumber, wanted);
-	if (!found) return { execution: undefined, note: "Not reached by Trace; read top to bottom" };
+	if (!found) return { execution: undefined, note: vscode.l10n.t("Not reached by Trace; read top to bottom") };
 	return {
 		execution: { path: trace.executionPath, step: found.step, readStep: getPathStep },
 		occurrence: found.occurrence,

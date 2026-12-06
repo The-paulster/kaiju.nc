@@ -1,5 +1,6 @@
 // Role: what the Coil page shows: its fields, notes, code and drawing. The drawing
 // and its warnings are the shared engine's run of the code itself.
+const vscode = require("vscode");
 const { MOST_TURNS } = require("./block");
 const { PLANES } = require("./code");
 const { getFollowingNotes, getLeavingNote, getPlaceNotes } = require("./place");
@@ -22,7 +23,7 @@ const tenths = value => formatNumber(value, 1).replace(/\.$/, "");
 function makeView(session) {
 	const { program, state: S } = session;
 	const { startsElsewhere, useIncremental } = session;
-	const unavailable = program.unavailable || S.shape === "arc" && !S.arc && "The position isn't known here, so an arc has nowhere to start." || undefined;
+	const unavailable = program.unavailable || S.shape === "arc" && !S.arc && vscode.l10n.t("The position isn't known here, so an arc has nowhere to start.") || undefined;
 	if (unavailable && program.unavailable) return { model: { unavailable }, fixes: [] };
 	const arc = S.shape === "arc";
 	const axes = PLANES[S.plane];
@@ -31,7 +32,7 @@ function makeView(session) {
 	const v = arc ? undefined : session.measure();
 	const notes = unavailable ? [["warning", unavailable]] : arc ? getArcNotes(session) : getTurnNotes(session, v);
 	if (!unavailable) notes.push(...getPlaceNotes(session, v));
-	if (!unavailable && (S.touched || program.kind === "new") && startsElsewhere()) notes.push(["warning", "The program comes here again from another place. Abs fits only the first.", "Use Inc", useIncremental]);
+	if (!unavailable && (S.touched || program.kind === "new") && startsElsewhere()) notes.push(["warning", vscode.l10n.t("The program comes here again from another place. Abs fits only the first."), vscode.l10n.t("Use Inc"), useIncremental]);
 	for (const text of new Set([...preview.problems, ...preview.moves.flatMap(move => move.warnings)])) notes.push(["error", text]);
 	if (S.touched || program.kind !== "arc") notes.push(...preview.notes);
 	// What stops it being written comes first.
@@ -53,19 +54,19 @@ function makeView(session) {
 			return { name, label: labels[name], text, auto, bad: S.wrong === name || name !== "loop" && !auto && !Number.isFinite(value), value: !auto && name !== "loop" && session.isMacro(text) && Number.isFinite(value) ? plain(value) : "" };
 		}),
 		groups: arc && S.arc ? getGroups(session) : [],
-		options: unavailable ? [] : arc ? [["useRadius", "Write R", S.arc.useRadius]]
+		options: unavailable ? [] : arc ? [["useRadius", vscode.l10n.t("Write R"), S.arc.useRadius]]
 			: [
-				...(S.shape !== "spiral" ? [["arcIn", "Arc in and out", S.arcIn]] : []),
-				...(S.shape === "helix" ? [["even", "Even turns", S.even], ["flat", "Flat pass", S.flat]] : []),
-				...(S.shape !== "spiral" ? [["feedAtWall", "Feed at the wall", S.feedAtWall]] : [])
+				...(S.shape !== "spiral" ? [["arcIn", vscode.l10n.t("Arc in and out"), S.arcIn]] : []),
+				...(S.shape === "helix" ? [["even", vscode.l10n.t("Even turns"), S.even], ["flat", vscode.l10n.t("Flat pass"), S.flat]] : []),
+				...(S.shape !== "spiral" ? [["feedAtWall", vscode.l10n.t("Feed at the wall"), S.feedAtWall]] : [])
 			],
 		notes: shown.map(([kind, text, button], index) => ({ kind, text, button: button && shown[index][3] ? button : "" })),
 		lines: written ? written.lines : [],
 		facts: written ? [`${plain(Math.round(total(cutting, "distance") * 10) / 10)} ${program.state.programUnits === "inch" ? "in" : "mm"}`, getTime(total(cutting, "seconds"))].filter(Boolean).join(", ") : "",
 		moves: preview.moves.map(({ warnings, ...move }) => move),
 		canApply: Boolean(written) && !notes.some(([kind]) => kind === "error") && (program.kind === "new" || S.touched || S.shape !== "arc" && program.kind === "arc"),
-		applyLabel: program.kind === "new" || program.kind === "arc" && !arc ? "Insert" : "Replace",
-		applyTitle: program.kind === "new" || program.kind === "arc" && !arc ? program.replaceBlank ? `On line ${program.lineNumber + 1}` : `After line ${program.lineNumber + 1}` : "",
+		applyLabel: program.kind === "new" || program.kind === "arc" && !arc ? vscode.l10n.t("Insert") : vscode.l10n.t("Replace"),
+		applyTitle: program.kind === "new" || program.kind === "arc" && !arc ? program.replaceBlank ? vscode.l10n.t("On line {0}", program.lineNumber + 1) : vscode.l10n.t("After line {0}", program.lineNumber + 1) : "",
 		touched: S.touched,
 		drawing: unavailable ? undefined : arc ? getArcDrawing(session) : { ...getSizes(v), centre: session.getCentre(), startAngle: session.evaluate(S.fields.startAngle), topShown: getTop(session, v) }
 	};
@@ -135,17 +136,17 @@ function getGroups({ program, state: S, bend }) {
 	const { arc } = S;
 	const existing = program.kind === "arc" ? program.arc : undefined;
 	const lineOut = existing ? existing.lineOut : arc.lineOut;
-	const line = number => `line ${number + 1}`;
+	const line = number => vscode.l10n.t("line {0}", number + 1);
 	return [
 		{
-			id: "arc", label: existing ? `Arc, ${line(existing.lineNumber)}` : "New arc",
-			join: arc.lineIn && { name: "tangentIn", label: `Tangent with ${line(arc.lineIn.lineNumber)}`, on: "tangentIn" in arc.given, is: bend(arc.shape.startAngle, arc.lineIn.angle) < 0.02 }
+			id: "arc", label: existing ? vscode.l10n.t("Arc, {0}", line(existing.lineNumber)) : vscode.l10n.t("New arc"),
+			join: arc.lineIn && { name: "tangentIn", label: vscode.l10n.t("Tangent with {0}", line(arc.lineIn.lineNumber)), on: "tangentIn" in arc.given, is: bend(arc.shape.startAngle, arc.lineIn.angle) < 0.02 }
 		},
 		{
-			id: "out", label: arc.hasLine ? `Line out${lineOut ? `, ${line(lineOut.lineNumber)}` : ""}` : "", hasLine: arc.hasLine,
+			id: "out", label: arc.hasLine ? (lineOut ? vscode.l10n.t("Line out, {0}", line(lineOut.lineNumber)) : vscode.l10n.t("Line out")) : "", hasLine: arc.hasLine,
 			// A line that is already there is always part of its arc.
-			canRemove: arc.hasLine && !(existing && existing.lineOut), canAdd: !arc.hasLine && !(existing && existing.lineOut), addLabel: lineOut ? `Use ${line(lineOut.lineNumber)} as the line out` : "Add a line out",
-			join: arc.hasLine && { name: "tangentOut", label: "Tangent with the arc", on: "tangentOut" in arc.given, is: bend(arc.shape.endAngle, arc.shape.outAngle) < 0.02 }
+			canRemove: arc.hasLine && !(existing && existing.lineOut), canAdd: !arc.hasLine && !(existing && existing.lineOut), addLabel: lineOut ? vscode.l10n.t("Use {0} as the line out", line(lineOut.lineNumber)) : vscode.l10n.t("Add a line out"),
+			join: arc.hasLine && { name: "tangentOut", label: vscode.l10n.t("Tangent with the arc"), on: "tangentOut" in arc.given, is: bend(arc.shape.endAngle, arc.shape.outAngle) < 0.02 }
 		}
 	];
 }
@@ -163,21 +164,22 @@ function getArcDrawing({ state: S, bend, degrees }) {
 function getArcNotes({ program, state: S, written, bend, getFreedoms, useRadius }) {
 	const notes = [];
 	const { arc } = S;
-	if (program.kind === "arc" && program.arc.fullCircle && !S.touched) return [["", "A full circle has no other end to change. Circle and Helix write new ones."]];
+	if (program.kind === "arc" && program.arc.fullCircle && !S.touched) return [["", vscode.l10n.t("A full circle has no other end to change. Circle and Helix write new ones.")]];
 	if (S.message) notes.push([S.message.kind, S.message.text]);
 	if (written && written.fixed.length) {
 		const many = written.fixed.length > 1;
-		notes.push(["warning", `${written.fixed.join(", ")} can't follow the macro here, so ${many ? "they are" : "it is"} fixed at today's value.`, !arc.useRadius && "radius" in arc.given ? "Write R instead" : "", useRadius]);
+		notes.push(["warning", many ? vscode.l10n.t("{0} can't follow the macro here, so they are fixed at today's value.", written.fixed.join(", ")) : vscode.l10n.t("{0} can't follow the macro here, so it is fixed at today's value.", written.fixed.join(", ")), !arc.useRadius && "radius" in arc.given ? vscode.l10n.t("Write R instead") : "", useRadius]);
 	}
 	const into = arc.lineIn ? bend(arc.shape.startAngle, arc.lineIn.angle) : undefined;
 	const out = arc.hasLine ? bend(arc.shape.endAngle, arc.shape.outAngle) : undefined;
 	// What is already programmed is rounded, so small corners are not mentioned.
 	const isCorner = angle => angle !== undefined && angle >= (S.touched || program.kind === "new" ? 0.02 : 0.15);
-	const corners = [isCorner(into) && `${tenths(into)}° corner going in`, isCorner(out) && `${tenths(out)}° corner going out`].filter(Boolean);
-	if (corners.length) notes.push(["warning", `${corners.join(", ")}.`]);
-	else if (into !== undefined || out !== undefined) notes.push(["good", into !== undefined && out !== undefined ? "Tangent at both ends." : into !== undefined ? "Tangent going in." : "Tangent going out."]);
+	if (isCorner(into) && isCorner(out)) notes.push(["warning", vscode.l10n.t("{0}° corner going in, {1}° corner going out.", tenths(into), tenths(out))]);
+	else if (isCorner(into)) notes.push(["warning", vscode.l10n.t("{0}° corner going in.", tenths(into))]);
+	else if (isCorner(out)) notes.push(["warning", vscode.l10n.t("{0}° corner going out.", tenths(out))]);
+	else if (into !== undefined || out !== undefined) notes.push(["good", into !== undefined && out !== undefined ? vscode.l10n.t("Tangent at both ends.") : into !== undefined ? vscode.l10n.t("Tangent going in.") : vscode.l10n.t("Tangent going out.")]);
 	const missing = getFreedoms() - Object.keys(arc.given).length;
-	if (missing > 0) notes.push(["", `${missing} more ${missing === 1 ? "value" : "values"} would pin it down.`]);
+	if (missing > 0) notes.push(["", missing === 1 ? vscode.l10n.t("{0} more value would pin it down.", missing) : vscode.l10n.t("{0} more values would pin it down.", missing)]);
 	return notes;
 }
 
@@ -189,34 +191,34 @@ function getTurnNotes(session, v) {
 	const inch = program.state.programUnits === "inch";
 	if (S.message) notes.push([S.message.kind, S.message.text]);
 	const bad = getFields().filter(name => name !== "loop" && !isAuto(name) && !Number.isFinite(evaluate(fields[name])));
-	for (const name of bad) notes.push(["error", isMacro(fields[name]) ? `${fields[name]} has no value here.` : `${labels[name]} needs a number, a macro or an expression.`]);
-	if (v.tool < 0) notes.push(["error", "The tool can't be less than 0."]);
-	if (evaluate(fields.feed) <= 0) notes.push(["error", isMacro(fields.feed) ? `${fields.feed} is ${plain(evaluate(fields.feed))} here. The feed has to be more than 0.` : "The feed has to be more than 0."]);
-	else if (session.written && session.written.lines.some(({ text }) => ZERO_FEED.test(text))) notes.push(["error", "The feed is too small: it would be written as F0."]);
-	if (S.shape === "helix" && S.by === "turns" && !(Number.isInteger(evaluate(fields.turns)) && evaluate(fields.turns) > 0)) notes.push(["error", "Turns has to be a whole number, 1 or more."]);
-	if (S.shape === "helix" && S.by === "ramp" && !(evaluate(fields.ramp) > 0 && evaluate(fields.ramp) < 90)) notes.push(["error", "The ramp has to be between 0 and 90°."]);
-	if (v.radius <= 0) notes.push(["error", S.given === "radius" ? "The path radius has to be more than 0." : `A ⌀${plain(v.tool)} tool doesn't fit in a ⌀${plain(v.hole)} hole.`]);
+	for (const name of bad) notes.push(["error", isMacro(fields[name]) ? vscode.l10n.t("{0} has no value here.", fields[name]) : vscode.l10n.t("{0} needs a number, a macro or an expression.", labels[name])]);
+	if (v.tool < 0) notes.push(["error", vscode.l10n.t("The tool can't be less than 0.")]);
+	if (evaluate(fields.feed) <= 0) notes.push(["error", isMacro(fields.feed) ? vscode.l10n.t("{0} is {1} here. The feed has to be more than 0.", fields.feed, plain(evaluate(fields.feed))) : vscode.l10n.t("The feed has to be more than 0.")]);
+	else if (session.written && session.written.lines.some(({ text }) => ZERO_FEED.test(text))) notes.push(["error", vscode.l10n.t("The feed is too small: it would be written as F0.")]);
+	if (S.shape === "helix" && S.by === "turns" && !(Number.isInteger(evaluate(fields.turns)) && evaluate(fields.turns) > 0)) notes.push(["error", vscode.l10n.t("Turns has to be a whole number, 1 or more.")]);
+	if (S.shape === "helix" && S.by === "ramp" && !(evaluate(fields.ramp) > 0 && evaluate(fields.ramp) < 90)) notes.push(["error", vscode.l10n.t("The ramp has to be between 0 and 90°.")]);
+	if (v.radius <= 0) notes.push(["error", S.given === "radius" ? vscode.l10n.t("The path radius has to be more than 0.") : vscode.l10n.t("A ⌀{0} tool doesn't fit in a ⌀{1} hole.", plain(v.tool), plain(v.hole))]);
 	const one = inch ? "0.05" : "1.";
 	if (!bad.length && S.shape === "helix") {
-		if (!(v.pitch > 0)) notes.push(["error", "A depth per turn of 0 or less would never finish.", `Use ${one}`, setField("pitch", one)]);
-		else if (!(v.depth < 0)) notes.push(["error", S.incremental ? "The depth has to be negative." : `Final ${PLANES[S.plane].w} has to be below the top.`, S.incremental ? "" : "Swap them", session.swapHeights]);
-		else if (v.turns > MOST_TURNS) notes.push(["error", `${v.turns} turns is more than Coil writes (${MOST_TURNS}).`]);
+		if (!(v.pitch > 0)) notes.push(["error", vscode.l10n.t("A depth per turn of 0 or less would never finish."), vscode.l10n.t("Use {0}", one), setField("pitch", one)]);
+		else if (!(v.depth < 0)) notes.push(["error", S.incremental ? vscode.l10n.t("The depth has to be negative.") : vscode.l10n.t("Final {0} has to be below the top.", PLANES[S.plane].w), S.incremental ? "" : vscode.l10n.t("Swap them"), session.swapHeights]);
+		else if (v.turns > MOST_TURNS) notes.push(["error", vscode.l10n.t("{0} turns is more than Coil writes ({1}).", v.turns, MOST_TURNS)]);
 		else {
-			addLoopNotes(session, notes, v.turns > MANY_TURNS && `${v.turns} turns is ${v.turns} lines.`);
-			if (!S.even && Math.abs(v.last - v.pitch) > 1e-6) notes.push(["", `The last turn is ${plain(v.last)}.`]);
-			if (!S.loop && [S.by === "pitch" ? fields.pitch : "", fields.bottom, fields.top].some(isMacro)) notes.push(["", `${v.turns} turns at today's values. With a Loop macro the control counts them.`]);
+			addLoopNotes(session, notes, v.turns > MANY_TURNS && vscode.l10n.t("{0} turns is {1} lines. Type a macro of yours in Loop to shorten it.", v.turns, v.turns));
+			if (!S.even && Math.abs(v.last - v.pitch) > 1e-6) notes.push(["", vscode.l10n.t("The last turn is {0}.", plain(v.last))]);
+			if (!S.loop && [S.by === "pitch" ? fields.pitch : "", fields.bottom, fields.top].some(isMacro)) notes.push(["", vscode.l10n.t("{0} turns at today's values. With a Loop macro the control counts them.", v.turns)]);
 		}
 	}
 	if (!bad.length && S.shape === "spiral") {
 		const halves = Math.ceil(v.radius / v.step - 1e-9) * 2;
-		if (!(v.step > 0)) notes.push(["error", "A step of 0 or less would never finish.", `Use ${one}`, setField("step", one)]);
+		if (!(v.step > 0)) notes.push(["error", vscode.l10n.t("A step of 0 or less would never finish."), vscode.l10n.t("Use {0}", one), setField("step", one)]);
 		else {
-			if (v.step > v.tool) notes.push(["warning", `That step leaves rings with a ⌀${plain(v.tool)} tool.`, `Use ${fmt(v.tool * 0.6)}`, setField("step", fmt(v.tool * 0.6))]);
-			addLoopNotes(session, notes, halves > 2 * MANY_TURNS && `${halves} half turns is ${halves} lines.`);
+			if (v.step > v.tool) notes.push(["warning", vscode.l10n.t("That step leaves rings with a ⌀{0} tool.", plain(v.tool)), vscode.l10n.t("Use {0}", fmt(v.tool * 0.6)), setField("step", fmt(v.tool * 0.6))]);
+			addLoopNotes(session, notes, halves > 2 * MANY_TURNS && vscode.l10n.t("{0} half turns is {1} lines. Type a macro of yours in Loop to shorten it.", halves, halves));
 		}
 	}
-	if (S.shape !== "spiral" && v.hole > 2 * v.tool + 1e-6 && !notes.some(([kind]) => kind === "error")) notes.push(["warning", `Leaves a ⌀${plain(v.hole - 2 * v.tool)} core.`, "Use a spiral", change({ shape: "spiral" })]);
-	if (S.changed && !S.touched) notes.unshift(["warning", "This block no longer matches its values: it was edited, or a macro changed. Replace would write it again.", "Write it again", () => {}]);
+	if (S.shape !== "spiral" && v.hole > 2 * v.tool + 1e-6 && !notes.some(([kind]) => kind === "error")) notes.push(["warning", vscode.l10n.t("Leaves a ⌀{0} core.", plain(v.hole - 2 * v.tool)), vscode.l10n.t("Use a spiral"), change({ shape: "spiral" })]);
+	if (S.changed && !S.touched) notes.unshift(["warning", vscode.l10n.t("This block no longer matches its values: it was edited, or a macro changed. Replace would write it again."), vscode.l10n.t("Write it again"), () => {}]);
 	return notes;
 }
 
@@ -224,26 +226,26 @@ function getTurnNotes(session, v) {
 function addLoopNotes(session, notes, tooMany) {
 	const { program, state: S, getLoopMacro, getDoNumber, target } = session;
 	if (!S.loop) {
-		if (tooMany) notes.push(["warning", `${tooMany} Type a macro of yours in Loop to shorten it.`]);
+		if (tooMany) notes.push(["warning", tooMany]);
 		return;
 	}
 	const macro = getLoopMacro();
 	if (!macro) {
-		notes.push(["error", "Loop takes one macro, such as #100."]);
+		notes.push(["error", vscode.l10n.t("Loop takes one macro, such as #100.")]);
 		return;
 	}
-	if (!getDoNumber()) notes.push(["error", "Three loops already run here, the most a control allows."]);
+	if (!getDoNumber()) notes.push(["error", vscode.l10n.t("Three loops already run here, the most a control allows.")]);
 	const resolved = program.resolveMacro(macro);
 	const number = Number(resolved.slice(1));
-	if (!/^#\d+$/.test(resolved)) notes.push(["error", `${macro} has no macro number here.`]);
-	else if (!(number > 0) || number >= 1000 && number < 10000) notes.push(["error", `Loop can't use ${macro}: the control has its own use for it.`]);
+	if (!/^#\d+$/.test(resolved)) notes.push(["error", vscode.l10n.t("{0} has no macro number here.", macro)]);
+	else if (!(number > 0) || number >= 1000 && number < 10000) notes.push(["error", vscode.l10n.t("Loop can't use {0}: the control has its own use for it.", macro)]);
 	const uses = text => (String(text).match(/#(?:\d+|[A-Za-z_]\w*)/g) || []).some(item => program.resolveMacro(item) === resolved);
 	const user = session.getFields().find(name => name !== "loop" && !session.isAuto(name) && uses(S.fields[name]));
-	if (user) notes.push(["error", `Loop can't use ${macro}: ${session.getLabels()[user]} does.`]);
+	if (user) notes.push(["error", vscode.l10n.t("Loop can't use {0}: {1} does.", macro, session.getLabels()[user])]);
 	const used = /^#\d+$/.test(resolved) ? program.findMacroUse(resolved, target) : undefined;
-	if (used !== undefined) notes.push(["warning", `${macro} is also used on line ${used + 1}.`]);
+	if (used !== undefined) notes.push(["warning", vscode.l10n.t("{0} is also used on line {1}.", macro, used + 1)]);
 	const { usableMacros } = program;
-	if (usableMacros && usableMacros.ranges.length && isMacroInRanges(resolved, usableMacros.ranges) === false) notes.push(["warning", `${macro} isn't in the usable macros of ${usableMacros.machine}.`]);
+	if (usableMacros && usableMacros.ranges.length && isMacroInRanges(resolved, usableMacros.ranges) === false) notes.push(["warning", vscode.l10n.t("{0} isn't in the usable macros of {1}.", macro, usableMacros.machine)]);
 }
 
 module.exports = { makeView };

@@ -37,8 +37,8 @@ function registerKaijuMachineMode(context) {
 			const document = getActiveDocument();
 			const selected = await setMachineMode(document, profile.id);
 			vscode.window.showInformationMessage(document
-				? `KAIJU machine mode for this program set to ${selected.label}.`
-				: `KAIJU machine mode set to ${selected.label}.`);
+				? vscode.l10n.t("KAIJU machine mode for this program set to {0}.", selected.label)
+				: vscode.l10n.t("KAIJU machine mode set to {0}.", selected.label));
 		}));
 	}
 	for (const dialect of getGCodeDialectProfiles()) {
@@ -46,8 +46,8 @@ function registerKaijuMachineMode(context) {
 			const document = getActiveDocument();
 			const selected = await setGCodeDialect(document, dialect.id);
 			vscode.window.showInformationMessage(document
-				? `KAIJU G-code profile for this program set to ${selected.label}.`
-				: `KAIJU fallback G-code profile set to ${selected.label}.`);
+				? vscode.l10n.t("KAIJU G-code profile for this program set to {0}.", selected.label)
+				: vscode.l10n.t("KAIJU fallback G-code profile set to {0}.", selected.label));
 		}));
 	}
 	registerMachineProfileEditor(context);
@@ -65,12 +65,14 @@ async function announceCurrentMachineMigration() {
 		const result = await migrateToCurrentMachine(getActiveDocument());
 		if (!result || !result.cleared) return;
 		const choice = await vscode.window.showInformationMessage(
-			`KAIJU now uses one current machine for every program, shown in the bottom bar.${result.chosen ? ` Your most-used machine, ${result.chosen.label}, is now current.` : ""} Per-file machine choices were cleared.`,
-			"Choose machine"
+			result.chosen
+				? vscode.l10n.t("KAIJU now uses one current machine for every program, shown in the bottom bar. Your most-used machine, {0}, is now current. Per-file machine choices were cleared.", result.chosen.label)
+				: vscode.l10n.t("KAIJU now uses one current machine for every program, shown in the bottom bar. Per-file machine choices were cleared."),
+			vscode.l10n.t("Choose machine")
 		);
 		if (choice) await vscode.commands.executeCommand("kaijuNC.machine.select");
 	} catch (error) {
-		vscode.window.showWarningMessage(`KAIJU couldn't update machine selections: ${error instanceof Error ? error.message : String(error)}`);
+		vscode.window.showWarningMessage(vscode.l10n.t("KAIJU couldn't update machine selections: {0}", error instanceof Error ? error.message : String(error)));
 	}
 }
 
@@ -84,9 +86,9 @@ function registerMachineModeStatusBar(context) {
 		machineItem: vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 90),
 		aliasItem: vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 89)
 	};
-	statusBar.machineItem.name = "KAIJU Machine";
+	statusBar.machineItem.name = vscode.l10n.t("KAIJU Machine");
 	statusBar.aliasItem.name = "KAIJU Alias";
-	statusBar.aliasItem.tooltip = "KAIJU Alias mode in the current document";
+	statusBar.aliasItem.tooltip = vscode.l10n.t("KAIJU Alias mode in the current document");
 	context.subscriptions.push(statusBar.machineItem, statusBar.aliasItem);
 
 	const update = () => updateMachineModeStatusBar(statusBar);
@@ -130,7 +132,8 @@ function updateMachineModeStatusBar(statusBar) {
 	statusBar.machineItem.show();
 
 	const aliasState = getAliasModeState(document, getAliasOptions(document));
-	statusBar.aliasItem.text = `Alias: ${aliasState.mode === "mixed" ? "Mixed" : aliasState.mode === "on" ? "On" : "Off"}`;
+	statusBar.aliasItem.text = aliasState.mode === "mixed" ? vscode.l10n.t("Alias: Mixed")
+		: aliasState.mode === "on" ? vscode.l10n.t("Alias: On") : vscode.l10n.t("Alias: Off");
 	statusBar.aliasItem.tooltip = getAliasStatusTooltip(aliasState);
 	statusBar.aliasItem.color = useModeColors ? ALIAS_STATUS_COLORS[aliasState.mode] || ALIAS_STATUS_COLORS.off : undefined;
 	statusBar.aliasItem.show();
@@ -143,8 +146,8 @@ function describeMachineStatus(document) {
 	const profile = machineMode.profile;
 	if (machineMode.profileError) {
 		return {
-			text: "$(error) KAIJU: machine unavailable",
-			tooltip: `${machineMode.profileError}\nClick to repair it. Analysis is unavailable until then.`,
+			text: vscode.l10n.t("$(error) KAIJU: machine unavailable"),
+			tooltip: vscode.l10n.t("{0}\nClick to repair it. Analysis is unavailable until then.", machineMode.profileError),
 			command: "kaijuNC.machineProfiles.manage",
 			background: "statusBarItem.errorBackground",
 			profileId: profile.id
@@ -153,7 +156,9 @@ function describeMachineStatus(document) {
 	const generic = machine.id === "generic";
 	const badge = TYPE_LABELS[profile.id] || profile.label;
 	const name = shortenName(machine.shortName || machine.label);
-	let text = generic ? `$(tools) Generic · Auto (${badge})` : `$(tools) ${name} · ${badge}${machineMode.exampleMachine ? " · example" : ""}`;
+	let text = generic ? vscode.l10n.t("$(tools) Generic · Auto ({0})", badge)
+		: machineMode.exampleMachine ? vscode.l10n.t("$(tools) {0} · {1} · example", name, badge)
+			: `$(tools) ${name} · ${badge}`;
 	let background;
 	let mismatch;
 	// A program that clearly belongs to the other machine type.
@@ -161,14 +166,15 @@ function describeMachineStatus(document) {
 		const inferred = inferMachineModeForDocument(document);
 		if (inferred && inferred.isConfident && isLatheType(inferred.profileId) !== isLatheType(profile.id)) {
 			mismatch = isLatheType(inferred.profileId) ? "lathe" : "mill";
-			text = `$(warning) ${name} · ${badge} · ${mismatch} program?`;
+			text = mismatch === "lathe" ? vscode.l10n.t("$(warning) {0} · {1} · lathe program?", name, badge)
+				: vscode.l10n.t("$(warning) {0} · {1} · mill program?", name, badge);
 			background = "statusBarItem.warningBackground";
 		}
 	}
 	return { text, tooltip: makeMachineTooltip(machine, machineMode, mismatch), command: "kaijuNC.machine.select", background, profileId: profile.id };
 }
 
-const TYPE_LABELS = Object.freeze({ mill: "Mill", latheDiameter: "Lathe Ø", latheRadius: "Lathe R" });
+const TYPE_LABELS = Object.freeze({ mill: vscode.l10n.t("Mill"), latheDiameter: vscode.l10n.t("Lathe Ø"), latheRadius: vscode.l10n.t("Lathe R") });
 
 function shortenName(name) {
 	const text = String(name || "");
@@ -182,32 +188,36 @@ function makeMachineTooltip(machine, machineMode, mismatch) {
 	const lines = [];
 	lines.push(`**${escape(machine.label)}**${machine.shortName ? ` ("${escape(machine.shortName)}")` : ""}`);
 	if (machine.id === "generic") {
-		lines.push(`Generic machine: KAIJU works out mill or lathe from each program (this one looks like ${escape(machineMode.profile.label)}).`);
+		lines.push(vscode.l10n.t("Generic machine: KAIJU works out mill or lathe from each program (this one looks like {0}).", escape(machineMode.profile.label)));
 	} else {
 		lines.push([escape(describeType(machine)), machine.control ? escape(machine.control) : undefined, escape(machineMode.gCodeDialect.label)].filter(Boolean).join(" · "));
 	}
-	if (machineMode.exampleMachine) lines.push("This KAIJU example brings its own machine. Your other programs still use your current machine.");
-	if (machine.basedOn) lines.push(`Based on the ${escape(machine.basedOn.preset)} preset (v${machine.basedOn.version})`);
-	if (machine.source) lines.push(`Source: ${escape(machine.source)}${machine.checked && machine.checked.onMachine ? " · checked on the machine" : ""}`);
+	if (machineMode.exampleMachine) lines.push(vscode.l10n.t("This KAIJU example brings its own machine. Your other programs still use your current machine."));
+	if (machine.basedOn) lines.push(vscode.l10n.t("Based on the {0} preset (v{1})", escape(machine.basedOn.preset), machine.basedOn.version));
+	if (machine.source) lines.push(machine.checked && machine.checked.onMachine
+		? vscode.l10n.t("Source: {0} · checked on the machine", escape(machine.source))
+		: vscode.l10n.t("Source: {0}", escape(machine.source)));
 	const offsets = machineMode.motionOptions.workOffsets || {};
 	const g54 = offsets.G54;
 	const shift = machineMode.motionOptions.workReferenceShift || {};
 	const axisText = values => ["x", "y", "z"].filter(axis => Number.isFinite(values[axis]) && values[axis] !== 0).map(axis => `${axis.toUpperCase()}${values[axis]}`).join(" ");
-	if (g54 && axisText(g54)) lines.push(`Default WCS: G54 ${axisText(g54)}`);
-	if (axisText(shift)) lines.push(`Toolsetter offset: ${axisText(shift)}`);
-	if (machineMode.workOffsetsSource === "program") lines.push("This program overrides the work offsets (Vision → Offsets).");
-	if (mismatch) lines.push(`$(warning) This program looks like a **${mismatch}** program. Switch to a ${mismatch} machine if it's for another machine.`);
-	lines.push("[Switch machine](command:kaijuNC.machine.select) · [Edit machine](command:kaijuNC.machineProfiles.manage) · [Export](command:kaijuNC.machine.export) · [Codex](command:kaijuNC.codex?%5B%22machineMode%22%5D)");
+	if (g54 && axisText(g54)) lines.push(vscode.l10n.t("Default WCS: G54 {0}", axisText(g54)));
+	if (axisText(shift)) lines.push(vscode.l10n.t("Toolsetter offset: {0}", axisText(shift)));
+	if (machineMode.workOffsetsSource === "program") lines.push(vscode.l10n.t("This program overrides the work offsets (Vision → Offsets)."));
+	if (mismatch) lines.push(mismatch === "lathe"
+		? vscode.l10n.t("$(warning) This program looks like a **lathe** program. Switch to a lathe machine if it's for another machine.")
+		: vscode.l10n.t("$(warning) This program looks like a **mill** program. Switch to a mill machine if it's for another machine."));
+	lines.push(vscode.l10n.t("[Switch machine](command:kaijuNC.machine.select) · [Edit machine](command:kaijuNC.machineProfiles.manage) · [Export](command:kaijuNC.machine.export) · [Codex](command:kaijuNC.codex?%5B%22machineMode%22%5D)"));
 	md.appendMarkdown(lines.join("  \n"));
 	return md;
 }
 
 function getAliasStatusTooltip(aliasState) {
-	if (!aliasState.hasAliasDefinitions) return "KAIJU Alias mode: no alias comments found before the first G/M block.";
-	if (aliasState.mode === "mixed") return "KAIJU Alias mode: aliases and numeric macros are mixed in this document.";
+	if (!aliasState.hasAliasDefinitions) return vscode.l10n.t("KAIJU Alias mode: no alias comments found before the first G/M block.");
+	if (aliasState.mode === "mixed") return vscode.l10n.t("KAIJU Alias mode: aliases and numeric macros are mixed in this document.");
 	return aliasState.mode === "on"
-		? "KAIJU Alias mode: aliases are active in this document."
-		: "KAIJU Alias mode: numeric macros are active in this document.";
+		? vscode.l10n.t("KAIJU Alias mode: aliases are active in this document.")
+		: vscode.l10n.t("KAIJU Alias mode: numeric macros are active in this document.");
 }
 
 module.exports = { registerKaijuMachineMode, describeMachineStatus };

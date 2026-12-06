@@ -4,6 +4,7 @@
 // default, and rows can be reset. Editing a machine that uses a built-in
 // profile gives it its own copy of the bindings. The client function is
 // injected into the page as real code, never run in Node.
+const vscode = require("vscode");
 const {
 	G_CODE_OPERATIONS,
 	G_CODE_OPERATION_DEFINITIONS,
@@ -102,9 +103,9 @@ ${before}<h2>${title}</h2>
 <table class="binding-table"><thead><tr><th>Function</th><th title="The code this machine uses; empty means not on this machine">Code</th><th title="What Sense calls this code on this machine; empty keeps the name shown in grey">Name</th><th title="The FANUC / ISO default, for comparison">Default</th><th></th></tr></thead><tbody id="${id}Body"></tbody></table>
 </div>`;
 	return pane("controls", "Controls",
-		"Like a game's controls menu: each row is something KAIJU understands, and you type the code your machine uses for it. Leave a cell empty if your machine doesn't have it; KAIJU then treats that code as not on this machine. Taking a code from another row moves it, and you can undo. <strong>Name</strong> is what the bottom bar and Sense hovers call the code on this machine.")
+		vscode.l10n.t("Like a game's controls menu: each row is something KAIJU understands, and you type the code your machine uses for it. Leave a cell empty if your machine doesn't have it; KAIJU then treats that code as not on this machine. Taking a code from another row moves it, and you can undo. {0} is what the bottom bar and Sense hovers call the code on this machine.", `<strong>${vscode.l10n.t("Name")}</strong>`))
 		+ pane("cycles", "Cycles",
-			"Canned cycles and their codes. <strong>Simulated</strong> cycles are drawn and timed move by move; <strong>Recognised</strong> cycles are never drawn as moves, but aren't simulated yet. Each cycle's Codex page explains what KAIJU does. Bind the code your control uses for each behaviour.", beforeCycles);
+			vscode.l10n.t("Canned cycles and their codes. {0} cycles are drawn and timed move by move; {1} cycles are never drawn as moves, but aren't simulated yet. Each cycle's Codex page explains what KAIJU does. Bind the code your control uses for each behaviour.", `<strong>${vscode.l10n.t("Simulated")}</strong>`, "<strong>Recognised</strong>"), beforeCycles);
 }
 
 // Client: runs in the webview. hooks = { data, getMachine(), getCodes(machine, forEdit),

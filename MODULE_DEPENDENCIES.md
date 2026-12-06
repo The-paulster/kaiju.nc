@@ -198,6 +198,7 @@ flowchart TD
 	visionLink --> senseOccurrence
 	visionLink --> programSections
 	vision --> visionPlayback[kaijuVision/playback.js]
+	vision --> visionCodeHighlight[kaijuVision/codeHighlight.js]
 	visionPlayback --> visionLink
 	visionPlayback --> machine
 	visionPlayback --> motion
@@ -244,6 +245,15 @@ flowchart TD
 	vision --> reportSource
 	orphan --> webviewSecurity
 	senseMacroHistory --> webviewSecurity
+	chronoblade --> webviewL10n[MetaWebviewLocalization.js]
+	vision --> webviewL10n
+	orphan --> webviewL10n
+	senseMacroHistory --> webviewL10n
+	nMapPage --> webviewL10n
+	coilPage --> webviewL10n
+	settingsPage --> webviewL10n
+	machineProfileEditor --> webviewL10n
+	fileSettings --> webviewL10n
 	trace --> text
 	trace --> macro
 	trace --> machine
@@ -313,6 +323,8 @@ flowchart TD
 	visionOptions --> settingDefaults
 	visionOptions --> humanFormat
 	vision --> palette
+	visionCodeHighlight --> palette
+	senseHoverCard --> palette
 	chronoblade --> palette
 	senseStatus --> palette
 	warpaintOptions --> settingDefaults
@@ -334,7 +346,7 @@ flowchart LR
 
 	entryModules["extension.js"]
 	featureModules["kaijuSense/<br/>kaijuAlert/<br/>kaijuReconstructor/<br/>kaijuChronoblade/<br/>kaijuVision/<br/>kaijuDecomposition/<br/>kaijuMachineMode/<br/>kaijuTrace/<br/>kaijuNMap/<br/>kaijuCoil/<br/>kaijuRangefinder/<br/>kaijuAlias/<br/>kaijuOrphanKiller/<br/>kaijuWarpaint/<br/>kaijuQuickToggles/<br/>kaijuCodex/"]
-	metaModules["MetaMotionEngine.js<br/>MetaExecutionTrace.js<br/>MetaMachineMode.js<br/>MetaGCodeDialect.js<br/>MetaCannedCycles/<br/>MetaMacroEngine.js<br/>MetaToolModel.js<br/>MetaProgramSections.js<br/>MetaHumanFormat.js<br/>MetaWebviewSecurity.js<br/>MetaReportSource.js<br/>MetaModalDefs.json"]
+	metaModules["MetaMotionEngine.js<br/>MetaExecutionTrace.js<br/>MetaMachineMode.js<br/>MetaGCodeDialect.js<br/>MetaCannedCycles/<br/>MetaMacroEngine.js<br/>MetaToolModel.js<br/>MetaProgramSections.js<br/>MetaHumanFormat.js<br/>MetaWebviewSecurity.js<br/>MetaWebviewLocalization.js<br/>MetaReportSource.js<br/>MetaModalDefs.json"]
 	utilityModules["MetaTextRanges.js"]
 
 	entry --> entryModules
@@ -365,6 +377,9 @@ flowchart LR
 - `MetaTextRanges.js` is the low-level comment/angle-bracket helper used across features.
 - `MetaWebviewSecurity.js` supplies the random CSP nonce and the `<script>`-safe
   JSON embedding every KAIJU webview uses; the webviews themselves stay in their features.
+- `MetaWebviewLocalization.js` is the translation overlay translated webview
+  pages pass their HTML through (`localizeWebviewHtml`); it is pure and depends
+  on nothing. Host-side text is translated in each feature with `vscode.l10n.t`.
 - `MetaReportSource.js` binds Vision, Chronoblade and N Map to the program they were opened on.
 - `MetaMachineMode.js` owns shared profile state; `kaijuMachineMode/` owns its
   commands, notifications, and right-side status presentation.

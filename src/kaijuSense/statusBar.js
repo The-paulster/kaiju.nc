@@ -18,7 +18,7 @@ const { getCodeName, getSenseOptions } = require("./options");
 const { getOccurrencePlace, getSenseExecution, onDidChangeSelectedOccurrence } = require("./occurrence");
 
 const WALK_SLICE_MS = 12;
-const TOOLTIP = "KAIJU Sense modal state at cursor";
+const TOOLTIP = vscode.l10n.t("KAIJU Sense modal state at cursor");
 
 function registerKaijuSenseStatusBar(context) {
 	const statusBar = {
@@ -124,8 +124,8 @@ function updateKaijuSenseStatusBar(statusBar, context, retry) {
 // Every active code with its meaning, also when the bar shows codes only.
 function makeModalTooltip(state, options, line, note, stepper) {
 	const card = createHoverCard(getHoverStyle(options.syntaxColoredHoverValues));
-	card.header(`<b>Modal state</b>`, {
-		subtitle: `at the cursor, line ${line + 1}`,
+	card.header(`<b>${vscode.l10n.t("Modal state")}</b>`, {
+		subtitle: vscode.l10n.t("at the cursor, line {0}", line + 1),
 		stepper,
 		note
 	});

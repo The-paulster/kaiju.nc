@@ -215,7 +215,10 @@ Vision playback is a frozen Trace-backed inspection session, not a machine
 simulation. The compact Play control walks existing execution occurrences and
 uses the established Source/Trace line mapping. It presents the selected code,
 a five-line execution context with the active line highlighted, and an optional
-docked right-side macro list with Macro, Alias, and Value columns. Values are
+docked right-side macro list with Macro, Alias, and Value columns. The context
+and node details colour both Source program and Trace output lines using the
+G-code grammar's scopes and the editor's configured G-code foreground colours,
+adjusted for light and dark backgrounds. Values are
 displayed in a dedicated non-clipping Value column. By default they show three
 decimal places, retaining up to six when the executed assignment explicitly
 defines greater precision. `kaijuNC.vision.playbackMacroSignificantFiguresOnly`
