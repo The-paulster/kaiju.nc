@@ -58,8 +58,8 @@ const millMachine = () => ({ id: "vf2", label: "VF-2", machineMode: "mill", gCod
 test("the controls tab lists the machine's codes against the FANUC / ISO defaults", () => {
 	const { dom } = setupTable(millMachine());
 	const rows = dom.get("controlsBody").innerHTML;
-	assert.match(rows, /Reference return[\s\S]*?value="G28"/);
-	assert.match(rows, /Coordinate rotation on[\s\S]*?value="G68"/);
+	assert.match(rows, /Reference position return[\s\S]*?value="G28"/);
+	assert.match(rows, /Coordinate system rotation on[\s\S]*?value="G68"/);
 	assert.doesNotMatch(rows, /data-operation="cycle\./, "cycles live in their own tab");
 	assert.match(dom.get("cyclesBody").innerHTML, /data-operation="cycle.mill.fanuc.drilling"[^>]*value="G81"/);
 	assert.doesNotMatch(dom.get("cyclesBody").innerHTML, /cycle.lathe/, "a mill shows mill cycles only");
@@ -72,15 +72,15 @@ test("the first edit gives a machine its own bindings; taking a code moves it, w
 	assert.equal(machine.gCodeDialectId, "vf2-codes", "a built-in profile is never edited in place");
 	const codes = codeProfiles[0];
 	assert.equal(codes.bindings.mill["transform.rotationOn"].code, 92);
-	assert.equal(codes.bindings.mill["coordinate.positionSet"], null, "G92 moved away from Position set");
+	assert.equal(codes.bindings.mill["coordinate.positionSet"], null, "G92 moved away from Coordinate system setting");
 	const notice = dom.get("controlsPane").querySelector("[data-binding-notice]");
-	assert.match(notice.textContent, /G92 moved from Position set \(coordinate system setting\) to Coordinate rotation on/);
+	assert.match(notice.textContent, /G92 moved from Coordinate system setting \(current position\) to Coordinate system rotation on/);
 	assert.equal(notice.children[0].textContent, "Undo");
 	assert.ok(events.dirty > 0);
 	click("controls", { "data-undo": "1" });
 	assert.equal(codes.bindings.mill["coordinate.positionSet"].code, 92);
 	assert.equal(codes.bindings.mill["transform.rotationOn"].code, 68);
-	assert.match(dom.get("controlsBody").innerHTML, /Position set[\s\S]*?value="G92"/);
+	assert.match(dom.get("controlsBody").innerHTML, /Coordinate system setting[\s\S]*?value="G92"/);
 });
 
 test("changed rows are marked and can be reset; a bad code is explained", () => {
@@ -100,8 +100,8 @@ test("search, mill/lathe tabs for an automatic machine, and Codex links", () => 
 	const { dom, events, click, table } = setupTable({ id: "any", label: "Any", machineMode: "auto", gCodeDialectId: "fanucIso" });
 	dom.get("controlsPane").querySelector("[data-binding-search]").listeners.input({ target: { value: "rotation" } });
 	const rows = dom.get("controlsBody").innerHTML;
-	assert.match(rows, /Coordinate rotation on/);
-	assert.doesNotMatch(rows, /Reference return/);
+	assert.match(rows, /Coordinate system rotation on/);
+	assert.doesNotMatch(rows, /Reference position return/);
 	assert.equal(dom.get("cyclesPane").querySelector("[data-binding-modes]").hidden, false, "Automatic machines can switch tables");
 	click("cycles", { "data-binding-mode": "lathe" });
 	assert.match(dom.get("cyclesBody").innerHTML, /data-operation="cycle.lathe.fanuc.threadingTwoBlock"[^>]*value="G76"/);
@@ -114,7 +114,7 @@ test("search, mill/lathe tabs for an automatic machine, and Codex links", () => 
 test("a name beside a code is the machine's, and leaves its codes alone", () => {
 	const { dom, codeProfiles, events, machine, change, table } = setupTable(millMachine());
 	const rename = (operation, value) => dom.get("controlsPane").listeners.change({ target: { value, getAttribute: name => name === "data-code-name" ? operation : null } });
-	assert.match(dom.get("controlsBody").innerHTML, /data-code-name="spindle\.clockwise" maxlength="60" value="" placeholder="Spindle CW"/);
+	assert.match(dom.get("controlsBody").innerHTML, /data-code-name="spindle\.clockwise" maxlength="60" value="" placeholder="Spindle on, CW"/);
 	rename("spindle.clockwise", "  Main spindle forward ");
 	rename("motion.rapid", "A");
 	rename("motion.rapid", " ");
@@ -122,14 +122,14 @@ test("a name beside a code is the machine's, and leaves its codes alone", () => 
 	assert.equal(events.dirty, 3);
 	assert.deepEqual([machine.gCodeDialectId, codeProfiles.length], ["fanucIso", 0], "a name isn't a changed code");
 	table.render();
-	assert.match(dom.get("controlsBody").innerHTML, /<tr class=""><td><div class="fn-name">Spindle CW<\/div>[\s\S]*?data-code-name="spindle\.clockwise"[^>]*value="Main spindle forward"/);
+	assert.match(dom.get("controlsBody").innerHTML, /<tr class=""><td><div class="fn-name">Spindle on, CW<\/div>[\s\S]*?data-code-name="spindle\.clockwise"[^>]*value="Main spindle forward"/);
 	dom.get("controlsPane").querySelector("[data-binding-search]").listeners.input({ target: { value: "forward" } });
-	assert.match(dom.get("controlsBody").innerHTML, /Spindle CW/);
-	assert.doesNotMatch(dom.get("controlsBody").innerHTML, /Spindle CCW/);
+	assert.match(dom.get("controlsBody").innerHTML, /Spindle on, CW/);
+	assert.doesNotMatch(dom.get("controlsBody").innerHTML, /Spindle on, CCW/);
 	change("controls", "spindle.clockwise", "mill", "M203");
 	assert.equal(machine.codeNames["spindle.clockwise"], "Main spindle forward", "it stays with the function");
 	const lathe = setupTable({ id: "nlx", label: "NLX", machineMode: "latheDiameter", gCodeDialectId: "fanucIso" });
-	assert.match(lathe.dom.get("controlsBody").innerHTML, /Nose comp left/);
+	assert.match(lathe.dom.get("controlsBody").innerHTML, /Tool nose radius compensation left/);
 });
 
 test("Generic Machine's bindings are read-only", () => {
@@ -159,9 +159,9 @@ test("the G10 P map and write rule are edited under the coordinate-setting row",
 	assert.ok(events.dirty >= 2);
 });
 
-test("the spindle limit and position set can have one code; another function takes it from both", () => {
+test("the maximum spindle speed clamp and coordinate system setting can have one code; another function takes it from both", () => {
 	const { dom, codeProfiles, change } = setupTable({ id: "lathe", label: "Lathe", machineMode: "latheDiameter", gCodeDialectId: "fanucIso" });
-	assert.match(dom.get("controlsBody").innerHTML, /Position set[\s\S]*?value="G50"/);
+	assert.match(dom.get("controlsBody").innerHTML, /Coordinate system setting[\s\S]*?value="G50"/);
 	change("controls", "coordinate.positionSet", "lathe", "G92");
 	change("controls", "spindle.rpmLimit", "lathe", "G92 S");
 	const codes = codeProfiles[0].bindings.lathe;

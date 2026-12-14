@@ -367,6 +367,9 @@ function getDetailedExecutionTrace(document, options = {}) {
 
 // A trace that can be advanced in slices. The document must not change between
 // slices; scheduleExecutionTrace abandons the run when it does.
+// How many of the last main-program jumps a stop keeps, to show the way in.
+const RECENT_JUMPS = 4;
+
 function startExecutionTrace(document, options = {}) {
 	const configuredMaxExecutionSteps = getExecutionTraceOptions(document).maxExecutionSteps;
 	const traceOptions = {
@@ -449,6 +452,14 @@ function startExecutionTrace(document, options = {}) {
 	let lineNumber = 0;
 	let steps = 0;
 	let stopReason = "complete";
+	let stopMessage;
+	// The last jump taken in the main program, and the last one back up it,
+	// to say how a stop was reached and which loop it was in.
+	let lastJump;
+	let lastBackJump;
+	// The last few, oldest first, and whether any came before them.
+	const recentJumps = [];
+	let olderJumps = false;
 	let arrivedByJump = false;
 	let pausedAtStep = -1;
 	const jumps = new Map();
@@ -556,12 +567,22 @@ function startExecutionTrace(document, options = {}) {
 				if (move && move.ends) break;
 				if (control.flowError || (move && move.invalid) || macroAlarm || programEnd) {
 					stopReason = control.flowError || (move && move.invalid) ? "error" : macroAlarm ? "terminal" : "complete";
+					if (macroAlarm) stopMessage = alarmReason || describeMacroAlarm(readSourceLine(lineNumber, context));
 					break;
 				}
 
 				arrivedByJump = nextLine !== undefined;
 				// Calls and returns are counted apart, in `calls`.
-				if (arrivedByJump && !(move && move.detail) && lineNumber < context.mainLineCount) recordJump(jumps, lineNumber, nextLine);
+				if (arrivedByJump && !(move && move.detail) && lineNumber < context.mainLineCount) {
+					recordJump(jumps, lineNumber, nextLine);
+					lastJump = { from: lineNumber, to: nextLine };
+					recentJumps.push(lastJump);
+					if (recentJumps.length > RECENT_JUMPS) {
+						recentJumps.shift();
+						olderJumps = true;
+					}
+					if (nextLine <= lineNumber) lastBackJump = lastJump;
+				}
 				const following = arrivedByJump ? nextLine : lineNumber + 1;
 				if (move && move.program) program = move.program;
 				if (following < program.startLine || following > program.endLine) {
@@ -592,6 +613,7 @@ function startExecutionTrace(document, options = {}) {
 			steps,
 			stopReason,
 			stopLine: Math.min(getMainLine(lineNumber, context), document.lineCount - 1),
+			stop: describeStop(),
 			jumps,
 			// The calls the run was in when it stopped, as lines of the document.
 			stopCallLines: context.calls.map(call => call.lineNumber).filter(line => line < document.lineCount),
@@ -607,7 +629,39 @@ function startExecutionTrace(document, options = {}) {
 		};
 	}
 
+	// Why and where a run ended before the program did, in words, for any
+	// consumer: { line, message, problem, arrival, loop }. Undefined for a full
+	// run. `loop` ({ top, back }, the jump back up) is the loop a repeating or
+	// capped run was caught in; it then takes the place of `arrival`.
+	function describeStop() {
+		if (stopReason === "complete") return undefined;
+		const line = Math.min(getMainLine(lineNumber, context), document.lineCount - 1);
+		const problem = stopReason === "terminal" ? undefined
+			: context.problems.findLast(item => item.lineNumber === lineNumber) || context.problems.at(-1);
+		const message = stopMessage || (problem ? problem.message : "Trace stopped here.");
+		const inMain = lineNumber < context.mainLineCount;
+		const loop = describeStopLoop(inMain);
+		const arrival = !inMain || loop || stopReason === "capped" ? undefined
+			: { jumps: recentJumps.slice(), olderJumps };
+		return { line, message, problem, arrival, ...(loop ? { loop } : {}) };
+	}
+
+	function describeStopLoop(inMain) {
+		const jump = stopReason === "capped" ? lastBackJump
+			: stopReason === "repeating" && inMain && arrivedByJump && lastJump && lastJump.to === lineNumber && lastJump.to <= lastJump.from ? lastJump
+				: undefined;
+		return jump && { top: jump.to, back: jump.from };
+	}
+
 	return { advance, finish };
+}
+
+// A #3000 block stops the control with the comment as its message.
+function describeMacroAlarm(sourceLine) {
+	const start = sourceLine.search(/#\s*3000\s*=/);
+	const range = start === -1 ? undefined : getCommentRanges(sourceLine).find(item => item.start > start);
+	const text = range ? sourceLine.slice(range.start + 1, range.end).trim() : "";
+	return `#3000 alarm${text ? ` "${text}"` : ""}: the control would alarm and stop here.`;
 }
 
 // Counts every jump taken (GOTO, WHILE exit, END, a skipped branch): a Map of

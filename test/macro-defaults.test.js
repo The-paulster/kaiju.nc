@@ -16,7 +16,7 @@ test("bracket-at header defaults match brace defaults including signs and decima
 });
 
 test("bracket-at defaults retain header, trailing-literal and first-label rules", () => {
-	for (const token of ["[150.000]", "[@1+2]", "[@#101]", "[@1e3]", "[@]", "[@1.2", "[@1.2] trailing"]) {
+	for (const token of ["[150.000]", "[@1+2]", "[@#101]", "[@#101+1]", "[@1e3]", "[@]", "[@1.2", "[@1.2] trailing"]) {
 		assert.equal(buildInitialMacroDefaults(makeDocument(`(#100 = Diameter [mm]${token})\nG0 X#100`)).has("#100"), false, token);
 	}
 	assert.equal(buildInitialMacroDefaults(makeDocument("G0 X0.\n(#100 = Diameter [mm][@150.000])")).has("#100"), false);
@@ -56,4 +56,22 @@ test("Decomposition resolves bracket-at defaults like braces without requesting 
 	assert.match(result.text, /G00 X150/);
 	const braces = await decomposeDocument(makeDocument("(#100 = Diameter [mm]{150.000})\nG0 X#100\nM30"), { promptForUnknownMacros: false });
 	assert.equal(result.text, braces.text);
+});
+
+test("a header default can copy another macro's header default", () => {
+	const document = makeDocument("(#100 = Start thickness [@27.000])\n(#160 stored start thickness [mm][@#100])\nIF[#100 NE #160] GOTO 9\nM30\nN9 #3000 = 1 (CHANGED)\nM30");
+	assert.equal(buildInitialMacroDefaults(document).get("#160"), 27);
+	assert.equal(buildMacroAliasMap(document).get("#STORED_START_THICKNESS"), "#160");
+	const trace = buildExecutionTrace(document);
+	assert.equal(trace.status, "ready");
+	assert.equal(trace.assumptions.size, 0);
+	// Any order, through a chain, with either marker.
+	const chained = buildInitialMacroDefaults(makeDocument("(#102 {#101})\n(#101 [@ #100 ])\n(#100 [@-4.5])\nG0 X1"));
+	assert.deepEqual([...chained].sort(), [["#100", -4.5], ["#101", -4.5], ["#102", -4.5]]);
+	// A missing target, a loop or an expression gives no default.
+	for (const header of ["(#100 [@#101])", "(#100 [@#101])\n(#101 [@#100])", "(#100 [@#100])", "(#101 [@3.])\n(#100 [@#101+1])", "(#101 [@3.])\n(#100 [@#[101]])"]) {
+		assert.equal(buildInitialMacroDefaults(makeDocument(`${header}\nG0 X#100`)).has("#100"), false, header);
+	}
+	// A header assignment is not a default to copy.
+	assert.equal(buildInitialMacroDefaults(makeDocument("#101 = 3. (depth)\n(#100 [@#101])\nG0 X#100")).has("#100"), false);
 });

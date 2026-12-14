@@ -277,7 +277,7 @@ Each profile has independent **Mill bindings** and **Lathe bindings**. A row
 names a stable KAIJU function; its binding cell accepts `G98`, or `G50 S` when
 the operation requires and reads a companion `S` word. A blank cell means the
 function is unbound. Assigning a G word clears the previous function bound to
-that word in the same machine table; only position set and the spindle limit can share
+that word in the same machine table; only coordinate system setting and the maximum spindle speed clamp can share
 one (lathe `G50`). C-axis mode on/off rows instead accept
 M words, with `M45`/`M46` bound in both built-in lathe profiles. Mill rows
 leave these operations unbound. This prevents a source block from
@@ -320,7 +320,7 @@ collision rule. Rebinding changes the selector word, while offsets remain stored
 under the corresponding G54-G59 work-frame slots. Vision, Chronoblade and Sense
 consume the same profile-resolved selection. Frame selection alone creates no motion.
 
-**Coordinate setting** accepts a work-offset write binding such as `G10 L2 P`.
+**Programmable data input (offsets)** accepts a work-offset write binding such as `G10 L2 P`.
 The binding editor exposes the write rule and a comma-separated map such as
 `P1=G54, P2=G55`. The map targets the same stable slots as the work frame selectors.
 The built-in FANUC / ISO and DMG MORI tables bind `G10 L2` with `P1`–`P6`

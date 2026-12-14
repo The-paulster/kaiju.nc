@@ -147,10 +147,11 @@ function applyModalNames(state, options) {
 
 	return {
 		...state,
-		modalGroups: state.modalGroups.map(entry => ({
-			...entry,
-			label: getCodeName(entry, options) || entry.label
-		}))
+		// A name given on this machine replaces both the full and the short name.
+		modalGroups: state.modalGroups.map(entry => {
+			const name = getCodeName(entry, options);
+			return name ? { ...entry, label: name, shortLabel: name } : entry;
+		})
 	};
 }
 
@@ -174,7 +175,7 @@ function renderColoredKaijuSenseStatusBar(statusBar, context, state, verbose) {
 			continue;
 		}
 
-		item.text = verbose ? `${entry.code} (${entry.label})` : entry.code;
+		item.text = verbose ? `${entry.code} (${entry.shortLabel || entry.label})` : entry.code;
 		item.tooltip = statusBar.tooltip;
 		item.color = getModalStatusColor(entry);
 		item.show();

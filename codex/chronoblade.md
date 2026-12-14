@@ -68,7 +68,7 @@ that assumption, which affects the interpretation of the result.
 The summary cards show **Total**, **Cutting**, **G0**, **Dwell**, **Tool**,
 **Distance**, **Cut distance**, and **Other**. Total is the sum of timing rows
 whose time is known; a row with unknown time cannot be included in it. The card
-then reads **Known time** with the number untimed, and section times show `+ ?`. The
+then reads **Known time**; hover it for the number untimed, and section times show `+ ?`. The
 table identifies those incomplete contributions to the Total.
 
 Each report row shows its code, start and end position, distance, feed,

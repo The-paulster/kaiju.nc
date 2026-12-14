@@ -324,7 +324,8 @@ test("the bottom bar's tooltip lists every code and its meaning", async () => {
 	await open(MILL, "mill", 6);
 	const tooltip = readable(host.statusBarItems.find(item => item.visible && item.tooltip && /Modal state/.test(item.tooltip.value)).tooltip);
 	assert.match(tooltip, /^Modal state at the cursor, line 7 KAIJU Sense/);
-	for (const entry of ["G01 Linear", "G90 <Absolute>", "G94 Feed/min", "M03 Spindle CW"]) assert.ok(tooltip.includes(entry), `${entry}: ${tooltip}`);
+	// The tooltip gives full names; the bar itself gives the short ones.
+	for (const entry of ["G01 Linear interpolation", "G90 <Absolute>", "G94 Feed per minute", "M03 Spindle on, CW", "G54 Work coordinate system 1"]) assert.ok(tooltip.includes(entry), `${entry}: ${tooltip}`);
 });
 
 test("the machine's own name for a code comes first, then the setting's", async () => {
@@ -339,6 +340,16 @@ test("the machine's own name for a code comes first, then the setting's", async 
 	assert.match(item.text, /G00 \(Rapid\) G90 \(Setting 90\).* M03 \(<Forward>\)/);
 	assert.match(readable(item.tooltip), /M03 <Forward>/);
 	assertRenders(item.tooltip);
+	// Coloured, one item per code: still the short name on the bar, the full one in the tooltip.
+	configurationValues.set("kaijuNC.sense.statusBarSyntaxColors", true);
+	const wcs = host.makeTextDocument("G90 G00 X1. M3\nG54 M8", `tooltips-${documents++}.nc`);
+	await machine.setMachineProfile(wcs, "named");
+	await host.showEditor(wcs, 1);
+	const texts = host.statusBarItems.filter(candidate => candidate.visible && candidate.tooltip && /Modal state/.test(candidate.tooltip.value)).map(candidate => candidate.text);
+	for (const text of ["G00 (Rapid)", "G90 (Setting 90)", "M03 (<Forward>)", "G54 (WCS 1)", "M08 (Flood)"]) assert.ok(texts.includes(text), `${text}: ${texts}`);
+	const colored = host.statusBarItems.find(candidate => candidate.visible && candidate.text === "G54 (WCS 1)");
+	assert.match(readable(colored.tooltip), /G54 Work coordinate system 1/);
+	assert.match(readable(colored.tooltip), /M08 Flood coolant on/);
 });
 
 test("program text can't add HTML, icons or a code block to a tooltip", async () => {

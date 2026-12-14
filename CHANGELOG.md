@@ -4,6 +4,18 @@ All notable changes to the "KAIJU.NC" extension will be documented in this file.
 
 ## [Unreleased]
 
+## [0.9.3]
+
+- **Chronoblade's total card keeps its size.** With untimed operations it reads just **Known time**; hover it for how many operations aren't included.
+
+- **Proper names for every code, and short ones on the bottom bar.** Hovers and the bar's tooltip now use the full, manual-style names, such as *Work coordinate system 1*, *Tool nose radius compensation cancel* and *Maximum spindle speed clamp*. The bar itself uses short names that fit: `G54 (WCS 1)`, `G40 (TNRC off)`, `G50 S600 (Max RPM)`, `M08 (Flood)`. Several names were wrong and are fixed: `G10` is *Programmable data input (offsets)* (was *Coordinate setting*), `G50 S` is *Maximum spindle speed clamp* (was *Spindle limit*), `G92`/lathe `G50` is *Coordinate system setting* (was *Position set*), `G43.1` is *Tool length compensation in tool axis direction* (was LinuxCNC's *Dynamic tool length*), `G61.1` is *High-accuracy control*, and lathe *Nose comp* is now *Tool nose radius compensation* (TNRC). A name you give a code on the machine page still replaces both.
+
+## [0.9.2]
+
+- **Trace says why it stopped.** When a trace ends early, the status-bar tooltip now opens with the line it stopped on, the reason (for a `#3000` alarm, its message) and how it got there as a path, such as `Path: L1 ↓ L91 → L107 ↓ L121 ✕`, up to five lines long (`→` a jump, `↓` running on with no jump, `✕` the stop). A trace caught in an endless loop, or stopped by the step cap, shows the loop instead: `Path: L2 ↓ L5 → L2 ↻`. A block that falls through into an alarm is now easy to spot. An alarm stop reads **KAIJU Trace: alarm** instead of **problem**.
+
+- **Header defaults can copy another default.** `(#160 stored thickness [@#100])` (or `{#100}`) gives `#160` the same starting value as `#100`'s own header default, so Trace, Decomposition and Alert no longer need the number written twice. Only a single macro is accepted, not an expression.
+
 ## [0.9.1]
 
 - **Generic Mill and Generic Lathe.** Two new built-in machines in the bottom-bar machine picker. They're Generic Machine with a fixed type: every program is read as a mill, or as a diameter-mode lathe, with no automatic guessing. If a program looks like the other type, the bottom bar warns you, as it does for your own machines.

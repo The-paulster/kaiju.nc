@@ -22,7 +22,7 @@ This is source inspection, not proof of runtime assignment or call semantics.
 | Inspect protected spans | `getCommentRanges`, `getAngleBracketRanges`, `isInsideRange` from `MetaTextRanges` | Inclusive `{ start, end }` offsets into the original line. |
 | Find assignments | `findMacroAssignments` from `MetaMacroEngine` | Returns normalized macro name plus the unevaluated value expression. |
 | Resolve aliases or expressions | `buildMacroAliasMap`, `evaluateNumericExpression`, `resolveMacroAlias`, `setMacroValue` from `MetaMacroEngine` | One numeric/alias interpretation for every consumer. |
-| Read header defaults | `buildInitialMacroDefaults` from `MetaMacroEngine` | Returns the shared trailing-`{number}` or `[@number]` defaults as a `Map`, with identical header and numeric-literal rules. |
+| Read header defaults | `buildInitialMacroDefaults` from `MetaMacroEngine` | Returns the shared trailing-`{number}` or `[@number]` defaults as a `Map`, with identical header and numeric-literal rules; a marker naming one macro (`[@#100]`) copies that macro's header default. |
 | Read a macro or address-value token | `readMacroToken`, `readNumericValueToken` from `MetaMacroEngine` | Returns `{ text, start, end }` with exclusive end, or `undefined`; balances nested brackets and recognizes `#[expression]`. |
 | Resolve an assignment target | `resolveMacroReference` from `MetaMacroEngine` | Returns the numeric/alias target in the supplied macro state, or `undefined` for an invalid indirect address. |
 | Collect evaluated macro references | `getExpressionMacroReferences` from `MetaMacroEngine` | Returns unique direct references and resolved indirect variables, including address inputs, using the supplied values and aliases. |
@@ -158,6 +158,14 @@ Catalog metadata comes from `MetaCannedCycles`; features must not execute its be
   execution, budgetMs)` returns true. Only use a path from a trace of the current version;
 - `trace.jumps`, a Map of source line to a Map of target line to count, for every
   jump taken, and `trace.stopLine`, where the run ended;
+- `trace.stop` when the run ended before the program did (an alarm, an error,
+  the step cap or a repeated state): `{ line, message, problem, arrival }`.
+  `message` says why in words, `problem` is the trace problem it came from (none
+  for an alarm), and `arrival` says how the main program reached that line:
+  `{ jumps, olderJumps }`, its last few jumps as `{ from, to }` oldest first, and
+  whether any came before them (none in a called program or at the step cap). A repeating or capped run caught in a main-program loop has
+  `loop`, `{ top, back }` (the line jumped to and the line that jumped back up),
+  in place of `arrival`. Undefined for a full run;
 - `getAssumedMacros(trace)` for the macros it assumed, `{ zero, empty }`;
 - `trace.problems` of kind `skippedCall`, macro calls the run went past; the trace is
   still usable;

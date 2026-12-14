@@ -973,7 +973,8 @@ function renderTotalMetric(summary) {
 	const time = formatChronobladeMetricTime(summary.totalTimeSeconds);
 	const count = summary.unknownTimeRows;
 	return count
-		? renderMetric(`Known time · ${count} untimed`, time, `${count} operation${count === 1 ? "" : "s"} KAIJU can't time ${count === 1 ? "is" : "are"} not included in this total.`)
+		// The count is in the tooltip: the card keeps the same width as the others.
+		? renderMetric("Known time", time, `${count} operation${count === 1 ? "" : "s"} KAIJU can't time ${count === 1 ? "is" : "are"} not included in this total.`)
 		: renderMetric("Total", time);
 }
 

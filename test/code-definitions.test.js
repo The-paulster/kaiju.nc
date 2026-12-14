@@ -43,18 +43,18 @@ async function define(source, code, options, line = 0) {
 
 test("a code's hover is what it is, and a Codex link if it has a page", async () => {
 	for (const [source, code, text, topic, options] of [
-		["G21 G90 G94", "G90", "G90 Absolute"],
-		["N10G21G90M08", "M08", "M08 Flood coolant"],
-		["G40", "G40", "G40 Cutter comp off"],
-		["G40", "G40", "G40 Nose comp off", undefined, { mode: "latheDiameter" }],
+		["G21 G90 G94", "G90", "G90 Absolute programming"],
+		["N10G21G90M08", "M08", "M08 Flood coolant on"],
+		["G40", "G40", "G40 Cutter radius compensation cancel"],
+		["G40", "G40", "G40 Tool nose radius compensation cancel", undefined, { mode: "latheDiameter" }],
 		["G99 G81 X1. Z-5. R1. F100.", "G81", "G81 Drilling - FANUC Codex", "cycle.mill.fanuc.drilling"],
 		["G71 U1. R.5", "G71", "G71 OD/ID roughing, two-block - FANUC Codex", "cycle.lathe.fanuc.roughingTwoBlock", { mode: "latheDiameter" }],
-		["G80", "G80", "G80 Cycle cancel Codex", "cannedCycles"],
+		["G80", "G80", "G80 Canned cycle cancel Codex", "cannedCycles"],
 		["M98 P1000", "M98", "M98 Subprogram call Codex", "subprograms"],
 		["G65 P9000 M3.", "G65", "G65 Macro call Codex", "subprograms"],
-		["G91 G28 Z0.", "G28", "G28 Reference return (via intermediate point) Codex", "machineMode"],
-		["G50 S2000", "G50", "G50 Spindle limit", undefined, { mode: "latheDiameter" }],
-		["G50 X100. Z100.", "G50", "G50 Position set (coordinate system setting) Codex", "machineMode", { mode: "latheDiameter" }],
+		["G91 G28 Z0.", "G28", "G28 Reference position return (via intermediate point) Codex", "machineMode"],
+		["G50 S2000", "G50", "G50 Maximum spindle speed clamp", undefined, { mode: "latheDiameter" }],
+		["G50 X100. Z100.", "G50", "G50 Coordinate system setting (current position) Codex", "machineMode", { mode: "latheDiameter" }],
 		["M30", "M30", "M30 Program end and rewind"],
 		["T1 M06", "M06", "M06 Tool change"],
 		["M99", "M99", "M99 Subprogram return Codex", "subprograms"]
@@ -90,7 +90,7 @@ test("definitions follow the machine: its codes, its names and its own commands"
 test("a move keeps its own hover", async () => {
 	const move = await define("G90 G0 X0. Y0. Z0.\nG1 X5. F100.", "G1", undefined, 1);
 	assert.match(move[0], /^G1 Linear feed .*Path length 5\.000/);
-	assert.deepEqual(await define("G90 G0 X0. Y0. Z0.\nG1 G4 X5.", "G1", undefined, 1), ["G1 Linear", undefined], "a dwell");
+	assert.deepEqual(await define("G90 G0 X0. Y0. Z0.\nG1 G4 X5.", "G1", undefined, 1), ["G1 Linear interpolation", undefined], "a dwell");
 });
 
 test("every operation has a definition, and every Codex topic has a page", () => {

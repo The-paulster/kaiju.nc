@@ -54,7 +54,8 @@ const {
 	hasGCodeOperation,
 	getPreferredGCodeBinding,
 	getGCodeWordForOperation,
-	getOperationLabel
+	getOperationLabel,
+	getOperationShortLabel
 } = require("./MetaGCodeDialect");
 const { getMachineCommandWords, withoutMachineCommandBlock, describeMachineCommands } = require("./MetaMachineCommands");
 const STATUS_MODAL_GROUPS = require("./MetaModalDefs.json");
@@ -1927,7 +1928,8 @@ function setStatusModalEntry(statusState, match, words, options) {
 		order: group.order,
 		operation: match.operation,
 		code: `${formatDialectWord(match.word.value, match.word.letter)}${argument && Number.isFinite(argument.value) ? ` ${argument.letter}${formatCodeNumber(argument.value)}` : ""}`,
-		label: getOperationLabel(match.operation, options)
+		label: getOperationLabel(match.operation, options),
+		shortLabel: getOperationShortLabel(match.operation, options)
 	});
 }
 
@@ -1964,7 +1966,7 @@ function formatModalStateStatus(modalState, verbose) {
 		: [];
 
 	return entries
-		.map(entry => verbose ? `${entry.code} (${entry.label})` : entry.code)
+		.map(entry => verbose ? `${entry.code} (${entry.shortLabel || entry.label})` : entry.code)
 		.join(" ");
 }
 

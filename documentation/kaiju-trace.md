@@ -6,7 +6,19 @@
 
 KAIJU Trace runs a debounced, bounded execution pass after a G-code document
 settles. It presents trace health in the right-side status bar. Its tooltip
-lists every assumed-zero macro and every safety or flow problem.
+lists every assumed-zero macro and every safety or flow problem. When the run
+ends before the program does, the tooltip opens with the line it stopped on,
+why (a `#3000` alarm with its message, a division by zero, a flow error, the
+step cap or a repeated state), and how it got there as a path of line numbers:
+`→` is a jump, `↓` is running on with no jump and `✕` marks the stop, so
+`Path: L1 ↓ L91 → L107 ↓ L121 ✕` ran from the start to line 91, jumped to 107
+and fell through to 121. The path shows at most five line numbers; it starts
+with `…` when earlier jumps are left out.
+A run caught in a loop (a repeated state, or the step cap after a jump back up)
+shows the loop instead, from its top down to the jump back and round again:
+`Path: L2 ↓ L5 → L2 ↻`. A `#3000` or
+division-by-zero stop reads **KAIJU Trace: alarm**. The engine records this as
+`trace.stop`; the status bar only presents it.
 `kaijuNC.trace.maxExecutionSteps` is the one configured execution-step cap for
 passive Trace and explicit traces used by Decomposition, Vision, Chronoblade,
 and Macro Hunter. The default is 1,000,000 steps (maximum 10,000,000). A
@@ -125,4 +137,7 @@ To supply a passive default, place an initial header comment before the first
 executable G/M block, for example `(#100 [@3.000])` or
 `(#100 = Diameter [mm][@150.000])`. A trailing `{number}` or `[@number]`
 provides Trace's initial value using the same rules; a name is optional. Both accept signed decimal
-literals, not expressions; ordinary unit brackets such as `[mm]` are unchanged.
+literals, or one numeric macro such as `(#160 stored thickness [@#100])`, which
+copies that macro's own header default (in any order, through chains). A
+reference to a macro with no header default, or a loop, gives no default.
+Expressions are not accepted; ordinary unit brackets such as `[mm]` are unchanged.

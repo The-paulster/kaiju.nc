@@ -147,28 +147,11 @@ mill-turn mode.
 - [ ] Menus, reports, hovers and alerts (L)
 - [ ] Codex (L), once features settle
 
-Make text translatable as features are touched. Machining terms need review by
-a Japanese-speaking machinist.
-
-## Later
-
-These need someone who can test them:
-
-- Lathes with a Y axis: motion, planes, drawing and timing
-- Mazak and other non-FANUC controls
-- B-axis positioning
+## 12. Restore outline
+- put the outline back in
 
 Deferred:
 
 - [x] Convert `macrohunter_demo.gif` and `vision_demo.gif` to animated WebP (S)
 
-## Not planned
 
-- **LinuxCNC subroutines:** removed from scope in 0.7.1
-- **Six-axis machining:** too large for the benefit
-- **Separate mill-turn mode:** see stage 9
-
-## Still to find out
-
-- A sample program with `G65` calls
-- Whether an available lathe has `G7.1`

@@ -70,7 +70,7 @@ test("threading is modal and a taper's lead is along its longer axis", () => {
 	close(rows[0].distance, Math.hypot(2, 20));
 	close(rows[0].timeSeconds, 20 / 1200 * 60);
 	close(rows[1].timeSeconds, 1);
-	assert.deepEqual([modal(["G32 Z1."], LATHE, "motion").code, modal(["G32 Z1."], LATHE, "motion").label], ["G32", "Threading"]);
+	assert.deepEqual([modal(["G32 Z1."], LATHE, "motion").code, modal(["G32 Z1."], LATHE, "motion").label], ["G32", "Thread cutting"]);
 	assert.equal(modal(["G32 Z1.", "G1 X1."], LATHE, "motion").code, "G01");
 	const reader = motion.createSystemMacroReader(LATHE);
 	reader.advance("G32 Z-1. F1.", new Map(), new Map());

@@ -227,14 +227,32 @@ function buildMacroAliasMap(document) {
 	return macroAliases;
 }
 
+// A trailing {value} or [@value]: a signed decimal, or one numeric macro such
+// as [@#100] that copies that macro's own header default.
+const HEADER_DEFAULT = /(?:\{\s*([-+]?(?:\d+(?:\.\d*)?|\.\d+)|#\d+)\s*\}|\[@\s*([-+]?(?:\d+(?:\.\d*)?|\.\d+)|#\d+)\s*\])\s*$/;
+
 function buildInitialMacroDefaults(document, macroAliases = buildMacroAliasMap(document)) {
-	const defaults = new Map();
+	const written = new Map();
 
 	for (const entry of buildAliasEntries(document)) {
-		const match = String(entry.defaultComment || "").match(/(?:\{\s*([-+]?(?:\d+(?:\.\d*)?|\.\d+))\s*\}|\[@\s*([-+]?(?:\d+(?:\.\d*)?|\.\d+))\s*\])\s*$/);
-		if (match) {
-			setMacroValue(defaults, entry.macro, Number(match[1] ?? match[2]), macroAliases);
-		}
+		const match = String(entry.defaultComment || "").match(HEADER_DEFAULT);
+		if (match) written.set(entry.macro, match[1] ?? match[2]);
+	}
+
+	// A reference follows other header defaults in any order. One that ends in
+	// a macro without a default, or in a loop, gives no default.
+	const resolve = (macro, seen) => {
+		const text = written.get(macro);
+		if (text === undefined || seen.has(macro)) return undefined;
+		if (!text.startsWith("#")) return Number(text);
+		seen.add(macro);
+		return resolve(text, seen);
+	};
+
+	const defaults = new Map();
+	for (const macro of written.keys()) {
+		const value = resolve(macro, new Set());
+		if (value !== undefined) setMacroValue(defaults, macro, value, macroAliases);
 	}
 
 	return defaults;

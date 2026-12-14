@@ -70,11 +70,17 @@ function getTraceLabel(trace) {
 	if (trace.status === "repeating") {
 		return "KAIJU Trace: repeating";
 	}
+	if (trace.status === "terminal") {
+		return "KAIJU Trace: alarm";
+	}
 	return "KAIJU Trace: problem";
 }
 
 function makeTraceTooltip(trace) {
-	const lines = [`KAIJU Trace completed ${trace.steps} execution steps.`];
+	const stop = trace.stop;
+	const lines = stop
+		? [`KAIJU Trace stopped at line ${stop.line + 1} after ${trace.steps} execution steps.`, `Why: ${stop.message}`, ...(stop.loop ? describeLoop(stop.loop) : describeArrival(stop.arrival, stop.line))]
+		: [`KAIJU Trace completed ${trace.steps} execution steps.`];
 	if (trace.assumptions.size) {
 		const { zero, empty } = getAssumedMacros(trace);
 		for (const [title, macros] of [["Assumed-zero macros:", zero], ["System variables KAIJU doesn't know, read as empty:", empty]]) {
@@ -82,13 +88,51 @@ function makeTraceTooltip(trace) {
 		}
 		lines.push("", "Tip: To set an assumed default for a macro variable, add a header comment such as (#100 [@3.000]) before the first executable G/M block.");
 	}
-	if (trace.problems.length) {
-		lines.push("", "Trace problems:");
-		for (const problem of trace.problems) {
+	// The problem that stopped the run is already said above.
+	const problems = trace.problems.filter(problem => !stop || problem !== stop.problem);
+	if (problems.length) {
+		lines.push("", stop ? "Other trace problems:" : "Trace problems:");
+		for (const problem of problems) {
 			lines.push(`Line ${problem.lineNumber + 1}: ${problem.message}`);
 		}
 	}
 	return lines.join("\n");
+}
+
+// The way in, as a path of at most PATH_LINES line numbers: → a jump,
+// ↓ running on with no jump, ✕ the stop, and … first when earlier jumps
+// are left out.
+const PATH_LINES = 5;
+
+function describeArrival(arrival, line) {
+	if (!arrival) return [];
+	const { jumps, olderJumps } = arrival;
+	for (let count = jumps.length; count >= 0; count--) {
+		const shown = jumps.slice(jumps.length - count);
+		const fromStart = count === jumps.length && !olderJumps;
+		const points = [];
+		const path = [];
+		const visit = (target, arrow) => {
+			if (points.length && points.at(-1) === target && arrow === "↓") return;
+			path.push(points.length ? `${arrow} L${target + 1}` : `L${target + 1}`);
+			points.push(target);
+		};
+		if (fromStart) visit(0, "↓");
+		for (const jump of shown) {
+			visit(jump.from, "↓");
+			visit(jump.to, "→");
+		}
+		visit(line, "↓");
+		if (points.length <= PATH_LINES || count === 0) {
+			return [`Path: ${fromStart ? "" : "… "}${path.join(" ")} ✕`];
+		}
+	}
+	return [];
+}
+
+// The loop a run was caught in: down from its top, ↻ back up and round again.
+function describeLoop({ top, back }) {
+	return [top === back ? `Path: L${top + 1} ↻` : `Path: L${top + 1} ↓ L${back + 1} → L${top + 1} ↻`];
 }
 
 function makeTraceTooltipMarkdown(trace) {

@@ -167,7 +167,7 @@ ${BINDING_TABLE_STYLES}
 <p id="subprogramFolderHelp" class="help">Searched when a called program isn't in the program's file or folder: for example, stand-ins for probing macros that are in the control. Keep them apart from your programs, so one isn't loaded over the real macro. A relative path is from the workspace folder.</p>
 <div class="field"><label for="cssSurfaceSpeedUnit">CSS surface-speed units</label><select id="cssSurfaceSpeedUnit" title="The unit of G96 S. By G20/G21: ft/min in an inch program, otherwise m/min."><option value="program">By G20/G21</option><option value="mPerMin">m/min</option><option value="sfm">ft/min</option></select></div>
 <div class="field"><label for="maxSpindleRpm">Maximum spindle RPM</label><input id="maxSpindleRpm" type="number" min="0" step="any" required></div>
-<p class="help">Zero leaves the machine limit unspecified. Estimates use the lower of this limit and the program's spindle limit.</p>
+<p class="help">Zero leaves the machine limit unspecified. Estimates use the lower of this limit and the program's maximum spindle speed clamp (G50 S on a lathe).</p>
 <h2>C-axis</h2>
 <div class="field"><label for="cAxisCoordinates">Coordinates after a move</label><select id="cAxisCoordinates"><option value="wrapped">Wrap angle to 0–360°</option><option value="continuous">Continuous angle (can exceed 360°)</option></select></div>
 <div class="field"><label for="cAxisResetOnDisable">Reset on disengagement</label><div><input id="cAxisResetOnDisable" type="checkbox"> <label for="cAxisResetOnDisable">Reset C to zero</label></div></div>

@@ -105,11 +105,30 @@ test("a cycle is shown while it's active and the motion mode under it after G80"
 	assert.equal(entry("motion", ["G00 X0.", "G31 Z-5. F100."]).code, "G00", "a skip move is its own block's");
 });
 
+// The bar is narrow: it shows each code's short name, and the tooltip the full one.
+test("every name on the bar is short, and verbose text uses it", () => {
+	for (const options of [MILL, LATHE]) {
+		for (const [operation, { statusGroup }] of Object.entries(DEFINITIONS)) {
+			if (!statusGroup || statusGroup === "cycle") continue;
+			const short = dialect.getOperationShortLabel(operation, options);
+			assert.ok(short && short.length <= 20, `${operation}: "${short}"`);
+		}
+	}
+	const verbose = (lines, options) => motion.formatModalStateStatus({ modalGroups: bar(lines, options) }, true);
+	assert.equal(verbose(["G99 G18 G40 M04", "G96 S200 G50 S600", "G54 M08"], LATHE),
+		"G99 (Feed/rev) G18 (XZ plane) G40 (TNRC off) M04 (Spindle CCW) G96 (CSS) G50 S600 (Max RPM) G54 (WCS 1) M08 (Flood)");
+	assert.equal(verbose(["G90 G17 G94 G41 D1 G43 H1 M03 S1000", "G55 M07"], MILL),
+		"G90 (Absolute) G94 (Feed/min) G17 (XY plane) G41 (CRC left) G43 (TLC +) M03 (Spindle CW) G97 (Fixed RPM) G55 (WCS 2) M07 (Mist)");
+	assert.equal(entry("coordinateSystem", ["G54"]).label, "Work coordinate system 1", "the tooltip keeps the full name");
+});
+
 test("tool length and path modes", () => {
 	assert.deepEqual(["G43 H1", "G44 H1", "G43.1", "G43.4 H1", "G43.5 H1", "G49"].map(block => entry("toolLengthCompensation", [block]).code), ["G43", "G44", "G43.1", "G43.4", "G43.5", "G49"]);
 	assert.deepEqual(["G61", "G62", "G63", "G64"].map(block => entry("pathControl", [block]).label), ["Exact stop mode", "Automatic corner override", "Tapping mode", "Cutting mode"]);
+	assert.deepEqual(["G61", "G61.1", "G62"].map(block => entry("pathControl", [block]).shortLabel), ["Exact stop", "Hi-accuracy", "Corner override"]);
 	assert.equal(entry("cutterCompensation", ["G41.1"]), undefined, "normal direction control on FANUC");
 	assert.equal(entry("cutterCompensation", ["G41.1"], bound("mill", { [OPS.COMPENSATION_LEFT_DYNAMIC]: { code: 41.1 } })).code, "G41.1");
-	assert.deepEqual([entry("cutterCompensation", ["G41"]).label, entry("cutterCompensation", ["G41"], LATHE).label], ["Cutter comp left", "Nose comp left"]);
-	assert.equal(entry("cutterCompensation", ["G46"], LATHE).label, "Nose comp automatic");
+	assert.deepEqual([entry("cutterCompensation", ["G41"]).label, entry("cutterCompensation", ["G41"], LATHE).label], ["Cutter radius compensation left", "Tool nose radius compensation left"]);
+	assert.deepEqual([entry("cutterCompensation", ["G41"]).shortLabel, entry("cutterCompensation", ["G41"], LATHE).shortLabel], ["CRC left", "TNRC left"]);
+	assert.deepEqual([entry("cutterCompensation", ["G46"], LATHE).label, entry("cutterCompensation", ["G46"], LATHE).shortLabel], ["Automatic tool nose radius compensation", "Auto TNRC"]);
 });

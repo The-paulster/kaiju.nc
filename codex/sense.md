@@ -33,7 +33,7 @@ Warnings come first, under the heading. If an arc can't be drawn as programmed, 
 
 ## Code definitions
 
-Hover any other `G` or `M` code to see what it is on this machine, such as `G40` *Cutter comp off*, with a link to its Codex page if it has one. The name is the one you gave it [on the machine page](machine-mode.md#g-code-bindings), if you gave it one. A code the machine doesn't have shows nothing.
+Hover any other `G` or `M` code to see what it is on this machine, such as `G40` *Cutter radius compensation cancel*, with a link to its Codex page if it has one. The name is the one you gave it [on the machine page](machine-mode.md#g-code-bindings), if you gave it one. A code the machine doesn't have shows nothing.
 
 ## Macro hovers and source navigation
 
@@ -115,7 +115,7 @@ To change a label, type it under **Name** beside the code, on the machine page's
 | --- | --- |
 | `kaijuNC.sense.enabled` | Enables motion hovers and the cursor modal readout. |
 | `kaijuNC.sense.labelReferences.enabled` | Enables inline label references, label and `GOTO` hovers, related highlights, and target navigation. |
-| `kaijuNC.sense.statusBarVerbose` | Shows descriptive names beside modal codes in the left status bar. |
+| `kaijuNC.sense.statusBarVerbose` | Shows short names beside modal codes in the left status bar, such as `G54 (WCS 1)`. Its tooltip gives the full names. |
 | `kaijuNC.sense.statusBarSyntaxColors` | Colours the modal codes by category in the left status bar. |
 | `kaijuNC.sense.modalNames` | Names for codes the machine has no name of its own for. |
 | `kaijuNC.sense.rapidRate` | Sets the rate assumed for rapid-move time estimates, in program units per minute. |

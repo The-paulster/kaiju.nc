@@ -39,7 +39,9 @@ rather than replicate its capabilities.
 `MetaMacroEngine.buildInitialMacroDefaults` accepts equivalent trailing
 `{number}` and `[@number]` header defaults, such as
 `(#100 = Diameter [mm][@150.000])`. Both use the existing alias/header discovery,
-numeric-literal restrictions and precedence. Trace and Decomposition consume
+numeric-literal restrictions and precedence. A marker may instead hold one
+numeric macro (`[@#100]`, `{#100}`), which takes that macro's resolved header
+default; unresolved references and loops give none. Trace and Decomposition consume
 this shared result rather than parsing default markers themselves.
 
 `MetaMachineMode` validates and persists the optional Boolean
@@ -225,8 +227,11 @@ controller- and context-specific.
 
 The meaning of every modal code, from `G98` to `M08`, exists only in
 `MetaGCodeDialect`: an operation's `statusGroup` is the group it belongs to on the Sense
-bar, `statusOff` takes the group off it, `statusWord` is shown with the code, and
-`latheLabel` is its lathe name (`getOperationLabel`). `MetaModalDefs.json` is only the
+bar, `statusOff` takes the group off it, `statusWord` is shown with the code,
+`label` is its full name and `latheLabel` its lathe name (`getOperationLabel`), and
+`shortLabel`/`latheShortLabel` are the names that fit the status bar
+(`getOperationShortLabel`, which falls back to the full name). Each status entry
+carries both `label` and `shortLabel`. `MetaModalDefs.json` is only the
 order of the groups. An active cycle (group `cycle`) is shown in place of the motion mode
 under it. Sense may apply a user-provided display name without changing the meaning.
 
@@ -347,7 +352,7 @@ schema-versioned. Each profile owns separate `bindings.mill` and
 each cell contains a G/M-word binding or `null` when that function is unbound in
 that mode. Assigning the same word to another operation uses last-assignment
 wins and clears the previous owner's cell, except for a pair whose definitions name
-each other in `sharesCodeWith` (position set and spindle limit, lathe G50). The exported binding/table builders
+each other in `sharesCodeWith` (coordinate system setting and the maximum spindle speed clamp, lathe G50). The exported binding/table builders
 preserve that rule for the profile editor. A C-axis operation requires an M word;
 the existing G operations require G words.
 
@@ -358,7 +363,7 @@ a machine's codes. `setCustomGCodeDialectProfiles()` registers extra tables for
 tests only and isn't backed by Settings. A table may have
 only one binding for a numeric G/M word within a mill or lathe table, even when a
 binding needs a companion word, other than that pair. The block's words tell the two
-apart: the spindle limit needs S, and position set needs an axis word
+apart: the maximum spindle speed clamp needs S, and coordinate system setting needs an axis word
 (`needsAxisWord`). A block with both resolves to both.
 
 The supported consumer APIs and returned-field meanings are documented in

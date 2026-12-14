@@ -135,6 +135,9 @@ left the macro without one. Ctrl/Cmd-clicking a macro in the editor navigates to
 same Alias-priority source line.
 Custom modal names are a Sense presentation preference: they apply only to the
 Sense status bar, while Meta remains the owner of modal detection and defaults.
+The verbose bar shows each entry's `shortLabel` (`G54 (WCS 1)`); its tooltip and
+the code hovers show the full `label` (`Work coordinate system 1`). A name given
+on the machine or in `kaijuNC.sense.modalNames` replaces both.
 `nLabels.js` keeps one label/reference index per document version; caret moves
 only refresh highlights.
 

@@ -115,7 +115,7 @@ test("Chronoblade marks totals and sections with untimed operations", () => {
 		const start = text.indexOf(`\n${indent}function ${name}(`);
 		vm.runInContext(text.slice(start, text.indexOf(`\n${indent}}`, start) + indent.length + 2), context);
 	}
-	assert.match(context.renderTotalMetric({ totalTimeSeconds: 0, unknownTimeRows: 2 }), /^Known time · 2 untimed\|0 s\|2 operations/);
+	assert.match(context.renderTotalMetric({ totalTimeSeconds: 0, unknownTimeRows: 2 }), /^Known time\|0 s\|2 operations KAIJU can't time are not included/);
 	assert.equal(context.renderTotalMetric({ totalTimeSeconds: 5, unknownTimeRows: 0 }), "Total|5 s");
 	assert.match(context.renderVirtualSectionTime(0, 1), /1 untimed operation not included.*0 s \+ \?/);
 	assert.doesNotMatch(context.renderVirtualSectionTime(0, 0), /\?/);

@@ -98,9 +98,9 @@ public, so take out anything you shouldn't share.
 The machine page's **Controls** and **Cycles** tabs hold the machine's G-code
 bindings, laid out like a game's key bindings. Each row names a KAIJU function;
 type the controller word that switches it on, for example `G98` for lathe feed
-per minute, or `G50 S` for a spindle limit that reads an S value. The FANUC /
+per minute, or `G50 S` for a maximum spindle speed clamp that reads an S value. The FANUC /
 ISO default sits beside each row, and **Name** is what the bottom bar and Sense hovers
-call the code on this machine (empty keeps the name in grey). A changed row is marked and can be reset, and
+call the code on this machine, in place of both the short name on the bar and the full one in hovers (empty keeps the name in grey). A changed row is marked and can be reset, and
 an empty row means the machine doesn't have that function. Typing a code that
 another row already uses moves it there, and a notice offers to undo. The first
 time you change a code on a machine that uses the built-in **FANUC / ISO** or
@@ -112,7 +112,7 @@ C-axis mode rows accept M words. Both built-in lathe profiles use `M45/M46`
 for engagement/disengagement. Polar interpolation has separate on/off bindings.
 These are KAIJU's profile defaults; verify the bindings against your machine.
 
-The **Coordinate setting** row in FANUC / ISO and DMG MORI recognizes
+The **Programmable data input (offsets)** row in FANUC / ISO and DMG MORI recognizes
 `G10 L2 P1` through `G10 L2 P6` as writes to G54 through G59. Under that row on the
 **Controls** tab, **Write rule** chooses whether a write replaces the offset or
 adds to it, and **P to work frame** says which P value writes which frame
@@ -136,29 +136,29 @@ Besides motion, planes and work offsets, the tables bind a few more functions:
 
 | Function | FANUC / ISO default | What KAIJU does |
 | --- | --- | --- |
-| Reference return | `G28` | Rapid via the intermediate point to machine zero (G53 zero) |
-| 2nd, 3rd or 4th reference return | `G30` | Rapid via the intermediate point to a [reference position of the machine](#reference-positions) |
-| Return from reference | `G29` | Rapid to the last `G28`/`G30` intermediate point, then to its own position |
-| Reference position check | `G27` | Rapid to its position. KAIJU doesn't check that it's the reference position |
-| Skip move (probing) | `G31` | A feed move for its own block, drawn to its end or to the [touch in its comment](subprograms.md#saying-where-the-probe-touches) |
-| Threading | `G33` on mills, `G32` on lathes | A straight feed move. `F` is the lead, per revolution in any feed mode, along the axis that moves furthest |
+| Reference position return | `G28` | Rapid via the intermediate point to machine zero (G53 zero) |
+| 2nd, 3rd or 4th reference position return | `G30` | Rapid via the intermediate point to a [reference position of the machine](#reference-positions) |
+| Return from reference position | `G29` | Rapid to the last `G28`/`G30` intermediate point, then to its own position |
+| Reference position return check | `G27` | Rapid to its position. KAIJU doesn't check that it's the reference position |
+| Skip function (probing) | `G31` | A feed move for its own block, drawn to its end or to the [touch in its comment](subprograms.md#saying-where-the-probe-touches) |
+| Thread cutting | `G33` on mills, `G32` on lathes | A straight feed move. `F` is the lead, per revolution in any feed mode, along the axis that moves furthest |
 | Inverse time feed | `G93` | The block takes 60/F seconds, however long the move. Each feed move needs its own `F` |
-| Local coordinate shift | `G52` | Shifts every work frame; `G52 X0.` cancels |
-| Position set | `G92` on mills, `G50` on lathes | Makes the current position [read as the programmed value](#setting-the-position) |
+| Local coordinate system setting | `G52` | Shifts every work frame; `G52 X0.` cancels |
+| Coordinate system setting | `G92` on mills, `G50` on lathes | Makes the current position [read as the programmed value](#setting-the-position) |
 | Coordinate rotation, scaling, mirror, polar coordinates | `G68`/`G69`, `G51`/`G50`, `G51.1`/`G50.1`, `G16`/`G15` (mill only) | Recognised: no phantom move; later moves are drawn without the transform and say so |
 | Subprogram, macro and modal macro calls | `M98`, `G65`, `G66`, `G66.1` | [Followed in Trace](subprograms.md); in As written reports, marked and timed as unknown |
 | Units | `G20`/`G21` | Sets the unit of `G96 S` and of rapid rates in mm/min or in/min |
-| Cutter or nose radius compensation | `G40`, `G41`, `G42`, and `G46` (automatic) on lathes | Later moves are drawn as programmed and say so. LinuxCNC's `G41.1`/`G42.1` have rows of their own, unbound |
+| Cutter radius or tool nose radius compensation | `G40`, `G41`, `G42`, and `G46` (automatic) on lathes | Later moves are drawn as programmed and say so. LinuxCNC's `G41.1`/`G42.1` have rows of their own, unbound |
 | Tool length, tool centre point | `G43`, `G44`, `G43.1`, `G43.2`, `G43.4`, `G43.5`, `G49` | Shown on the bottom bar. The path drawn is the programmed one |
-| Extended work offsets | `G54.1`, `G154` | Shown on the bottom bar. KAIJU doesn't know where they are |
+| Additional work coordinate systems | `G54.1`, `G154` | Shown on the bottom bar. KAIJU doesn't know where they are |
 | Path modes | `G61`, `G61.1`, `G62`, `G63`, `G64` | Shown on the bottom bar |
 | Spindle and coolant | `M03`, `M04`, `M05`, `M19`, `M07`, `M08`, `M09` | Shown on the bottom bar |
 | Cylindrical interpolation | `G7.1` (lathe only) | [Moves on the surface of a cylinder](mill-turn.md#cylindrical-interpolation) until `G7.1 C0` |
 | Live tool CW, CCW, stop | `M13`/`M14` on DMG MORI lathes, otherwise unbound | [`S` is the live tool's RPM](mill-turn.md#live-tool) while it's on |
-| Arc centres absolute / incremental | unbound (`G90.1`/`G91.1` on controls that have them) | Under absolute, `I`/`J`/`K` name the arc centre itself rather than its offset from the start (mills only) |
+| Absolute / incremental arc centres | unbound (`G90.1`/`G91.1` on controls that have them) | Under absolute, `I`/`J`/`K` name the arc centre itself rather than its offset from the start (mills only) |
 
-Lathe tables leave the transforms unbound: on FANUC lathes `G50` is the spindle
-limit and position set, and `G92` is the threading cycle (G-code system A). Those
+Lathe tables leave the transforms unbound: on FANUC lathes `G50` is the maximum
+spindle speed clamp and coordinate system setting, and `G92` is the threading cycle (G-code system A). Those
 two functions are the only ones that can have the same code; in G-code systems B and
 C, type `G92` and `G92 S`. An unbound code is treated as not on this machine.
 
@@ -187,8 +187,8 @@ lathe, `G50 U2.` adds 2 to the X it reads.
 
 | Block | On a lathe |
 | --- | --- |
-| `G50 S2000` | Spindle limit |
-| `G50 X200. Z150.` | Position set |
+| `G50 S2000` | Maximum spindle speed clamp |
+| `G50 X200. Z150.` | Coordinate system setting |
 | `G50 X200. Z150. S2000` | Both |
 
 If KAIJU doesn't know where the tool is yet, as at the start of a program, the position
@@ -288,7 +288,7 @@ new controller algorithms or establish that a controller accepts a program.
 ## Work coordinate systems
 
 Mill bindings and Lathe bindings include **Work coordinate system 1** through
-**Work coordinate system 6**, with G54-G59 defaults. Copy a profile to change
+**Work coordinate system 6** (**WCS 1**–**WCS 6** on the bottom bar), with G54-G59 defaults. Copy a profile to change
 or clear these bindings. The selector word can change; the associated offset
 values still belong to their G54-G59 slots in Machine Profiles and Vision.
 
