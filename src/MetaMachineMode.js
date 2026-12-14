@@ -86,6 +86,15 @@ const GENERIC_MACHINE_PROFILE = Object.freeze({
 	rapidRateUnits: "program",
 	startupFeedMode: "machine", startupPlane: "xy", startupDistanceMode: "absolute", startupSpindleMode: "fixed"
 });
+// Generic with a fixed type, for programs automatic detection reads wrongly.
+const GENERIC_MILL_PROFILE = Object.freeze({ ...GENERIC_MACHINE_PROFILE, id: "genericMill", label: "Generic Mill",
+	description: "General-purpose machine that reads every program as a mill.", machineMode: "mill" });
+const GENERIC_LATHE_PROFILE = Object.freeze({ ...GENERIC_MACHINE_PROFILE, id: "genericLathe", label: "Generic Lathe",
+	description: "General-purpose machine that reads every program as a diameter-mode lathe.", machineMode: "latheDiameter" });
+const BUILT_IN_MACHINE_PROFILES = Object.freeze([GENERIC_MACHINE_PROFILE, GENERIC_MILL_PROFILE, GENERIC_LATHE_PROFILE]);
+const BUILT_IN_MACHINE_IDS = Object.freeze(BUILT_IN_MACHINE_PROFILES.map(profile => profile.id));
+// Built-in machines are read-only, can't be deleted, exported or replaced.
+function isBuiltInMachineId(id) { return BUILT_IN_MACHINE_IDS.includes(id); }
 const machineModeChangeEmitter = new vscode.EventEmitter();
 const workOffsetChangeEmitter = new vscode.EventEmitter();
 const inferredMachineModes = new WeakMap();
@@ -97,13 +106,13 @@ function initializeMachineMode(context) {
 
 function normalizeMachineProfiles(value, { validateGCodeProfiles = true } = {}) {
 	if (!Array.isArray(value)) throw new Error("Machine profiles must be a list.");
-	const ids = new Set(["generic"]);
+	const ids = new Set(BUILT_IN_MACHINE_IDS);
 	const dialectIds = new Set(getGCodeDialectProfiles().map(profile => profile.id));
 	return value.map(raw => {
 		if (!raw || typeof raw !== "object") throw new Error("Invalid machine profile.");
 		const id = typeof raw.id === "string" ? raw.id.trim() : "";
 		const label = typeof raw.label === "string" ? raw.label.trim() : "";
-		if (!/^[a-zA-Z0-9_-]{1,80}$/.test(id) || ids.has(id)) throw new Error("Machine profile IDs must be unique; generic is reserved.");
+		if (!/^[a-zA-Z0-9_-]{1,80}$/.test(id) || ids.has(id)) throw new Error(`Machine profile IDs must be unique; ${BUILT_IN_MACHINE_IDS.join(", ")} are reserved.`);
 		if (!label || label.length > 80) throw new Error("Enter a machine profile name of up to 80 characters.");
 		ids.add(id);
 		if (!["auto", ...Object.keys(MACHINE_MODE_PROFILES)].includes(raw.machineMode)) throw new Error("Select a valid machine type.");
@@ -241,14 +250,14 @@ function normalizeMachineIdentity(raw, label) {
 function getMachineProfiles(document) {
 	const config = vscode.workspace.getConfiguration("kaijuNC.machineProfiles", document && document.uri);
 	// Keep machines editable if their controller profile has since been removed.
-	return [{ ...GENERIC_MACHINE_PROFILE }, ...normalizeMachineProfiles(config.get("customProfiles", getSettingDefault("kaijuNC.machineProfiles.customProfiles")), { validateGCodeProfiles: false })];
+	return [...BUILT_IN_MACHINE_PROFILES.map(profile => ({ ...profile })), ...normalizeMachineProfiles(config.get("customProfiles", getSettingDefault("kaijuNC.machineProfiles.customProfiles")), { validateGCodeProfiles: false })];
 }
 
 // Resolve independently so a malformed, unrelated entry cannot replace a valid
 // selected machine. Saving validates every new or changed machine.
 function getMachineProfileState(document) {
 	const raw = vscode.workspace.getConfiguration("kaijuNC.machineProfiles", document && document.uri).get("customProfiles", []);
-	const profiles = [{ ...GENERIC_MACHINE_PROFILE }], errors = new Map();
+	const profiles = BUILT_IN_MACHINE_PROFILES.map(profile => ({ ...profile })), errors = new Map();
 	if (!Array.isArray(raw)) return { profiles, errors, error: "Machine profiles must be a list." };
 	const counts = new Map();
 	for (const item of raw) counts.set(item?.id, (counts.get(item?.id) || 0) + 1);
@@ -434,7 +443,7 @@ async function migrateToCurrentMachine(document) {
 	if (getConfiguredValue(config, "defaultProfile", undefined) === undefined) {
 		const counts = new Map();
 		for (const entry of entries) {
-			if (entry && entry.machineProfileId && entry.machineProfileId !== "generic") counts.set(entry.machineProfileId, (counts.get(entry.machineProfileId) || 0) + 1);
+			if (entry && entry.machineProfileId && !isBuiltInMachineId(entry.machineProfileId)) counts.set(entry.machineProfileId, (counts.get(entry.machineProfileId) || 0) + 1);
 		}
 		const [mostUsed] = [...counts].sort((left, right) => right[1] - left[1])[0] || [];
 		if (mostUsed && getMachineProfiles(document).some(profile => profile.id === mostUsed)) {
@@ -455,7 +464,7 @@ async function migrateToCurrentMachine(document) {
 function makeMachineId(label, existingIds) {
 	const base = String(label || "machine").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60) || "machine";
 	let id = base;
-	for (let index = 2; existingIds.has(id) || id === "generic"; index++) id = `${base}-${index}`;
+	for (let index = 2; existingIds.has(id) || isBuiltInMachineId(id); index++) id = `${base}-${index}`;
 	return id;
 }
 
@@ -513,7 +522,7 @@ function parseMachineFile(input) {
 	if (unknown.length) warnings.push(`Ignored unknown fields: ${unknown.join(", ")}.`);
 	// A folder belongs to one computer, so one in a file isn't used.
 	const raw = { ...GENERIC_MACHINE_PROFILE, ...data.machine, subprogramFolder: "" };
-	raw.id = typeof raw.id === "string" && raw.id.trim() && raw.id !== "generic" ? raw.id.trim() : makeMachineId(raw.label, new Set());
+	raw.id = typeof raw.id === "string" && raw.id.trim() && !isBuiltInMachineId(raw.id.trim()) ? raw.id.trim() : makeMachineId(raw.label, new Set());
 	if (!getGCodeDialectProfiles().some(profile => profile.id === raw.gCodeDialectId)) {
 		warnings.push(`It uses G-code profile "${raw.gCodeDialectId}", which isn't installed here, so it will use FANUC / ISO.`);
 		raw.gCodeDialectId = "fanucIso";
@@ -734,21 +743,24 @@ function inferMachineModeForDocument(document) {
 	const cached = inferredMachineModes.get(document);
 	if (cached && cached.version === document.version) return cached.result;
 
+	// Words are often packed (T1M6, G0X0.Y0.), so a word starts after any
+	// non-letter and ends before the next digit, not at a \b boundary.
+	// G7.1 / G8.1 are other codes, not diameter/radius programming.
 	const evidence = new Set();
 	let latheRadius = false;
 	for (let lineNumber = 0; lineNumber < document.lineCount; lineNumber++) {
 		const line = maskProtectedRanges(document.lineAt(lineNumber).text).toUpperCase();
-		if (/\bG\s*0*(?:96|97)\b|\bG\s*50\b[^\r\n]*\bS\s*[+-]?(?:\d|\.)/.test(line)) evidence.add("lathe-spindle");
-		if (/\bG\s*0*(?:71|72|75|76)\b/.test(line)) evidence.add("lathe-cycle");
-		if (/\bG\s*0*7\b/.test(line)) evidence.add("lathe-diameter");
-		if (/\bG\s*0*8\b/.test(line)) { evidence.add("lathe-radius"); latheRadius = true; }
-		if (/\b[UW]\s*[+-]?(?:\d|\.)/.test(line)) evidence.add("lathe-incremental-axis");
-		if (/\bT\s*\d{4,}\b/.test(line)) evidence.add("lathe-tool-call");
+		if (/(?<![A-Z])G\s*0*(?:96|97)(?!\d|\.\d)|(?<![A-Z])G\s*0*50(?!\d|\.\d)[^\r\n]*(?<![A-Z])S\s*[+-]?(?:\d|\.)/.test(line)) evidence.add("lathe-spindle");
+		if (/(?<![A-Z])G\s*0*(?:71|72|75|76)(?!\d|\.\d)/.test(line)) evidence.add("lathe-cycle");
+		if (/(?<![A-Z])G\s*0*7(?!\d|\.\d)/.test(line)) evidence.add("lathe-diameter");
+		if (/(?<![A-Z])G\s*0*8(?!\d|\.\d)/.test(line)) { evidence.add("lathe-radius"); latheRadius = true; }
+		if (/(?<![A-Z])[UW]\s*[+-]?(?:\d|\.)/.test(line)) evidence.add("lathe-incremental-axis");
+		if (/(?<![A-Z])T\s*\d{4,}(?!\d)/.test(line)) evidence.add("lathe-tool-call");
 
-		if (/\bG\s*0*(?:43|49)\b/.test(line)) evidence.add("mill-tool-length");
-		if (/\bG\s*0*(?:81|82|83|84|85|86|87|88|89)\b/.test(line)) evidence.add("mill-cycle");
-		if (/\bM\s*0*6\b/.test(line)) evidence.add("mill-tool-change");
-		if (/\bY\s*[+-]?(?:\d|\.)/.test(line)) evidence.add("mill-y-axis");
+		if (/(?<![A-Z])G\s*0*(?:43|49)(?!\d|\.\d)/.test(line)) evidence.add("mill-tool-length");
+		if (/(?<![A-Z])G\s*0*(?:81|82|83|84|85|86|87|88|89)(?!\d|\.\d)/.test(line)) evidence.add("mill-cycle");
+		if (/(?<![A-Z])M\s*0*6(?!\d|\.\d)/.test(line)) evidence.add("mill-tool-change");
+		if (/(?<![A-Z])Y\s*[+-]?(?:\d|\.)/.test(line)) evidence.add("mill-y-axis");
 	}
 	const latheScore = scoreEvidence(evidence, ["lathe-spindle", "lathe-cycle", "lathe-diameter", "lathe-radius", "lathe-incremental-axis", "lathe-tool-call"]);
 	const millScore = scoreEvidence(evidence, ["mill-tool-length", "mill-cycle", "mill-tool-change", "mill-y-axis"]);
@@ -846,6 +858,8 @@ module.exports = {
 	getDocumentWorkOffsets,
 	saveDocumentWorkOffsets,
 	GENERIC_MACHINE_PROFILE,
+	BUILT_IN_MACHINE_IDS,
+	isBuiltInMachineId,
 	normalizeMachineProfiles,
 	getMachineProfiles,
 	getDefaultMachineProfileId,

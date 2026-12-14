@@ -13,6 +13,7 @@ const {
 	makeMachineFile,
 	parseMachineFile,
 	saveMachineFromFile,
+	isBuiltInMachineId,
 	MACHINE_MODE_PROFILES
 } = require("../MetaMachineMode");
 const { getMachinePresets, MACHINE_FILE_EXTENSION } = require("../MetaMachinePresets");
@@ -67,7 +68,9 @@ async function selectMachine() {
 	const rank = machine => wantsLathe === undefined || machine.machineMode === "auto" ? 1 : isLatheType(machine.machineMode) === wantsLathe ? 0 : 2;
 	const items = [];
 	items.push({ label: "Your machines", kind: vscode.QuickPickItemKind.Separator });
-	for (const machine of [...machines].sort((left, right) => rank(left) - rank(right))) {
+	// Your own machines before the built-in Generic Mill / Generic Lathe of the same rank.
+	const fixedBuiltIn = machine => isBuiltInMachineId(machine.id) && machine.machineMode !== "auto" ? 1 : 0;
+	for (const machine of [...machines].sort((left, right) => rank(left) - rank(right) || fixedBuiltIn(left) - fixedBuiltIn(right))) {
 		items.push({
 			label: `${machine.id === currentId ? "$(check)" : "$(tools)"} ${machine.label}`,
 			description: [describeType(machine), machine.control].filter(Boolean).join(" · "),
@@ -119,6 +122,7 @@ async function selectMachine() {
 
 function describeProvenance(machine) {
 	if (machine.id === "generic") return "Works out mill or lathe from each program; set up your own machine for exact offsets and bindings.";
+	if (isBuiltInMachineId(machine.id)) return `Reads every program as a ${describeType(machine).toLowerCase()}, with Generic Machine's settings; use it when automatic detection guesses wrong.`;
 	const parts = [];
 	if (machine.checked && machine.checked.onMachine) parts.push(`$(pass) checked on the machine${machine.checked.date ? ` ${machine.checked.date}` : ""}`);
 	if (machine.basedOn) {
@@ -213,8 +217,8 @@ async function pasteMachine() {
 
 function getCurrentMachine(document) {
 	const machine = getMachineModeForDocument(document).machineProfile;
-	if (!machine || machine.id === "generic") {
-		throw new Error("The current machine is Generic. Add or choose your own machine first.");
+	if (!machine || isBuiltInMachineId(machine.id)) {
+		throw new Error(`The current machine is ${!machine || machine.id === "generic" ? "Generic" : machine.label}. Add or choose your own machine first.`);
 	}
 	return machine;
 }

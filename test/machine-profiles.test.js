@@ -152,7 +152,7 @@ test("explicitly choosing Generic Machine as default uses its displayed settings
 test("a removed controller leaves the machine editable but must be replaced before saving", () => {
 	setup();
 	configurationValues.set("kaijuNC.machineProfiles.customProfiles", [profile("orphan", { gCodeDialectId: "removed-controller" })]);
-	assert.equal(machine.getMachineProfiles(makeDocument("G1 X10"))[1].gCodeDialectId, "removed-controller");
+	assert.equal(machine.getMachineProfiles(makeDocument("G1 X10")).find(item => item.id === "orphan").gCodeDialectId, "removed-controller");
 	assert.throws(() => machine.normalizeMachineProfiles([profile("orphan", { gCodeDialectId: "removed-controller" })]), /unavailable/);
 });
 

@@ -144,7 +144,13 @@ machine. `getBlockDeleteEnabled(document)` supplies Trace, and
 `motionOptions.blockDelete` supplies the shared motion consumers. It is toggled
 from Quick Toggles.
 
-**Generic Machine** is the immutable starting profile. **New** asks for a name
+**Generic Machine** is the immutable starting profile. Two more built-ins,
+**Generic Mill** (`genericMill`) and **Generic Lathe** (`genericLathe`, Lathe
+Diameter), are Generic Machine with a fixed type and no inference; the bottom
+bar shows the usual `· lathe program?` / `· mill program?` mismatch on them.
+`MetaMachineMode` owns the list (`BUILT_IN_MACHINE_IDS`, `isBuiltInMachineId`):
+built-ins are read-only, can't be deleted, exported or copied as files, and
+their IDs are reserved. **New** asks for a name
 and offers **Copy settings from** any existing profile; **Duplicate** preselects
 the current profile as the source. Copies are independent. **Delete** asks first and takes effect on save; if it
 removes the current machine, Generic Machine becomes current. **Save machines**
@@ -342,6 +348,8 @@ Strong turning evidence such as CSS (`G96`/`G97`), `G50 S...`, turning cycles,
 diameter/radius programming, U/W moves, or four-digit tool calls selects a
 lathe profile; `G08` selects Lathe (Radius). Strong milling evidence such as
 `G43`/`G49`, combined milling-style cycle/tool-change/Y-axis use selects Mill.
+Words may be packed with no spaces (`T1M6`, `G0X0.Y0.`); a word starts after
+any non-letter, and `G7.1`/`G8.1` are not read as diameter/radius programming.
 Ambiguous programs retain the prior Lathe (Diameter) fallback. The status item
 marks a confident inferred result with **(Auto)** in its tooltip. A saved program selection or
 a specific setting always overrides inference.

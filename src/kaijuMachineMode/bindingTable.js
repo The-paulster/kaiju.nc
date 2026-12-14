@@ -108,7 +108,7 @@ ${before}<h2>${title}</h2>
 }
 
 // Client: runs in the webview. hooks = { data, getMachine(), getCodes(machine, forEdit),
-// isLocked(), markDirty(), openCodex(topic) }.
+// isLocked(), isBuiltIn(id), markDirty(), openCodex(topic) }.
 function bindingTableClient(hooks) {
 	const data = hooks.data;
 	const state = { controls: { search: "", mode: undefined }, cycles: { search: "", mode: undefined } };
@@ -226,15 +226,15 @@ function bindingTableClient(hooks) {
 	function render() {
 		const machine = hooks.getMachine();
 		const codes = hooks.getCodes(machine, false);
-		const editable = !hooks.isLocked() && machine.id !== "generic";
+		const editable = !hooks.isLocked() && !hooks.isBuiltIn(machine.id);
 		for (const pane of panes) {
 			const modes = modesFor(machine);
 			if (!modes.includes(state[pane].mode)) state[pane].mode = modes[0];
 			const modeTabs = part(pane, "[data-binding-modes]");
 			modeTabs.hidden = modes.length < 2;
 			for (const button of modeTabs.querySelectorAll("[data-binding-mode]")) button.classList.toggle("primary", button.getAttribute("data-binding-mode") === state[pane].mode);
-			part(pane, "[data-binding-source]").textContent = machine.id === "generic"
-				? "Generic Machine uses the built-in bindings. Add or choose your own machine to change them."
+			part(pane, "[data-binding-source]").textContent = hooks.isBuiltIn(machine.id)
+				? machine.label + " uses the built-in bindings. Add or choose your own machine to change them."
 				: codes.unavailable ? machine.label + "'s codes are unavailable. Choose its built-in codes on the Machine tab, or change a code to start from " + codes.label + " (shown here)."
 				: codes.builtIn ? "Using the built-in " + codes.label + " bindings. Changing a code gives " + machine.label + " its own."
 					: machine.label + " has its own bindings, based on " + codes.label + ".";

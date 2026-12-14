@@ -77,7 +77,7 @@ test("machine saves with codes use each Settings scope and reject shadowed succe
    const doc=makeDocument("G0 X1."), own=[{...profile(),bindings:{lathe:{"feed.perMinute":{code:198}}}}];
    await machine.saveMachineProfiles(doc,own);
    assert.deepEqual(writes,[scope]);
-   assert.equal(machine.getMachineCodes(machine.getMachineProfiles(doc)[1]).bindings.lathe["feed.perMinute"].code,198);
+   assert.equal(machine.getMachineCodes(machine.getMachineProfiles(doc).find(item=>!machine.isBuiltInMachineId(item.id))).bindings.lathe["feed.perMinute"].code,198);
    shadow=true; await assert.rejects(machine.saveMachineProfiles(doc,own),/overridden/);
   }
  }finally{vscode.workspace.getConfiguration=original;vscode.ConfigurationTarget=targets;setup();}

@@ -4,6 +4,11 @@ All notable changes to the "KAIJU.NC" extension will be documented in this file.
 
 ## [Unreleased]
 
+## [0.9.1]
+
+- **Generic Mill and Generic Lathe.** Two new built-in machines in the bottom-bar machine picker. They're Generic Machine with a fixed type: every program is read as a mill, or as a diameter-mode lathe, with no automatic guessing. If a program looks like the other type, the bottom bar warns you, as it does for your own machines.
+- **No squiggle on recognised-but-not-simulated codes.** The note is now a hint: hover the word to read it, with only faint dots under it, and it no longer fills the Problems panel.
+- **Packed mill programs are detected as Mill.** Automatic machine type now reads words written with no spaces (`T1M6`, `G0X0.Y0.`), so programs like CAMotics' bear.nc no longer fall back to Lathe (Diameter). `G7.1` and `G8.1` no longer count as lathe diameter/radius programming.
 - Moved the tool change to the right of the part in the README's lathe Vision screenshot.
 
 ## [0.9.0]

@@ -436,7 +436,8 @@ function makeNotSimulatedNote(lineNumber, word, message) {
 	const diagnostic = new vscode.Diagnostic(
 		new vscode.Range(lineNumber, range.start, lineNumber, range.end),
 		message,
-		vscode.DiagnosticSeverity.Information
+		// A Hint keeps this message on hover without a squiggle under every such word.
+		vscode.DiagnosticSeverity.Hint
 	);
 	diagnostic.source = DIAGNOSTIC_SOURCE;
 	diagnostic.code = "notSimulated";

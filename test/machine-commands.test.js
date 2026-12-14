@@ -161,7 +161,7 @@ test("a stored bad list doesn't stop other machines saving, and isn't analysed a
 		const stored = lathe({ nonMotionCodes: bad });
 		configurationValues.set(MACHINES, [stored]);
 		const document = makeDocument(program(BLOCK));
-		const opened = machine.getMachineProfiles(document).filter(item => item.id !== "generic");
+		const opened = machine.getMachineProfiles(document).filter(item => !machine.isBuiltInMachineId(item.id));
 		assert.equal(opened[0].nonMotionCodes, bad, "shown for repair");
 		await machine.saveMachineProfiles(document, [...opened, lathe({ id: "two", label: "Two", nonMotionCodes: "M25" })]);
 		assert.equal(configurationValues.get(MACHINES)[1].nonMotionCodes, "M25");

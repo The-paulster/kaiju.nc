@@ -40,7 +40,7 @@ function setupTable(machine, customs = []) {
 		return codes;
 	};
 	const table = bindingTableClient({
-		data, getMachine: () => machine, getCodes, isLocked: () => false,
+		data, getMachine: () => machine, getCodes, isLocked: () => false, isBuiltIn: id => ["generic", "genericMill", "genericLathe"].includes(id),
 		markDirty: () => { events.dirty++; }, openCodex: topic => events.codex.push(topic)
 	});
 	table.render();

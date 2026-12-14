@@ -2,7 +2,7 @@
   "name": "kaiju-nc",
   "displayName": "KAIJU.NC",
   "description": "VSCode extension for working with .nc files. Provides syntax highlighting, warnings, automatic formatting, and basic diagnostic tools.",
-  "version": "0.9.0",
+  "version": "0.9.1",
   "scripts": {
     "test": "node --test test/*.test.js",
     "test:examples": "node --test test/examples.test.js",
@@ -1535,7 +1535,7 @@
             "type": "string",
             "default": "generic",
             "scope": "resource",
-            "description": "The current machine: every program is checked, drawn and timed as this machine. generic is Generic Machine (works out mill or lathe per program). Choose it from the machine in the bottom bar or KAIJU: Select Machine. A folder setting gives that folder its own current machine."
+            "description": "The current machine: every program is checked, drawn and timed as this machine. generic is Generic Machine (works out mill or lathe per program); genericMill and genericLathe read every program as a mill or a diameter-mode lathe. Choose it from the machine in the bottom bar or KAIJU: Select Machine. A folder setting gives that folder its own current machine."
           },
           "kaijuNC.machineProfiles.shopFolder": {
             "type": "string",

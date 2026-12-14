@@ -9,7 +9,7 @@ const { getCannedCycle } = require("../MetaCannedCycles");
 const { getBindingTableData, BINDING_TABLE_STYLES, renderBindingTablePanes, bindingTableClient } = require("./bindingTable");
 const {
 	getMachineProfiles, getDefaultMachineProfileId, getMachineModeForDocument,
-	saveMachineProfiles, setCurrentMachine
+	saveMachineProfiles, setCurrentMachine, BUILT_IN_MACHINE_IDS, isBuiltInMachineId
 } = require("../MetaMachineMode");
 
 function registerMachineProfileEditor(context) {
@@ -63,10 +63,10 @@ function registerMachineProfileEditor(context) {
 			if (!message || !["save", "use", "default"].includes(message.type) || busy) return;
 			busy = true;
 			try {
-				if (!["generic", ...(Array.isArray(message.profiles) ? message.profiles.map(profile => profile && profile.id) : [])].includes(message.selectedId)) throw new Error("Select an existing machine profile.");
+				if (![...BUILT_IN_MACHINE_IDS, ...(Array.isArray(message.profiles) ? message.profiles.map(profile => profile && profile.id) : [])].includes(message.selectedId)) throw new Error("Select an existing machine profile.");
 				const currentId = getDefaultMachineProfileId(document);
 				const deletedCurrent = getMachineProfiles(document).some(profile => profile.id === currentId)
-					&& currentId !== "generic" && !message.profiles.some(profile => profile && profile.id === currentId);
+					&& !isBuiltInMachineId(currentId) && !message.profiles.some(profile => profile && profile.id === currentId);
 				await saveMachineProfiles(document, message.profiles);
 				let notice = "Machines saved.";
 				if (deletedCurrent && message.type === "save") {
@@ -101,6 +101,7 @@ function renderMachineProfilesHtml(data) {
 	const nonce = randomBytes(18).toString("base64");
 	const { program, ...profileData } = data;
 	if (!profileData.bindings) profileData.bindings = getBindingTableData();
+	profileData.builtInIds = BUILT_IN_MACHINE_IDS;
 	const initial = JSON.stringify(profileData).replace(/</g, "\\u003c");
 	return `<!DOCTYPE html>
 <html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
@@ -272,16 +273,18 @@ const numeric = new Set(['rapidRate','toolChangeSeconds','extraStationSeconds','
 const optionalNumeric = new Set(['toolChangeZ','toolChangeMaxZ','maxCuttingFeed','spindleWarningRpm',${AFTER_NUMBER_KEYS.map(key => `'${key}'`).join(",")}]);
 const timingDrafts = new Map();
 const selected = () => profiles.find(profile => profile.id === selectedId) || profiles[0];
+// Generic Machine, Generic Mill and Generic Lathe: read-only, never saved.
+const builtIn = id => initial.builtInIds.includes(id);
 function option(select, value, label) { const node = document.createElement('option'); node.value = value; node.textContent = label; select.append(node); }
 function notice(text, error) { byId('notice').textContent = text || ''; byId('notice').classList.toggle('error', !!error); }
 function controls() {
  byId('save').disabled = !dirty || busy;
  byId('use').disabled = busy || (selectedId === defaultId && !dirty);
  for (const id of ['newProfile','copyProfile','createProfile','cancelCreate','confirmDelete','cancelDelete']) byId(id).disabled = busy;
- byId('deleteProfile').disabled = busy || selected().id === 'generic';
- for (const key of keys) byId(key).disabled = busy || selected().id === 'generic';
- byId('addTiming').disabled = byId('browseFolder').disabled = busy || selected().id === 'generic';
- for (const row of byId('customTimes').children) for (const field of row.children) field.disabled = busy || selected().id === 'generic';
+ byId('deleteProfile').disabled = busy || builtIn(selected().id);
+ for (const key of keys) byId(key).disabled = busy || builtIn(selected().id);
+ byId('addTiming').disabled = byId('browseFolder').disabled = busy || builtIn(selected().id);
+ for (const row of byId('customTimes').children) for (const field of row.children) field.disabled = busy || builtIn(selected().id);
 }
 function list() {
  byId('profileList').replaceChildren();
@@ -289,7 +292,7 @@ function list() {
   const button = document.createElement('button'); button.type = 'button'; button.className = 'choice' + (profile.id === selectedId ? ' selected' : '');
   button.textContent = profile.label; button.title = profile.label; button.disabled = busy;
   const small = document.createElement('small');
-  small.textContent = [profile.id === 'generic' ? 'Built in' : '', profile.id === defaultId ? 'Current machine' : '', profile.id === currentId && currentId !== defaultId ? 'This program' : '', profile.shortName ? '“' + profile.shortName + '”' : ''].filter(Boolean).join(' · ');
+  small.textContent = [builtIn(profile.id) ? 'Built in' : '', profile.id === defaultId ? 'Current machine' : '', profile.id === currentId && currentId !== defaultId ? 'This program' : '', profile.shortName ? '“' + profile.shortName + '”' : ''].filter(Boolean).join(' · ');
   button.append(small); button.onclick = () => { selectedId = profile.id; render(); }; byId('profileList').append(button);
  }
 }
@@ -364,6 +367,7 @@ const bindingTable = (${bindingTableClient.toString()})({
  getMachine: () => selected(),
  getCodes,
  isLocked: () => busy,
+ isBuiltIn: id => builtIn(id),
  markDirty: () => { markDirty(); safetyFields(); },
  openCodex: topic => api.postMessage({ type: 'openCodex', topic })
 });
@@ -396,7 +400,7 @@ function openCreate(duplicate) {
 byId('newProfile').onclick = () => openCreate(false);
 byId('copyProfile').onclick = () => openCreate(true);
 byId('deleteProfile').onclick = () => {
- if (busy || selected().id === 'generic') return;
+ if (busy || builtIn(selected().id)) return;
  byId('createForm').hidden = true;
  byId('deleteText').textContent = 'Delete ' + selected().label + ' and its codes, offsets and timings? Save machines makes it permanent.'
   + (selectedId === defaultId ? ' It is the current machine, so Generic Machine becomes current.' : '');
@@ -404,7 +408,7 @@ byId('deleteProfile').onclick = () => {
 };
 byId('cancelDelete').onclick = () => { byId('deleteForm').hidden = true; };
 byId('confirmDelete').onclick = () => {
- const machine = selected(); if (busy || machine.id === 'generic') return;
+ const machine = selected(); if (busy || builtIn(machine.id)) return;
  profiles.splice(profiles.indexOf(machine), 1);
  selectedId = 'generic'; dirty = true; render();
  notice(machine.label + ' will be deleted when you save. Close this page without saving to keep it.');
@@ -419,7 +423,7 @@ byId('createProfile').onclick = () => {
  profiles.push(profile); selectedId = profile.id; dirty = true; byId('createForm').hidden = true; notice(''); render();
 };
 for (const key of keys) byId(key).addEventListener('input', () => {
- if (selected().id === 'generic' || busy) return;
+ if (builtIn(selected().id) || busy) return;
  if (offsetKeys[key]) { const {code, axis} = offsetKeys[key]; selected().workOffsets = { ...selected().workOffsets, [code]: { ...selected().workOffsets?.[code], [axis]: byId(key).value === '' ? null : Number(byId(key).value) } }; }
  else if (shiftKeys[key]) selected().workReferenceShift = { ...selected().workReferenceShift, [shiftKeys[key]]: byId(key).value === '' ? null : Number(byId(key).value) };
  else if (referenceKeys[key]) { const {number, axis} = referenceKeys[key]; selected().referencePositions = { ...selected().referencePositions, [number]: { ...selected().referencePositions?.[number], [axis]: byId(key).value === '' ? null : Number(byId(key).value) } }; }
@@ -438,7 +442,7 @@ function send(type) {
  if (profiles.some(profile => !profile.label.trim() || [...numeric].some(key => typeof profile[key] !== 'number' || !Number.isFinite(profile[key]) || profile[key] < 0))) { notice('Each profile needs a name and valid non-negative timings.', true); return; }
  if (profiles.some(profile => !Number.isSafeInteger(profile.turretStationCount) || (profile.rotaryFeedRule === 'scaledDegrees' && profile.rotaryFeedScale <= 0) || Object.values(profile.rapidRates || {}).some(rate => rate !== null && (typeof rate !== 'number' || !Number.isFinite(rate) || rate < 0)))) { notice('Check the station count, axis rates, and angular feed scale.', true); return; }
  const output = [];
- for (const profile of profiles.filter(profile => profile.id !== 'generic')) {
+ for (const profile of profiles.filter(profile => !builtIn(profile.id))) {
   const customTimes = {};
   for (const entry of draftTimes(profile)) {
    const match = /^M0*([0-9]+)$/i.exec(entry.code.trim());
@@ -467,7 +471,7 @@ window.addEventListener('message', event => {
  if (message && message.type === 'showTab' && ['safety','timing','controls'].includes(message.tab)) { setTab(message.tab); return; }
  if (message && message.type === 'folder') {
   const machine = profiles.find(profile => profile.id === message.id);
-  if (!machine || machine.id === 'generic' || busy) return;
+  if (!machine || builtIn(machine.id) || busy) return;
   machine.subprogramFolder = message.folder; markDirty(); render();
   return;
  }
