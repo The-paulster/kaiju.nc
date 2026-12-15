@@ -130,22 +130,58 @@ function describeArrival(arrival, line) {
 	return [];
 }
 
-// The loop a run was caught in: down from its top, ↻ back up and round again.
-function describeLoop({ top, back }) {
-	return [top === back ? `Path: L${top + 1} ↻` : `Path: L${top + 1} ↓ L${back + 1} → L${top + 1} ↻`];
+// The loop a run was caught in: down from its top, through its jumps,
+// and ↻ back up to the top again.
+function describeLoop({ top, back, jumps }) {
+	const cycle = jumps && jumps.length ? jumps : [{ from: back, to: top }];
+	if (cycle.length === 1 && top === back) return [`Loop: L${top + 1} ↻`];
+	const points = [];
+	const path = [];
+	const visit = (target, arrow) => {
+		if (points.length && points.at(-1) === target && arrow === "↓") return;
+		path.push(points.length ? `${arrow} L${target + 1}` : `L${target + 1}`);
+		points.push(target);
+	};
+	visit(top, "↓");
+	if (cycle.length <= 4) {
+		for (const jump of cycle) {
+			visit(jump.from, "↓");
+			visit(jump.to, "→");
+		}
+	} else {
+		visit(cycle[0].from, "↓");
+		visit(cycle[0].to, "→");
+		path.push("…");
+		const closing = cycle.at(-1);
+		path.push(`L${closing.from + 1}`);
+		path.push(`→ L${closing.to + 1}`);
+	}
+	return [`Loop: ${path.join(" ")} ↻`];
 }
 
 function makeTraceTooltipMarkdown(trace) {
 	const plainText = makeTraceTooltip(trace);
 	const tipIndex = plainText.indexOf("\n\nTip: ");
+	const body = tipIndex === -1 ? plainText : plainText.slice(0, tipIndex);
+	const loopMatch = /(?:^|\n)Loop: ([^\n]+)/.exec(body);
 
-	if (tipIndex === -1) {
+	if (tipIndex === -1 && !loopMatch) {
 		return plainText;
 	}
 
 	const tooltip = new vscode.MarkdownString();
-	tooltip.appendText(plainText.slice(0, tipIndex));
-	tooltip.appendMarkdown(`\n\n*${plainText.slice(tipIndex + 2)}*`);
+	if (loopMatch) {
+		const prefixEnd = loopMatch.index + (loopMatch[0].startsWith("\n") ? 1 : 0);
+		if (prefixEnd > 0) tooltip.appendText(body.slice(0, prefixEnd));
+		tooltip.appendMarkdown(`**Loop:** \`${loopMatch[1]}\``);
+		const afterLoop = body.slice(loopMatch.index + loopMatch[0].length);
+		if (afterLoop) tooltip.appendText(afterLoop);
+	} else {
+		tooltip.appendText(body);
+	}
+	if (tipIndex !== -1) {
+		tooltip.appendMarkdown(`\n\n*${plainText.slice(tipIndex + 2)}*`);
+	}
 	return tooltip;
 }
 

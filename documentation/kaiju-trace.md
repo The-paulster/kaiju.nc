@@ -15,8 +15,10 @@ step cap or a repeated state), and how it got there as a path of line numbers:
 and fell through to 121. The path shows at most five line numbers; it starts
 with `…` when earlier jumps are left out.
 A run caught in a loop (a repeated state, or the step cap after a jump back up)
-shows the loop instead, from its top down to the jump back and round again:
-`Path: L2 ↓ L5 → L2 ↻`. A `#3000` or
+shows the loop instead, from its top through its jumps back to the top again:
+`Loop: L2 ↓ L5 → L2 ↻`. For a repeating state that spans multiple jumps or
+encloses an inner loop, the engine reconstructs the outer cycle so the
+offending back-jump is shown rather than the last inner jumps. A `#3000` or
 division-by-zero stop reads **KAIJU Trace: alarm**. The engine records this as
 `trace.stop`; the status bar only presents it.
 `kaijuNC.trace.maxExecutionSteps` is the one configured execution-step cap for

@@ -66,18 +66,58 @@ test("division by zero keeps its own reason", () => {
 test("a loop the run was caught in shows round, from its top to the jump back up", () => {
 	const repeating = trace("N10 G0 X1.\nG0 X2.\nGOTO 10\nM30");
 	assert.equal(repeating.status, "repeating");
-	assert.deepEqual(repeating.stop.loop, { top: 0, back: 2 });
+	assert.deepEqual(repeating.stop.loop, { top: 0, back: 2, jumps: [{ from: 2, to: 0 }] });
 	assert.equal(repeating.stop.arrival, undefined);
-	assert.match(makeTraceTooltip(repeating), /\nPath: L1 ↓ L3 → L1 ↻$/);
-	assert.match(makeTraceTooltip(trace("#1=0\nWHILE[#1 LT 5] DO1\nG0 X1.\nEND1\nM30")), /WHILE loop can never end[^]*\nPath: L2 ↓ L4 → L2 ↻$/);
-	assert.match(makeTraceTooltip(trace("G0 X1.\nN10 GOTO 10\nM30")), /\nPath: L2 ↻$/);
+	assert.match(makeTraceTooltip(repeating), /\nLoop: L1 ↓ L3 → L1 ↻$/);
+	assert.match(makeTraceTooltip(trace("#1=0\nWHILE[#1 LT 5] DO1\nG0 X1.\nEND1\nM30")), /WHILE loop can never end[^]*\nLoop: L2 ↓ L4 → L2 ↻$/);
+	assert.match(makeTraceTooltip(trace("G0 X1.\nN10 GOTO 10\nM30")), /\nLoop: L2 ↻$/);
 	const capped = buildExecutionTrace(makeDocument("#1=0\nN10 #1=#1+1\nG0 X#1\nIF[#1 LT 0] GOTO 20\nGOTO 10\nN20 M30"), { maxExecutionSteps: 1000 });
 	assert.equal(capped.status, "capped");
-	assert.match(makeTraceTooltip(capped), /\nPath: L2 ↓ L5 → L2 ↻$/);
+	assert.match(makeTraceTooltip(capped), /\nLoop: L2 ↓ L5 → L2 ↻$/);
 	// The cap with no jump back up has no loop to show.
 	const straight = buildExecutionTrace(makeDocument("#1=0\n".repeat(20) + "M30"), { maxExecutionSteps: 10 });
 	assert.equal(straight.stop.loop, undefined);
-	assert.doesNotMatch(makeTraceTooltip(straight), /Path:/);
+	assert.doesNotMatch(makeTraceTooltip(straight), /Path:|Loop:/);
+});
+
+test("a repeating outer loop with an inner loop reports the outer cycle, not the inner jumps", () => {
+	const source = [
+		"#1 = 2.5",
+		"N10 (INNER)",
+		"#1 = #1 - 1",
+		"IF[#1 LE 0] THEN #1 = 0",
+		"IF[#1 LE 0] GOTO 20",
+		"GOTO 10",
+		"N20 (OUTER)",
+		"#1 = 4",
+		"GOTO 10",
+		"M30"
+	].join("\n");
+	const result = trace(source);
+	assert.equal(result.status, "repeating");
+	assert.equal(result.stop.line, 6);
+	assert.deepEqual(result.stop.loop, {
+		top: 1,
+		back: 8,
+		jumps: [{ from: 4, to: 6 }, { from: 8, to: 1 }]
+	});
+	assert.equal(result.stop.arrival, undefined);
+	assert.match(makeTraceTooltip(result), /\nLoop: L2 ↓ L5 → L7 ↓ L9 → L2 ↻$/);
+});
+
+test("a repeating inner-and-outer loop sharing one label picks the outer back-jump", () => {
+	const source = [
+		"#1 = 0",
+		"N10 #1 = #1 + 1",
+		"IF[#1 LT 3] GOTO 10",
+		"N20 #1 = 0",
+		"GOTO 10",
+		"M30"
+	].join("\n");
+	const result = trace(source);
+	assert.equal(result.status, "repeating");
+	assert.deepEqual(result.stop.loop, { top: 1, back: 4, jumps: [{ from: 4, to: 1 }] });
+	assert.match(makeTraceTooltip(result), /\nLoop: L2 ↓ L5 → L2 ↻$/);
 });
 
 test("the way in shows at most five line numbers, with … when it leaves jumps out", () => {

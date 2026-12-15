@@ -21,12 +21,15 @@ them out.
   it runs each time it's entered from outside its own loop.
 - **Runs cut short** (`capped`, `repeating`, `error`): counts in the loop it
   stopped in end in `+`, and other blocks are *not reached*, not *never ran*. A
-  `#3000` alarm is the program's own end, so it isn't cut short.
+  `#3000` alarm is the program's own end, so it isn't cut short. When Trace
+  identifies the loop it stopped in (`trace.stop.loop`), N Map highlights that
+  loop's blocks, jump rows, jump arrows, and fallthrough arrows in error red
+  and adds a **Stopped loop** summary with clickable block and line links.
 
 ## Connections
 
 - Consumes the passive trace (`getExecutionTrace`: `executionPath` through
-  `getLineOccurrence`, `jumps`, `calls`, `stopLine`, `stopCallLines`, `problems`, `assumptions`),
+  `getLineOccurrence`, `jumps`, `calls`, `stop`, `stopLine`, `stopCallLines`, `problems`, `assumptions`),
   `MetaProgramSections`, and `TOOL_COLORS`.
 - Follows `onDidChangeExecutionTrace`; until Trace finishes, the last map stays
   up, or the program is shown as written without counts.

@@ -35,11 +35,12 @@ function buildNMap(document, trace) {
 		if (trace) addCounts(block, blocks[index - 1], { blockAt, jumps, calls, runsOf, cutShort, loopEnds });
 	});
 	if (cutShort) markOpenCounts(blocks, jumps, [trace.stopLine, ...trace.stopCallLines]);
+	const stopLoop = cutShort && trace.stop && trace.stop.loop ? markStopLoop(blocks, blockAt, trace.stop.loop) : undefined;
 	return {
 		blocks,
 		hiddenLabels,
 		traced: Boolean(trace),
-		cutShort: cutShort ? { line: trace.stopLine, message: getStopMessage(trace) } : undefined,
+		cutShort: cutShort ? { line: trace.stopLine, message: getStopMessage(trace), ...(stopLoop ? { loop: stopLoop } : {}) } : undefined,
 		assumed: trace ? getAssumedMacros(trace).zero : [],
 		assumedEmpty: trace ? getAssumedMacros(trace).empty : []
 	};
@@ -175,6 +176,61 @@ function markOpenCounts(blocks, jumps, stopLines) {
 		block.open = block.runs > 0 && loops.some(([start, end]) => block.line <= end && block.endLine >= start);
 		for (const row of block.rows) row.open = row.count > 0 && loops.some(([start, end]) => row.line >= start && row.line <= end);
 	}
+}
+
+// Highlights the exact blocks, rows, jump arrows and fallthrough arrows of the
+// loop that stopped Trace (from `trace.stop.loop`).
+function markStopLoop(blocks, blockAt, loop) {
+	const cycle = loop.jumps && loop.jumps.length ? loop.jumps : [{ from: loop.back, to: loop.top }];
+	const indexById = new Map(blocks.map((block, index) => [block.id, index]));
+	const blockIds = [];
+	const seenIds = new Set();
+	const visitBlock = block => {
+		if (!block) return;
+		block.inStopLoop = true;
+		if (!seenIds.has(block.id)) {
+			seenIds.add(block.id);
+			blockIds.push(block.id);
+		}
+	};
+	let current = loop.top;
+	for (const jump of cycle) {
+		const startBlock = blockAt(current);
+		const fromBlock = blockAt(jump.from);
+		const toBlock = blockAt(jump.to);
+		if (startBlock && fromBlock) {
+			const startIndex = indexById.get(startBlock.id);
+			const endIndex = indexById.get(fromBlock.id);
+			if (startIndex !== undefined && endIndex !== undefined && startIndex <= endIndex) {
+				for (let index = startIndex; index <= endIndex; index++) {
+					visitBlock(blocks[index]);
+					if (index < endIndex && blocks[index].next && blocks[index].next.to === blocks[index + 1].id) {
+						blocks[index].next.inStopLoop = true;
+					}
+				}
+			}
+		} else {
+			visitBlock(startBlock);
+			visitBlock(fromBlock);
+		}
+		if (fromBlock && toBlock) {
+			const row = fromBlock.rows.find(item => item.line === jump.from);
+			if (row) {
+				row.inStopLoop = true;
+				for (const edge of row.edges) if (edge.to === toBlock.id) edge.inStopLoop = true;
+			}
+		}
+		visitBlock(toBlock);
+		current = jump.to;
+	}
+	return {
+		top: loop.top,
+		back: loop.back,
+		blocks: blockIds.map(id => {
+			const block = blocks[indexById.get(id)];
+			return { id: block.id, name: block.name, line: block.line };
+		})
+	};
 }
 
 function getStopMessage(trace) {

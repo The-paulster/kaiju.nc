@@ -4,6 +4,8 @@ All notable changes to the "KAIJU.NC" extension will be documented in this file.
 
 ## [Unreleased]
 
+- **Endless loops are highlighted in N Map and Trace.** When Trace stops on a repeating loop — including a multi-jump outer loop that contains a smaller inner loop — `MetaExecutionTrace` reconstructs the outer loop cycle. N Map highlights the stopped loop's blocks, jump rows, and arrows in red with clickable links in its header summary, and the Trace status tooltip displays `Loop: … ↻` for the full cycle.
+
 ## [0.9.3]
 
 - **Chronoblade's total card keeps its size.** With untimed operations it reads just **Known time**; hover it for how many operations aren't included.

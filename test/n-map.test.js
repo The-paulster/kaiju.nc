@@ -92,6 +92,40 @@ test("a run cut short shows minimums and 'not reached', and large loops keep the
 	assert.equal(mapOf("N10\n#3000=1(STOP)\nN20\nM30").cutShort, undefined, "an alarm is the program's own end");
 });
 
+test("a stopped loop highlights only the outer loop's blocks, rows and arrows", () => {
+	const source = [
+		"#1 = 3",
+		"N10 (INNER)",
+		"#1 = #1 - 1",
+		"IF[#1 LE 0] GOTO 20",
+		"GOTO 10",
+		"N20 (MIDDLE)",
+		"G0 X1.",
+		"N30 (OUTER)",
+		"#1 = 3",
+		"GOTO 10",
+		"N40 M30"
+	].join("\n");
+	const map = mapOf(source);
+	const blocks = byName(map);
+	assert.deepEqual(map.cutShort.loop, {
+		top: 1,
+		back: 9,
+		blocks: [
+			{ id: 1, name: "N10", line: 1 },
+			{ id: 5, name: "N20", line: 5 },
+			{ id: 7, name: "N30", line: 7 }
+		]
+	});
+	assert.deepEqual([Boolean(blocks.Start.inStopLoop), Boolean(blocks.N10.inStopLoop), Boolean(blocks.N20.inStopLoop), Boolean(blocks.N30.inStopLoop), Boolean(blocks.N40.inStopLoop)], [false, true, true, true, false]);
+	assert.equal(blocks.N20.next.inStopLoop, true);
+	assert.equal(blocks.N10.rows[0].inStopLoop, true, "exit jump into N20 is part of the outer loop");
+	assert.equal(blocks.N10.rows[0].edges[0].inStopLoop, true);
+	assert.equal(blocks.N10.rows[1].inStopLoop, undefined, "inner self-loop is not highlighted");
+	assert.equal(blocks.N30.rows[0].inStopLoop, true, "outer back-jump into N10 is highlighted");
+	assert.equal(blocks.N30.rows[0].edges[0].inStopLoop, true);
+});
+
 test("before Trace finishes, the map shows the program as written", () => {
 	const map = buildNMap(makeDocument(PARTS), undefined);
 	assert.equal(map.traced, false);

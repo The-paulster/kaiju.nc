@@ -453,10 +453,15 @@ function startExecutionTrace(document, options = {}) {
 	let steps = 0;
 	let stopReason = "complete";
 	let stopMessage;
-	// The last jump taken in the main program, and the last one back up it,
-	// to say how a stop was reached and which loop it was in.
+	// The last jump taken in the main program, the last one back up it, and
+	// the transitions taken between landing lines, to say how a stop was
+	// reached and which loop it was in.
 	let lastJump;
 	let lastBackJump;
+	let jumpSeq = 0;
+	let prevTarget = 0;
+	let repeatFirstSeq;
+	const jumpTransitions = new Map();
 	// The last few, oldest first, and whether any came before them.
 	const recentJumps = [];
 	let olderJumps = false;
@@ -485,13 +490,14 @@ function startExecutionTrace(document, options = {}) {
 				// branch), so endless-loop detection only needs to look there.
 				if (arrivedByJump) {
 					const stateKey = makeExecutionStateKey(context);
-					const previousStates = context.lineStates.get(lineNumber) || new Set();
+					const previousStates = context.lineStates.get(lineNumber) || new Map();
 					if (previousStates.has(stateKey)) {
+						repeatFirstSeq = previousStates.get(stateKey);
 						addProblem(context, lineNumber, "Stopped after reaching this line again with the same macro values.");
 						stopReason = "repeating";
 						break;
 					}
-					previousStates.add(stateKey);
+					previousStates.set(stateKey, jumpSeq);
 					context.lineStates.set(lineNumber, previousStates);
 				}
 
@@ -575,6 +581,11 @@ function startExecutionTrace(document, options = {}) {
 				// Calls and returns are counted apart, in `calls`.
 				if (arrivedByJump && !(move && move.detail) && lineNumber < context.mainLineCount) {
 					recordJump(jumps, lineNumber, nextLine);
+					if (!context.calls.length) {
+						jumpSeq++;
+						recordTransition(jumpTransitions, prevTarget, lineNumber, nextLine, jumpSeq);
+						prevTarget = nextLine;
+					}
 					lastJump = { from: lineNumber, to: nextLine };
 					recentJumps.push(lastJump);
 					if (recentJumps.length > RECENT_JUMPS) {
@@ -631,8 +642,8 @@ function startExecutionTrace(document, options = {}) {
 
 	// Why and where a run ended before the program did, in words, for any
 	// consumer: { line, message, problem, arrival, loop }. Undefined for a full
-	// run. `loop` ({ top, back }, the jump back up) is the loop a repeating or
-	// capped run was caught in; it then takes the place of `arrival`.
+	// run. `loop` ({ top, back, jumps }) is the loop a repeating or capped run
+	// was caught in; it then takes the place of `arrival`.
 	function describeStop() {
 		if (stopReason === "complete") return undefined;
 		const line = Math.min(getMainLine(lineNumber, context), document.lineCount - 1);
@@ -647,13 +658,87 @@ function startExecutionTrace(document, options = {}) {
 	}
 
 	function describeStopLoop(inMain) {
-		const jump = stopReason === "capped" ? lastBackJump
-			: stopReason === "repeating" && inMain && arrivedByJump && lastJump && lastJump.to === lineNumber && lastJump.to <= lastJump.from ? lastJump
-				: undefined;
-		return jump && { top: jump.to, back: jump.from };
+		if (stopReason === "capped") {
+			return lastBackJump && formatStopLoop([lastBackJump]);
+		}
+		if (stopReason !== "repeating" || !inMain) return undefined;
+		if (repeatFirstSeq !== undefined && !context.calls.length) {
+			const cycle = findRepeatingCycle(jumpTransitions, lineNumber, repeatFirstSeq);
+			if (cycle) return formatStopLoop(cycle);
+		}
+		if (arrivedByJump && lastJump && lastJump.to === lineNumber && lastJump.to <= lastJump.from) {
+			return formatStopLoop([lastJump]);
+		}
+		return undefined;
 	}
 
 	return { advance, finish };
+}
+
+function recordTransition(transitions, startLine, from, to, seq) {
+	let edges = transitions.get(startLine);
+	if (!edges) {
+		edges = new Map();
+		transitions.set(startLine, edges);
+	}
+	const key = `${from}:${to}`;
+	const existing = edges.get(key);
+	if (existing) existing.lastSeq = seq;
+	else edges.set(key, { from, to, lastSeq: seq });
+}
+
+function findTransitionPath(transitions, fromLine, toLine, firstSeq, blocked) {
+	if (fromLine === toLine) return [];
+	const queue = [{ line: fromLine, path: [] }];
+	const visited = new Set([fromLine]);
+	while (queue.length) {
+		const { line, path } = queue.shift();
+		const edges = transitions.get(line);
+		if (!edges) continue;
+		for (const edge of edges.values()) {
+			if (edge.lastSeq <= firstSeq) continue;
+			const nextPath = [...path, { from: edge.from, to: edge.to }];
+			if (edge.to === toLine) return nextPath;
+			if (visited.has(edge.to) || (blocked && blocked.has(edge.to))) continue;
+			visited.add(edge.to);
+			queue.push({ line: edge.to, path: nextPath });
+		}
+	}
+	return undefined;
+}
+
+// Reconstructs the outer repeating cycle passing through `stopLine`, picking
+// the deepest active back-jump (to <= from) so an inner loop does not mask it.
+function findRepeatingCycle(transitions, stopLine, firstSeq) {
+	const backJumps = [];
+	for (const [startLine, edges] of transitions) {
+		for (const edge of edges.values()) {
+			if (edge.lastSeq <= firstSeq || edge.to > edge.from) continue;
+			if (startLine === edge.to && startLine !== stopLine) continue;
+			backJumps.push({ startLine, edge });
+		}
+	}
+	backJumps.sort((a, b) => (b.edge.from - a.edge.from) || (a.edge.to - b.edge.to));
+	for (const { startLine, edge } of backJumps) {
+		const before = findTransitionPath(transitions, stopLine, startLine, firstSeq);
+		if (!before) continue;
+		const used = new Set(before.map(jump => jump.to));
+		used.delete(stopLine);
+		const after = findTransitionPath(transitions, edge.to, stopLine, firstSeq, used);
+		if (!after) continue;
+		return [...before, { from: edge.from, to: edge.to }, ...after];
+	}
+	return undefined;
+}
+
+function formatStopLoop(cycle) {
+	let topIndex = 0;
+	for (let index = 1; index < cycle.length; index++) {
+		if (cycle[index].to < cycle[topIndex].to) topIndex = index;
+	}
+	const jumps = [...cycle.slice(topIndex + 1), ...cycle.slice(0, topIndex + 1)];
+	const closing = jumps.at(-1);
+	return { top: closing.to, back: closing.from, jumps };
 }
 
 // A #3000 block stops the control with the comment as its message.

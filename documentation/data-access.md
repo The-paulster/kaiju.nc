@@ -164,7 +164,8 @@ Catalog metadata comes from `MetaCannedCycles`; features must not execute its be
   for an alarm), and `arrival` says how the main program reached that line:
   `{ jumps, olderJumps }`, its last few jumps as `{ from, to }` oldest first, and
   whether any came before them (none in a called program or at the step cap). A repeating or capped run caught in a main-program loop has
-  `loop`, `{ top, back }` (the line jumped to and the line that jumped back up),
+  `loop`, `{ top, back, jumps }` (the top line of the cycle, the line that jumps
+  back to it, and the ordered `{ from, to }` jumps forming the outer cycle),
   in place of `arrival`. Undefined for a full run;
 - `getAssumedMacros(trace)` for the macros it assumed, `{ zero, empty }`;
 - `trace.problems` of kind `skippedCall`, macro calls the run went past; the trace is
