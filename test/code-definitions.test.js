@@ -85,6 +85,11 @@ test("definitions follow the machine: its codes, its names and its own commands"
 	assert.deepEqual(await define("M123", "M123", { settings }), ["M123 Parts catcher", undefined]);
 	assert.deepEqual(await define("M88", "M88", { settings }), ["M88 Through <spindle>", undefined]);
 	assert.equal(await define("M88", "M88", { settings: { ...settings, gCodeDialectId: "missing" } }), undefined, "an unavailable machine");
+	configurationValues.delete("kaijuNC.sense.modalNames");
+	const named = { ...settings, nonMotionCodes: "G325, M25, M80", nonMotionCodeLabels: { M80: { name: "Open <door>", group: "Door" }, G325: { name: "Tailstock" } } };
+	assert.deepEqual(await define("M80", "M80", { settings: named }), ["M80 Open <door>", undefined]);
+	assert.deepEqual(await define("G325 W1.", "G325", { settings: named }), ["G325 Tailstock", undefined]);
+	assert.deepEqual(await define("M25", "M25", { settings: named }), ["M25 Machine command", undefined]);
 });
 
 test("a move keeps its own hover", async () => {

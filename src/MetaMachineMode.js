@@ -13,7 +13,7 @@ const {
 	normalizeCodeNames
 } = require("./MetaGCodeDialect");
 const { MACHINE_FILE_FORMAT, MACHINE_FILE_EXTENSION, getMachinePreset } = require("./MetaMachinePresets");
-const { AFTER_DEFAULTS, normalizeAfterCode, getAfterCodeOptions, parseMachineCommandCodes, checkMachineCommandCodes } = require("./MetaMachineCommands");
+const { AFTER_DEFAULTS, normalizeAfterCode, getAfterCodeOptions, parseMachineCommandCodes, checkMachineCommandCodes, normalizeCommandLabels } = require("./MetaMachineCommands");
 const { parseMacroRanges, formatMacroRanges } = require("./MetaMacroEngine");
 const { maskProtectedRanges } = require("./MetaTextRanges");
 
@@ -77,7 +77,8 @@ const GENERIC_MACHINE_PROFILE = Object.freeze({
 	codeNames: Object.freeze({}),
 	// Listed G- and M-codes that aren't moves, such as "G325, M25", and where
 	// the turret is after one of them (see MetaMachineCommands).
-	nonMotionCodes: "", ...AFTER_DEFAULTS,
+	// Each listed code's optional name and group, such as { M80: { name: "Open door", group: "Door" } }.
+	nonMotionCodes: "", nonMotionCodeLabels: Object.freeze({}), ...AFTER_DEFAULTS,
 	// What ";" means mid-line: the end of a block (FANUC, Haas) or the start
 	// of a comment (LinuxCNC, Mach).
 	semicolonMode: "endOfBlock", emptyMacros: "empty",
@@ -204,8 +205,19 @@ function normalizeMachineProfiles(value, { validateGCodeProfiles = true } = {}) 
 		if (!codesError) Object.assign(profile, normalizeAfterCode(profile));
 		if (!codesError) profile.nonMotionCodes = parseMachineCommandCodes(profile.nonMotionCodes).join(", ");
 		else if (validateGCodeProfiles) throw new Error(codesError);
+		try {
+			profile.nonMotionCodeLabels = normalizeCommandLabels(raw.nonMotionCodeLabels,
+				codesError ? safeMachineCommandCodes(profile.nonMotionCodes) : profile.nonMotionCodes.split(", ").filter(Boolean));
+		} catch (error) { throw new Error(`${label}: ${error.message}`); }
 		return profile;
 	});
+}
+
+// The codes that can be read from a list that is invalid as a whole, so a
+// stored name isn't lost while the list is being repaired.
+function safeMachineCommandCodes(list) {
+	if (typeof list !== "string") return [];
+	return list.split(/[\s,;]+/).flatMap(text => { try { return parseMachineCommandCodes(text); } catch { return []; } });
 }
 
 // Why a machine's nonMotionCodes list or after-code position can't be used, naming the machine.
@@ -715,7 +727,7 @@ function getMachineModeForDocument(document) {
 			maxSpindleRpm: machineProfile.maxSpindleRpm, cssSurfaceSpeedUnit: machineProfile.cssSurfaceSpeedUnit,
 			peckClearance: machineProfile.peckClearance, chipBreakRetract: machineProfile.chipBreakRetract,
 			referencePositions: machineProfile.referencePositions,
-			nonMotionCodes: machineProfile.nonMotionCodes,
+			nonMotionCodes: machineProfile.nonMotionCodes, nonMotionCodeLabels: machineProfile.nonMotionCodeLabels,
 			...(getAfterCodeOptions(machineProfile) && { positionAfterCode: getAfterCodeOptions(machineProfile) }),
 			semicolonMode: machineProfile.semicolonMode, emptyMacros: machineProfile.emptyMacros, rapidRateUnits: machineProfile.rapidRateUnits,
 			startupPlane: machineProfile.startupPlane, startupDistanceMode: machineProfile.startupDistanceMode, startupSpindleMode: machineProfile.startupSpindleMode,

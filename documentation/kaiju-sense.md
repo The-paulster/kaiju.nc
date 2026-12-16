@@ -138,6 +138,12 @@ Sense status bar, while Meta remains the owner of modal detection and defaults.
 The verbose bar shows each entry's `shortLabel` (`G54 (WCS 1)`); its tooltip and
 the code hovers show the full `label` (`Work coordinate system 1`). A name given
 on the machine or in `kaijuNC.sense.modalNames` replaces both.
+A machine's own grouped commands (`nonMotionCodeLabels`, such as M80 *Open door*
+and M81 *Close door* in *Door*) come from the engine as entries with a `command`
+field, after the dialect's groups. Their name is the machine's, so
+`kaijuNC.sense.modalNames` doesn't replace it. The hover on a listed code shows
+its name (`commandName` from `readCodeWords`), then a `modalNames` name, then
+*Machine command*.
 `nLabels.js` keeps one label/reference index per document version; caret moves
 only refresh highlights.
 

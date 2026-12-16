@@ -89,11 +89,17 @@ position, tool, speed, feed or modal state. A listed M-code changes nothing.
 `analyzeVisionRange` returns one event row per executed command, in order, before
 any move on the same line: `markerKind: "machineCommand"`, the unchanged
 `position`, `executionIndex` (with a trace), one-based `lineNumber`, and
-`machineCommand: { code, words: [{ letter, value, raw }] }`. Values are evaluated
+`machineCommand: { code, name?, words: [{ letter, value, raw }] }`, where `name`
+is the machine's name for the code (`nonMotionCodeLabels`); a named row's
+`instruction` reads `M80 (Open door) not simulated`. Values are evaluated
 at that occurrence; `value` is null when unresolved, or when the word reads a
 macro Trace assumed to be zero. A macro calculated from an assumed one keeps its
 calculated value. The block's other words (without N) belong to its first listed
 G-code, or without one to each listed M-code.
+In the status read model (`getModalStateAtLine`), a listed code with a group sets
+that group's entry: `{ key: "command:<group>", command, group, code, label, shortLabel }`,
+ordered after the dialect's groups in the order the groups were first used. A group
+has no entry until one of its codes runs, and none is ever turned off.
 `motionOptions.positionAfterCode` can change the position after one listed G-code.
 That makes no row: the event keeps the position before it, and the next move
 starts from the new one.

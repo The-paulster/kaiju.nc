@@ -127,7 +127,12 @@ input[type=checkbox] { width:auto; } textarea { resize:vertical; }
 .folder { display:flex; gap:8px; } .folder input { flex:1; min-width:0; }
 .help { color:var(--vscode-descriptionForeground); font-size:.92em; line-height:1.5; }
 .tabs { display:flex; gap:6px; margin:14px 0 10px; border-bottom:1px solid var(--vscode-panel-border); padding-bottom:8px; }
-.timing-row { display:grid; grid-template-columns:minmax(70px,120px) minmax(80px,150px) auto; gap:8px; margin:6px 0; align-items:center; }
+.command-row { display:grid; grid-template-columns:minmax(70px,100px) minmax(100px,1fr) minmax(80px,150px) minmax(0,auto) auto; gap:8px; margin:6px 0; align-items:center; }
+.command-header { margin-bottom:0; color:var(--vscode-descriptionForeground); font-size:.92em; }
+.code-name { color:var(--vscode-descriptionForeground); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+button.code-link { background:none; border:0; padding:0 2px; color:var(--vscode-textLink-foreground); white-space:nowrap; }
+button.code-link:hover { text-decoration:underline; }
+.timing-row { display:grid; grid-template-columns:minmax(70px,120px) minmax(80px,150px) minmax(0,1fr) auto; gap:8px; margin:6px 0; align-items:center; }
 #notice { margin:8px 0; } #notice.error { color:var(--vscode-errorForeground); }
 #createForm, #deleteForm { padding:8px; border:1px solid var(--vscode-panel-border); margin:8px 0; }
 #createForm label { display:block; margin:6px 0; } [hidden] { display:none!important; }
@@ -178,8 +183,17 @@ ${BINDING_TABLE_STYLES}
 <p id="rotaryFeedHelp" class="help"></p>
 <p class="help">Disengagement uses the machine's C-axis mode-off binding.</p>
 <h2>Tailstock and machine commands</h2>
-<div class="field"><label for="nonMotionCodes">Codes that aren't moves</label><input id="nonMotionCodes" maxlength="1000" placeholder="None" aria-describedby="nonMotionCodesHelp"></div>
-<p id="nonMotionCodesHelp" class="help">The codes this machine's builder added, such as tailstock commands, separated by commas. Take them from this machine's own manual: the same code can mean something else on another machine. Every word on a block with a listed G-code is a parameter: it moves no axis and changes no tool, speed, feed or mode. A listed M-code is only reported; a move on its line still runs. A code bound on Controls or Cycles can't be listed.</p>
+<h3 id="nonMotionCodesHeading">Codes that aren't moves</h3>
+<div id="commandHeader" class="command-row command-header" aria-hidden="true"><span>Code</span><span>Name</span><span>Group</span><span></span><span></span></div>
+<div id="commandRows" role="group" aria-labelledby="nonMotionCodesHeading" aria-describedby="nonMotionCodesHelp"></div><button id="addCommand" type="button">+ Add code</button>
+<div id="nonMotionCodesHelp" class="help"><p>Codes your machine builder added, such as door or tailstock commands. Copy them from this machine's manual: the same code can mean something different on another machine.</p>
+<ul>
+<li><b>M-code:</b> KAIJU notes it and moves on. A move on the same line still runs.</li>
+<li><b>G-code:</b> the other words on its line belong to that code. They move no axis and don't change the tool, speed, feed or mode.</li>
+<li><b>Name:</b> what the code does, shown when you hover it and in Vision, Chronoblade and Alert.</li>
+<li><b>Group:</b> codes that switch each other, such as M80 <i>Open door</i> and M81 <i>Close door</i> in group <i>Door</i>. The Sense bar shows the last one used. Leave it empty for a code that just does one thing.</li>
+</ul>
+<p>A code already set on the Controls or Cycles tab can't be added here.</p></div>
 <h3>Turret position after a code</h3>
 <div class="field"><label for="afterCode">Code</label><input id="afterCode" maxlength="20" placeholder="None" aria-describedby="afterCodeHelp"></div>
 <div class="pairs">${["X", "Y", "Z", "U", "V", "W"].map(axis => `<div class="field"><label for="after${axis}">${axis}</label><input id="after${axis}" type="number" step="any" placeholder="Unchanged"></div>
@@ -259,7 +273,7 @@ const byId = id => document.getElementById(id);
 const copy = value => JSON.parse(JSON.stringify(value));
 let profiles = copy(initial.profiles), selectedId = initial.currentId, defaultId = initial.defaultId, currentId = initial.currentId;
 let dirty = false, busy = false;
-const keys = ['label','shortName','control','source','description','peckClearance','chipBreakRetract','toolChangeZ','toolChangeMaxZ','toolChangeZFrame','maxCuttingFeed','cuttingFeedUnits','spindleWarningRpm','requireCssLimit','warnMillSpindleStopped','warnLatheSpindleStopped','warnLiveToolStopped','nonMotionCodes',${Object.keys(AFTER_DEFAULTS).map(key => `'${key}'`).join(",")},'semicolonMode','emptyMacros','usableMacros','subprogramNumbers','m97LocalCall','subprogramFolder','rapidRateUnits','machineMode','gCodeDialectId','rapidRate','toolChangeSeconds','extraStationSeconds','cAxisCoordinates','cAxisResetOnDisable','requiresSemicolons','requiresPercentDelimiters','cssSurfaceSpeedUnit','maxSpindleRpm','cAxisTravel','rotaryFeedRule','rotaryFeedScale','startupFeedMode','startupPlane','startupDistanceMode','startupSpindleMode','turretStationCount','turretIndexing','rapidX','rapidY','rapidZ','rapidC'];
+const keys = ['label','shortName','control','source','description','peckClearance','chipBreakRetract','toolChangeZ','toolChangeMaxZ','toolChangeZFrame','maxCuttingFeed','cuttingFeedUnits','spindleWarningRpm','requireCssLimit','warnMillSpindleStopped','warnLatheSpindleStopped','warnLiveToolStopped',${Object.keys(AFTER_DEFAULTS).map(key => `'${key}'`).join(",")},'semicolonMode','emptyMacros','usableMacros','subprogramNumbers','m97LocalCall','subprogramFolder','rapidRateUnits','machineMode','gCodeDialectId','rapidRate','toolChangeSeconds','extraStationSeconds','cAxisCoordinates','cAxisResetOnDisable','requiresSemicolons','requiresPercentDelimiters','cssSurfaceSpeedUnit','maxSpindleRpm','cAxisTravel','rotaryFeedRule','rotaryFeedScale','startupFeedMode','startupPlane','startupDistanceMode','startupSpindleMode','turretStationCount','turretIndexing','rapidX','rapidY','rapidZ','rapidC'];
 const axisKeys = { rapidX: 'x', rapidY: 'y', rapidZ: 'z', rapidC: 'c' };
 const shiftKeys = { workShiftX: 'x', workShiftY: 'y', workShiftZ: 'z' };
 keys.push(...Object.keys(shiftKeys));
@@ -283,7 +297,8 @@ function controls() {
  for (const id of ['newProfile','copyProfile','createProfile','cancelCreate','confirmDelete','cancelDelete']) byId(id).disabled = busy;
  byId('deleteProfile').disabled = busy || builtIn(selected().id);
  for (const key of keys) byId(key).disabled = busy || builtIn(selected().id);
- byId('addTiming').disabled = byId('browseFolder').disabled = busy || builtIn(selected().id);
+ byId('addTiming').disabled = byId('browseFolder').disabled = byId('addCommand').disabled = busy || builtIn(selected().id);
+ for (const row of byId('commandRows').children) for (const field of row.children) field.disabled = busy || builtIn(selected().id);
  for (const row of byId('customTimes').children) for (const field of row.children) field.disabled = busy || builtIn(selected().id);
 }
 function list() {
@@ -309,7 +324,7 @@ function render() {
  }
  feedHelp();
  safetyFields();
- renderTimes(); list(); controls();
+ renderTimes(); renderCommands(); list(); controls();
  if (typeof bindingTable !== 'undefined') bindingTable.render();
 }
 function safetyFields() {
@@ -383,12 +398,74 @@ function renderTimes() {
   const code = document.createElement('input'); code.value = entry.code; code.placeholder = 'M05'; code.setAttribute('aria-label', 'M code');
   const seconds = document.createElement('input'); seconds.type = 'number'; seconds.min = '0'; seconds.step = 'any'; seconds.value = entry.seconds; seconds.setAttribute('aria-label', 'Duration in seconds');
   const remove = document.createElement('button'); remove.type = 'button'; remove.textContent = 'Remove';
-  code.addEventListener('input', () => { entry.code = code.value; markDirty(); });
-  seconds.addEventListener('input', () => { entry.seconds = seconds.value === '' ? null : Number(seconds.value); markDirty(); });
+  const name = document.createElement('span'); name.className = 'code-name';
+  code.addEventListener('input', () => { entry.code = code.value; refreshCodeLinks(); markDirty(); });
+  seconds.addEventListener('input', () => { entry.seconds = seconds.value === '' ? null : Number(seconds.value); refreshCodeLinks(); markDirty(); });
   remove.onclick = () => { draftTimes(selected()).splice(index, 1); renderTimes(); markDirty(); };
-  row.append(code, seconds, remove); byId('customTimes').append(row);
+  row.append(code, seconds, name, remove); byId('customTimes').append(row);
+ }); refreshCodeLinks();
+}
+// The machine's own codes, one row each: the code, an optional name and an
+// optional group. The rows are written back to the machine on every change.
+const commandDrafts = new Map();
+function draftCommands(profile) {
+ if (!commandDrafts.has(profile.id)) {
+  const labels = profile.nonMotionCodeLabels || {};
+  commandDrafts.set(profile.id, String(profile.nonMotionCodes || '').split(/[\\s,;]+/).filter(Boolean)
+   .map(code => ({ code, name: labels[code]?.name || '', group: labels[code]?.group || '' })));
+ }
+ return commandDrafts.get(profile.id);
+}
+function syncCommands(profile) {
+ const rows = draftCommands(profile).filter(entry => entry.code.trim());
+ profile.nonMotionCodes = rows.map(entry => entry.code.trim()).join(', ');
+ const labels = {};
+ for (const entry of rows) if (entry.name.trim() || entry.group.trim()) labels[entry.code.trim()] = { name: entry.name.trim(), group: entry.group.trim() };
+ profile.nonMotionCodeLabels = labels;
+}
+function renderCommands() {
+ const drafts = draftCommands(selected());
+ byId('commandHeader').hidden = !drafts.length;
+ byId('commandRows').replaceChildren();
+ drafts.forEach((entry, index) => {
+  const row = document.createElement('div'); row.className = 'command-row';
+  const field = (key, placeholder, label, maxLength) => {
+   const input = document.createElement('input'); input.value = entry[key]; input.placeholder = placeholder; input.maxLength = maxLength; input.setAttribute('aria-label', label);
+   input.addEventListener('input', () => { entry[key] = input.value; syncCommands(selected()); refreshCodeLinks(); markDirty(); });
+   return input;
+  };
+  const remove = document.createElement('button'); remove.type = 'button'; remove.textContent = '×'; remove.title = 'Remove'; remove.setAttribute('aria-label', 'Remove ' + (entry.code || 'code'));
+  remove.onclick = () => { draftCommands(selected()).splice(index, 1); syncCommands(selected()); renderCommands(); markDirty(); };
+  const timed = document.createElement('button'); timed.type = 'button'; timed.className = 'code-link'; timed.onclick = () => setTab('timing');
+  row.append(field('code', 'M80', 'Code', 12), field('name', 'Open door', 'Name', 60), field('group', 'Door', 'Group', 30), timed, remove);
+  byId('commandRows').append(row);
+ }); refreshCodeLinks();
+}
+// The two lists point at each other: a timed code's name on the Timing tab, and
+// a listed code's time beside its row. Each value is still entered in one place.
+const codeKey = text => { const match = /^([GM])0*(\\d+(?:\\.\\d+)?)$/i.exec(String(text || '').trim()); return match ? match[1].toUpperCase() + Number(match[2]) : ''; };
+function refreshCodeLinks() {
+ const profile = selected();
+ const names = {};
+ for (const entry of draftCommands(profile)) if (codeKey(entry.code) && entry.name.trim()) names[codeKey(entry.code)] = entry.name.trim();
+ const times = {};
+ for (const entry of draftTimes(profile)) if (codeKey(entry.code) && typeof entry.seconds === 'number' && Number.isFinite(entry.seconds) && entry.seconds >= 0) times[codeKey(entry.code)] = entry.seconds;
+ draftTimes(profile).forEach((entry, index) => {
+  const name = byId('customTimes').children[index]?.children[2]; if (!name) return;
+  name.textContent = names[codeKey(entry.code)] || ''; name.title = name.textContent;
+ });
+ draftCommands(profile).forEach((entry, index) => {
+  const timed = byId('commandRows').children[index]?.children[3]; if (!timed) return;
+  const seconds = times[codeKey(entry.code)];
+  timed.hidden = seconds === undefined;
+  timed.textContent = seconds === undefined ? '' : seconds + ' s on Timing';
+  timed.title = seconds === undefined ? '' : 'This code takes ' + seconds + ' s in cycle time. Change it on the Timing tab.';
  });
 }
+byId('addCommand').onclick = () => {
+ draftCommands(selected()).push({ code: '', name: '', group: '' }); renderCommands(); markDirty();
+ byId('commandRows').lastElementChild?.firstElementChild?.focus();
+};
 byId('browseFolder').onclick = () => api.postMessage({ type: 'browseFolder', id: selectedId, folder: byId('subprogramFolder').value });
 byId('addTiming').onclick = () => { draftTimes(selected()).push({ code: '', seconds: 0 }); renderTimes(); markDirty(); };
 function openCreate(duplicate) {
@@ -441,6 +518,8 @@ function send(type) {
  if (profiles.some(profile => Object.values(profile.workOffsets || {}).some(offset => ['x','y','z','c'].some(axis => offset[axis] !== undefined && (typeof offset[axis] !== 'number' || !Number.isFinite(offset[axis])))))) { setTab('offsets'); notice('Each work offset needs finite X/Y/Z/C values.', true); return; }
  if (profiles.some(profile => !profile.label.trim() || [...numeric].some(key => typeof profile[key] !== 'number' || !Number.isFinite(profile[key]) || profile[key] < 0))) { notice('Each profile needs a name and valid non-negative timings.', true); return; }
  if (profiles.some(profile => !Number.isSafeInteger(profile.turretStationCount) || (profile.rotaryFeedRule === 'scaledDegrees' && profile.rotaryFeedScale <= 0) || Object.values(profile.rapidRates || {}).some(rate => rate !== null && (typeof rate !== 'number' || !Number.isFinite(rate) || rate < 0)))) { notice('Check the station count, axis rates, and angular feed scale.', true); return; }
+ const unnamed = profiles.find(profile => !builtIn(profile.id) && draftCommands(profile).some(entry => !entry.code.trim() && (entry.name.trim() || entry.group.trim())));
+ if (unnamed) { selectedId = unnamed.id; render(); setTab('machine'); notice("Each name or group under codes that aren't moves needs its code (" + unnamed.label + ").", true); return; }
  const output = [];
  for (const profile of profiles.filter(profile => !builtIn(profile.id))) {
   const customTimes = {};

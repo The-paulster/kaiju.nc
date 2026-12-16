@@ -88,10 +88,10 @@ function getCodeAtPosition(document, position, options) {
 }
 
 // What a code means on this machine, and its Codex page.
-function makeDefinitionHover({ word, operations, machineCommand }, options) {
+function makeDefinitionHover({ word, operations, machineCommand, commandName }, options) {
 	const code = `${word.letter}${word.value}`;
 	const fixed = operations.length ? undefined : code === "M97" && options.m97LocalCall ? LOCAL_CALL : FIXED_CODES[code];
-	const meaning = machineCommand ? getCodeName({ code }, options) || "Machine command"
+	const meaning = machineCommand ? commandName || getCodeName({ code }, options) || "Machine command"
 		: operations.map(operation => getCodeName({ operation, code }, options) || getOperationLabel(operation, options)).join(", ")
 			|| getCodeName({ code }, options) || fixed && fixed.label;
 	if (!meaning) return undefined;

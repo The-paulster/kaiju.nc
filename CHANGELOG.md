@@ -4,6 +4,8 @@ All notable changes to the "KAIJU.NC" extension will be documented in this file.
 
 ## [Unreleased]
 
+- **Name your machine's own codes, and see the modal ones on the Sense bar.** On the machine page (Machine tab, **Tailstock and machine commands**), **Codes that aren't moves** is now a list of rows with a **+ Add code** button: a code, an optional name and an optional group, such as `M80` *Open door* and `M81` *Close door* in group *Door*. The name shows in the hover, Vision, Chronoblade and Alert in place of *Machine command*. Codes that share a group are modal: the last one run is shown on the Sense bar (`M80 (Open door)`), following Trace's path through jumps and calls. Machines saved before keep their codes, with no names. A code with a custom time shows it beside its row (**4 s on Timing**, which opens the Timing tab), and the Timing tab shows each timed code's name.
+
 - **Endless loops are highlighted in N Map and Trace.** When Trace stops on a repeating loop — including a multi-jump outer loop that contains a smaller inner loop — `MetaExecutionTrace` reconstructs the outer loop cycle. N Map highlights the stopped loop's blocks, jump rows, and arrows in red with clickable links in its header summary, and the Trace status tooltip displays `Loop: … ↻` for the full cycle.
 
 ## [0.9.3]

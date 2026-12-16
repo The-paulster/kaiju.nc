@@ -1,7 +1,7 @@
 // Role: the machine's own command codes (`nonMotionCodes`): G-codes whose words
 // are parameters rather than axes, and M-codes reported as events. Owns the list
-// format and which words of a block are a command. Nothing here knows what a
-// command does.
+// format, each code's optional name and group, and which words of a block are a
+// command. Nothing here knows what a command does.
 const { evaluateNumericExpression, readMacroToken, readNumericValueToken } = require("./MetaMacroEngine");
 const { getOperationLabel } = require("./MetaGCodeDialect");
 
@@ -148,7 +148,59 @@ function withoutMachineCommandBlock(words, options) {
 	return [{ letter: "@", raw: "", value: NaN, start: commands[0].start, end: commands[0].end, setPosition }];
 }
 
-// [{ code, words: [{ letter, value, raw }] }] in block order. The block's other
+// A listed code's optional name and group (`nonMotionCodeLabels`), such as
+// { M80: { name: "Open door", group: "Door" } }. Codes sharing a group are
+// modal: the last one run stays in effect. A code with no group is a one-off.
+const LABEL_LIMITS = Object.freeze({ name: 60, group: 30 });
+const NO_LABELS = Object.freeze({});
+
+// Only codes in `codes` (the parsed list) keep a label; empty ones are dropped.
+// Throws on anything that isn't text of the right length.
+function normalizeCommandLabels(raw, codes) {
+	if (raw === undefined || raw === null) return {};
+	if (typeof raw !== "object" || Array.isArray(raw)) throw new Error("Names of codes that aren't moves must be code-to-name pairs.");
+	const listed = new Set(codes);
+	const labels = {};
+	for (const [key, value] of Object.entries(raw)) {
+		const parsed = parseMachineCommandCodes(key);
+		if (parsed.length !== 1) throw new Error(`"${key.slice(0, 40)}" isn't one G or M code.`);
+		const code = parsed[0];
+		if (!listed.has(code)) continue;
+		if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error(`${code}: give a name and a group as text.`);
+		const entry = {};
+		for (const [field, limit] of Object.entries(LABEL_LIMITS)) {
+			if (value[field] === undefined || value[field] === null) continue;
+			if (typeof value[field] !== "string") throw new Error(`${code}: the ${field} must be text.`);
+			const text = value[field].trim().replace(/\s+/g, " ");
+			if (text.length > limit) throw new Error(`${code}: the ${field} can be at most ${limit} characters.`);
+			if (text) entry[field] = text;
+		}
+		if (Object.keys(entry).length) labels[code] = entry;
+	}
+	return labels;
+}
+
+// { name, group } for "M80", or an empty object.
+function getCommandLabel(code, options) {
+	const labels = options && options.nonMotionCodeLabels;
+	return labels && Object.prototype.hasOwnProperty.call(labels, code) ? labels[code] : NO_LABELS;
+}
+
+function hasCommandGroups(options) {
+	const labels = options && options.nonMotionCodeLabels;
+	return Boolean(labels) && getCommandCodes(options) !== NO_CODES && Object.values(labels).some(label => label.group);
+}
+
+// The grouped commands in this block, in block order: [{ word, code, name, group }].
+// `words` are the block's parsed words, before a listed G-code's block is emptied.
+function getCommandGroupEntries(words, options) {
+	if (!hasCommandGroups(options)) return NO_CODES;
+	return getMachineCommandWords(words, options)
+		.map(word => ({ word, code: `${word.letter}${word.value}`, ...getCommandLabel(`${word.letter}${word.value}`, options) }))
+		.filter(entry => entry.group);
+}
+
+// [{ code, name?, words: [{ letter, value, raw }] }] in block order. The block's other
 // words belong to its first listed G-code, or without one to each listed M-code.
 // `isAssumed(raw)` marks a value that only exists because a macro was assumed.
 function describeMachineCommands(words, options, isAssumed = () => false) {
@@ -156,11 +208,16 @@ function describeMachineCommands(words, options, isAssumed = () => false) {
 	if (!commands.length) return NO_CODES;
 	const owner = commands.find(word => word.letter === "G");
 	const others = words.filter(word => word.letter !== "N" && word.letter !== "O" && !commands.includes(word));
-	return commands.map(command => ({
-		code: `${command.letter}${command.value}`,
-		words: owner && owner !== command ? [] : others.map(({ letter, value, raw }) =>
-			({ letter, value: Number.isFinite(value) && !isAssumed(raw) ? value : null, raw }))
-	}));
+	return commands.map(command => {
+		const code = `${command.letter}${command.value}`;
+		const { name } = getCommandLabel(code, options);
+		return {
+			code,
+			...(name && { name }),
+			words: owner && owner !== command ? [] : others.map(({ letter, value, raw }) =>
+				({ letter, value: Number.isFinite(value) && !isAssumed(raw) ? value : null, raw }))
+		};
+	});
 }
 
 // For scanners that read text rather than words, such as MetaToolModel.
@@ -194,6 +251,9 @@ module.exports = {
 	getAfterCodeOptions,
 	parseMachineCommandCodes,
 	checkMachineCommandCodes,
+	normalizeCommandLabels,
+	getCommandLabel,
+	getCommandGroupEntries,
 	isMachineCommandWord,
 	getMachineCommandWords,
 	withoutMachineCommandBlock,

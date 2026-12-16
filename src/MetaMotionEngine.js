@@ -57,7 +57,7 @@ const {
 	getOperationLabel,
 	getOperationShortLabel
 } = require("./MetaGCodeDialect");
-const { getMachineCommandWords, withoutMachineCommandBlock, describeMachineCommands } = require("./MetaMachineCommands");
+const { getMachineCommandWords, withoutMachineCommandBlock, describeMachineCommands, getCommandLabel, getCommandGroupEntries } = require("./MetaMachineCommands");
 const STATUS_MODAL_GROUPS = require("./MetaModalDefs.json");
 
 const HOVER_MOTION_CODES = new Set([0, 1, 2, 3]);
@@ -326,6 +326,7 @@ function stepWalk(text, walk, macroAliases, kind, executed = false) {
 	if (kind === "status") {
 		applyStatusModalState(words, walk.statusState, walk.options);
 		if (hasGCodeOperation(words, G_CODE_OPERATIONS.CYLINDRICAL_INTERPOLATION, walk.options)) showRestoredModes(walk.statusState, walk.state, walk.options);
+		applyCommandGroupState(codeLine, walk.statusState, walk.macroValues, macroAliases, walk.options);
 	} else applyPositionUpdate(words, walk.state, walk.options);
 }
 
@@ -774,6 +775,7 @@ function readCodeWords(codeLine, options) {
 		.map(word => ({
 			word,
 			machineCommand: commands.has(word),
+			...(commands.has(word) && getCommandLabel(`${word.letter}${word.value}`, options).name && { commandName: getCommandLabel(`${word.letter}${word.value}`, options).name }),
 			operations: resolveGCodeOperations(words, options).filter(match => match.word === word).map(match => match.operation)
 		}));
 }
@@ -1931,6 +1933,27 @@ function setStatusModalEntry(statusState, match, words, options) {
 		label: getOperationLabel(match.operation, options),
 		shortLabel: getOperationShortLabel(match.operation, options)
 	});
+}
+
+// The machine's own grouped commands (M80 Open door, M81 Close door): the last
+// one run in each group is shown after the dialect's groups, in the order the
+// groups were first used. A group has no entry until one of its codes runs.
+const COMMAND_GROUP_ORDER = 200;
+function applyCommandGroupState(codeLine, statusState, macroValues, macroAliases, options) {
+	const entries = getCommandGroupEntries(parseWords(codeLine, macroValues, macroAliases), options);
+	for (const { word, code, name, group } of entries) {
+		const key = `command:${group.toLowerCase()}`;
+		const existing = statusState.get(key);
+		statusState.set(key, {
+			key,
+			order: existing ? existing.order : COMMAND_GROUP_ORDER + [...statusState.keys()].filter(item => item.startsWith("command:")).length / 1000,
+			command: code,
+			group,
+			code: formatDialectWord(word.value, word.letter),
+			label: name ? `${name} (${group})` : group,
+			shortLabel: name || group
+		});
+	}
 }
 
 // Cylindrical interpolation changes the feed mode, and its end the plane, with no code of their own.
@@ -3629,10 +3652,10 @@ function analyzeChronobladeRange(document, range, options) {
 			// A listed M-code with a custom time is timed below.
 			for (const command of machineCommands.filter(item => !hasCustomEventTime(item.code, options))) {
 				rows.push(attachChronobladeLineData({
-					type: "other", lineNumber: lineNumber + 1, instruction: command.code,
+					type: "other", lineNumber: lineNumber + 1, instruction: formatMachineCommand(command),
 					start: "", end: "", distance: NaN, timeSeconds: NaN, feed: NaN, feedMode: "", spindle: "", rpmUsed: "",
 					toolColor: getToolColor(toolRange), notSimulated: true,
-					warnings: [describeMachineCommand(command.code)]
+					warnings: [describeMachineCommand(command.code, command.name)]
 				}, lineNumber, executionEntry));
 			}
 
@@ -3917,13 +3940,13 @@ function analyzeVisionRange(document, range, options) {
 			for (const machineCommand of machineCommands) {
 				rows.push(attachVisionLineData({
 					...makeVisionEventMarkerRow(lineNumber, [], state.position, startCoordinateSystem, options),
-					instruction: `${machineCommand.code} not simulated`,
+					instruction: `${formatMachineCommand(machineCommand)} not simulated`,
 					markerKind: "machineCommand",
 					markerClass: "endpoint endpoint-not-simulated",
 					tool: toolRange?.tool || "",
 					notSimulated: true,
 					machineCommand,
-					warnings: [describeMachineCommand(machineCommand.code), ...describeSetPosition(words, machineCommand, options)]
+					warnings: [describeMachineCommand(machineCommand.code, machineCommand.name), ...describeSetPosition(words, machineCommand, options)]
 				}, line, executionEntry));
 			}
 		}
@@ -4336,7 +4359,7 @@ function describeNotSimulatedBlock(codeLine, options) {
 	if (!/[GgMm]/.test(codeLine)) return secondBlock;
 	const words = parseWords(codeLine);
 	const command = getMachineCommandWords(words, options)[0];
-	if (command) return { message: describeMachineCommand(formatMatchedWord({ word: command })), word: command, kind: "machineCommand" };
+	if (command) return { message: describeMachineCommand(formatMatchedWord({ word: command }), getCommandLabel(`${command.letter}${command.value}`, options).name), word: command, kind: "machineCommand" };
 	const found = getNotSimulatedOperation(words, options);
 	if (found) return { message: describeNotSimulated(found), word: found.match.word, operation: found.match.operation, kind: found.definition.notSimulated || "transform" };
 	return secondBlock;
@@ -4364,8 +4387,13 @@ function isCornerWord(word) {
 	return word.letter === ",R" || word.letter === ",C";
 }
 
-function describeMachineCommand(code) {
-	return `${code} Machine command: recognised, but not simulated. KAIJU draws no motion for it and does not estimate its time.`;
+// "M80 (Open door)", or "M80" for a code with no name.
+function formatMachineCommand(command) {
+	return command.name ? `${command.code} (${command.name})` : command.code;
+}
+
+function describeMachineCommand(code, name) {
+	return `${code} ${name || "Machine command"}: recognised, but not simulated. KAIJU draws no motion for it and does not estimate its time.`;
 }
 
 // The turret position the machine's settings give after this command.

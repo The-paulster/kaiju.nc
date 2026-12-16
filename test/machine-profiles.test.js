@@ -312,7 +312,7 @@ test("Timing tab supports add/remove entries and independent copies without expo
 	assert.equal(output.find(profile => profile.id === page.messages[0].selectedId).customTimes.M5, 7);
 	assert.equal(output.find(profile => profile.id === page.messages[0].selectedId).requiresSemicolons, true);
 	page.listeners.message({ data: { type: 'saved', currentId: 'source', defaultId: 'generic' } });
-	node('customTimes').children[1].children[2].onclick();
+	node('customTimes').children[1].children[3].onclick();
 	assert.equal(node('customTimes').children.length, 1);
 	node('addTiming').onclick(); row = node('customTimes').children[1];
 	row.children[0].value = 'M086'; row.children[0].handlers.input();
@@ -589,4 +589,62 @@ test("the folder dialog starts at the folder in use, and cancelling changes noth
 	}
 	assert.deepEqual(messages, [{ type: "folder", id: "one", folder: picked[0].fsPath }]);
 	assert.deepEqual(asked.map(options => [options.canSelectFolders, options.canSelectFiles, options.defaultUri.fsPath]), [[true, false, path.dirname(document.uri.fsPath)], [true, false, vscode.Uri.file(path.resolve("macros")).fsPath]]);
+});
+
+test("codes that aren't moves are rows of code, name and group, added with + and saved with the machine", () => {
+	setup();
+	const page = runPage({ profiles: [machine.GENERIC_MACHINE_PROFILE, profile("source", { nonMotionCodes: "M25, M80",
+		nonMotionCodeLabels: { M80: { name: "Open door", group: "Door" } } })], dialects: [], currentId: "source", defaultId: "generic" });
+	const node = id => page.elements.get(id);
+	const rows = () => node('commandRows').children.map(row => row.children.slice(0, 3).map(field => field.value));
+	assert.deepEqual(rows(), [["M25", "", ""], ["M80", "Open door", "Door"]]);
+	assert.equal(node('commandHeader').hidden, false);
+	const type = (row, column, value) => { const field = node('commandRows').children[row].children[column]; field.value = value; field.handlers.input(); };
+	node('addCommand').onclick();
+	type(2, 0, "M81"); type(2, 1, "Close door"); type(2, 2, "Door");
+	node('commandRows').children[0].children[4].onclick();
+	assert.deepEqual(rows(), [["M80", "Open door", "Door"], ["M81", "Close door", "Door"]]);
+	node('save').onclick();
+	const saved = JSON.parse(JSON.stringify(page.messages[0].profiles.find(item => item.id === "source")));
+	assert.equal(saved.nonMotionCodes, "M80, M81");
+	assert.deepEqual(saved.nonMotionCodeLabels, { M80: { name: "Open door", group: "Door" }, M81: { name: "Close door", group: "Door" } });
+	assert.deepEqual(machine.normalizeMachineProfiles([saved])[0].nonMotionCodeLabels, { M80: { name: "Open door", group: "Door" }, M81: { name: "Close door", group: "Door" } });
+	// A name with no code is refused before anything is sent.
+	page.listeners.message({ data: { type: "saved", notice: "", defaultId: "generic", currentId: "source" } });
+	node('addCommand').onclick(); type(2, 1, "Parts catcher");
+	node('save').onclick();
+	assert.equal(page.messages.length, 1);
+	assert.match(node('notice').textContent, /needs its code/);
+	// Built-in machines can't be edited.
+	node('profileList').children[0].onclick();
+	assert.equal(node('addCommand').disabled, true);
+	assert.deepEqual(rows(), []);
+	assert.equal(node('commandHeader').hidden, true);
+});
+
+test("a timed code shows its name on Timing, and a listed code its time on the Machine tab", () => {
+	setup();
+	const page = runPage({ profiles: [machine.GENERIC_MACHINE_PROFILE, profile("source", { nonMotionCodes: "M80, M81",
+		nonMotionCodeLabels: { M80: { name: "Open door", group: "Door" }, M81: { name: "Close door", group: "Door" } }, customTimes: { M80: 4, M5: 1.5 } })],
+		dialects: [], currentId: "source", defaultId: "generic" });
+	const node = id => page.elements.get(id);
+	const names = () => node('customTimes').children.map(row => row.children[2].textContent);
+	const notes = () => node('commandRows').children.map(row => row.children[3].hidden ? "" : row.children[3].textContent);
+	assert.deepEqual(names(), ["Open door", ""]);
+	assert.deepEqual(notes(), ["4 s on Timing", ""]);
+	// Typing on either side updates the other.
+	const timing = node('customTimes').children[1].children;
+	timing[0].value = "M081"; timing[0].handlers.input();
+	timing[1].value = "2.5"; timing[1].handlers.input();
+	assert.deepEqual(names(), ["Open door", "Close door"]);
+	assert.deepEqual(notes(), ["4 s on Timing", "2.5 s on Timing"]);
+	const name = node('commandRows').children[0].children[1];
+	name.value = "Door open"; name.handlers.input();
+	assert.deepEqual(names(), ["Door open", "Close door"]);
+	node('timingPane').hidden = true;
+	node('commandRows').children[0].children[3].onclick();
+	assert.equal(node('timingPane').hidden, false, "the note opens the Timing tab");
+	node('save').onclick();
+	const saved = JSON.parse(JSON.stringify(page.messages[0].profiles.find(item => item.id === "source")));
+	assert.deepEqual(saved.customTimes, { M80: 4, M81: 2.5 }, "times are still saved from Timing only");
 });

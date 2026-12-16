@@ -148,8 +148,9 @@ function applyModalNames(state, options) {
 	return {
 		...state,
 		// A name given on this machine replaces both the full and the short name.
+		// The machine's own commands already carry the names given on its page.
 		modalGroups: state.modalGroups.map(entry => {
-			const name = getCodeName(entry, options);
+			const name = entry.command ? "" : getCodeName(entry, options);
 			return name ? { ...entry, label: name, shortLabel: name } : entry;
 		})
 	};

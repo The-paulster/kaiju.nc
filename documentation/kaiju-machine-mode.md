@@ -121,6 +121,18 @@ shared with the machine and consumed by Alert.
 Saving and importing refuse an entry that isn't a G or M code, is bound on
 Controls or Cycles, or has a fixed meaning. A stored list that is invalid stays
 editable, makes that machine unavailable, and doesn't stop other machines saving.
+The page edits the list as rows of **Code**, **Name** and **Group** with a
+**+ Add code** button; the rows are written back as the `nonMotionCodes` text
+and `nonMotionCodeLabels`, an object such as
+`{ "M80": { "name": "Open door", "group": "Door" } }`. Both are optional per code:
+a name is at most 60 characters, a group at most 30. A label for a code that isn't
+listed is dropped; one that isn't text is refused. Older machines and files
+without the field have no names, and older KAIJU versions ignore it. Codes that
+share a group are modal on the Sense bar; see Data access contracts.
+The two code lists point at each other without sharing a value: a custom timing
+on the Timing tab shows the name of a listed code, and a listed code's row shows
+its time (`4 s on Timing`), which opens the Timing tab. Times are still entered
+and saved only as `customTimes`.
 
 **Turret position after a code** is optional, for one listed G-code (`afterCode`).
 `afterX`/`afterY`/`afterZ` are G53 positions in the machine's X convention and
