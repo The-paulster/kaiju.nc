@@ -341,6 +341,13 @@ value, P-to-slot map, and replacement or increment rule. MetaMotionEngine
 applies the write to its run-local offsets after resolving the block's modal
 state. It rebases the current coordinates while preserving physical position.
 Coordinate-setting axes are excluded from motion and canned-cycle parameters.
+An optional `toolOffsetWrite` (`l`, optional `wearL`, `radius` and `direction`
+letters) on the same binding lets MetaMotionEngine read a matching G10 as a tool
+offset or tool wear offset write:
+it reports the P offset number, X/Y/Z values (U/W as adding to X/Z), nose
+radius and tip direction as the row's
+instruction, with a warning for an unresolved value or missing P, and applies
+nothing. Absent means the control's format isn't known, and such a G10 is passed over.
 
 `MetaGCodeDialect` is a deliberately bounded rebinding layer. Authored G/M words
 resolve to stable operations such as `feed.perMinute`, `motion.linear`, or

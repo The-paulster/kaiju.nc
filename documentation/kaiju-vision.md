@@ -193,6 +193,14 @@ Labels and hovers use the start position's original frame and the destination's
 commanded frame. A stop after G53 retains that machine-coordinate endpoint
 in the node label, hover, and playback.
 
+A G10 line that matches the machine's tool offset write (see the machine
+page) is shown in the motion table as, for example, `G10 L10 P05 writes tool
+offset 5: X -120.5, Z 40.2, nose radius 0.8, tip direction 3` (U and W are shown
+as adding to X and Z), or `writes tool wear offset 5` for
+the wear L. It is reported only: the path is
+never offset, and a G10 with an L the profile doesn't describe is still passed
+over.
+
 When Vision encounters a bound `G10 L2` write or a work-offset macro, **Motion table** opens the
 rows for inspection. The Offsets panel supplies initial values for the
 run. Each write applies to later moves, preserves omitted axes and the tool's

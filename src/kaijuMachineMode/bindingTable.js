@@ -24,7 +24,8 @@ function serializeBindingTable(table) {
 			code: binding.code,
 			requiredWords: [...(binding.requiredWords || [])],
 			argumentWord: binding.argumentWord,
-			workOffsetWrite: binding.workOffsetWrite
+			workOffsetWrite: binding.workOffsetWrite,
+			toolOffsetWrite: binding.toolOffsetWrite
 		} : null];
 	}));
 }
@@ -88,6 +89,7 @@ const BINDING_TABLE_STYLES = `
 .offset-fields { display:flex; gap:14px; flex-wrap:wrap; align-items:center; padding:2px 0 4px 14px; color:var(--vscode-descriptionForeground); }
 .offset-fields label { display:flex; gap:6px; align-items:center; }
 .offset-fields input { width:17rem; font-family:var(--vscode-editor-font-family, monospace); }
+.offset-fields input.tool-offset-input { width:4rem; }
 `;
 
 function renderBindingTablePanes({ beforeCycles = "" } = {}) {
@@ -131,12 +133,16 @@ function bindingTableClient(hooks) {
 		if (!text) return null;
 		const letter = data.operations[operation].wordLetter || "G";
 		if (operation === data.coordinateSetting) {
+			const toolWrite = previous && previous.toolOffsetWrite ? { toolOffsetWrite: previous.toolOffsetWrite } : {};
 			const write = /^G\s*(\d+(?:\.\d+)?)\s+L(\d+)\s+P$/i.exec(text);
 			if (write) {
 				const defaults = previous && previous.workOffsetWrite || { rule: "modal", targets: data.workOffsetTargets };
-				return { letter: "G", code: Number(write[1]), requiredWords: [], workOffsetWrite: Object.assign({}, defaults, { l: Number(write[2]) }) };
+				if (toolWrite.toolOffsetWrite && [toolWrite.toolOffsetWrite.l, toolWrite.toolOffsetWrite.wearL].includes(Number(write[2]))) throw new Error("L" + write[2] + " already writes tool offsets. Use another L, or change the tool offset L below.");
+				return Object.assign({ letter: "G", code: Number(write[1]), requiredWords: [], workOffsetWrite: Object.assign({}, defaults, { l: Number(write[2]) }) }, toolWrite);
 			}
-			if (!/^G\s*\d+(?:\.\d+)?$/i.test(text)) throw new Error("Enter a G word, or a work-offset write such as G10 L2 P.");
+			const plain = /^G\s*(\d+(?:\.\d+)?)$/i.exec(text);
+			if (!plain) throw new Error("Enter a G word, or a work-offset write such as G10 L2 P.");
+			return Object.assign({ letter: "G", code: Number(plain[1]), requiredWords: [] }, toolWrite);
 		}
 		const match = /^([GM])\s*(\d+(?:\.\d+)?)\s*(?:([A-Z])\s*)?$/i.exec(text);
 		if (!match || match[1].toUpperCase() !== letter) throw new Error("Type a " + letter + " code such as " + letter + (letter === "M" ? "98" : "68") + ", or leave the cell empty.");
@@ -177,19 +183,64 @@ function bindingTableClient(hooks) {
 			+ (editable ? "" : " disabled") + " aria-label=\"" + escapeHtml(label) + " name\"></td>"
 			+ "<td>" + escapeHtml(formatBinding(ref) || "—") + (changed ? "<span class=\"changed-dot\" title=\"Changed from the FANUC / ISO default\">●</span>" : "") + "</td>"
 			+ "<td>" + (changed && editable ? "<button type=\"button\" data-reset=\"" + escapeHtml(operation) + "\" data-mode=\"" + mode + "\">Reset</button>" : "") + "</td></tr>"
-			+ (operation === data.coordinateSetting && binding && binding.workOffsetWrite ? offsetDetailHtml(binding.workOffsetWrite, mode, editable) : "");
+			+ (operation === data.coordinateSetting && binding ? offsetDetailHtml(binding, mode, editable) : "");
 	}
 	// The G10 work-offset write: which P value writes which work frame, and
 	// whether a write replaces the offset or adds to it.
-	function offsetDetailHtml(write, mode, editable) {
+	// Under it, the tool-offset write: an empty L means this machine's format
+	// isn't known.
+	function offsetDetailHtml(binding, mode, editable) {
 		const disabled = editable ? "" : " disabled";
+		const write = binding.workOffsetWrite;
+		const tool = binding.toolOffsetWrite;
+		const toolField = (field, label, value, placeholder, aria) => "<label>" + label + " <input class=\"tool-offset-input\" data-tool-field=\"" + field + "\" data-mode=\"" + mode + "\""
+			+ " value=\"" + escapeHtml(value) + "\" placeholder=\"" + placeholder + "\"" + disabled + " aria-label=\"" + aria + "\"></label>";
+		const toolHtml = "<div class=\"offset-fields\"><span>Tool offsets</span>"
+			+ toolField("l", "L", tool ? tool.l : "", "not known", "L value of a G10 tool offset write, such as 10; empty if not known")
+			+ toolField("wearL", "Wear L", tool && tool.wearL !== undefined ? tool.wearL : "", "none", "L value of the same write for wear offsets, such as 11; empty if none")
+			+ toolField("radius", "Nose radius", tool ? tool.radius : "", "R", "Letter carrying the tool nose radius")
+			+ toolField("direction", "Tip direction", tool ? tool.direction : "", "Q", "Letter carrying the tool tip direction") + "</div>";
+		if (!write) return "<tr class=\"binding-detail\"><td colspan=\"5\">" + toolHtml + "</td></tr>";
 		const rules = Object.keys(data.workOffsetRules).map(key => "<option value=\"" + escapeHtml(key) + "\"" + (write.rule === key ? " selected" : "") + ">"
 			+ escapeHtml(data.workOffsetRules[key]) + "</option>").join("");
 		const targets = Object.keys(write.targets || data.workOffsetTargets).map(p => "P" + p + "=" + (write.targets || data.workOffsetTargets)[p]).join(", ");
 		return "<tr class=\"binding-detail\"><td colspan=\"5\"><div class=\"offset-fields\">"
 			+ "<label>Write rule <select data-offset-field=\"rule\" data-mode=\"" + mode + "\"" + disabled + ">" + rules + "</select></label>"
 			+ "<label>P to work frame <input data-offset-field=\"targets\" data-mode=\"" + mode + "\" value=\"" + escapeHtml(targets) + "\""
-			+ disabled + " aria-label=\"P values and the work frames they write, such as P1=G54, P2=G55\"></label></div></td></tr>";
+			+ disabled + " aria-label=\"P values and the work frames they write, such as P1=G54, P2=G55\"></label></div>" + toolHtml + "</td></tr>";
+	}
+	// One field of the tool-offset write. Emptying L turns it off; emptying Wear L
+	// drops only the wear form; anything typed with no L yet starts it at L10.
+	function applyToolField(pane, mode, field, value) {
+		const text = String(value || "").trim().toUpperCase();
+		const codes = hooks.getCodes(hooks.getMachine(), true);
+		const binding = codes.bindings[mode][data.coordinateSetting];
+		if (!binding) return;
+		if (field === "l" && !text) {
+			delete binding.toolOffsetWrite;
+		} else {
+			const next = Object.assign({ l: 10, radius: "R", direction: "Q" }, binding.toolOffsetWrite);
+			if (field === "l") {
+				if (!/^\d+$/.test(text)) throw new Error("The tool offset L is a whole number such as 10, or empty if not known.");
+				next.l = Number(text);
+			} else if (field === "wearL") {
+				if (!text) delete next.wearL;
+				else if (!/^\d+$/.test(text)) throw new Error("The wear L is a whole number such as 11, or empty if none.");
+				else next.wearL = Number(text);
+			} else {
+				if (!/^[A-Z]$/.test(text) || "GMNOPL".includes(text)) throw new Error("Use one letter other than G, M, N, O, P or L.");
+				next[field] = text;
+			}
+			if (next.radius === next.direction) throw new Error("Nose radius and tip direction need different letters.");
+			if (next.wearL === next.l) throw new Error("The wear L must differ from the tool offset L.");
+			for (const l of [next.l, next.wearL]) {
+				if (binding.workOffsetWrite && binding.workOffsetWrite.l === l) throw new Error("L" + l + " already writes work offsets. Use another L.");
+			}
+			binding.toolOffsetWrite = next;
+		}
+		hooks.markDirty();
+		render();
+		noticeFor(pane, binding.toolOffsetWrite ? "G10 tool offset write changed." : "G10 tool offset write turned off.");
 	}
 	function parseOffsetTargets(value) {
 		const targets = {};
@@ -266,6 +317,16 @@ function bindingTableClient(hooks) {
 	for (const pane of panes) {
 		const root = paneEl(pane);
 		root.addEventListener("change", event => {
+			const toolField = event.target && event.target.getAttribute ? event.target.getAttribute("data-tool-field") : null;
+			if (toolField) {
+				try {
+					applyToolField(pane, event.target.getAttribute("data-mode"), toolField, event.target.value);
+				} catch (error) {
+					noticeFor(pane, error.message, true);
+					render();
+				}
+				return;
+			}
 			const field = event.target && event.target.getAttribute ? event.target.getAttribute("data-offset-field") : null;
 			if (field) {
 				try {

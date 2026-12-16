@@ -159,6 +159,39 @@ test("the G10 P map and write rule are edited under the coordinate-setting row",
 	assert.ok(events.dirty >= 2);
 });
 
+test("the G10 tool offset write is edited under the coordinate-setting row and kept when the code changes", () => {
+	const { dom, codeProfiles, change, machine } = setupTable({ id: "nlx", label: "NLX", machineMode: "latheDiameter", gCodeDialectId: "dmgMori" });
+	const rows = () => dom.get("controlsBody").innerHTML;
+	assert.match(rows(), /data-tool-field="l" data-mode="lathe" value="10"[\s\S]*?data-tool-field="wearL" data-mode="lathe" value="11"[\s\S]*?data-tool-field="radius" data-mode="lathe" value="R"[\s\S]*?data-tool-field="direction" data-mode="lathe" value="Q"/);
+	const toolChange = (field, value) => dom.get("controlsPane").listeners.change({
+		target: { value, getAttribute: name => ({ "data-tool-field": field, "data-mode": "lathe" })[name] ?? null }
+	});
+	const write = () => codeProfiles[0].bindings.lathe["coordinate.setting"].toolOffsetWrite;
+	toolChange("wearL", "");
+	assert.equal(machine.gCodeDialectId, "nlx-codes");
+	assert.deepEqual(write(), { l: 10, radius: "R", direction: "Q" }, "emptying Wear L drops only the wear form");
+	toolChange("wearL", "13");
+	assert.equal(write().wearL, 13);
+	toolChange("wearL", "10");
+	assert.match(dom.get("controlsPane").querySelector("[data-binding-notice]").textContent, /wear L must differ/);
+	toolChange("wearL", "");
+	toolChange("l", "11");
+	assert.deepEqual(write(), { l: 11, radius: "R", direction: "Q" });
+	toolChange("direction", "R");
+	assert.match(dom.get("controlsPane").querySelector("[data-binding-notice]").textContent, /different letters/);
+	toolChange("l", "2");
+	assert.match(dom.get("controlsPane").querySelector("[data-binding-notice]").textContent, /already writes work offsets/);
+	assert.deepEqual(write(), { l: 11, radius: "R", direction: "Q" }, "a bad value changes nothing");
+	change("controls", "coordinate.setting", "lathe", "G10 L3 P");
+	assert.deepEqual(write(), { l: 11, radius: "R", direction: "Q" }, "changing the work offset L keeps it");
+	assert.deepEqual(compileMachineCodes("dmgMori", { lathe: codeProfiles[0].bindings.lathe }, "NLX").profile.bindings.lathe["coordinate.setting"].toolOffsetWrite, { l: 11, radius: "R", direction: "Q" });
+	toolChange("l", "");
+	assert.equal(write(), undefined);
+	assert.match(rows(), /data-tool-field="l" data-mode="lathe" value="" placeholder="not known"/);
+	toolChange("radius", "R");
+	assert.deepEqual(write(), { l: 10, radius: "R", direction: "Q" }, "a letter with no L starts at L10");
+});
+
 test("the maximum spindle speed clamp and coordinate system setting can have one code; another function takes it from both", () => {
 	const { dom, codeProfiles, change } = setupTable({ id: "lathe", label: "Lathe", machineMode: "latheDiameter", gCodeDialectId: "fanucIso" });
 	assert.match(dom.get("controlsBody").innerHTML, /Coordinate system setting[\s\S]*?value="G50"/);

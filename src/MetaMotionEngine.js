@@ -1055,7 +1055,10 @@ function applyWorkOffsetWrite(words, match, previousFrame, state, options) {
 	const binding = getPreferredGCodeBinding(G_CODE_OPERATIONS.COORDINATE_SETTING, options);
 	const write = binding.workOffsetWrite;
 	const lWord = lastWord(words, "L");
-	if (!write || !lWord) return;
+	if (!lWord) return;
+	const toolWrite = binding.toolOffsetWrite;
+	if (toolWrite && (lWord.value === toolWrite.l || lWord.value === toolWrite.wearL)) return describeToolOffsetWrite(words, match, lWord, toolWrite);
+	if (!write) return;
 
 	const pWord = lastWord(words, "P");
 	const instruction = `${match.word.letter}${match.code} L${lWord.raw}${pWord ? ` P${pWord.raw}` : ""}`;
@@ -1093,6 +1096,29 @@ function applyWorkOffsetWrite(words, match, previousFrame, state, options) {
 	setWorkOffset(frame, nextOffset, previousFrame, state, options);
 	for (const axis of writtenAxes) noteSetOffset(frame, axis, true, state);
 	return { instruction: `${instruction} writes ${frame}`, warnings: [] };
+}
+
+// A G10 tool-offset write, such as G10 L10 P5 R0.8 Q3, or its wear form. KAIJU
+// reports the offset number, its X/Y/Z values (U/W add to X/Z), nose radius and
+// tip direction; it never offsets the path with them.
+function describeToolOffsetWrite(words, match, lWord, write) {
+	const pWord = lastWord(words, "P");
+	const instruction = `${match.word.letter}${match.code} L${lWord.raw}${pWord ? ` P${pWord.raw}` : ""}`;
+	const kind = lWord.value === write.wearL ? "tool wear offset" : "tool offset";
+	if (!pWord || !Number.isSafeInteger(pWord.value) || pWord.value < 0) {
+		return { instruction, warnings: [`${kind[0].toUpperCase()}${kind.slice(1)} write was not read. P must give the offset number.`] };
+	}
+	const parts = [];
+	const warnings = [];
+	const axes = [["X", "X"], ["Y", "Y"], ["Z", "Z"], ["U", "U", " (adds to X)"], ["W", "W", " (adds to Z)"]]
+		.filter(([letter]) => letter !== write.radius && letter !== write.direction);
+	for (const [letter, name, suffix = ""] of [...axes, [write.radius, "nose radius"], [write.direction, "tip direction"]]) {
+		const word = lastWord(words, letter);
+		if (!word) continue;
+		if (Number.isFinite(word.value)) parts.push(`${name} ${word.value}${suffix}`);
+		else warnings.push(`The ${name.length === 1 ? "value" : name} (${letter}${word.raw}) is unresolved.`);
+	}
+	return { instruction: `${instruction} writes ${kind} ${pWord.value}${parts.length ? `: ${parts.join(", ")}` : ""}`, warnings };
 }
 
 // Rewrites axes of one work offset. The tool stays where it is.

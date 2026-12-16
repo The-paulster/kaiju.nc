@@ -332,7 +332,7 @@ const BUILT_IN_G_CODE_DIALECT_PROFILES = Object.freeze({
 				[G_CODE_OPERATIONS.CYCLE_RETURN_R]: binding(99)
 			},
 			lathe: {
-				[G_CODE_OPERATIONS.COORDINATE_SETTING]: binding(10, { workOffsetWrite: { l: 2, rule: "latheAddresses" } }),
+				[G_CODE_OPERATIONS.COORDINATE_SETTING]: binding(10, { workOffsetWrite: { l: 2, rule: "latheAddresses" }, toolOffsetWrite: { l: 10, wearL: 11, radius: "R", direction: "Q" } }),
 				[G_CODE_OPERATIONS.LIVE_TOOL_CLOCKWISE]: binding(13, { letter: "M" }),
 				[G_CODE_OPERATIONS.LIVE_TOOL_COUNTERCLOCKWISE]: binding(14, { letter: "M" }),
 				[G_CODE_OPERATIONS.FEED_PER_MINUTE]: binding(98),
@@ -367,8 +367,25 @@ function binding(code, options = {}) {
 		code: numericCode,
 		requiredWords: Object.freeze(requiredWords),
 		argumentWord,
-		...(options.workOffsetWrite === undefined ? {} : { workOffsetWrite: normalizeWorkOffsetWrite(options.workOffsetWrite) })
+		...(options.workOffsetWrite === undefined ? {} : { workOffsetWrite: normalizeWorkOffsetWrite(options.workOffsetWrite) }),
+		...(options.toolOffsetWrite === undefined ? {} : { toolOffsetWrite: normalizeToolOffsetWrite(options.toolOffsetWrite, options.workOffsetWrite) })
 	});
+}
+
+// G10 tool offset data, such as G10 L10 P5 R0.8 Q3: the L value, an optional L
+// for wear offsets in the same layout, and the letters that carry the nose radius
+// and the tip direction. Read and reported, never applied.
+function normalizeToolOffsetWrite(write, workOffsetWrite) {
+	const letterOk = letter => typeof letter === "string" && /^[A-Z]$/i.test(letter) && !"GMNOPL".includes(letter.toUpperCase());
+	if (!write || !Number.isSafeInteger(write.l) || write.l < 0 || !letterOk(write.radius) || !letterOk(write.direction)
+		|| write.radius.toUpperCase() === write.direction.toUpperCase()) {
+		throw new Error("Tool-offset writes need a nonnegative integer L value and two different letters for radius and direction (not G, M, N, O, P or L).");
+	}
+	if (write.wearL !== undefined && (!Number.isSafeInteger(write.wearL) || write.wearL < 0 || write.wearL === write.l)) {
+		throw new Error("A tool-offset wear L is a nonnegative integer different from the tool-offset L.");
+	}
+	if (workOffsetWrite && [write.l, write.wearL].includes(workOffsetWrite.l)) throw new Error("Tool-offset and work-offset writes need different L values.");
+	return Object.freeze({ l: write.l, ...(write.wearL === undefined ? {} : { wearL: write.wearL }), radius: write.radius.toUpperCase(), direction: write.direction.toUpperCase() });
 }
 
 function normalizeWorkOffsetWrite(write) {
@@ -403,8 +420,8 @@ function makeBindingTable(...sources) {
 			if ((candidate.letter || "G") !== (G_CODE_OPERATION_DEFINITIONS[operation].wordLetter || "G")) {
 				throw new Error(`${operation} requires a ${(G_CODE_OPERATION_DEFINITIONS[operation].wordLetter || "G")} word.`);
 			}
-			if (candidate.workOffsetWrite && (operation !== G_CODE_OPERATIONS.COORDINATE_SETTING || candidate.requiredWords.length)) {
-				throw new Error("Work-offset writes belong on the coordinate-setting binding without companion-word requirements.");
+			if ((candidate.workOffsetWrite || candidate.toolOffsetWrite) && (operation !== G_CODE_OPERATIONS.COORDINATE_SETTING || candidate.requiredWords.length)) {
+				throw new Error("Work- and tool-offset writes belong on the coordinate-setting binding without companion-word requirements.");
 			}
 
 			const triggerKey = getBindingTriggerKey(candidate);
