@@ -259,6 +259,7 @@ On the machine page's **Machine** tab:
 | --- | --- |
 | **Subprogram numbers** | `M98 P31000` runs `O31000`, or on older FANUC controls `O1000` three times. It only matters for a `P` of five digits or more. With an `L`, `L` is the count. |
 | **Empty macros** | Whether an empty macro is [the same as 0](conditionals.md#macro-math-kaiju-evaluates). Normally it isn't. |
+| **Signed angles** | Whether `ASIN` and `ATAN[a]/[b]` give [negative angles](conditionals.md#macro-math-kaiju-evaluates) (FANUC NAT). Off by default. |
 | **M97** | `M97 P21` calls `N21` in the same program. On in the Haas presets, off elsewhere. |
 | **Subprogram folder** | Where to look for a program that isn't in the [file or its folder](#where-kaiju-looks). |
 

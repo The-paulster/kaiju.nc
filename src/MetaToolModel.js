@@ -4,6 +4,7 @@ const { maskProtectedRanges } = require("./MetaTextRanges");
 const {
 	buildMacroAliasMap,
 	evaluateNumericExpression,
+	applyMachineMacroRules,
 	readNumericValueToken,
 	findMacroAssignments,
 	setMacroValue
@@ -35,7 +36,7 @@ const TOOL_COLORS = [
 function getToolRanges(document, options) {
 	const toolCalls = [];
 	const toolColorIndexes = new Map();
-	const macroValues = new Map();
+	const macroValues = applyMachineMacroRules(new Map(), { signedAngles: options && options.signedAngles });
 	const macroAliases = buildMacroAliasMap(document);
 
 	for (let lineNumber = 0; lineNumber < document.lineCount; lineNumber++) {

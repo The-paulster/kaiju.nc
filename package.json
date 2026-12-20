@@ -2,7 +2,7 @@
   "name": "kaiju-nc",
   "displayName": "KAIJU.NC",
   "description": "VSCode extension for working with .nc files. Provides syntax highlighting, warnings, automatic formatting, and basic diagnostic tools.",
-  "version": "0.9.6",
+  "version": "0.9.7",
   "scripts": {
     "test": "node --test test/*.test.js",
     "test:examples": "node --test test/examples.test.js",
@@ -1200,6 +1200,11 @@
                   "default": "empty",
                   "description": "Empty macros (#100=#0, or an argument left out of a G65 call). \"empty\", the usual rule: EQ and NE tell them from 0 and X#100 is ignored. \"zero\": they count as 0."
                 },
+                "signedAngles": {
+                  "type": "boolean",
+                  "default": false,
+                  "description": "FANUC parameter 6004 bit 0 (NAT). Off, the FANUC default: ASIN gives 270 to 90 (ASIN[-0.5] is 330) and ATAN[a]/[b] 0 to 360. On: -90 to 90 and -180 to 180."
+                },
                 "subprogramNumbers": {
                   "type": "string",
                   "enum": [
@@ -2081,6 +2086,7 @@
           "id": "kaijuNC.macroHistory",
           "name": "Macro Hunter",
           "type": "webview",
+          "when": "kaijuNC.macroHistory.available",
           "icon": "$(symbol-variable)"
         }
       ],
@@ -2089,6 +2095,7 @@
           "id": "kaijuNC.coil",
           "name": "KAIJU Coil",
           "type": "webview",
+          "when": "kaijuNC.coil.available",
           "icon": "media/coil.svg"
         }
       ]

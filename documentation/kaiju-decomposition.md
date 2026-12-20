@@ -28,7 +28,8 @@ A skip move's touch is written back as a comment with its value, `(TOUCH [@-3.2]
 ## Connections
 
 - Uses `MetaMacroEngine` for shared macro aliases, numeric literals, and
-  expression evaluation.
+  expression evaluation. Values rebuilt from Trace's per-line snapshots get the
+  machine's angle rule from the trace result's `signedAngles`.
 - Uses its shared address-value tokens for indirect words such as `X#[#100]`
   and formats indirect assignments from Trace's resolved assignment metadata.
   Comparison notes include both address inputs and dereferenced variables.

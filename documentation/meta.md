@@ -168,7 +168,8 @@ be drawn, such as centre offsets whose start and end radii differ.
 
 `MetaMacroEngine.explainNumericExpression` is the single macro-arithmetic
 evaluator: a small FANUC Custom Macro B parser (no JavaScript evaluation) with
-FANUC precedence, degree trigonometry, two-argument `ATAN`, FANUC negative-value
+FANUC precedence, degree trigonometry, FANUC angle ranges (below), two-argument
+`ATAN` (`ATAN[0]/[0]` is a domain error, as the control alarms), FANUC negative-value
 rules for `FIX`/`FUP`/`ROUND`, and `LN`/`EXP`/`POW`. It returns `{ value }` or
 `{ value: NaN, error }`; `describeNumericExpressionError` turns the error into
 user text. `evaluateNumericExpression` keeps its NaN-on-failure contract for
@@ -194,6 +195,17 @@ variable isn't reading it. A new motion pass must call `applyOffsetMacros` too.
 `emptyMacros` (`empty`, the default, or `zero`) is applied to the values each pass
 starts with (`applyEmptyMacroRule`): under `zero`, `#0` has the value 0 and no macro
 is ever `null`, so no consumer needs to know the rule.
+The machine's `signedAngles` (FANUC NAT, default off) is applied the same way:
+`applyMachineMacroRules(macroValues, motionOptions)` applies both rules, and with
+`signedAngles` on it sets `SIGNED_ANGLES_KEY`, a key no program can read or write.
+Off, `ASIN` gives 270..90 (a negative angle plus 360) and two-argument `ATAN` 0..360;
+on, -90..90 and -180..180. `ACOS` (0..180) and one-argument `ATAN` (-90..90, which
+FANUC doesn't document) don't change. A pass's starting values get the rule, and so
+do values rebuilt from a snapshot (`entry.macroValues`, `condition.macroValues`),
+which hold only the macros a line reads: Decomposition uses the trace result's
+`signedAngles`, the motion read-ahead and `getToolRanges` use their motion options,
+and Sense's definition table uses `getSignedAngles(document)`. Code that lists a
+pass's macros leaves the key out, as it does `#0`.
 
 `MetaMacroEngine.memoizeByText` is the bounded cache for work that depends only
 on source text (expression tokens, direct macro reads, assignments, and Trace's

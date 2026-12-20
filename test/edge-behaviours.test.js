@@ -28,7 +28,7 @@ test("ACOS, ASIN and SQRT outside their domain are errors, not values", () => {
 		assert.equal(evaluate(expression).error && evaluate(expression).error.code, "domain", expression);
 	}
 	assert.equal(evaluate("ACOS[1]").value, 0, "the edge of the domain is fine");
-	assert.equal(evaluate("ASIN[-1]").value, -90);
+	assert.equal(evaluate("ASIN[-1]").value, 270, "FANUC's default range is 270 to 90");
 });
 
 test("unbalanced brackets are syntax errors", () => {

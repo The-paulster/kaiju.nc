@@ -8,6 +8,8 @@ const { getSelectedOccurrence, onDidChangeSelectedOccurrence, selectOccurrence }
 const { makeWebviewNonce } = require("../MetaWebviewSecurity");
 
 const VIEW_ID = "kaijuNC.macroHistory";
+// The Explorer section shows only while a G-code editor is visible.
+const AVAILABLE_CONTEXT = "kaijuNC.macroHistory.available";
 const COMMAND_ID = "kaijuNC.macroHistory";
 const CHECKPOINT_INTERVAL = 200;
 const refreshDelayMs = 75;
@@ -21,6 +23,8 @@ function registerKaijuSenseMacroHistory(context) {
 			provider.refresh();
 		}),
 		vscode.window.onDidChangeActiveTextEditor(() => provider.refresh()),
+		vscode.window.onDidChangeVisibleTextEditors(updateAvailability),
+		vscode.workspace.onDidOpenTextDocument(updateAvailability),
 		vscode.window.onDidChangeTextEditorSelection(event => {
 			if (event.textEditor === vscode.window.activeTextEditor) provider.refresh();
 		}),
@@ -30,6 +34,12 @@ function registerKaijuSenseMacroHistory(context) {
 		vscode.workspace.onDidCloseTextDocument(document => provider.clearPinnedDocument(document)),
 		onDidChangeSelectedOccurrence((document, lineNumber) => provider.showOccurrence(document, lineNumber))
 	);
+	updateAvailability();
+}
+
+function updateAvailability() {
+	const available = (vscode.window.visibleTextEditors || []).some(editor => editor.document.languageId === "gcode");
+	vscode.commands.executeCommand("setContext", AVAILABLE_CONTEXT, available);
 }
 
 class MacroHistoryViewProvider {

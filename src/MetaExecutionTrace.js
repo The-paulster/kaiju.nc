@@ -42,7 +42,8 @@ const {
 	resolveMacroAlias,
 	setMacroValue,
 	isVacantMacro,
-	applyEmptyMacroRule,
+	applyMachineMacroRules,
+	SIGNED_ANGLES_KEY,
 	getEmptyMacroValue,
 	namesSystemMacro,
 	isLocalMacro,
@@ -416,7 +417,7 @@ function startExecutionTrace(document, options = {}) {
 		historyPlans: new Map(),
 		stateKeyNames: [],
 		macroAliases,
-		macroValues: applyEmptyMacroRule(new Map(inputs.macroDefaults), getEmptyMacros(document)),
+		macroValues: applyMachineMacroRules(new Map(inputs.macroDefaults), getMotionOptions(document)),
 		initialOverrides: new Set(),
 		firstExecutableLine: findFirstExecutableGMLine(document, maskedLines),
 		conditionalStructures: buildConditionalStructures(document, maskedLines),
@@ -447,8 +448,8 @@ function startExecutionTrace(document, options = {}) {
 		}
 	}
 	if (readsSystemMacros(context)) context.systemReader = createSystemMacroReader(context.motionOptions);
-	const path = options.recordPath === true ? makeExecutionPath(applyEmptyMacroRule(new Map(inputs.macroDefaults), getEmptyMacros(document)), document.lineCount) : undefined;
-	const initialMacroValues = traceOptions.includePlaybackData ? Object.fromEntries([...context.macroValues].filter(([macro]) => macro !== "#0")) : undefined;
+	const path = options.recordPath === true ? makeExecutionPath(applyMachineMacroRules(new Map(inputs.macroDefaults), context.motionOptions), document.lineCount) : undefined;
+	const initialMacroValues = traceOptions.includePlaybackData ? Object.fromEntries([...context.macroValues].filter(([macro]) => macro !== "#0" && macro !== SIGNED_ANGLES_KEY)) : undefined;
 	let lineNumber = 0;
 	let steps = 0;
 	let stopReason = "complete";
@@ -621,6 +622,8 @@ function startExecutionTrace(document, options = {}) {
 			...(path ? { executionPath: path } : {}),
 			version: document.version,
 			blockDelete,
+			// The machine's signed-angle rule, for consumers that rebuild values from entries.
+			signedAngles: context.motionOptions.signedAngles === true,
 			steps,
 			stopReason,
 			stopLine: Math.min(getMainLine(lineNumber, context), document.lineCount - 1),

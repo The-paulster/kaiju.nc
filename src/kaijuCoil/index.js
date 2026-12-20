@@ -12,6 +12,8 @@ const { createSession } = require("./session");
 const { renderCoilHtml } = require("./page");
 
 const VIEW_ID = "kaijuNC.coil";
+// The view (and its activity-bar icon) shows only while a G-code editor is visible.
+const AVAILABLE_CONTEXT = "kaijuNC.coil.available";
 const COMMAND_ID = "kaijuNC.coil";
 const REFRESH_DELAY_MS = 75;
 // A long loop is walked in slices, so the editor keeps answering.
@@ -27,6 +29,8 @@ function registerKaijuCoil(context) {
 			provider.refresh();
 		}),
 		vscode.window.onDidChangeActiveTextEditor(() => provider.refresh()),
+		vscode.window.onDidChangeVisibleTextEditors(updateAvailability),
+		vscode.workspace.onDidOpenTextDocument(updateAvailability),
 		vscode.window.onDidChangeTextEditorSelection(event => {
 			if (event.textEditor === vscode.window.activeTextEditor) provider.refresh();
 		}),
@@ -36,6 +40,12 @@ function registerKaijuCoil(context) {
 		onDidChangeExecutionTrace(() => provider.refresh()),
 		onDidChangeSelectedOccurrence(() => provider.refresh())
 	);
+	updateAvailability();
+}
+
+function updateAvailability() {
+	const available = (vscode.window.visibleTextEditors || []).some(editor => editor.document.languageId === "gcode");
+	vscode.commands.executeCommand("setContext", AVAILABLE_CONTEXT, available);
 }
 
 class CoilViewProvider {

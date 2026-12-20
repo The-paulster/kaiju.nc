@@ -9,6 +9,7 @@ const {
 	buildAliasEntries,
 	buildMacroAliasMap,
 	evaluateNumericExpression,
+	applyMachineMacroRules,
 	normalizeMacro,
 	resolveMacroAlias,
 	setMacroValue
@@ -19,7 +20,7 @@ const {
 } = require("../MetaExecutionTrace");
 const { advancePathWalk, getMacroValueAtLine } = require("../MetaMotionEngine");
 const { createHoverCard, escapeHtml, getHoverStyle } = require("./hoverCard");
-const { areHoverValuesColored, getSenseOptions } = require("./options");
+const { areHoverValuesColored, getSenseOptions, getSignedAngles } = require("./options");
 const { getOccurrencePlace, getSenseExecution, readAfterWalk } = require("./occurrence");
 
 const WALK_SLICE_MS = 12;
@@ -240,7 +241,7 @@ function getMacroAtPosition(document, position) {
 
 function buildMacroDefinitionTable(document, macroAliases) {
 	const definitions = new Map();
-	const macroValues = new Map();
+	const macroValues = applyMachineMacroRules(new Map(), { signedAngles: getSignedAngles(document) });
 
 	for (const entry of buildAliasEntries(document)) {
 		const normalizedMacro = normalizeMacro(entry.macro);

@@ -111,7 +111,9 @@ Sticky Scroll shows the tool, then the N code.
 Sense presents context at the cursor. It does not own shared motion or macro
 interpretation, tool-range calculation, Alias editing, or static diagnostics.
 Its **Macro Hunter** Explorer-side view is opened from the editor-title macro
-button or the KAIJU Macro Hunter command. When unpinned, it follows the
+button or the KAIJU Macro Hunter command. The section is listed only while a
+G-code editor is visible (context key `kaijuNC.macroHistory.available`, kept
+by `macroHistory.js`). When unpinned, it follows the
 active editor caret; Pin freezes the selected source line until Unpin is used.
 For a repeatedly executed source line, a compact occurrence selector chooses
 the complete resolved macro state after each occurrence; selecting a macro

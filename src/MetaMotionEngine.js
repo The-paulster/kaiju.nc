@@ -29,7 +29,8 @@ const {
 	getExpressionMacroReferences,
 	setMacroValue,
 	isVacantMacro,
-	applyEmptyMacroRule,
+	applyMachineMacroRules,
+	SIGNED_ANGLES_KEY,
 	evaluateAssignedValue,
 	isLocalMacro,
 	getLocalMacros,
@@ -210,7 +211,7 @@ function getWalkBefore(document, targetLineNumber, options, kind, execution) {
 // walk (whose snapshots survive edits) gives the same state. Not when macros
 // start with values, which the source walk doesn't know.
 function usesSourceWalk({ path, step }) {
-	return step <= path.straightSteps && !path.systemMacros.size && [...path.initialMacroValues.keys()].every(macro => macro === "#0");
+	return step <= path.straightSteps && !path.systemMacros.size && [...path.initialMacroValues.keys()].every(macro => macro === "#0" || macro === SIGNED_ANGLES_KEY);
 }
 
 // A path never changes, so its walk snapshots live as long as it does.
@@ -304,7 +305,7 @@ function makeLineWalk(options, kind) {
 		options: walkOptions,
 		state: makeInitialState(walkOptions),
 		statusState: kind === "status" ? makeInitialStatusModalState(walkOptions) : undefined,
-		macroValues: applyEmptyMacroRule(new Map(), options.emptyMacros)
+		macroValues: applyMachineMacroRules(new Map(), options)
 	};
 }
 
@@ -1319,7 +1320,7 @@ function analyzeArcAtLine(document, targetLineNumber, options = {}) {
 	if (getMotionProfileError(options)) return undefined;
 	options = { ...options };
 	const state = makeInitialState(options);
-	const macroValues = applyEmptyMacroRule(new Map(), options.emptyMacros);
+	const macroValues = applyMachineMacroRules(new Map(), options);
 	const macroAliases = buildMacroAliasMap(document);
 
 	for (let lineNumber = 0; lineNumber <= targetLineNumber; lineNumber++) {
@@ -1376,7 +1377,7 @@ function createMotionCheck(document, options = {}, checks = { arcs: true, feed: 
 		? createToolChangeZCheck(state, options) : undefined;
 	const safety = checks.safety ? createMotionSafetyCheck(state, options) : undefined;
 	const macroAliases = buildMacroAliasMap(document);
-	const macroValues = applyEmptyMacroRule(new Map(buildInitialMacroDefaults(document, macroAliases)), options.emptyMacros);
+	const macroValues = applyMachineMacroRules(new Map(buildInitialMacroDefaults(document, macroAliases)), options);
 	// Per open macro call: the caller's local macros and the call's arguments.
 	const localStack = [];
 	// Per modal call (G66): the local macros its program starts with next.
@@ -3606,7 +3607,7 @@ function analyzeChronobladeRange(document, range, options) {
 		summary: { ...summarizeChronobladeRows([]), totalTimeSeconds: NaN } };
 	options = { ...options };
 	const state = makeInitialState(options);
-	const macroValues = applyEmptyMacroRule(new Map(), options.emptyMacros);
+	const macroValues = applyMachineMacroRules(new Map(), options);
 	const macroAliases = buildMacroAliasMap(document);
 	const toolRanges = getToolRanges(document, options);
 	const rows = [];
@@ -3855,7 +3856,7 @@ function makeBlockWordReader(document, executionEntries, macroAliases, options) 
 		return index => {
 			const entry = executionEntries ? executionEntries[index] : undefined;
 			const codeLine = maskCodeLine(entry ? entry.effectiveCodeLine ?? entry.sourceLine : document.lineAt(index).text, options);
-			if (entry) return readMotionWords(codeLine, new Map(Object.entries(entry.macroValues || {})), macroAliases, options);
+			if (entry) return readMotionWords(codeLine, applyMachineMacroRules(new Map(Object.entries(entry.macroValues || {})), { signedAngles: options.signedAngles }), macroAliases, options);
 			trackMacroAssignments(codeLine, ahead, macroAliases);
 			return readMotionWords(codeLine, ahead, macroAliases, options);
 		};
@@ -3879,7 +3880,7 @@ function analyzeVisionRange(document, range, options) {
 	// Projection state is local to this inspection pass; never alter caller options.
 	options = { ...options };
 	const state = makeInitialState(options);
-	const macroValues = applyEmptyMacroRule(new Map(), options.emptyMacros);
+	const macroValues = applyMachineMacroRules(new Map(), options);
 	const macroAliases = buildMacroAliasMap(document);
 	const toolRanges = getToolRanges(document, options);
 	const rows = [];

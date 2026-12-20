@@ -85,8 +85,14 @@ function clampNumber(value, min, max) {
 	return Math.max(min, Math.min(max, number));
 }
 
+// The current machine's signed-angle rule, for macro values Sense works out itself.
+function getSignedAngles(document) {
+	return getMachineModeForDocument(document).motionOptions.signedAngles === true;
+}
+
 module.exports = {
 	areHoverValuesColored,
+	getSignedAngles,
 	areStickySectionsEnabled,
 	getSenseOptions,
 	getCodeName,

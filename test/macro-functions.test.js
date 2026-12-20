@@ -4,7 +4,8 @@ require("./helpers");
 const {
 	evaluateNumericExpression,
 	explainNumericExpression,
-	describeNumericExpressionError
+	describeNumericExpressionError,
+	applyMachineMacroRules
 } = require("../src/MetaMacroEngine");
 
 // Reference values follow FANUC Custom Macro B behaviour as documented in the
@@ -36,6 +37,31 @@ test("ATAN with two arguments returns the quadrant-correct angle from 0 to 360",
 	// Only a bracketed divisor is the two-argument form; a plain divisor divides.
 	close(evaluateNumericExpression("ATAN[#5]/#6", macros), -45, "ATAN[#5]/#6");
 	close(evaluateNumericExpression("ATAN[1]/[1]+1", macros), 46, "two-argument ATAN inside a sum");
+});
+
+test("ASIN and two-argument ATAN follow the machine's NAT setting; ACOS and one-argument ATAN don't change", () => {
+	// [expression, NAT off (FANUC default), NAT on]
+	const cases = [
+		["ASIN[-0.5]", 330, -30], ["ASIN[-1]", 270, -90], ["ASIN[0.5]", 30, 30], ["ASIN[1]", 90, 90], ["ASIN[0]", 0, 0],
+		["ATAN[-1]/[-1]", 225, -135], ["ATAN[-1,1]", 315, -45], ["ATAN[1]/[-1]", 135, 135], ["ATAN[0]/[-1]", 180, 180],
+		["ACOS[-0.5]", 120, 120], ["ACOS[0.5]", 60, 60], ["ATAN[-1]", -45, -45]
+	];
+	const signed = applyMachineMacroRules(new Map(macros), { signedAngles: true });
+	for (const [expression, natOff, natOn] of cases) {
+		close(evaluateNumericExpression(expression, macros), natOff, `${expression}, NAT off`);
+		close(evaluateNumericExpression(expression, signed), natOn, `${expression}, NAT on`);
+	}
+});
+
+test("ATAN[0]/[0] is an alarm, not 0", () => {
+	for (const values of [macros, applyMachineMacroRules(new Map(macros), { signedAngles: true })]) {
+		for (const expression of ["ATAN[0]/[0]", "ATAN[0,0]", "ATAN[#4]/[#4]"]) {
+			const result = explainNumericExpression(expression, values);
+			assert.ok(Number.isNaN(result.value), expression);
+			assert.equal(result.error?.code, "domain", expression);
+			assert.match(describeNumericExpressionError(result.error), /ATAN\[0\]\/\[0\] has no angle/);
+		}
+	}
 });
 
 test("trigonometry is in degrees and the other functions match their definitions", () => {

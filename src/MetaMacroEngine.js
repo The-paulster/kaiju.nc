@@ -11,16 +11,21 @@ const MACRO_REGEX = /#(?:\d+|[A-Za-z_][A-Za-z0-9_]*)/g;
 
 // FANUC Custom Macro B functions. Angles are degrees. FIX/FUP/ROUND follow the
 // FANUC rule for negative values: FIX[-1.2] = -1, FUP[-1.2] = -2,
-// ROUND[-1.5] = -2 (absolute value rounded, sign kept).
+// ROUND[-1.5] = -2 (absolute value rounded, sign kept). `signed` is the
+// machine's signed-angle rule (FANUC NAT, parameter 6004 bit 0): off, ASIN gives
+// 270..360 for a negative value and two-argument ATAN 0..360; on, -90..90 and
+// -180..180. ACOS is 0..180 either way.
 const MACRO_FUNCTIONS = new Map([
 	["SIN", { arity: [1], apply: ([value]) => Math.sin(toRadians(value)) }],
 	["COS", { arity: [1], apply: ([value]) => Math.cos(toRadians(value)) }],
 	["TAN", { arity: [1], apply: ([value]) => Math.tan(toRadians(value)) }],
-	["ASIN", { arity: [1], apply: ([value]) => Math.abs(value) <= 1 + 1e-12 ? toDegrees(Math.asin(clampUnit(value))) : domainError("ASIN", value) }],
+	["ASIN", { arity: [1], apply: ([value], signed) => Math.abs(value) <= 1 + 1e-12 ? unsignAngle(toDegrees(Math.asin(clampUnit(value))), signed) : domainError("ASIN", value) }],
 	["ACOS", { arity: [1], apply: ([value]) => Math.abs(value) <= 1 + 1e-12 ? toDegrees(Math.acos(clampUnit(value))) : domainError("ACOS", value) }],
-	// One argument: -90..90. Two arguments (ATAN[a]/[b] or ATAN[a,b]): the
-	// quadrant-aware angle of the point (b, a), 0..360 like FANUC's default.
-	["ATAN", { arity: [1, 2], apply: values => values.length === 2 ? atan2Degrees(values[0], values[1]) : toDegrees(Math.atan(values[0])) }],
+	// Two arguments (ATAN[a]/[b] or ATAN[a,b]): the quadrant-aware angle of the
+	// point (b, a); the point (0, 0) has none, and the control alarms. One
+	// argument: -90..90. FANUC documents only the two-argument form.
+	["ATAN", { arity: [1, 2], apply: (values, signed) => values.length === 1 ? toDegrees(Math.atan(values[0]))
+		: values[0] === 0 && values[1] === 0 ? domainError("ATAN", undefined) : unsignAngle(toDegrees(Math.atan2(values[0], values[1])), signed) }],
 	["SQRT", { arity: [1], apply: ([value]) => value >= 0 ? Math.sqrt(value) : domainError("SQRT", value) }],
 	["ABS", { arity: [1], apply: ([value]) => Math.abs(value) }],
 	["ROUND", { arity: [1], apply: ([value]) => Math.sign(value) * Math.round(Math.abs(value)) }],
@@ -35,6 +40,9 @@ const MACRO_FUNCTIONS = new Map([
 ]);
 // Real FANUC functions KAIJU does not evaluate yet: reported, never guessed.
 const UNSUPPORTED_MACRO_FUNCTIONS = new Set(["BIN", "BCD", "ADP"]);
+// Where a pass's macro values hold the machine's signed-angle rule. It can't be
+// written as a macro, so no program reads or sets it.
+const SIGNED_ANGLES_KEY = "@signedAngles";
 const MULTIPLICATIVE_OPERATORS = new Set(["*", "/", "AND", "MOD"]);
 const ADDITIVE_OPERATORS = new Set(["+", "-", "OR", "XOR"]);
 const CLOSING_BRACKETS = Object.freeze({ "[": "]", "(": ")" });
@@ -477,7 +485,7 @@ function explainNumericExpression(expression, macroValues, macroAliases = new Ma
 	const tokens = (template && fillExpressionTemplate(template, macroValues, macroAliases))
 		|| tokenizeExpression(replaceMacroReads(source, macroValues, macroAliases, onMacroRead, depth));
 	if (!tokens || !tokens.length) return { value: NaN, error: { code: "syntax" } };
-	const parser = { tokens, index: 0, error: undefined, readVacant: false };
+	const parser = { tokens, index: 0, error: undefined, readVacant: false, signedAngles: !!macroValues && macroValues.get(SIGNED_ANGLES_KEY) === true };
 	const value = parseAdditive(parser);
 	if (!parser.error && parser.index !== tokens.length) parser.error = { code: "syntax" };
 	if (parser.error) return { value: NaN, error: parser.error };
@@ -489,7 +497,7 @@ function describeNumericExpressionError(error) {
 	if (!error) return "";
 	switch (error.code) {
 		case "divideByZero": return "it divides by zero (the control would alarm)";
-		case "domain": return `${error.name} is undefined for ${formatErrorArgument(error.argument)}`;
+		case "domain": return error.name === "ATAN" ? "ATAN[0]/[0] has no angle (the control would alarm)" : `${error.name} is undefined for ${formatErrorArgument(error.argument)}`;
 		case "unsupportedFunction": return `KAIJU doesn't evaluate ${error.name} yet`;
 		case "unknownName": return `"${error.name}" isn't a macro function or operator`;
 		case "nonInteger": return "AND, OR and XOR need whole numbers";
@@ -602,7 +610,7 @@ function parsePrimary(parser) {
 		if (!definition) return failParse(parser, { code: "unsupportedFunction", name: token.value });
 		if (!definition.arity.includes(args.length)) return failParse(parser, { code: "syntax" });
 		if (args.some(value => !Number.isFinite(value))) return NaN;
-		const result = definition.apply(args);
+		const result = definition.apply(args, parser.signedAngles);
 		if (result && typeof result === "object" && result.domainError) {
 			return failParse(parser, { code: "domain", name: result.name, argument: result.argument });
 		}
@@ -657,9 +665,9 @@ function clampUnit(value) {
 	return Math.max(-1, Math.min(1, value));
 }
 
-function atan2Degrees(y, x) {
-	const degrees = toDegrees(Math.atan2(y, x));
-	return degrees < 0 ? degrees + 360 : degrees;
+// FANUC's default ranges have no negative angles: -30 is 330.
+function unsignAngle(degrees, signed) {
+	return signed || degrees >= 0 ? degrees : degrees + 360;
 }
 
 function toRadians(degrees) {
@@ -727,6 +735,15 @@ function isVacantMacro(text, macroValues, macroAliases = new Map()) {
 // is ever empty. Call this on the values a pass starts with.
 function applyEmptyMacroRule(macroValues, emptyMacros) {
 	if (emptyMacros === "zero") macroValues.set("#0", 0);
+	return macroValues;
+}
+
+// The machine's macro rules: empty macros (above) and signed angles. Call this,
+// with the machine's motion options, on the values a pass starts with, and on
+// values rebuilt from a snapshot.
+function applyMachineMacroRules(macroValues, options = {}) {
+	applyEmptyMacroRule(macroValues, options && options.emptyMacros);
+	if (options && options.signedAngles === true) macroValues.set(SIGNED_ANGLES_KEY, true);
 	return macroValues;
 }
 
@@ -860,6 +877,8 @@ module.exports = {
 	formatMacroRanges,
 	isMacroInRanges,
 	applyEmptyMacroRule,
+	applyMachineMacroRules,
+	SIGNED_ANGLES_KEY,
 	getEmptyMacroValue,
 	evaluateAssignedValue,
 	isSystemMacro,

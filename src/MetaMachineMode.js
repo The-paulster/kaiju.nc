@@ -82,6 +82,9 @@ const GENERIC_MACHINE_PROFILE = Object.freeze({
 	// What ";" means mid-line: the end of a block (FANUC, Haas) or the start
 	// of a comment (LinuxCNC, Mach).
 	semicolonMode: "endOfBlock", emptyMacros: "empty",
+	// FANUC NAT (parameter 6004 bit 0): ASIN gives -90..90 and two-argument ATAN
+	// -180..180, not the default 270..90 and 0..360.
+	signedAngles: false,
 	// The unit of the rapid rates: the program's own units per minute (as
 	// before), or fixed mm/min or in/min converted for G20/G21 programs.
 	rapidRateUnits: "program",
@@ -123,6 +126,7 @@ function normalizeMachineProfiles(value, { validateGCodeProfiles = true } = {}) 
 		if (raw.requiresSemicolons !== undefined && typeof raw.requiresSemicolons !== "boolean") throw new Error("Requires semicolons must be enabled or disabled.");
 		if (raw.requiresPercentDelimiters !== undefined && typeof raw.requiresPercentDelimiters !== "boolean") throw new Error("Requires % delimiters must be enabled or disabled.");
 		if (raw.m97LocalCall !== undefined && typeof raw.m97LocalCall !== "boolean") throw new Error("M97 calls must be enabled or disabled.");
+		if (raw.signedAngles !== undefined && typeof raw.signedAngles !== "boolean") throw new Error("Signed angles must be enabled or disabled.");
 		const customTimes = {};
 		if (raw.customTimes !== undefined && (!raw.customTimes || typeof raw.customTimes !== "object" || Array.isArray(raw.customTimes))) throw new Error("Custom timings must map M codes to seconds.");
 		for (const [code, seconds] of Object.entries(raw.customTimes || {})) {
@@ -135,7 +139,7 @@ function normalizeMachineProfiles(value, { validateGCodeProfiles = true } = {}) 
 		const profile = { id, label, description: String(raw.description || "").slice(0, 240),
 			machineMode: raw.machineMode, gCodeDialectId: raw.gCodeDialectId,
 			cAxisCoordinates: raw.cAxisCoordinates, cAxisResetOnDisable: raw.cAxisResetOnDisable,
-			requiresSemicolons: raw.requiresSemicolons === true, requiresPercentDelimiters: raw.requiresPercentDelimiters === true, m97LocalCall: raw.m97LocalCall === true, customTimes };
+			requiresSemicolons: raw.requiresSemicolons === true, requiresPercentDelimiters: raw.requiresPercentDelimiters === true, m97LocalCall: raw.m97LocalCall === true, signedAngles: raw.signedAngles === true, customTimes };
 		// A missing built-in set is reported above on save, and as "machine
 		// unavailable" when read: its codes are never guessed.
 		if (raw.bindings !== undefined && raw.bindings !== null) {
@@ -729,7 +733,7 @@ function getMachineModeForDocument(document) {
 			referencePositions: machineProfile.referencePositions,
 			nonMotionCodes: machineProfile.nonMotionCodes, nonMotionCodeLabels: machineProfile.nonMotionCodeLabels,
 			...(getAfterCodeOptions(machineProfile) && { positionAfterCode: getAfterCodeOptions(machineProfile) }),
-			semicolonMode: machineProfile.semicolonMode, emptyMacros: machineProfile.emptyMacros, rapidRateUnits: machineProfile.rapidRateUnits,
+			semicolonMode: machineProfile.semicolonMode, emptyMacros: machineProfile.emptyMacros, signedAngles: machineProfile.signedAngles === true, rapidRateUnits: machineProfile.rapidRateUnits,
 			startupPlane: machineProfile.startupPlane, startupDistanceMode: machineProfile.startupDistanceMode, startupSpindleMode: machineProfile.startupSpindleMode,
 			defaultFeedMode: machineProfile.startupFeedMode === "machine" ? profile.defaultFeedMode : machineProfile.startupFeedMode
 			} : {}),

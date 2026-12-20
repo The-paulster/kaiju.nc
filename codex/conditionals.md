@@ -93,9 +93,10 @@ bit by bit on whole numbers.
 | Function | Result |
 | --- | --- |
 | `SIN`, `COS`, `TAN` | Angles in degrees |
-| `ASIN`, `ACOS` | Degrees; the argument must be between -1 and 1 |
-| `ATAN[a]` | Degrees, -90 to 90 |
-| `ATAN[a]/[b]` or `ATAN[a,b]` | The angle of the point (b, a), 0 to 360, so `ATAN[1]/[-1]` is 135 |
+| `ASIN` | Degrees, 270 to 90 going through 0, so `ASIN[-0.5]` is 330. The argument must be between -1 and 1 |
+| `ACOS` | Degrees, 0 to 180. The argument must be between -1 and 1 |
+| `ATAN[a]/[b]` or `ATAN[a,b]` | The angle of the point (b, a), 0 to 360, so `ATAN[1]/[-1]` is 135. `ATAN[0]/[0]` is an error, as on the control |
+| `ATAN[a]` | Degrees, -90 to 90. FANUC's manual describes only the two-value form, so check this one on your control |
 | `SQRT`, `ABS`, `LN`, `EXP`, `POW[a,b]` | As named; `SQRT` and `LN` need a valid argument |
 | `FIX` | Drops the fraction: `FIX[1.7]` is 1, `FIX[-1.2]` is -1 |
 | `FUP` | Rounds away from zero: `FUP[1.2]` is 2, `FUP[-1.2]` is -2 |
@@ -120,6 +121,12 @@ If your control counts an empty macro as 0, set **Empty macros** to *Same as 0* 
 the machine page's **Machine** tab. `#0` is then 0 everywhere: both `EQ` tests above
 are true, and `X#100` is X0. Mitsubishi's manual, section 13.5.4, and FANUC training
 material describe the usual rule; no control is known to need the other.
+
+These are FANUC's ranges with the **NAT** parameter (6004, bit 0) off, which is
+how FANUC controls ship. If your control has NAT on, turn on **Signed angles** on the
+machine page's **Machine** tab: `ASIN` then gives -90 to 90 (`ASIN[-0.5]` is -30)
+and `ATAN[a]/[b]` -180 to 180 (`ATAN[-1]/[-1]` is -135). `ACOS` and `ATAN[a]` are
+the same either way.
 
 **Values KAIJU can't evaluate are never replaced with zero.** The macro is
 left without a value and the reason is listed under Trace problems. Any later

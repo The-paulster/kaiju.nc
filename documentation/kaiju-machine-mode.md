@@ -100,6 +100,12 @@ it. **Browse…** asks the host for a folder.
 default) or `zero`. Trace reads it with `getEmptyMacros(document)`; motion consumers
 read it from the motion options.
 
+**Signed angles** (`signedAngles`, Machine tab, default off) is FANUC's NAT parameter
+(6004 bit 0). Off, `ASIN` gives 270 to 90 and two-argument `ATAN` 0 to 360; on, -90
+to 90 and -180 to 180. It is part of the motion options, and `MetaMacroEngine` applies
+it (see [meta.md](meta.md)); Sense reads it with `getSignedAngles(document)` from
+`kaijuSense/options.js`.
+
 **Usable macros** (`usableMacros`, Machine tab) is text such as `1-33, 100-199, 1001-`,
 or empty for no check. `MetaMacroEngine.parseMacroRanges` owns the format; saving
 rewrites the list in its standard spelling and refuses a part it can't read. Alert

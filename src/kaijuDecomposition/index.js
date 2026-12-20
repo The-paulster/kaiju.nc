@@ -16,6 +16,7 @@ const {
 	buildMacroAliasMap,
 	buildInitialMacroDefaults,
 	evaluateNumericExpression,
+	applyMachineMacroRules,
 	getOffsetMacro,
 	isVacantMacro,
 	normalizeMacro,
@@ -108,6 +109,7 @@ async function decomposeDocument(document, runtimeOptions = {}) {
 	const trace = runtimeOptions.executionTrace
 		|| await buildResolvedDecompositionTrace(document, runtimeOptions, traceInputs, context);
 	if (!trace) return undefined;
+	context.signedAngles = trace.signedAngles === true;
 	if (runtimeOptions.executionTrace && runtimeOptions.promptForUnknownMacros === false) {
 		noteAssumptions(trace, [...trace.assumptions || []], context);
 	}
@@ -121,7 +123,7 @@ async function decomposeDocument(document, runtimeOptions = {}) {
 		const line = entry.sourceLine;
 		const codeLine = entry.codeLine || maskProtectedRanges(line);
 		const effectiveLine = entry.effectiveCodeLine === undefined ? line : entry.effectiveCodeLine;
-		context.macroValues = new Map(Object.entries(entry.macroValues || {}));
+		context.macroValues = readSnapshotValues(entry.macroValues, context);
 
 		const labelLine = makeFirstVisitLabelLine(line, codeLine, entry.external ? `${entry.external.uri}:${entry.external.lineNumber}` : lineNumber, context);
 		if (labelLine) outputLines.push(labelLine);
@@ -248,11 +250,16 @@ function makeCallComment(call, lineNumber) {
 	return makeFlowComment(lineNumber, `Run ${call.name}${call.repeats > 1 ? `, pass ${call.pass || 1} of ${call.repeats}` : ""}`);
 }
 
+// The values Trace recorded for a line, with the machine's angle rule.
+function readSnapshotValues(values, context) {
+	return applyMachineMacroRules(new Map(Object.entries(values || {})), { signedAngles: context.signedAngles });
+}
+
 function makeTraceControlComment(control, lineNumber, context) {
 	if (!control) return undefined;
 	if (["ifGoto", "ifThen", "while"].includes(control.kind)) {
 		const previousValues = context.macroValues;
-		context.macroValues = new Map(Object.entries(control.condition.macroValues || {}));
+		context.macroValues = readSnapshotValues(control.condition.macroValues, context);
 		const comment = makeComparisonComment(lineNumber, control.condition.text, control.condition, control.body, context);
 		context.macroValues = previousValues;
 		return comment;

@@ -7,6 +7,8 @@
 Coil (`kaijuNC.coil`) is a sidebar view that draws a circle, arc, helix or
 spiral at the caret, takes its values, and writes the code. It has its own
 activity-bar icon because VS Code opens a new Explorer section too small to use.
+The view and its icon show only while a G-code editor is visible: `index.js`
+keeps the `kaijuNC.coil.available` context key that the view's `when` reads.
 
 | File | Owns |
 | --- | --- |
