@@ -1,8 +1,9 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const vm = require("node:vm");
-const { configurationValues } = require("./helpers");
-const { getPageData, validateUpdate, renderSettingsHtml } = require("../src/kaijuSettings");
+const { vscode, configurationValues } = require("./helpers");
+const { installFakeHost } = require("./fake-vscode-host");
+const { registerKaijuSettings, getPageData, validateUpdate, renderSettingsHtml, settingsClient } = require("../src/kaijuSettings");
 const { GROUPS, GUIDE } = require("../src/kaijuSettings/guide");
 const { settingsPictures } = require("../src/kaijuSettings/pictures");
 const packageJson = require("../package.json");
@@ -164,4 +165,167 @@ test("the G0 and G1 syntax colours are the shared toolpath colours", () => {
 	});
 	assert.equal(colours.get("keyword.motion.rapid.gcode"), RAPID_COLOR);
 	assert.equal(colours.get("keyword.motion.cut.gcode"), CUT_COLOR);
+});
+
+test("Settings panel handles updates, resets (including object settings), commands, scopes, and errors", async () => {
+	const host = installFakeHost();
+	const subscriptions = [];
+	const posted = [];
+	let receiveMessage, disposeHandler, revealed = 0;
+	vscode.window.createWebviewPanel = () => ({
+		webview: {
+			html: "",
+			onDidReceiveMessage: fn => { receiveMessage = fn; },
+			postMessage: async msg => { posted.push(msg); return true; }
+		},
+		reveal: () => { revealed++; },
+		onDidDispose: fn => { disposeHandler = fn; }
+	});
+
+	// Track update targets via inspect() for Global / Workspace / WorkspaceFolder scopes.
+	const inspected = new Map();
+	const updated = [];
+	const origGetConfig = vscode.workspace.getConfiguration;
+	vscode.workspace.getConfiguration = (section, scope) => {
+		const base = origGetConfig(section, scope);
+		return {
+			...base,
+			inspect: key => inspected.get(key),
+			async update(key, value, target) {
+				updated.push({ key, value, target });
+				await base.update(key, value, target);
+			}
+		};
+	};
+
+	try {
+		registerKaijuSettings({ subscriptions });
+		const doc = host.makeTextDocument("G0 X0.\nM30", "settings-panel.nc");
+		await host.showEditor(doc, 0);
+
+		// Open creates panel; calling again reveals it and posts fresh data + focusKey.
+		await vscode.commands.executeCommand("kaijuNC.settings", "kaijuNC.alerts.rapidFeed.enabled");
+		assert.equal(revealed, 0);
+		await vscode.commands.executeCommand("kaijuNC.settings", "kaijuNC.format.decimalPlaces");
+		assert.equal(revealed, 1);
+		assert.equal(posted.at(-1).type, "data");
+		assert.equal(posted.at(-1).focusKey, "kaijuNC.format.decimalPlaces");
+
+		// Update editable setting in WorkspaceFolder scope.
+		inspected.set("kaijuNC.format.decimalPlaces", { workspaceFolderValue: 2 });
+		await receiveMessage({ type: "update", key: "kaijuNC.format.decimalPlaces", value: 4 });
+		assert.deepEqual(updated.at(-1), { key: "kaijuNC.format.decimalPlaces", value: 4, target: vscode.ConfigurationTarget.WorkspaceFolder });
+
+		// Update default machine profile routes through setCurrentMachine.
+		await receiveMessage({ type: "update", key: "kaijuNC.machineProfiles.defaultProfile", value: "generic" });
+
+		// Reset works on BOTH editable settings and non-editable object settings (e.g. modalNames).
+		inspected.set("kaijuNC.sense.modalNames", { workspaceValue: { G0: "Fast" } });
+		await receiveMessage({ type: "reset", key: "kaijuNC.sense.modalNames" });
+		assert.deepEqual(updated.at(-1), { key: "kaijuNC.sense.modalNames", value: undefined, target: vscode.ConfigurationTarget.Workspace });
+
+		// Invalid update posts an error back to the webview instead of throwing.
+		await receiveMessage({ type: "update", key: "kaijuNC.format.decimalPlaces", value: 99 });
+		assert.equal(posted.at(-1).type, "error");
+		assert.match(posted.at(-1).message, /largest allowed value/);
+
+		// openJson and whitelisted commands execute through VS Code commands.
+		host.executed.length = 0;
+		await receiveMessage({ type: "openJson", key: "kaijuNC.sense.modalNames" });
+		await receiveMessage({ type: "command", command: "kaijuNC.codex" });
+		await receiveMessage({ type: "command", command: "not.allowed" });
+		assert.deepEqual(host.executed.map(item => item.id), ["workbench.action.openSettings", "kaijuNC.codex"]);
+
+		// Ignore malformed messages and refresh on configuration changes.
+		await receiveMessage(null);
+		const beforeConfig = posted.length;
+		await host.fire("configuration", { affectsConfiguration: prefix => prefix === "kaijuNC" });
+		assert.ok(posted.length > beforeConfig);
+
+		disposeHandler();
+	} finally {
+		vscode.workspace.getConfiguration = origGetConfig;
+		for (const item of subscriptions) item.dispose();
+		configurationValues.clear();
+	}
+});
+
+test("settingsClient drives filters, live picture redraws, resets, commands, focus flash, and errors directly", () => {
+	configurationValues.clear();
+	configurationValues.set("kaijuNC.alerts.rapidFeed.enabled", false);
+	const pageData = getPageData();
+	const elements = new Map();
+	const filterButtons = ["core", "changed", "all"].map(name => ({
+		dataset: { filter: name },
+		active: name === "all",
+		getAttribute: attr => attr === "data-filter" ? name : null,
+		classList: { toggle(cls, force) { this._active = force; } }
+	}));
+	const pictureNode = {
+		innerHTML: "",
+		getAttribute: attr => attr === "data-picture" ? "pathStyle" : attr === "data-picture-key" ? "kaijuNC.vision.lineThickness" : null
+	};
+	const makeEl = id => ({
+		id, innerHTML: "", textContent: "", listeners: {},
+		classList: { added: [], removed: [], add(c) { this.added.push(c); }, remove(c) { this.removed.push(c); } },
+		addEventListener(type, fn) { this.listeners[type] = fn; },
+		scrollIntoView() { this.scrolled = true; }
+	});
+	const saved = { document: global.document, window: global.window, acquireVsCodeApi: global.acquireVsCodeApi, setTimeout: global.setTimeout };
+	const posted = [];
+	const docListeners = {};
+	const winListeners = {};
+	try {
+		global.document = {
+			getElementById(id) {
+				if (id === "pageData") return { textContent: JSON.stringify({ data: pageData, focusKey: "kaijuNC.alerts.rapidFeed.enabled" }) };
+				if (!elements.has(id)) elements.set(id, makeEl(id));
+				return elements.get(id);
+			},
+			querySelectorAll(selector) {
+				if (selector === "[data-filter]") return filterButtons;
+				if (selector === "[data-picture]") return [pictureNode];
+				return [];
+			},
+			addEventListener(type, fn) { docListeners[type] = fn; },
+			body: { attrs: {}, setAttribute(k, v) { this.attrs[k] = v; } }
+		};
+		global.window = { scrollY: 12, scrollTo() {}, addEventListener(type, fn) { winListeners[type] = fn; } };
+		global.acquireVsCodeApi = () => ({ postMessage: msg => posted.push(msg) });
+		global.setTimeout = fn => { fn(); return 1; };
+
+		settingsClient(settingsPictures());
+
+		assert.equal(global.document.body.attrs["data-ready"], "true");
+		assert.equal(elements.get("setting-kaijuNC.alerts.rapidFeed.enabled").scrolled, true);
+
+		// Filter buttons: core, changed, all.
+		for (const button of filterButtons) {
+			docListeners.click({ target: { closest: () => button } });
+		}
+		// Click reset, openJson, and command buttons.
+		docListeners.click({ target: { closest: () => ({ getAttribute: a => a === "data-reset" ? "kaijuNC.alerts.rapidFeed.enabled" : null }) } });
+		docListeners.click({ target: { closest: () => ({ getAttribute: a => a === "data-json" ? "kaijuNC.sense.modalNames" : null }) } });
+		docListeners.click({ target: { closest: () => ({ getAttribute: a => a === "data-command" ? "kaijuNC.codex" : null }) } });
+		assert.deepEqual(posted.map(m => m.type), ["reset", "openJson", "command"]);
+
+		// Number, string, and boolean change handlers + live number input redraw.
+		const main = elements.get("main");
+		main.listeners.change({ target: { checked: true, getAttribute: a => a === "data-key" ? "kaijuNC.alerts.rapidFeed.enabled" : null } });
+		main.listeners.change({ target: { value: "2", getAttribute: a => a === "data-key" ? "kaijuNC.format.decimalPlaces" : null } });
+		main.listeners.change({ target: { value: "canvas", getAttribute: a => a === "data-key" ? "kaijuNC.vision.renderer" : null } });
+		main.listeners.input({ target: { type: "number", value: "4", getAttribute: a => a === "data-key" ? "kaijuNC.vision.lineThickness" : null } });
+		assert.match(pictureNode.innerHTML, /stroke-width="8"/);
+
+		// Incoming data & error messages re-render cleanly.
+		winListeners.message({ data: { type: "error", key: "kaijuNC.format.decimalPlaces", message: "Bad number" } });
+		assert.match(main.innerHTML, /Bad number/);
+		winListeners.message({ data: { type: "data", data: pageData, focusKey: "kaijuNC.format.decimalPlaces" } });
+	} finally {
+		for (const [key, value] of Object.entries(saved)) {
+			if (value === undefined) delete global[key];
+			else global[key] = value;
+		}
+		configurationValues.clear();
+	}
 });

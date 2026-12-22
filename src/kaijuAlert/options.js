@@ -11,7 +11,6 @@ const { DEFAULT_ARC_RADIUS_TOLERANCE } = require("../MetaMotionEngine");
 function getAlertOptions(document) {
 	const config = vscode.workspace.getConfiguration("kaijuNC.alerts", document.uri);
 	const syntaxConfig = vscode.workspace.getConfiguration("kaijuNC.syntax", document.uri);
-	const chronobladeConfig = vscode.workspace.getConfiguration("kaijuNC.chronoblade", document.uri);
 	const machineMode = getMachineModeForDocument(document);
 	const profile = machineMode.profile;
 	const machine = machineMode.machineSettings;

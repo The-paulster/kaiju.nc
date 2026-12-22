@@ -12,6 +12,18 @@ class Position {
 	constructor(line, character) { this.line = line; this.character = character; }
 }
 
+class Range {
+	constructor(startLine, startCharacter, endLine, endCharacter) {
+		if (startLine instanceof Position) {
+			this.start = startLine;
+			this.end = startCharacter;
+		} else {
+			this.start = new Position(startLine, startCharacter);
+			this.end = new Position(endLine, endCharacter);
+		}
+	}
+}
+
 class Selection {
 	constructor(anchorLine, anchorCharacter, activeLine, activeCharacter) {
 		const anchor = anchorLine instanceof Position ? anchorLine : new Position(anchorLine, anchorCharacter);
@@ -73,6 +85,7 @@ function installFakeHost() {
 
 	Object.assign(vscode, {
 		Position,
+		Range,
 		Selection,
 		Hover: class Hover { constructor(contents, range) { this.contents = Array.isArray(contents) ? contents : [contents]; this.range = range; } },
 		Location: class Location { constructor(uri, range) { this.uri = uri; this.range = range; } },

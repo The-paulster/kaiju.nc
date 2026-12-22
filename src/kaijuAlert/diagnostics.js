@@ -20,7 +20,7 @@ const { isMachineCommandWord } = require("../MetaMachineCommands");
 const { onDidChangeMachineMode } = require("../MetaMachineMode");
 const { getAlertOptions } = require("./options");
 const { inspectOrphanMacros, inspectUnlistedMacros } = require("../MetaMacroInspection");
-const { parseMacroRanges, isMacroInRanges, readMacroToken } = require("../MetaMacroEngine");
+const { parseMacroRanges, isMacroInRanges, readMacroToken, readBracketToken } = require("../MetaMacroEngine");
 const { getOrphanKillerOptions } = require("../kaijuOrphanKiller/options");
 const { initializeAlertState, onDidChangeOrphanAlerts } = require("./state");
 
@@ -220,27 +220,45 @@ function updateAlertDiagnostics(document, diagnostics, updateOptions = {}) {
 			);
 		}
 
-		const bracketAddressRegex = /\b([XYZUVWABCIJKRFxyzuvwabcijkrf])\[[^\]]*\]/g;
+		const bracketAddressStartRegex = /\b([XYZUVWABCIJKRFxyzuvwabcijkrf])\[/g;
 
-		while ((match = bracketAddressRegex.exec(line)) !== null) {
+		while ((match = bracketAddressStartRegex.exec(line)) !== null) {
 			const addressStart = match.index;
+			const openBracketIndex = addressStart + 1;
 
-			if (isInsideRange(addressStart, decimalIgnoreRanges)) {
+			if (line[addressStart - 1] === "#" || isInsideRange(addressStart, decimalIgnoreRanges)) {
 				continue;
 			}
 
-			const fullText = match[0];
-			const bracketStartInMatch = fullText.indexOf("[");
-			const expression = fullText.slice(bracketStartInMatch + 1, -1);
-			const expressionStartInLine = addressStart + bracketStartInMatch + 1;
-			const integerLiteralRegex = /(^|[^#A-Za-z0-9_.])([-+]?\d+)(?![.\d])/g;
+			const bracketToken = readBracketToken(line, openBracketIndex);
+			if (!bracketToken) {
+				continue;
+			}
+
+			const expressionStartInLine = openBracketIndex + 1;
+			const expression = line.slice(expressionStartInLine, bracketToken.end - 1);
+			const integerLiteralRegex = /(^|[^#A-Za-z0-9_.])([-+]?\d+(?:[eE][-+]?\d+)?)(?![.\dA-Za-z_])/g;
 
 			let innerMatch;
 			while ((innerMatch = integerLiteralRegex.exec(expression)) !== null) {
-				const prefixLength = innerMatch[1].length;
-				const numberText = innerMatch[2];
-				const numberStart = expressionStartInLine + innerMatch.index + prefixLength;
+				const prefix = innerMatch[1];
+				let numberText = innerMatch[2];
+				if (/[eE]/.test(numberText)) {
+					continue;
+				}
+				if ((prefix === "+" || prefix === "-") && /(?:\d+(?:\.\d*)?|\.\d+)[eE]$/.test(expression.slice(0, innerMatch.index))) {
+					continue;
+				}
+				let numberStart = expressionStartInLine + innerMatch.index + prefix.length;
+				if (prefix === "]" && /^[+-]/.test(numberText)) {
+					numberStart += 1;
+					numberText = numberText.slice(1);
+				}
 				const numberEnd = numberStart + numberText.length;
+
+				if (isInsideRange(numberStart, decimalIgnoreRanges)) {
+					continue;
+				}
 
 				warnings.push(
 					makeMissingDecimalWarning(
@@ -251,6 +269,8 @@ function updateAlertDiagnostics(document, diagnostics, updateOptions = {}) {
 					)
 				);
 			}
+
+			bracketAddressStartRegex.lastIndex = bracketToken.end;
 		}
 	}
 

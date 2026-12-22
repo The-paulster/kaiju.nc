@@ -4,6 +4,7 @@ test/**
 .vscode-test/**
 coverage/**
 .gitignore
+eslint.config.js
 vsc-extension-quickstart.md
 *.vsix
 KAIJU.NC_PERSONAL_REFERENCE.md

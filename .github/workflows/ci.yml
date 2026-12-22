@@ -39,6 +39,9 @@ jobs:
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
 
+      - name: Lint JavaScript
+        run: npm run lint
+
       - name: Run regression tests (Windows)
         if: runner.os == 'Windows'
         run: npm test

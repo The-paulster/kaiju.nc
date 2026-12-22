@@ -169,7 +169,7 @@ async function handleMessage(message) {
 			if (message.key === "kaijuNC.machineProfiles.defaultProfile") await setCurrentMachine(document, value);
 			else await config.update(message.key, value, getUpdateTarget(config, message.key));
 		} else if (message.type === "reset") {
-			validateUpdate(message.key, getSettingSchemas().find(entry => entry.key === message.key)?.schema.default ?? null);
+			if (!getSettingSchemas().some(entry => entry.key === message.key)) throw new Error("That isn't a KAIJU setting.");
 			await config.update(message.key, undefined, getUpdateTarget(config, message.key));
 		} else if (message.type === "openJson") {
 			if (getSettingSchemas().some(entry => entry.key === message.key)) await vscode.commands.executeCommand("workbench.action.openSettings", message.key);

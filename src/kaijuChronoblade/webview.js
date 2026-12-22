@@ -6,8 +6,7 @@ const vscode = require("vscode");
 const { AXIS_COLORS } = require("../MetaPalette");
 const {
 	analyzeChronobladeRange,
-	formatNumber,
-	formatTime
+	formatNumber
 } = require("../MetaMotionEngine");
 const {
 	getDetailedExecutionTrace,
@@ -1027,90 +1026,6 @@ function renderRows(rows, humanFormat) {
 	</div>`;
 }
 
-function renderSectionGroups(sections) {
-	let accumulatedLabelTimeSeconds = 0;
-
-	return sections.map((section, index) => {
-		if (Number.isFinite(section.label.labelTotalTimeSeconds)) {
-			accumulatedLabelTimeSeconds += section.label.labelTotalTimeSeconds;
-		}
-
-		return `<tbody class="section-group" data-section-id="${index}" data-zero-time="${isZeroTimeSection(section.label)}">
-			${renderLabelRow(section.label, index, accumulatedLabelTimeSeconds)}
-			${section.rows.join("")}
-		</tbody>`;
-	});
-}
-
-function renderLabelRow(row, sectionId, accumulatedLabelTimeSeconds) {
-	const comment = row.comment ? ` ${row.comment}` : "";
-	const sectionTime = Number.isFinite(row.labelTotalTimeSeconds) ? formatTime(row.labelTotalTimeSeconds) : "-";
-	const total = Number.isFinite(accumulatedLabelTimeSeconds) ? formatTime(accumulatedLabelTimeSeconds) : "-";
-
-	return `<tr class="label-row" data-section-id="${sectionId}">
-		${renderToolMarkerCell(row)}
-		<td class="tool-marker-gap"></td>
-		<td class="line-cell">${escapeHtml(row.lineNumber)}</td>
-		<td colspan="7"><button class="section-toggle" type="button" aria-expanded="true" title="Collapse this label section"><span class="section-chevron" aria-hidden="true">&#9660;</span><code>${escapeHtml(row.instruction)}</code>${escapeHtml(comment)}</button></td>
-		<td><span class="cell-value">${escapeHtml(sectionTime)}</span></td>
-		<td><span class="cell-value">${escapeHtml(total)}</span></td>
-	</tr>`;
-}
-
-function isZeroTimeSection(row) {
-	return Number.isFinite(row.labelTotalTimeSeconds) && Math.abs(row.labelTotalTimeSeconds) < 0.000000001;
-}
-
-function renderToolMarkerCell(row) {
-	const style = row.toolColor ? ` style="background:${escapeAttribute(row.toolColor)}"` : "";
-
-	return `<td class="tool-marker-cell"${style}></td>`;
-}
-
-function renderPositionCell(positionText) {
-	if (!positionText) {
-		return "-";
-	}
-
-	const text = String(positionText);
-	const parts = [];
-	const coordinateRegex = /([XYZC])([^XYZC\s]+)/gi;
-	let lastIndex = 0;
-	let match;
-
-	while ((match = coordinateRegex.exec(text)) !== null) {
-		parts.push(escapeHtml(text.slice(lastIndex, match.index)));
-		parts.push(renderCoordinateWord(match[1], match[2]));
-		lastIndex = coordinateRegex.lastIndex;
-	}
-
-	parts.push(escapeHtml(text.slice(lastIndex)));
-
-	return parts.join("") || "-";
-}
-
-function renderCoordinateWord(axis, valueText) {
-	const normalizedAxis = String(axis).toLowerCase();
-
-	return `<span class="coord axis-${escapeAttribute(normalizedAxis)}"><span class="axis-letter">${escapeHtml(axis.toUpperCase())}</span><span data-significant-figures>${escapeHtml(valueText)}</span></span>`;
-}
-
-function formatFeed(row, humanFormat) {
-	if (!Number.isFinite(row.feed)) {
-		return "-";
-	}
-
-	return `${row.feedModeWord || (row.feedMode === "perRev" ? "Feed/rev" : "Feed/min")} F${formatNumber(row.feed, humanFormat)}`;
-}
-
-function formatAccumulatedTime(seconds) {
-	return Number.isFinite(seconds) && seconds > 0 ? formatChronobladeTime(seconds) : "-";
-}
-
-function formatChronobladeTime(seconds) {
-	return Number.isFinite(seconds) ? formatTime(seconds) : "-";
-}
-
 function formatChronobladeMetricTime(seconds) {
 	if (!Number.isFinite(seconds)) {
 		return "-";
@@ -1120,22 +1035,6 @@ function formatChronobladeMetricTime(seconds) {
 	}
 	const minutes = Math.floor(seconds / 60);
 	return `${minutes} m ${(seconds - minutes * 60).toFixed(1)} s`;
-}
-
-function formatDistance(row, humanFormat) {
-	if (row.type === "tool") {
-		return "Tool change";
-	}
-
-	if (isZeroDistance(row)) {
-		return "0.00";
-	}
-
-	return formatNumber(row.distance, humanFormat);
-}
-
-function isZeroDistance(row) {
-	return Number.isFinite(row.distance) && Math.abs(row.distance) < 0.000000001;
 }
 
 function escapeHtml(text) {

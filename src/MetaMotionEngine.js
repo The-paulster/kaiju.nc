@@ -2687,9 +2687,6 @@ function buildLinearPathPoints(start, end, options) {
 }
 
 function buildArcPathPoints(motionCode, start, end, words, arcPlane, options, polarInterpolation = false) {
-	const iWord = lastWord(words, "I");
-	const jWord = lastWord(words, "J");
-	const kWord = lastWord(words, "K");
 	const rWord = lastWord(words, "R");
 	const plane = getArcPlaneAxes(arcPlane);
 
@@ -3705,7 +3702,7 @@ function analyzeChronobladeRange(document, range, options) {
 			}
 		}
 
-		const nextTool = getLastTool(words);
+		const nextTool = getLastTool(words, options);
 
 		if (nextTool) {
 			previousTool = nextTool;
@@ -4560,7 +4557,7 @@ function isPolarInterpolationControlLine(words, options) {
 }
 
 function makeToolChangeRows(words, previousTool, options) {
-	const tool = getLastTool(words);
+	const tool = getLastTool(words, options);
 
 	if (!tool) {
 		return [];
@@ -4605,7 +4602,7 @@ function getLineComments(line) {
 		.filter(Boolean);
 }
 
-function getLastTool(words) {
+function getLastTool(words, options) {
 	const toolWord = lastWord(words, "T");
 
 	if (!toolWord) {
@@ -4624,11 +4621,13 @@ function getLastTool(words) {
 	const toolDigits = /^\d{1,4}$/.test(toolWord.raw.trim())
 		? toolWord.raw.trim()
 		: String(value).slice(-4);
+	// 3- and 4-digit tool codes (T606, T0606) carry station plus a 2-digit offset.
+	const splitOffset = toolDigits.length >= 3;
 
 	return {
 		label: `T${toolDigits}`,
-		station: Number(toolDigits.length >= 4 ? toolDigits.slice(0, 2) : toolDigits),
-		offset: toolDigits.length >= 4 ? Number(toolDigits.slice(2, 4)) : undefined
+		station: Number(splitOffset ? toolDigits.slice(0, -2) : toolDigits),
+		offset: splitOffset ? Number(toolDigits.slice(-2)) : undefined
 	};
 }
 

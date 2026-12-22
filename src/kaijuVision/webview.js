@@ -6292,28 +6292,6 @@ function renderRows(rows, humanFormat) {
 	</div>`;
 }
 
-function renderToolMarkerCell(row) {
-	const style = row.toolColor ? ` style="background:${escapeAttribute(row.toolColor)}"` : "";
-
-	return `<td class="tool-marker-cell"${style}></td>`;
-}
-
-function formatDistance(row, humanFormat) {
-	if (row.type === "tool") {
-		return "Tool change";
-	}
-
-	if (isZeroDistance(row)) {
-		return "0.00";
-	}
-
-	return formatNumber(row.distance, humanFormat);
-}
-
-function isZeroDistance(row) {
-	return Number.isFinite(row.distance) && Math.abs(row.distance) < 0.000000001;
-}
-
 function escapeHtml(text) {
 	return String(text)
 		.replace(/&/g, "&amp;")

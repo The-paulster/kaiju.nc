@@ -8,12 +8,14 @@ Reconstructor owns deterministic document formatting. `formatter.js` contains
 the formatting rules and VS Code formatting provider; `command.js` owns the
 command-palette flow; `options.js` exposes formatting options.
 H is included in the default decimal-address list for incremental C moves.
-An H after an explicit same-block `G43`/`G44` tool-length command retains its
+An H after an explicit same-block `G43`/`G43.1`/`G43.2`/`G43.4`/`G43.5`/`G44` tool-length command retains its
 written offset value, including bracketed expressions. The formatter does not
 track modal context across lines.
 
 Semicolon insertion puts `;` after the last code character outside comments,
-so a comment between two words does not split the block.
+so a comment between two words does not split the block. On machines where `;`
+starts a comment (`semicolonMode: "comment"`), Reconstructor treats `;` tails
+as protected comments and skips end-of-block semicolon insertion.
 
 ## Connections
 

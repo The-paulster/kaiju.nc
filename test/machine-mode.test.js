@@ -3,7 +3,6 @@ const assert = require("node:assert/strict");
 const { makeDocument } = require("./helpers");
 const { configurationValues } = require("./helpers");
 const machineMode = require("../src/MetaMachineMode");
-const dialect = require("../src/MetaGCodeDialect");
 
 test("machine and dialect state persist per document behind the Meta read contract", async () => {
 	let stored = {};

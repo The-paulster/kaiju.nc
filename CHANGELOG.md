@@ -4,13 +4,27 @@ All notable changes to the "KAIJU.NC" extension will be documented in this file.
 
 ## [Unreleased]
 
+## [0.9.8]
+
+- **Reconstructor and Alert handle nested FANUC Macro B expressions cleanly.** Reconstructor now indents `WHILE` loops with nested brackets (`WHILE[[#100 LT 10] AND [#101 GT 0]] DO1`) and dedents `END` lines with `N` numbers or `/1`–`/9` block skips; formats every number inside nested bracket address expressions (`X[SIN[30]+COS[60]]`, matching Alert's missing-decimal check); preserves `/1`–`/9` block skips, scientific notation (`1.5e-2`), and `;` comments on LinuxCNC/Mach machines (`semicolonMode: "comment"`); keeps `,R`/`,C` corner addresses intact, spaces `POW[...]` operators, and keeps a space after mid-line comments; and preserves same-block `H` offsets on `G43.4`/`G43.5`. The macro expression and condition parsers now also guard against pathological bracket/condition nesting instead of overflowing the stack or hanging.
+
+- **3-digit lathe tool codes match 4-digit turret timing.** Chronoblade now reads 3-digit station+offset tool codes such as `T606` and `T102` the same way as `T0606` and `T0102` (station 6 offset 06, rather than station 606), matching Tool Change Z checks and Reconstructor. Sense's GOTO-fork alert also recognises spaceless `GOTO10`, and KAIJU Settings' **Reset to default** button now resets non-editable object/array settings cleanly.
+
+## [0.9.7]
+
 - **`ASIN` follows FANUC, and machines can turn on signed angles.** `ASIN` of a negative value now gives FANUC's default answer, 270 to 360: `ASIN[-0.5]` is 330, not -30. A new **Signed angles** checkbox on the machine page (**Machine** tab) matches FANUC's NAT parameter (6004 bit 0). Turned on, `ASIN` gives -90 to 90 and `ATAN[a]/[b]` gives -180 to 180 (`ATAN[-1]/[-1]` is -135, not 225), in Trace, Sense, Vision, Chronoblade and Decomposition alike. `ATAN[0]/[0]` is now an error, as on the control, instead of 0. `ACOS` and one-value `ATAN` are unchanged.
 
 - **Macro Hunter and Coil appear only with a G-code program open.** The Macro Hunter section in the Explorer and the KAIJU Coil activity-bar icon are hidden until a G-code file (`.nc`, `.tap`, `.mpf` and the other G-code extensions) is showing in an editor, and hide again when none is. Coil also has a new icon: a helical toolpath around a downward plunge arrow.
 
+## [0.9.6]
+
 - **KAIJU reads G10 tool offset lines.** On the machine page, the G10 row now has **Tool offsets**: the L value, an optional **Wear L**, and the letters for nose radius and tip direction. The built-in DMG MORI lathe codes read `G10 L10 P05 X-120.5 Z40.2 R0.8 Q3`, and Vision's motion table shows it as *writes tool offset 5: X -120.5, Z 40.2, nose radius 0.8, tip direction 3*; `G10 L11` lines show as *writes tool wear offset*, with U and W shown as adding to X and Z. The path isn't offset with these values. Other built-in codes leave it empty until their format is known; set it for your own machine.
 
+## [0.9.5]
+
 - **Name your machine's own codes, and see the modal ones on the Sense bar.** On the machine page (Machine tab, **Tailstock and machine commands**), **Codes that aren't moves** is now a list of rows with a **+ Add code** button: a code, an optional name and an optional group, such as `M80` *Open door* and `M81` *Close door* in group *Door*. The name shows in the hover, Vision, Chronoblade and Alert in place of *Machine command*. Codes that share a group are modal: the last one run is shown on the Sense bar (`M80 (Open door)`), following Trace's path through jumps and calls. Machines saved before keep their codes, with no names. A code with a custom time shows it beside its row (**4 s on Timing**, which opens the Timing tab), and the Timing tab shows each timed code's name.
+
+## [0.9.4]
 
 - **Endless loops are highlighted in N Map and Trace.** When Trace stops on a repeating loop — including a multi-jump outer loop that contains a smaller inner loop — `MetaExecutionTrace` reconstructs the outer loop cycle. N Map highlights the stopped loop's blocks, jump rows, and arrows in red with clickable links in its header summary, and the Trace status tooltip displays `Loop: … ↻` for the full cycle.
 

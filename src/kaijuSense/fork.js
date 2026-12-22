@@ -126,7 +126,7 @@ function getReferencesAtLine(document, lineNumber) {
 	const line = document.lineAt(lineNumber).text;
 	const codeLine = maskProtectedRanges(line);
 	const references = [];
-	const gotoRegex = /\bGOTO\s+(N?)(\d+)(?![.\d])/gi;
+	const gotoRegex = /\bGOTO\s*(N?)(\d+)(?![.\d])/gi;
 	let match;
 
 	while ((match = gotoRegex.exec(codeLine)) !== null) {

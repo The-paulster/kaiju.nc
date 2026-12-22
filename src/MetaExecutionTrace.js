@@ -1191,14 +1191,15 @@ function evaluateConditionDetails(conditionText, lineNumber, context) {
 // with or without spaces (IF[#1EQ1]...) and with or without brackets around each
 // comparison. Here AND/OR/XOR are logical and bind more loosely than comparisons:
 // OR and XOR loosest, then AND. Returns { value, error? }.
-function evaluateConditionExpression(conditionText, context) {
+function evaluateConditionExpression(conditionText, context, depth = 0) {
+	if (depth > 64) return { value: false, error: "the condition is nested too deeply" };
 	const expression = stripBalancedOuterBrackets(conditionText);
 	for (const keywords of [["OR", "XOR"], ["AND"]]) {
 		const parts = splitTopLevelConditionWords(expression, keywords);
 		if (!parts) continue;
-		let { value, error } = evaluateConditionExpression(parts[0].text, context);
+		let { value, error } = evaluateConditionExpression(parts[0].text, context, depth + 1);
 		for (const part of parts.slice(1)) {
-			const next = evaluateConditionExpression(part.text, context);
+			const next = evaluateConditionExpression(part.text, context, depth + 1);
 			error = error || next.error;
 			value = part.operator === "AND" ? value && next.value
 				: part.operator === "OR" ? value || next.value
@@ -1237,6 +1238,8 @@ function isAssumedMacro(text, context) {
 
 const CONDITION_COMPARISONS = new Set(["EQ", "NE", "GT", "GE", "LT", "LE"]);
 
+const CONDITION_WORD_TOKEN = /[A-Za-z_]+/y;
+
 // Letter runs outside macro names, with their bracket depth. Compact FANUC
 // text such as #1EQ1 or [#2]LT3AND#4GE5 yields EQ, LT, AND and GE.
 const scanConditionWords = memoizeByText(expression => {
@@ -1251,7 +1254,8 @@ const scanConditionWords = memoizeByText(expression => {
 		}
 		if (char === "[") { depth++; index++; continue; }
 		if (char === "]") { depth = Math.max(0, depth - 1); index++; continue; }
-		const run = expression.slice(index).match(/^[A-Za-z_]+/);
+		CONDITION_WORD_TOKEN.lastIndex = index;
+		const run = CONDITION_WORD_TOKEN.exec(expression);
 		if (run) {
 			words.push({ word: run[0].toUpperCase(), start: index, end: index + run[0].length, depth });
 			index += run[0].length;
@@ -1292,13 +1296,24 @@ const splitTopLevelComparison = memoizeByText(expression => {
 });
 
 const stripBalancedOuterBrackets = memoizeByText(text => {
-	let trimmed = String(text || "").trim();
-	while (trimmed.startsWith("[")) {
-		const token = readBracketToken(trimmed, 0);
-		if (!token || token.end !== trimmed.length) break;
-		trimmed = trimmed.slice(1, -1).trim();
+	const trimmed = String(text || "").trim();
+	if (!trimmed.startsWith("[") || !trimmed.endsWith("]")) return trimmed;
+	const closeFor = new Map();
+	const stack = [];
+	for (let index = 0; index < trimmed.length; index++) {
+		const char = trimmed[index];
+		if (char === "[") stack.push(index);
+		else if (char === "]" && stack.length) closeFor.set(stack.pop(), index);
 	}
-	return trimmed;
+	let left = 0;
+	let right = trimmed.length - 1;
+	while (left < right && trimmed[left] === "[" && closeFor.get(left) === right) {
+		left++;
+		right--;
+		while (left <= right && /\s/.test(trimmed[left])) left++;
+		while (right >= left && /\s/.test(trimmed[right])) right--;
+	}
+	return trimmed.slice(left, right + 1);
 });
 
 // Assignment values. A value KAIJU can't evaluate leaves the macro vacant and

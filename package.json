@@ -2,8 +2,9 @@
   "name": "kaiju-nc",
   "displayName": "KAIJU.NC",
   "description": "VSCode extension for working with .nc files. Provides syntax highlighting, warnings, automatic formatting, and basic diagnostic tools.",
-  "version": "0.9.7",
+  "version": "0.9.8",
   "scripts": {
+    "lint": "eslint src test",
     "test": "node --test test/*.test.js",
     "test:examples": "node --test test/examples.test.js",
     "test:coverage": "node test/coverage.js",
@@ -2102,7 +2103,9 @@
     }
   },
   "devDependencies": {
+    "@eslint/js": "^10.0.1",
     "@vscode/test-electron": "^3.1.0",
+    "eslint": "^10.17.0",
     "playwright-core": "^1.63.0"
   }
 }

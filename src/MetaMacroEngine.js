@@ -485,7 +485,7 @@ function explainNumericExpression(expression, macroValues, macroAliases = new Ma
 	const tokens = (template && fillExpressionTemplate(template, macroValues, macroAliases))
 		|| tokenizeExpression(replaceMacroReads(source, macroValues, macroAliases, onMacroRead, depth));
 	if (!tokens || !tokens.length) return { value: NaN, error: { code: "syntax" } };
-	const parser = { tokens, index: 0, error: undefined, readVacant: false, signedAngles: !!macroValues && macroValues.get(SIGNED_ANGLES_KEY) === true };
+	const parser = { tokens, index: 0, error: undefined, readVacant: false, depth, signedAngles: !!macroValues && macroValues.get(SIGNED_ANGLES_KEY) === true };
 	const value = parseAdditive(parser);
 	if (!parser.error && parser.index !== tokens.length) parser.error = { code: "syntax" };
 	if (parser.error) return { value: NaN, error: parser.error };
@@ -569,13 +569,15 @@ function parseMultiplicative(parser) {
 }
 
 function parseUnary(parser) {
-	const token = parser.tokens[parser.index];
-	if (token && token.type === "op" && (token.value === "-" || token.value === "+")) {
+	let sign = 1;
+	while (true) {
+		const token = parser.tokens[parser.index];
+		if (!token || token.type !== "op" || (token.value !== "-" && token.value !== "+")) break;
 		parser.index++;
-		const value = parseUnary(parser);
-		return token.value === "-" ? -value : value;
+		if (token.value === "-") sign = -sign;
 	}
-	return parsePrimary(parser);
+	const value = parsePrimary(parser);
+	return sign === -1 ? -value : value;
 }
 
 function parsePrimary(parser) {
@@ -621,14 +623,17 @@ function parsePrimary(parser) {
 
 // Reads [expr] or (expr); a function call may pass comma-separated values.
 function parseGroup(parser, allowList = false) {
+	if (parser.depth >= 64) return [failParse(parser, { code: "syntax" })];
 	const open = parser.tokens[parser.index];
 	if (!open || open.type !== "op" || !CLOSING_BRACKETS[open.value]) return [failParse(parser, { code: "syntax" })];
 	parser.index++;
+	parser.depth++;
 	const values = [parseAdditive(parser)];
 	while (allowList && !parser.error && parser.tokens[parser.index]?.value === ",") {
 		parser.index++;
 		values.push(parseAdditive(parser));
 	}
+	parser.depth--;
 	const close = parser.tokens[parser.index];
 	if (parser.error) return values;
 	if (!close || close.value !== CLOSING_BRACKETS[open.value]) return [failParse(parser, { code: "syntax" })];

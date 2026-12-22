@@ -1,8 +1,10 @@
 # Regression and example integration tests
 
 `npm test` runs the fast Node regression suite. `npm run test:examples` runs
-only the example-program checks. These use the shared Meta interpretation and
-feature APIs with a mocked VS Code API; they do not contain another G-code parser.
+only the example-program checks. `npm run lint` runs ESLint across `src/` and
+`test/` to catch undeclared identifiers, unused variables and dead code. These
+use the shared Meta interpretation and feature APIs with a mocked VS Code API;
+they do not contain another G-code parser.
 
 `npm run test:coverage` runs the same suite with Node's coverage, writes
 `coverage/lcov.info`, prints the files with the lowest line coverage, and fails
@@ -62,8 +64,22 @@ Some suites deserve a note:
 - `machine-picker.test.js` drives the current-machine commands as a user would:
   the picker, presets, the shop folder, export/import and copy/paste.
 - `fuzz-properties.test.js` runs 250 seeded random programs through every
-  consumer (no throws, no hangs) and checks that Format Document is idempotent
-  and keeps the toolpath of every example and several edge-case programs.
+  consumer (no throws, no hangs), runs a recursive FANUC Macro B grammar fuzzer
+  across formatter idempotency, syntax preservation, toolpaths and macro values,
+  pins nested bracket/skip/corner/scientific-notation edge cases and pathological
+  parser nesting limits, and checks that Format Document is idempotent and keeps
+  the toolpath of every example and several edge-case programs.
+- `metamorphic-invariants.test.js` checks semantics-preserving round-trips
+  (Decomposition unrolling, Alias toggling, casing/CRLF/comments/packed words,
+  and LinuxCNC `;` comment formatting) and runs a matrix of machine settings
+  (`semicolonMode`, `emptyMacros`, `signedAngles`, `blockDelete`, and custom
+  rebound G-code bindings) across consumers.
+- `rangefinder-and-commands.test.js`, `coil-client.test.js`, and
+  `ui-coverage-gaps.test.js` drive KAIJU Rangefinder, Sense's GOTO-fork alert
+  watcher and call navigation, Reconstructor's interactive format command,
+  Trace's status bar states, `MetaHumanFormat`, KAIJU Codex, KAIJU Alias's
+  command flows, and Coil's webview client script (circle, arc, helix, spiral,
+  dragging, playback and escaping).
 - `codex-examples.test.js` runs the `gcode` example on every canned-cycle
   Codex page and checks it behaves as the page's support label says: every
   hole of a *Simulated* cycle is drawn and timed, a *Depth marker* shows its
