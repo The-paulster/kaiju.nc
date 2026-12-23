@@ -13,6 +13,8 @@
 
 **In KAIJU:** [Threading along Z in passes - Fagor](../../lathe/fagor/thread_cycle_fagor.md) `G86`, [Threading the face in passes - Fagor](../../lathe/fagor/face_thread_cycle_fagor.md) `G87`, [Threading, single pass - Haas](../../lathe/haas/thread_cycle_haas.md) `G92`, [Threading in passes, one or more starts - Syntec](../../lathe/syntec/thread_passes_cycle_syntec.md) `G76`, [Threading, one pass, one or more starts - Syntec](../../lathe/syntec/thread_cycle_syntec.md) `G92`
 
+**Not supported in KAIJU yet, and why:** [Canned cycles - NUM](../../lathe/num/num_cycles.md) `G33`
+
 ## Known to use this style
 
 | Control | Code | How starts are set | Where it's described |

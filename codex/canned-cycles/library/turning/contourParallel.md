@@ -11,6 +11,8 @@
 
 Good for castings and for long, shallow shapes, where layers along Z would be very short.
 
+**Not supported in KAIJU yet, and why:** [Roughing by repeating the shape - Fagor](../../lathe/fagor/repeat_shape_cycle_fagor.md) `G66`
+
 ## Known to use this style
 
 | Control | Code | Notes | Where it's described |

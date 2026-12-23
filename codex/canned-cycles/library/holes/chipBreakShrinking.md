@@ -12,6 +12,8 @@
 
 **In KAIJU:** [High-speed peck drilling - Haas](../../mill/haas/chip_break_cycle_haas.md) `G73`
 
+**Not supported in KAIJU yet, and why:** [Canned cycles - NUM](../../lathe/num/num_cycles.md) `G87`
+
 ## Known to use this style
 
 | Control | Code | How the peck shrinks | Where it's described |

@@ -1,0 +1,62 @@
+{
+	"lathe/fagor/repeat_shape_cycle_fagor": {
+		"turning/patternRepeating": "G66",
+		"turning/contourParallel": "G66"
+	},
+	"lathe/fagor/rough_cycle_fagor": {
+		"turning/roughingAlongZ": "G68",
+		"turning/roughingPockets": "G68"
+	},
+	"lathe/fagor/face_rough_cycle_fagor": {
+		"turning/roughingAlongX": "G69"
+	},
+	"lathe/linuxcnc/finish_cycle_linuxcnc": {
+		"turning/finishingSteps": "G70"
+	},
+	"lathe/linuxcnc/rough_cycle_linuxcnc": {
+		"turning/roughingAlongZ": "G71"
+	},
+	"lathe/linuxcnc/face_rough_cycle_linuxcnc": {
+		"turning/roughingAlongX": "G72"
+	},
+	"lathe/mitsubishi/thread_by_turns_cycle_mitsubishi": {
+		"threading/threadTwoTools": "G76.2"
+	},
+	"lathe/mitsubishi/hole_chamfer_cycle_mitsubishi": {
+		"holes/crossHoleChamfer": "G185"
+	},
+	"lathe/mitsubishi/thread_mill_cycle_mitsubishi": {
+		"threads/threadMillFromCenter": "G187"
+	},
+	"lathe/haas/flats_cycle_haas": {
+		"turning/flatsTurning": "G77"
+	},
+	"lathe/num/num_cycles": {
+		"threads/threadChasing": "G31",
+		"threading/threadingPasses": "G33",
+		"threading/infeedStraight": "G33",
+		"threading/infeedOneSide": "G33",
+		"threading/infeedOneSideEven": "G33",
+		"threading/threadingTaperPasses": "G33",
+		"threading/faceThreading": "G33",
+		"threading/threadMultiStart": "G33",
+		"turning/roughingPockets": "G63",
+		"turning/roughingAlongZ": "G64",
+		"turning/roughingAlongX": "G64",
+		"turning/roughingPlunge": "G65",
+		"turning/grooveMultiPlunge": "G66",
+		"holes/drill": "G81",
+		"holes/drillDwell": "G82",
+		"holes/peckDrilling": "G83",
+		"holes/peckFirstDifferent": "G83",
+		"holes/peckShrinking": "G83",
+		"holes/rigidTapping": "G84",
+		"holes/boringFastOut": "G85",
+		"holes/fineBoring": "G86",
+		"holes/chipBreakDwell": "G87",
+		"holes/chipBreakShrinking": "G87",
+		"holes/highSpeedPeck": "G87",
+		"holes/boreAndFace": "G88",
+		"holes/dwellBoring": "G89"
+	}
+}

@@ -12,6 +12,8 @@ With `K` (the part's diameter) instead of `L` it cuts only one flat.
 
 It doesn't move along Z.
 
+**Not supported in KAIJU yet, and why:** [Milling flats while the part turns - Haas](../../lathe/haas/flats_cycle_haas.md) `G77`
+
 ## Known to use this style
 
 | Control | Code | Words | Where it's described |

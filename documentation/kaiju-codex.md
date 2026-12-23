@@ -22,4 +22,5 @@ A cycle ID has the form `cycle.<mode>.<family>.<name>`, and its page is
 the ID `cycle.<name>` and its page in the folder of the maker its name ends with. So two
 controls' variants with the same name never share a page. `CODEX_TOPICS` is
 exported for tests, which check that every topic and every relative link in
-the Codex resolves to a packaged file.
+the Codex resolves to a packaged file. Pages of cycles KAIJU doesn't support yet have no topic; the
+cycle index links them.

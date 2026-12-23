@@ -13,6 +13,8 @@ No floating holder is needed, and many controls can come out faster than they we
 
 **In KAIJU:** [Rigid tapping - Hurco ISNC](../../mill/hurco/rigidTapping.md) `G84.2`, [Left-hand rigid tapping - Hurco ISNC](../../mill/hurco/leftRigidTapping.md) `G84.3`, [Face tapping - Centroid](../../lathe/centroid/face_tap_cycle_centroid.md) `G84`, [Face tapping - Haas](../../lathe/haas/face_tap_cycle_haas.md) `G84`, [Face tapping, live tool - Haas](../../lathe/haas/face_live_tap_cycle_haas.md) `G95`, [Side tapping, live tool - Haas](../../lathe/haas/side_tap_cycle_haas.md) `G195`, [Face tapping, tap and feed locked together - Mazak](../../lathe/mazak/face_sync_tap_cycle_mazak.md) `G84.2`, [Side tapping, tap and feed locked together - Mazak](../../lathe/mazak/side_sync_tap_cycle_mazak.md) `G88.2`, [Tapping, tap and feed locked together, special format - Mitsubishi](../../lathe/mitsubishi/face_sync_tap_cycle_mitsubishi.md) `G84.2`
 
+**Not supported in KAIJU yet, and why:** [Canned cycles - NUM](../../lathe/num/num_cycles.md) `G84`
+
 ## Known to use this style
 
 | Control | Code | How it's chosen | Where it's described |

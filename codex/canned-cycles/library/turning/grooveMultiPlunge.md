@@ -13,6 +13,8 @@ It rapids out after each plunge (not drawn). Then each finishing pass takes one 
 
 **In KAIJU:** [Grooving into the side - Fagor](../../lathe/fagor/groove_cycle_fagor.md) `G88`, [Grooving into the face - Fagor](../../lathe/fagor/face_groove_cycle_fagor.md) `G89`
 
+**Not supported in KAIJU yet, and why:** [Canned cycles - NUM](../../lathe/num/num_cycles.md) `G66`
+
 ## Known to use this style
 
 | Control | Code | Notes | Where it's described |

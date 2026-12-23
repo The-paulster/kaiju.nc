@@ -11,6 +11,8 @@
 
 **In KAIJU:** [Boring, dwell and feed out - FANUC](../../mill/fanuc/dwellBoring.md) `G89`, [Face boring - FANUC](../../lathe/fanuc/faceBoring.md) `G85`, [Side boring - FANUC](../../lathe/fanuc/sideBoring.md) `G89`, [Boring, dwell - Haas](../../lathe/haas/dwellBoring.md) `G89`, [Side boring, dwell - Haas](../../lathe/haas/side_dwell_bore_cycle_haas.md) `G249`, [Boring with a wait, out at the same feed, special format - Mitsubishi](../../lathe/mitsubishi/face_dwell_bore_cycle_mitsubishi.md) `G89`
 
+**Not supported in KAIJU yet, and why:** [Canned cycles - NUM](../../lathe/num/num_cycles.md) `G89`
+
 ## Known to use this style
 
 | Control | Code | Details | Where it's described |

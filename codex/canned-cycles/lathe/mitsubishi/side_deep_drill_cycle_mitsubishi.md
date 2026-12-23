@@ -58,6 +58,8 @@ M30
 | --- | --- |
 | Mitsubishi | `G83.2` (code lists 3, 5, 7), `G79` (code lists 2, 4, 6) |
 
-No preset binds this entry yet: type the code on the **Cycles** tab of the machine page.
+The machine drills the face or the side with the same code, whichever of `Z` and `X` is in the line. KAIJU can give a
+code to only one cycle, and the Mitsubishi presets use it for [the face](face_deep_drill_cycle_mitsubishi.md). If your
+programs use it for the side, change that on the **Cycles** tab of the machine page.
 
 The moves come from a macro you can copy and change: see [Make your own cycle](../../make-your-own.md).

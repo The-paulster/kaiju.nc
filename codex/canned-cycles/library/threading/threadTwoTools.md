@@ -16,6 +16,8 @@ The blue passes are tool 2's.
 
 **In KAIJU:** [Threads at once from several turrets, one-line format - Mitsubishi](../../lathe/mitsubishi/thread_two_tools_cycle_mitsubishi.md) `G76.1`
 
+**Not supported in KAIJU yet, and why:** [One thread, two turrets by turns - Mitsubishi](../../lathe/mitsubishi/thread_by_turns_cycle_mitsubishi.md) `G76.2`
+
 ## Known to use this style
 
 | Control | Code | Where it's described |

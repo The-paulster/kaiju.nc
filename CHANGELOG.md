@@ -45,7 +45,7 @@ All notable changes to the "KAIJU.NC" extension will be documented in this file.
   - Mitsubishi's hole patterns are new: `G34` circle, `G35` line, `G36` arc and `G37.1` grid. Mazak and Syntec use the same ones, some with other codes. Set the code on the Cycles tab.
   - The Codex page **Make your own canned cycle** builds one step by step. If yours is in a control's manual, you can send it in from there, so it can be built in for everyone.
 
-- **The Codex shows 193 kinds of canned cycle.** Each has a picture, its steps, and the makers known to use it. They cover milling, turning, threading, gear cutting and grinding. The page of each cycle KAIJU knows shows its picture too.
+- **The Codex shows 193 kinds of canned cycle.** Each has a picture, its steps, and the makers known to use it. They cover milling, turning, threading, gear cutting and grinding. The page of each cycle KAIJU knows shows its picture too. Lathe cycles KAIJU doesn't support yet, such as Fagor `G66`, `G68` and `G69`, LinuxCNC `G70`–`G72` and NUM's, have a page that says why and what Vision shows instead.
 
 - **Vision and Chronoblade follow positions more closely.**
   - A full circle no longer disappears when its start was reached by `G91` steps, macro maths or a `G53` retract, and a circle repeated with only its centre (`I-10. J0.`) is drawn, timed and checked.

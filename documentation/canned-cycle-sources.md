@@ -530,6 +530,7 @@ At version 0.9.8, compared with the FANUC and Haas manuals:
 - The lathe manuals of Siemens (ISO turning) and Tormach: neither could be downloaded.
 - Mach4's lathe `R`: its word list calls it a distance (p. 39), and every example uses it as a place (p. 41). KAIJU takes a place.
 - Fagor `G66`, `G68` and `G69`, whose shape is named with `S` and `E` and can hold Fagor's own `G36`, `G39`, `G08` and `G09`; LinuxCNC `G70`
-  to `G72`, whose shape is a subroutine; and NUM's cycles, whose words have two letters. KAIJU has no card for these.
+  to `G72`, whose shape is a subroutine; and NUM's cycles, whose words have two letters. KAIJU has no card for these, nor for
+  Mitsubishi `G76.2`, `G185` and `G187` and Haas `G77`. Each has a Codex page that says why.
 - Okuma's cycle words, from an Okuma manual.
 - How NUM `G89` comes out: the steps say rapid (Flexium p. 233), the table on p. 241 says feed.

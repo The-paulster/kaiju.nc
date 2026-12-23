@@ -12,6 +12,8 @@ The steps are drawn much larger than they really are.
 
 **In KAIJU:** [Step drilling with a wait after every peck, special format - Mitsubishi](../../lathe/mitsubishi/face_step_drill_cycle_mitsubishi.md) `G83.1`
 
+**Not supported in KAIJU yet, and why:** [Canned cycles - NUM](../../lathe/num/num_cycles.md) `G87`
+
 ## Known to use this style
 
 | Control | Code | Details | Where it's described |

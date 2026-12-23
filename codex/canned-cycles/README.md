@@ -17,6 +17,7 @@ simulated* marker, Chronoblade counts its time as unknown, and Alert adds an inf
 dwells and retracts) and Chronoblade times it, for absolute (G90) cycles in the XY plane.
 **Depth marker only** means a schematic depth line, without individual passes or cycle time;
 Chronoblade counts these operations as unknown time.
+**Not supported** means KAIJU doesn't have the cycle yet. Its page says why, and what you see instead.
 
 ## Milling cycles
 
@@ -89,6 +90,9 @@ Chronoblade counts these operations as unknown time.
 | G61 | [Holes in the side with a live tool, drilled or tapped - Fagor](lathe/fagor/side_drill_tap_cycle_fagor.md) | Simulated |
 | G62 | [Slots along Z in the side with a live tool - Fagor](lathe/fagor/side_slot_cycle_fagor.md) | Simulated |
 | G63 | [Slots along X in the face with a live tool - Fagor](lathe/fagor/face_slot_cycle_fagor.md) | Simulated |
+| G66 | [Roughing by repeating the shape - Fagor](lathe/fagor/repeat_shape_cycle_fagor.md) | Not supported |
+| G68 | [Roughing along Z, to a shape - Fagor](lathe/fagor/rough_cycle_fagor.md) | Not supported |
+| G69 | [Roughing along X, to a shape - Fagor](lathe/fagor/face_rough_cycle_fagor.md) | Not supported |
 | G81 | [Roughing up to a slope or shoulder along Z - Fagor](lathe/fagor/corner_rough_cycle_fagor.md) | Simulated |
 | G82 | [Roughing up to a slope or shoulder along X - Fagor](lathe/fagor/corner_face_cycle_fagor.md) | Simulated |
 | G83 | [Drilling or tapping on the center line - Fagor](lathe/fagor/center_drill_tap_cycle_fagor.md) | Simulated |
@@ -105,6 +109,7 @@ Chronoblade counts these operations as unknown time.
 | G74 | [Face peck drilling / grooving - Haas](lathe/haas/face_groove_cycle_haas.md) | Simulated |
 | G75 | [OD/ID peck grooving - Haas](lathe/haas/groove_cycle_haas.md) | Simulated |
 | G76 | [Threading in passes - Haas](lathe/haas/thread_passes_cycle_haas.md) | Simulated |
+| G77 | [Milling flats while the part turns - Haas](lathe/haas/flats_cycle_haas.md) | Not supported |
 | G81 | [Drilling - Haas](lathe/haas/drilling.md) | Simulated |
 | G82 | [Spot drilling - Haas](lathe/haas/spotDrilling.md) | Simulated |
 | G83 | [Face peck drilling - Haas](lathe/haas/face_peck_cycle_haas.md) | Simulated |
@@ -131,6 +136,9 @@ Chronoblade counts these operations as unknown time.
 | G247 | [Side boring, out by hand - Haas](lathe/haas/side_manual_bore_cycle_haas.md) | Simulated |
 | G248 | [Side boring, dwell, out by hand - Haas](lathe/haas/side_dwell_manual_bore_cycle_haas.md) | Simulated |
 | G249 | [Side boring, dwell - Haas](lathe/haas/side_dwell_bore_cycle_haas.md) | Simulated |
+| G70 | [Finishing in steps - LinuxCNC](lathe/linuxcnc/finish_cycle_linuxcnc.md) | Not supported |
+| G71 | [Roughing along Z, to a shape - LinuxCNC](lathe/linuxcnc/rough_cycle_linuxcnc.md) | Not supported |
+| G72 | [Roughing along X, to a shape - LinuxCNC](lathe/linuxcnc/face_rough_cycle_linuxcnc.md) | Not supported |
 | G76 | [Threading in passes - LinuxCNC](lathe/linuxcnc/thread_passes_cycle_linuxcnc.md) | Simulated |
 | G76 | [Threading in passes - Mach4](lathe/mach4/thread_passes_cycle_mach4.md) | Simulated |
 | G83 | [Face drilling, out after each peck - Mach4](lathe/mach4/face_drill_cycle_mach4.md) | Simulated |
@@ -165,6 +173,7 @@ Chronoblade counts these operations as unknown time.
 | G76 | [Threading in passes, two lines - Mitsubishi](lathe/mitsubishi/thread_passes_cycle_mitsubishi.md) | Simulated |
 | G76 | [Threading in passes, special one-line format - Mitsubishi](lathe/mitsubishi/thread_passes_one_line_cycle_mitsubishi.md) | Simulated |
 | G76.1 | [Threads at once from several turrets, one-line format - Mitsubishi](lathe/mitsubishi/thread_two_tools_cycle_mitsubishi.md) | Simulated |
+| G76.2 | [One thread, two turrets by turns - Mitsubishi](lathe/mitsubishi/thread_by_turns_cycle_mitsubishi.md) | Not supported |
 | G81 | [Drilling, special format - Mitsubishi](lathe/mitsubishi/face_plain_drill_cycle_mitsubishi.md) | Simulated |
 | G82 | [Drilling with a wait at the bottom, special format - Mitsubishi](lathe/mitsubishi/face_spot_cycle_mitsubishi.md) | Simulated |
 | G83 | [Face drilling - Mitsubishi](lathe/mitsubishi/face_drill_cycle_mitsubishi.md) | Simulated |
@@ -188,6 +197,9 @@ Chronoblade counts these operations as unknown time.
 | G90 | [Turning, one box - Mitsubishi](lathe/mitsubishi/turn_cycle_mitsubishi.md) | Simulated |
 | G92 | [Threading, one pass - Mitsubishi](lathe/mitsubishi/thread_cycle_mitsubishi.md) | Simulated |
 | G94 | [Facing, one box - Mitsubishi](lathe/mitsubishi/face_cycle_mitsubishi.md) | Simulated |
+| G185 | [Chamfering the edge of a hole in the side - Mitsubishi](lathe/mitsubishi/hole_chamfer_cycle_mitsubishi.md) | Not supported |
+| G187 | [Thread milling - Mitsubishi](lathe/mitsubishi/thread_mill_cycle_mitsubishi.md) | Not supported |
+| All | [Canned cycles - NUM](lathe/num/num_cycles.md) | Not supported |
 | G76 | [Threading in passes, one or more starts - Syntec](lathe/syntec/thread_passes_cycle_syntec.md) | Simulated |
 | G92 | [Threading, one pass, one or more starts - Syntec](lathe/syntec/thread_cycle_syntec.md) | Simulated |
 

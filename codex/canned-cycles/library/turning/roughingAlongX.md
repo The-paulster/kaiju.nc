@@ -12,6 +12,8 @@
 
 **In KAIJU:** [Facing roughing, two-block - FANUC](../../lathe/fanuc/facingTwoBlock.md) `G72`, [Facing roughing - Centroid](../../lathe/centroid/face_rough_cycle_centroid.md) `G72`, [Facing roughing - Haas](../../lathe/haas/face_rough_cycle_haas.md) `G72`, [Roughing along X, to a shape - Mazak](../../lathe/mazak/face_rough_cycle_mazak.md) `G72`, [Roughing along X, to a shape - Mitsubishi](../../lathe/mitsubishi/face_rough_cycle_mitsubishi.md) `G72`
 
+**Not supported in KAIJU yet, and why:** [Roughing along X, to a shape - Fagor](../../lathe/fagor/face_rough_cycle_fagor.md) `G69`, [Roughing along X, to a shape - LinuxCNC](../../lathe/linuxcnc/face_rough_cycle_linuxcnc.md) `G72`, [Canned cycles - NUM](../../lathe/num/num_cycles.md) `G64`
+
 ## Known to use this style
 
 | Control | Code | Notes | Where it's described |

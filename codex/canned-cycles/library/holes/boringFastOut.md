@@ -13,6 +13,8 @@
 
 **In KAIJU:** [Face boring, out at twice the feed - Mach4](../../lathe/mach4/face_bore_cycle_mach4.md) `G85`, [Side boring, out at twice the feed - Mach4](../../lathe/mach4/side_bore_cycle_mach4.md) `G89`, [Face boring - Mazak](../../lathe/mazak/face_bore_cycle_mazak.md) `G85`, [Side boring - Mazak](../../lathe/mazak/side_bore_cycle_mazak.md) `G89`, [Face boring - Mitsubishi](../../lathe/mitsubishi/face_bore_cycle_mitsubishi.md) `G85`, [Side boring - Mitsubishi](../../lathe/mitsubishi/side_bore_cycle_mitsubishi.md) `G89`
 
+**Not supported in KAIJU yet, and why:** [Canned cycles - NUM](../../lathe/num/num_cycles.md) `G85`
+
 ## Known to use this style
 
 | Control | Code | What sets the feed out | Where it's described |

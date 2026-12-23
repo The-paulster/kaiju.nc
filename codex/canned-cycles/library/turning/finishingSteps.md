@@ -11,6 +11,8 @@
 
 The step between passes is (D − E) / P. The tool stays at the end of the shape after the last pass.
 
+**Not supported in KAIJU yet, and why:** [Finishing in steps - LinuxCNC](../../lathe/linuxcnc/finish_cycle_linuxcnc.md) `G70`
+
 ## Known to use this style
 
 | Control | Code | Words | Where it's described |

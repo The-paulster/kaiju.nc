@@ -13,6 +13,8 @@
 
 **In KAIJU:** [Counterboring / dwell drilling - FANUC](../../mill/fanuc/spotDrilling.md) `G82`, [Spot drilling - Haas](../../lathe/haas/spotDrilling.md) `G82`, [Side spot drilling - Haas](../../lathe/haas/side_spot_cycle_haas.md) `G242`, [Face drilling, out after each peck - Mach4](../../lathe/mach4/face_drill_cycle_mach4.md) `G83`, [Drilling with a wait at the bottom, special format - Mitsubishi](../../lathe/mitsubishi/face_spot_cycle_mitsubishi.md) `G82`
 
+**Not supported in KAIJU yet, and why:** [Canned cycles - NUM](../../lathe/num/num_cycles.md) `G82`
+
 ## Known to use this style
 
 | Control | Code | Details | Where it's described |

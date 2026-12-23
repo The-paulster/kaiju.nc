@@ -18,6 +18,8 @@ It repeats only for a thread with several starts, which `F` sets.
 
 For a deeper cut, set the tip out further and run it again.
 
+**Not supported in KAIJU yet, and why:** [Canned cycles - NUM](../../lathe/num/num_cycles.md) `G31`
+
 ## Known to use this style
 
 | Control | Code | Words | Where it's described |

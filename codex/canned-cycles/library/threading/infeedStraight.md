@@ -11,6 +11,8 @@ Simple and accurate for small threads. On large ones the wide chip can cause cha
 
 **In KAIJU:** [Threading in passes - Centroid](../../lathe/centroid/thread_passes_cycle_centroid.md) `G76`, [Threading along Z in passes - Fagor](../../lathe/fagor/thread_cycle_fagor.md) `G86`, [Threading in passes - LinuxCNC](../../lathe/linuxcnc/thread_passes_cycle_linuxcnc.md) `G76`
 
+**Not supported in KAIJU yet, and why:** [Canned cycles - NUM](../../lathe/num/num_cycles.md) `G33`
+
 ## Known to use this style
 
 | Control | Code | How it's chosen | Where it's described |

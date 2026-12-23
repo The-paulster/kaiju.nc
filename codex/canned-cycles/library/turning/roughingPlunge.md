@@ -13,6 +13,8 @@
 
 The control can slow the feed while plunging and leaves what the tool can't reach.
 
+**Not supported in KAIJU yet, and why:** [Canned cycles - NUM](../../lathe/num/num_cycles.md) `G65`
+
 ## Known to use this style
 
 | Control | Code | Notes | Where it's described |

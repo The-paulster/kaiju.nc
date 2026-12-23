@@ -15,6 +15,8 @@
 
 **In KAIJU:** [Fine boring - FANUC](../../mill/fanuc/fineBoring.md) `G76`
 
+**Not supported in KAIJU yet, and why:** [Canned cycles - NUM](../../lathe/num/num_cycles.md) `G86`
+
 ## Known to use this style
 
 | Control | Code | Shift | Where it's described |

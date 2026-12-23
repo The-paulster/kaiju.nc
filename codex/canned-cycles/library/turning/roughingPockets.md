@@ -16,6 +16,8 @@ FANUC calls this type II, and the `P` line must move both X and Z (`W0` is enoug
 
 **In KAIJU:** [OD/ID roughing, two-block - FANUC](../../lathe/fanuc/roughingTwoBlock.md) `G71`, [OD/ID roughing - Haas](../../lathe/haas/rough_cycle_haas.md) `G71`, [Roughing along Z, to a shape - Mazak](../../lathe/mazak/rough_cycle_mazak.md) `G71`, [Roughing along Z, to a shape - Mitsubishi](../../lathe/mitsubishi/rough_cycle_mitsubishi.md) `G71`
 
+**Not supported in KAIJU yet, and why:** [Roughing along Z, to a shape - Fagor](../../lathe/fagor/rough_cycle_fagor.md) `G68`, [Canned cycles - NUM](../../lathe/num/num_cycles.md) `G63`
+
 ## Known to use this style
 
 | Control | Code | How it's chosen | Where it's described |

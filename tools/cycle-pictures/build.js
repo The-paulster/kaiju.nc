@@ -12,6 +12,9 @@ const write = (file, text) => { const f = path.join(out, file), was = fs.existsS
 // KAIJU's own cycles that each picture shows (kaiju.json), linked both ways.
 const shown = Object.entries(require('./kaiju.json')), cycles = new Map(require('../../src/MetaCannedCycles').CANNED_CYCLES.map(c => [c.id, c])), { getCycleCodexPage } = require('./pagePaths');
 const inKaiju = (group, id) => shown.filter(([, pictures]) => pictures.includes(`${group}/${id}`)).map(([cycle]) => cycles.get(cycle)).map(c => `[${c.label}](../../${getCycleCodexPage(c.id).replace('canned-cycles/', '')}) \`G${c.commonCode}\``);
+// Pages that say why KAIJU can't draw a control's cycle yet, with the pictures of it and the code each has there.
+const unsupported = Object.entries(require('./unsupported.json')), codexText = file => read(path.join(root, 'codex', 'canned-cycles', file)), titleOf = file => codexText(file).split('\n')[0].slice(2);
+const notInKaiju = style => unsupported.filter(([, pictures]) => pictures[style]).map(([file, pictures]) => `[${titleOf(`${file}.md`)}](../../${file}.md) \`${pictures[style]}\``);
 const all = fs.readdirSync(path.join(__dirname, 'cycles')).filter(f => f.endsWith('.js')).sort().flatMap(f => require('./cycles/' + f));
 const row = (e, m) => { const [head, detail = ''] = m.split('|'), [key, ...rest] = head.split(' '), text = rest.join(' '), [codes, page] = text.split('@'), r = M.ref(key, codes, page); if (!r.page) warn.push(`${e.id}: no page for ${head}`); return { name: M.name(key), code: codes === '-' ? '' : codes.split('; ').map(c => /^[A-Z]*\d|^[A-Z][a-zA-Z]+\d*$|^\d/.test(c) ? `\`${c}\`` : c).join(', '), detail, page: r.page, doc: r.doc }; };
 const page = e => {
@@ -19,6 +22,7 @@ const page = e => {
 	if (e.cap) t.push(`*${e.cap}*`, '');
 	if (e.steps?.length) t.push(...e.steps.map((s, i) => `${i + 1}. ${s}`), ''); if (e.lead) t.push(e.lead, ''); if (e.ways) t.push(...e.ways.map(s => `- ${s}`), ''); if (e.text) t.push(...[].concat(e.text).flatMap(x => [x, '']));
 	const own = inKaiju(e.dir, e.id); if (own.length) t.push(`**In KAIJU:** ${own.join(', ')}`, '');
+	const missing = notInKaiju(`${e.dir}/${e.id}`); if (missing.length) t.push(`**Not supported in KAIJU yet, and why:** ${missing.join(', ')}`, '');
 	t.push('## Known to use this style', '', `| Control | Code |${det ? ` ${e.head || 'Details'} |` : ''} Where it's described |`, `| --- | --- |${det ? ' --- |' : ''} --- |`, ...rows.map(r => `| ${r.name} | ${r.code} |${det ? ` ${r.detail} |` : ''} ${r.page} |`), '');
 	if (e.close) t.push(`**Close, but a variation of its own:** ${e.close}`, ''); if (e.unsure) t.push(`**Not shown as fact:** ${e.unsure}`, '');
 	t.push(`Drawn by KAIJU ${e.from || 'from the description in'} ${e.src || `${rows[0].doc}, ${rows[0].page.replace(/^(Cycles|Job Planning), /, '')}`}. [All manuals](../manuals.md)`, ''); return t.join('\n');
@@ -31,11 +35,13 @@ for (const e of all) {
 }
 write('README.md', ['# Canned cycles, drawn by KAIJU', '', '[Canned cycle Codex](../README.md) | [KAIJU Codex](../../README.md)', '', `${all.length} styles of canned cycle, each with a picture, its steps and the makers known to use it. The moves come from the makers' [manuals](manuals.md); the drawings are KAIJU's own. A page here says how a control works, not that KAIJU simulates it: the pages under **In KAIJU** say that.`, '', ...Object.entries(GROUPS).flatMap(([d, name]) => { const l = all.filter(e => e.dir === d); return l.length ? [`## ${name}`, '', ...l.map(e => `- [${e.title}](${d}/${e.id}.md)`), ''] : []; })].join('\n'));
 write('manuals.md', M.manuals());
-// Each KAIJU cycle's own page shows the first of its pictures. The copy sits beside the page, because VS Code's
+// Each cycle's own page shows the first of its pictures, unless it links them itself (a page for several cycles). The copy sits beside the page, because VS Code's
 // preview loads pictures only from there.
 if (!preview) {
-	for (const [cycle, pictures] of shown) {
-		const file = getCycleCodexPage(cycle).replace('canned-cycles/', ''), styles = pictures.map(p => all.find(e => `${e.dir}/${e.id}` === p)), image = `${styles[0].id}.svg`, f = path.join(out, '..', file), was = read(f);
+	const pages = [...shown.map(([cycle, pictures]) => [getCycleCodexPage(cycle).replace('canned-cycles/', ''), pictures]), ...unsupported.map(([file, pictures]) => [`${file}.md`, Object.keys(pictures)])];
+	for (const [file, pictures] of pages) {
+		if (!/\*\*(?:Picture|Steps) and makers:\*\* /.test(codexText(file))) continue;
+		const styles = pictures.map(p => all.find(e => `${e.dir}/${e.id}` === p)), image = `${styles[0].id}.svg`, f = path.join(out, '..', file), was = read(f);
 		write(`../${path.posix.dirname(file)}/${image}`, read(path.join(out, `${pictures[0]}.svg`)));
 		const text = was.replace(/(?:!\[[^\]]*\]\([^)]*\.svg\)\n\n)?\*\*(?:Picture|Steps) and makers:\*\* .*/, () => `![${styles[0].desc}](${image})\n\n**Steps and makers:** ${styles.map((e, i) => `[${e.title}](../../library/${pictures[i]}.md)`).join(', ')}`);
 		if (!text.includes(`(${image})`)) warn.push(`${file}: no line for its picture`); else if (text !== was) fs.writeFileSync(f, text);

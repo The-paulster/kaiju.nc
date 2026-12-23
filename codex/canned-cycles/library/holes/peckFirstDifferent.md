@@ -15,6 +15,8 @@
 
 **In KAIJU:** [Drilling or tapping on the center line - Fagor](../../lathe/fagor/center_drill_tap_cycle_fagor.md) `G83`, [Face deep drilling, out after each peck - Mitsubishi](../../lathe/mitsubishi/face_deep_drill_cycle_mitsubishi.md) `G83.2`, [Side deep drilling, out after each peck - Mitsubishi](../../lathe/mitsubishi/side_deep_drill_cycle_mitsubishi.md) `G83.2`
 
+**Not supported in KAIJU yet, and why:** [Canned cycles - NUM](../../lathe/num/num_cycles.md) `G83`
+
 ## Known to use this style
 
 | Control | Code | Words | Where it's described |

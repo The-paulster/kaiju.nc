@@ -5,6 +5,7 @@ const path = require("node:path");
 require("./helpers");
 const { CODEX_TOPICS, getCycleCodexPage } = require("../src/kaijuCodex");
 const { CANNED_CYCLES } = require("../src/MetaCannedCycles");
+const { getMachinePresets } = require("../src/MetaMachinePresets");
 
 const CODEX_ROOT = path.join(__dirname, "..", "codex");
 
@@ -39,4 +40,29 @@ test("every Codex topic and every relative link in the Codex points at a package
 		}
 	}
 	assert.deepEqual(broken, []);
+});
+
+test("each cycle KAIJU doesn't support has a page that says why, and stays true", () => {
+	const unsupported = Object.entries(require("../tools/cycle-pictures/unsupported.json"));
+	const list = fs.readFileSync(path.join(CODEX_ROOT, "canned-cycles", "README.md"), "utf8");
+	const lathes = getMachinePresets().filter(({ machine }) => machine.bindings?.lathe);
+	assert.ok(unsupported.length > 0);
+	for (const [name, pictures] of unsupported) {
+		const text = fs.readFileSync(path.join(CODEX_ROOT, "canned-cycles", `${name}.md`), "utf8").replace(/\r\n/g, "\n");
+		assert.match(text, /^\*\*KAIJU support:\*\* Not supported$/m, name);
+		assert.match(text, /^## Why KAIJU doesn't support (?:it|them)\n\n- \*\*/m, `${name} gives a reason`);
+		assert.match(text, /^## What you see instead$/m, name);
+		assert.ok(list.split(/\r?\n/).some(line => line.includes(`(${name}.md)`) && line.endsWith("| Not supported |")), `${name} is in the cycle list`);
+		// Once a card or a preset covers the code, the page has to change with it.
+		const maker = name.split("/")[1];
+		const codes = new Set(Object.values(pictures));
+		for (const cycle of CANNED_CYCLES.filter(cycle => cycle.mode === "lathe" && getCycleCodexPage(cycle.id).includes(`/${maker}/`))) {
+			assert.ok(!codes.has(`G${cycle.commonCode}`), `${cycle.id} has ${name}'s code`);
+		}
+		for (const { preset, machine } of lathes.filter(({ preset }) => preset.id.startsWith(maker))) {
+			for (const [id, binding] of Object.entries(machine.bindings.lathe)) assert.ok(!id.startsWith("cycle.") || !codes.has(`G${binding?.code}`), `${preset.id} gives ${id} ${name}'s code`);
+		}
+	}
+	const files = markdownFiles(path.join(CODEX_ROOT, "canned-cycles")).filter(file => /^\*\*KAIJU support:\*\* Not supported/m.test(fs.readFileSync(file, "utf8")));
+	assert.equal(files.length, unsupported.length, "no page is missing from unsupported.json");
 });

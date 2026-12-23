@@ -12,6 +12,8 @@
 4. Face the bottom by hand, then press Y.
 5. Rapid out.
 
+**Not supported in KAIJU yet, and why:** [Canned cycles - NUM](../../lathe/num/num_cycles.md) `G88`
+
 ## Known to use this style
 
 | Control | Code | Where it's described |

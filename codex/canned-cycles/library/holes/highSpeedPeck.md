@@ -14,6 +14,8 @@
 
 **In KAIJU:** [High-speed peck drilling - FANUC](../../mill/fanuc/highSpeedPeck.md) `G73`, [High-speed peck drilling - Haas](../../mill/haas/chip_break_cycle_haas.md) `G73`, [Face drilling - Mazak](../../lathe/mazak/face_drill_cycle_mazak.md) `G83`, [Side drilling - Mazak](../../lathe/mazak/side_drill_cycle_mazak.md) `G87`, [Face drilling - Mitsubishi](../../lathe/mitsubishi/face_drill_cycle_mitsubishi.md) `G83`, [Step drilling with a wait after every peck, special format - Mitsubishi](../../lathe/mitsubishi/face_step_drill_cycle_mitsubishi.md) `G83.1`, [Side drilling - Mitsubishi](../../lathe/mitsubishi/side_drill_cycle_mitsubishi.md) `G87`
 
+**Not supported in KAIJU yet, and why:** [Canned cycles - NUM](../../lathe/num/num_cycles.md) `G87`
+
 ## Known to use this style
 
 | Control | Code | What sets the distance d | Where it's described |

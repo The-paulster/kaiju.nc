@@ -131,7 +131,12 @@ kept unless `--force` is given. `--out <folder>` writes there instead and leaves
 `makers.js` names each control and its manual. `kaiju.json` there says which pictures show each catalog entry. A style's page tells
 how controls move, not what KAIJU simulates. An SVG sits beside its page, because VS Code's preview loads
 pictures only from the page's own folder. For the same reason the build copies the first picture in `kaiju.json` beside each catalog
-entry's page and puts it on the page. `own.js` draws the example on `make-your-own.md`. `tools/` isn't packaged.
+entry's page and puts it on the page.
+
+A known cycle that KAIJU can't draw yet has no catalog entry, but it does have a page, labeled **Not supported**, with the reason and what
+Vision does with the line instead. `unsupported.json` lists those pages with the code each picture has there, and the build links them from the
+picture's page. `test/codex-links.test.js` checks them. When a cycle gets a card, its page keeps its name and moves from `unsupported.json` to
+`kaiju.json`. `own.js` draws the example on `make-your-own.md`. `tools/` isn't packaged.
 
 ## Bindings and documentation
 

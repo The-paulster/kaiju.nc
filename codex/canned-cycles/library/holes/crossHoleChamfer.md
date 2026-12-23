@@ -16,6 +16,8 @@ It feeds in by A again and repeats with a smaller first half circle, until the c
 
 It needs cylindrical interpolation.
 
+**Not supported in KAIJU yet, and why:** [Chamfering the edge of a hole in the side - Mitsubishi](../../lathe/mitsubishi/hole_chamfer_cycle_mitsubishi.md) `G185`
+
 ## Known to use this style
 
 | Control | Code | Words | Where it's described |

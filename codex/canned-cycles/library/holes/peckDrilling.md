@@ -15,6 +15,8 @@
 
 **In KAIJU:** [Peck drilling - FANUC](../../mill/fanuc/peckDrilling.md) `G83`, [Face drilling - FANUC](../../lathe/fanuc/faceDrilling.md) `G83`, [Face drilling, out after each peck - FANUC](../../lathe/fanuc/face_peck_cycle_fanuc.md) `G83.6`, [Side drilling, out after each peck - FANUC](../../lathe/fanuc/side_peck_cycle_fanuc.md) `G87.6`, [Face drilling, out after each peck - Centroid](../../lathe/centroid/face_peck_cycle_centroid.md) `G83`, [Holes in the face with a live tool, drilled or tapped - Fagor](../../lathe/fagor/face_drill_tap_cycle_fagor.md) `G60`, [Holes in the side with a live tool, drilled or tapped - Fagor](../../lathe/fagor/side_drill_tap_cycle_fagor.md) `G61`, [Drilling or tapping on the center line - Fagor](../../lathe/fagor/center_drill_tap_cycle_fagor.md) `G83`, [Face peck drilling - Haas](../../lathe/haas/face_peck_cycle_haas.md) `G83`, [Peck drilling - Haas](../../mill/haas/peck_cycle_haas.md) `G83`, [Side peck drilling - Haas](../../lathe/haas/side_peck_cycle_haas.md) `G243`, [Face drilling, out after each peck - Mach4](../../lathe/mach4/face_drill_cycle_mach4.md) `G83`, [Side drilling, out after each peck - Mach4](../../lathe/mach4/side_drill_cycle_mach4.md) `G87`, [Face drilling, out after each peck - Mazak](../../lathe/mazak/face_peck_cycle_mazak.md) `G83`, [Side drilling, out after each peck - Mazak](../../lathe/mazak/side_peck_cycle_mazak.md) `G87`, [Drilling, out after each peck, special format - Mitsubishi](../../lathe/mitsubishi/face_peck_cycle_mitsubishi.md) `G83`
 
+**Not supported in KAIJU yet, and why:** [Canned cycles - NUM](../../lathe/num/num_cycles.md) `G83`
+
 ## Known to use this style
 
 | Control | Code | What sets the gap d | Where it's described |

@@ -13,6 +13,8 @@
 
 `D0` goes clockwise, as drawn. `D1` goes counterclockwise.
 
+**Not supported in KAIJU yet, and why:** [Thread milling - Mitsubishi](../../lathe/mitsubishi/thread_mill_cycle_mitsubishi.md) `G187`
+
 ## Known to use this style
 
 | Control | Code | Words | Where it's described |
