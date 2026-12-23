@@ -14,7 +14,7 @@ The shape is written between the lines named by `P` and `Q`. It must keep gettin
 
 Some older or simpler controls write it all in one line, with `D` for the depth of cut.
 
-**In KAIJU:** [OD/ID roughing, two-block - FANUC](../../lathe/fanuc/roughingTwoBlock.md) `G71`
+**In KAIJU:** [OD/ID roughing, two-block - FANUC](../../lathe/fanuc/roughingTwoBlock.md) `G71`, [OD/ID roughing - Centroid](../../lathe/centroid/rough_cycle_centroid.md) `G71`, [OD/ID roughing - Haas](../../lathe/haas/rough_cycle_haas.md) `G71`, [Roughing along Z, to a shape - Mazak](../../lathe/mazak/rough_cycle_mazak.md) `G71`, [Roughing along Z, to a shape - Mitsubishi](../../lathe/mitsubishi/rough_cycle_mitsubishi.md) `G71`
 
 ## Known to use this style
 

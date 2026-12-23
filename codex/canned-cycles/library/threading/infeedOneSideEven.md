@@ -9,6 +9,8 @@
 
 The last passes remove much more metal than the first ones, because the groove gets wider as it gets deeper.
 
+**In KAIJU:** [Threading along Z in passes - Fagor](../../lathe/fagor/thread_cycle_fagor.md) `G86`, [Threading in passes - Haas](../../lathe/haas/thread_passes_cycle_haas.md) `G76`, [Threading in passes - Mach4](../../lathe/mach4/thread_passes_cycle_mach4.md) `G76`
+
 ## Known to use this style
 
 | Control | Code | How it's chosen | Where it's described |

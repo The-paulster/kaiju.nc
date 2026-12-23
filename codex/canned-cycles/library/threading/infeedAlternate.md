@@ -10,6 +10,8 @@
 
 Often used for large threads and stringy metals. Some controls change sides every second pass.
 
+**In KAIJU:** [Threading along Z in passes - Fagor](../../lathe/fagor/thread_cycle_fagor.md) `G86`, [Threading the face in passes - Fagor](../../lathe/fagor/face_thread_cycle_fagor.md) `G87`, [Threading in passes - Haas](../../lathe/haas/thread_passes_cycle_haas.md) `G76`, [Threading in passes - Mach4](../../lathe/mach4/thread_passes_cycle_mach4.md) `G76`, [Threading in passes, special one-line format - Mitsubishi](../../lathe/mitsubishi/thread_passes_one_line_cycle_mitsubishi.md) `G76`
+
 ## Known to use this style
 
 | Control | Code | How it's chosen | Where it's described |

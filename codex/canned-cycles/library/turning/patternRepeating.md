@@ -12,7 +12,7 @@
 4. Repeat R times. The last pass leaves the finishing stock.
 5. Rapid back to the start.
 
-**In KAIJU:** [Pattern roughing, two-block - FANUC](../../lathe/fanuc/patternTwoBlock.md) `G73`
+**In KAIJU:** [Pattern roughing, two-block - FANUC](../../lathe/fanuc/patternTwoBlock.md) `G73`, [Pattern roughing - Centroid](../../lathe/centroid/repeat_shape_cycle_centroid.md) `G73`, [Pattern roughing - Haas](../../lathe/haas/repeat_shape_cycle_haas.md) `G73`, [Roughing by repeating the shape - Mitsubishi](../../lathe/mitsubishi/repeat_shape_cycle_mitsubishi.md) `G73`
 
 ## Known to use this style
 

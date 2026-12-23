@@ -9,7 +9,7 @@
 3. Feed back up to R, spindle still turning.
 4. Rapid up to the start height with `G98`.
 
-**In KAIJU:** [Boring, feed out - FANUC](../../mill/fanuc/feedBoring.md) `G85`
+**In KAIJU:** [Boring, feed out - FANUC](../../mill/fanuc/feedBoring.md) `G85`, [Face boring, out at the feed - Centroid](../../lathe/centroid/face_bore_cycle_centroid.md) `G85`, [Face boring - Haas](../../lathe/haas/face_bore_cycle_haas.md) `G85`, [Side boring - Haas](../../lathe/haas/side_bore_cycle_haas.md) `G245`, [Boring, out at the same feed, special format - Mitsubishi](../../lathe/mitsubishi/face_feed_bore_cycle_mitsubishi.md) `G85`
 
 ## Known to use this style
 

@@ -12,6 +12,8 @@
 4. Turn forward and feed down to a further Q. Repeat until Z.
 5. Reverse and feed out.
 
+**In KAIJU:** [Tapping, special format - Mitsubishi](../../lathe/mitsubishi/face_mill_tap_cycle_mitsubishi.md) `G84`, [Face tapping - Mitsubishi](../../lathe/mitsubishi/face_tap_cycle_mitsubishi.md) `G84`, [Face tapping, left hand - Mitsubishi](../../lathe/mitsubishi/face_left_tap_cycle_mitsubishi.md) `G84.1`, [Tapping, tap and feed locked together, special format - Mitsubishi](../../lathe/mitsubishi/face_sync_tap_cycle_mitsubishi.md) `G84.2`, [Side tapping - Mitsubishi](../../lathe/mitsubishi/side_tap_cycle_mitsubishi.md) `G88`, [Side tapping, left hand - Mitsubishi](../../lathe/mitsubishi/side_left_tap_cycle_mitsubishi.md) `G88.1`
+
 ## Known to use this style
 
 | Control | Code | What sets d | Where it's described |

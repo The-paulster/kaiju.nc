@@ -1,0 +1,42 @@
+{
+  "format": "kaiju-cycle/1",
+  "label": "Threading, one pass - Mitsubishi",
+  "shortLabel": "Threading cycle",
+  "code": "G92",
+  "mode": "lathe",
+  "runs": "pass",
+  "words": {
+    "X": "end X",
+    "Z": "end Z",
+    "R": "taper: X at the start less X at the end, as a radius",
+    "I": "the same as R, in the special format",
+    "Q": "angle the thread starts at, in degrees",
+    "F": "lead"
+  },
+  "everyBlock": [
+    "Q"
+  ],
+  "makers": {
+    "Mitsubishi": "G92 (code lists 2, 4, 6), G78 (code lists 3, 5, 7)"
+  },
+  "codex": "threading/threadingBox",
+  "example": {
+    "program": [
+      "G0 X26. Z5.",
+      "G92 X19. Z-20. I-1. Q90. F1.5",
+      "X18."
+    ],
+    "moves": [
+      "G0 X17 Z5",
+      "G32 X18.88 Z-18.5",
+      "G32 X21.88 Z-20",
+      "G0 X26 Z-20",
+      "G0 X26 Z5",
+      "G0 X16 Z5",
+      "G32 X17.88 Z-18.5",
+      "G32 X20.88 Z-20",
+      "G0 X26 Z-20",
+      "G0 X26 Z5"
+    ]
+  }
+}

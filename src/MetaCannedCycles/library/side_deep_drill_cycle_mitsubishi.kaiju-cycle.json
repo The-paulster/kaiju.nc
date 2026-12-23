@@ -1,0 +1,55 @@
+{
+  "format": "kaiju-cycle/1",
+  "label": "Side deep drilling, out after each peck - Mitsubishi",
+  "shortLabel": "Side deep drilling",
+  "code": "G83.2",
+  "mode": "lathe",
+  "runs": "hole",
+  "along": "X",
+  "words": {
+    "X": "depth of the hole",
+    "R": "distance from the tool to where the feed starts: a radius, sign ignored",
+    "I": "first peck, as a radius",
+    "K": "every later peck, as a radius",
+    "A": "how far above the last depth rapid stops, as a radius",
+    "Q": "wait after every peck, in milliseconds",
+    "J": "wait outside after every peck, in milliseconds",
+    "F": "feed"
+  },
+  "smallestStep": [
+    "I",
+    "K",
+    "A"
+  ],
+  "counts": [
+    "Q",
+    "J"
+  ],
+  "fromStart": [
+    "R"
+  ],
+  "ignoresSign": [
+    "R"
+  ],
+  "makers": {
+    "Mitsubishi": "G83.2 (code lists 3, 5, 7), G79 (code lists 2, 4, 6)"
+  },
+  "codex": "turning/liveToolSide",
+  "example": {
+    "program": [
+      "G0 X60. Z-10.",
+      "G83.2 X24. R-2. I8. K4. A1. Q500 J200 F0.1"
+    ],
+    "moves": [
+      "G0 X56 Z-10",
+      "G1 X40 Z-10",
+      "G0 X60 Z-10",
+      "G0 X42 Z-10",
+      "G1 X32 Z-10",
+      "G0 X60 Z-10",
+      "G0 X34 Z-10",
+      "G1 X24 Z-10",
+      "G0 X60 Z-10"
+    ]
+  }
+}

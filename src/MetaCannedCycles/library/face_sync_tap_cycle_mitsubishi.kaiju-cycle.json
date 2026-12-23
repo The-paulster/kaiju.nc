@@ -1,0 +1,42 @@
+{
+  "format": "kaiju-cycle/1",
+  "label": "Tapping, tap and feed locked together, special format - Mitsubishi",
+  "shortLabel": "Synchronous tapping",
+  "code": "G84.2",
+  "mode": "lathe",
+  "runs": "hole",
+  "words": {
+    "Z": "depth of the hole",
+    "R": "distance from the tool to where the feed starts: a radius, sign ignored",
+    "P": "wait at the bottom and at R, in milliseconds",
+    "Q": "size of every peck, as a radius, in the smallest step",
+    "F": "feed",
+    "L": "number of holes"
+  },
+  "smallestStep": [
+    "Q"
+  ],
+  "fromStart": [
+    "R"
+  ],
+  "ignoresSign": [
+    "R"
+  ],
+  "repeats": "L",
+  "makers": {
+    "Mitsubishi": "G84.2 (special format, parameter 1265 bit 2 at 1)"
+  },
+  "codex": "turning/liveToolFace",
+  "example": {
+    "program": [
+      "G0 X50. Z5.",
+      "G84.2 Z-18. R-3. F1."
+    ],
+    "moves": [
+      "G0 X50 Z2",
+      "G1 X50 Z-18",
+      "G1 X50 Z2",
+      "G0 X50 Z5"
+    ]
+  }
+}

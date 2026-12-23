@@ -1,0 +1,49 @@
+{
+  "format": "kaiju-cycle/1",
+  "label": "Face drilling, out after each peck - FANUC",
+  "shortLabel": "Face peck drilling",
+  "code": "G83.6",
+  "mode": "lathe",
+  "shared": true,
+  "runs": "hole",
+  "words": {
+    "Z": "depth of the hole",
+    "R": "where the feed starts: distance from where the tool is, as a radius",
+    "P": "wait at the bottom, in milliseconds",
+    "Q": "size of every peck, as a radius, in the smallest step",
+    "F": "feed",
+    "K": "number of holes"
+  },
+  "smallestStep": [
+    "Q"
+  ],
+  "fromStart": [
+    "R"
+  ],
+  "everyBlock": [
+    "Q"
+  ],
+  "repeats": "K",
+  "makers": {
+    "FANUC": "G83.6, or G83 with parameter 5101 bit 2 at 1",
+    "EMCO": "G83 (WinNC for FANUC 31i, system C)"
+  },
+  "codex": "turning/liveToolFace",
+  "example": {
+    "program": [
+      "G0 X50. Z5.",
+      "G83.6 Z-20. R-3. Q10000 F0.1"
+    ],
+    "moves": [
+      "G0 X50 Z2",
+      "G1 X50 Z-8",
+      "G0 X50 Z2",
+      "G0 X50 Z-7",
+      "G1 X50 Z-18",
+      "G0 X50 Z2",
+      "G0 X50 Z-17",
+      "G1 X50 Z-20",
+      "G0 X50 Z5"
+    ]
+  }
+}

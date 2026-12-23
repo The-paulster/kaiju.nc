@@ -17,7 +17,7 @@ test.beforeEach(() => {
 	machine.initializeMachineMode({ workspaceState: { get: (key, fallback) => stored.get(key) ?? fallback, update: async (key, value) => stored.set(key, value) } });
 });
 
-test("lathe multiple repetitive cycles never draw phantom moves and their time is honestly unknown", () => {
+test("lathe multiple repetitive cycles run on their own line, and the shape's lines aren't moves", () => {
 	const program = `G18 G21 G99 G97 S1000 M3
 G0 X52. Z2.
 G71 U2. R1.
@@ -31,18 +31,15 @@ G76 P020060 Q100 R0.05
 G76 X17.8 Z-25. P1100 Q350 F2.
 G0 X100.`;
 	const rows = vision(program, lathe);
-	for (const line of [3, 4, 8, 10, 11]) {
-		assert.ok(!rows.some(row => row.lineNumber === line && row.type === "motion"), `line ${line} has no move`);
-		const marker = rows.find(row => row.lineNumber === line && row.markerKind === "notSimulated");
-		assert.ok(marker, `line ${line} is marked as not simulated`);
-		assert.match(marker.warnings[0], /doesn't simulate this cycle yet/);
-	}
-	// The tool stays at the threading start point, as after the real cycle.
-	const after = rows.find(row => row.lineNumber === 12 && row.type === "motion");
+	const moves = line => rows.filter(row => row.lineNumber === line && row.type === "motion");
+	for (const line of [3, 5, 6, 7, 10]) assert.equal(moves(line).length, 0, `line ${line} doesn't move the tool`);
+	for (const line of [4, 8, 11]) assert.ok(moves(line).length && moves(line).every(row => row.cycleId), `line ${line} cuts`);
+	assert.ok(!rows.some(row => row.notSimulated));
+	// The tool is back at the threading start point, as after the real cycle.
+	const [after] = moves(12);
 	assert.deepEqual([after.start.x, after.start.z], [22, 5]);
 	const report = motion.analyzeChronobladeRange(makeDocument(program), undefined, lathe);
-	assert.equal(report.summary.unknownTimeRows, 5, "exactly the five cycle blocks");
-	assert.equal(report.rows.filter(row => row.notSimulated).length, 5);
+	assert.equal(report.summary.unknownTimeRows, 0);
 });
 
 test("G68, G51, G51.1 and G16 are recognised: no phantom move, and moves while on are flagged", () => {
@@ -169,8 +166,7 @@ test("Alert notes recognised-but-not-simulated blocks as a hint (no squiggle), a
 	const found = await notes("G90 G0 X0. Y0. Z5.\nG68 X0. Y0. R45.\nG52 X10.\nM98 P1000");
 	assert.deepEqual(found.map(note => note.range.start.line), [1], "G52 is simulated and Trace follows M98, so they get no note");
 	assert.equal(found[0].severity, 3, "a Hint: the message shows on hover without a squiggle");
-	const latheNotes = await notes("G71 U2. R1.\nG71 P10 Q20 U0.5 W0.1 F0.25", "latheDiameter");
-	assert.equal(latheNotes.length, 2);
+	assert.deepEqual(await notes("G71 U2. R1.\nG71 P10 Q20 U0.5 W0.1 F0.25", "latheDiameter"), [], "a lathe's cycles are simulated");
 	configurationValues.set("kaijuNC.alerts.notSimulated.enabled", false);
 	try {
 		assert.deepEqual(await notes("G68 X0. Y0. R45."), []);
@@ -194,6 +190,7 @@ function outcomes(source, options) {
 	const rows = vision(HEAD + source, options);
 	return source.split("\n").map((text, index) => {
 		const own = rows.filter(row => row.lineNumber === index + 4 && (row.type === "motion" || row.notSimulated));
+		if (own.length && own.every(row => row.cycleId || row.notSimulated)) return "cycle";
 		assert.ok(own.length <= 1, text);
 		if (!own.length) return "";
 		return own[0].notSimulated ? "cycle" : `${own[0].instruction} ${["x", "z", "c"].filter(axis => own[0].end[axis] !== undefined).map(axis => `${axis.toUpperCase()}${own[0].end[axis]}`).join(" ")}`;
@@ -206,9 +203,8 @@ test("lathe drilling cycles aren't drawn as rapids through the part, and leave t
 	}
 	const source = "G0 X55. Z5.\nG83 X0. Z-45. R0. Q8000 F0.2\nG0 Z100.";
 	const report = motion.analyzeChronobladeRange(makeDocument(HEAD + source), undefined, lathe);
-	assert.equal(report.summary.unknownTimeRows, 1);
-	assert.equal(report.rows.find(row => row.lineNumber === 5).timeSeconds, NaN);
-	assert.deepEqual(report.rows.filter(row => row.type === "motion").map(row => row.distance), [Math.hypot(0, 95)]);
+	assert.equal(report.summary.unknownTimeRows, 0);
+	assert.deepEqual(report.rows.filter(row => row.type === "motion" && !row.cycleId).map(row => row.distance), [95]);
 });
 
 test("a side cycle drills along X at each Z and C position", () => {
@@ -230,8 +226,8 @@ test("only a block that gives a position runs the lathe cycle that is on", () =>
 	const options = presetOptions("fanuc-lathe-a");
 	assert.deepEqual(outcomes("G0 X62. Z2.\nG90 X56. Z-40. F0.25\nG4 X1.\nM8\nF0.3\nG50 S2000\nX52.\nG0 X100.", options), ["", "cycle", "", "", "", "", "cycle", "G0 X100 Z2"]);
 	const rows = vision(`${HEAD}G0 X62. Z2.\nG90 X56. Z-40. F0.25\nG28 U0. W0.\nT0202\nX52.`, options);
-	assert.ok(!rows.some(row => row.notSimulated && row.lineNumber === 6), "a reference return isn't a pass");
-	assert.ok(rows.some(row => row.notSimulated && row.lineNumber === 8), "and doesn't end the cycle");
+	assert.ok(!rows.some(row => row.cycleId && row.lineNumber === 6), "a reference return isn't a pass");
+	assert.match(rows.find(row => row.notSimulated && row.lineNumber === 8).warnings.join(), /needs both X and Z/, "it doesn't end the cycle, but the cycle has forgotten its Z");
 	assert.deepEqual(outcomes("G0 X62. Z2.\nG90 X56. Z-40. F0.25\nG80\nX52.", options), ["", "cycle", "", "cycle"], "G80 ends drilling cycles only");
 });
 

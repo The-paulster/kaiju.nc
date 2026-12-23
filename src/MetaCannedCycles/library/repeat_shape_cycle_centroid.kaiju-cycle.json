@@ -1,0 +1,58 @@
+{
+  "format": "kaiju-cycle/1",
+  "label": "Pattern roughing - Centroid",
+  "shortLabel": "Pattern roughing",
+  "code": "G73",
+  "mode": "lathe",
+  "runs": "once",
+  "shape": "rough",
+  "words": {
+    "P": "first line of the shape",
+    "Q": "last line of the shape",
+    "D": "number of passes, in the one-line form",
+    "I": "how much farther out in X the first pass is than the last, as a radius",
+    "K": "how much farther out in Z the first pass is than the last",
+    "U": "stock left on X, as a radius, without a sign",
+    "W": "stock left on Z, without a sign",
+    "F": "feed"
+  },
+  "firstLine": {
+    "words": {
+      "U": "how much farther out in X the first pass is than the last, as a radius",
+      "W": "how much farther out in Z the first pass is than the last",
+      "R": "number of passes"
+    },
+    "counts": [
+      "R"
+    ]
+  },
+  "counts": [
+    "D"
+  ],
+  "ends": "start",
+  "makers": {
+    "Centroid": "G73"
+  },
+  "codex": "turning/patternRepeating",
+  "example": {
+    "program": [
+      "G0 X60. Z5.",
+      "G73 U6. W3. R2",
+      "G73 P10 Q20 U0.5 W0.2 F0.3",
+      "N10 G0 X30. Z2.",
+      "G1 Z-20.",
+      "N20 X50."
+    ],
+    "moves": [
+      "G0 X73 Z8.2",
+      "G0 X43 Z5.2",
+      "G1 X43 Z-16.8",
+      "G1 X63 Z-16.8",
+      "G0 X61 Z5.2",
+      "G0 X31 Z2.2",
+      "G1 X31 Z-19.8",
+      "G1 X51 Z-19.8",
+      "G0 X60 Z5"
+    ]
+  }
+}

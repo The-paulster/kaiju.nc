@@ -5,46 +5,53 @@
 **Common associated command:** `G94`  
 **Machine mode:** Lathe  
 **Entry ID:** `cycle.lathe.fanuc.facing`  
-**KAIJU support:** Recognised
+**Cycle files:** `face_cycle_fanuc`  
+**KAIJU support:** Simulated
 
 ![The box turned on its side: rapid along Z, feed toward the center, feed back, rapid out.](boxFacing.svg)
 
 **Steps and makers:** [Box facing](../../library/turning/boxFacing.md), [Box facing, taper](../../library/turning/boxFacingTaper.md)
 
-## Controller purpose
+## What the machine does
 
-Runs one facing pass and returns to its start: rapid in along Z, feed along X, feed out, rapid back.
+One box the other way round: rapid to Z, feed along X, feed back to the start Z, rapid out. It stays on, so each later line with a new Z is another box, until a motion code such as `G0`. With `R` the face is a taper.
 
-## Current KAIJU behavior
+## Words
 
-**Recognised.** The presets for lathes in **G-code system A** (FANUC, DN Solutions Lynx, Haas) bind this entry. The
-built-in tables don't, because `G94` means something else in systems B and C; you can bind it on the
-machine page's **Cycles** tab. A machine you added from a preset earlier keeps the codes it has.
-KAIJU knows the block is a cycle, so its words are never read as a move.
+| Word | Meaning |
+| --- | --- |
+| X | End X |
+| Z | End Z |
+| R | Taper: Z at the start less Z at the end |
+| F | Feed |
 
-Each pass ends where it started, so the tool stays at the start point. The cycle stays on, and a
-later block with only a position is another pass, until a motion code such as `G0`.
+`U` gives X and `W` gives Z as a distance from where the tool is.
 
-The cycle itself isn't simulated yet. Vision marks each pass with an orange
-**Recognised, not simulated** marker, Chronoblade counts its time as unknown, and
-Alert adds an information note on the cycle's own block.
+## What KAIJU draws and times
 
-## Example
+**Simulated.** Vision draws every move and Chronoblade times it. A word that isn't in the table is refused with the reason, and the cycle's time then counts as unknown.
 
-Two facing passes of 1 mm.
+- `R` is Z at the start of the cut less Z at its end.
+- `G94` is feed per minute in G-code systems B and C, where this cycle is `G79` or `G24`.
 
 ```gcode
-G18 G21 G99
+G21 G18 G99
 G97 S1000 M3
 G0 X62. Z2.
-G94 X0. Z-1. F0.2
+G94 X20. Z-1. F0.2
 Z-2.
+Z-3.
 G0 X100. Z100.
 M30
 ```
 
-## Variant ownership
+## Commands by machine
 
-A different controller behavior gets a new entry ID and behavior script. Rebinding
-this entry changes its trigger word; it does not change its parameter format or
-algorithm. New implementations must keep this page and their support label aligned.
+| Control | Code |
+| --- | --- |
+| FANUC | `G94` (system A), `G79` (system B), `G24` (system C) |
+| Syntec | `G94` (code type A), `G79` (code type B), `G24` (code type C) |
+
+Presets with this cycle: **DN Solutions Lynx 2100 / 2600 (FANUC 0i-TF Plus)**, **FANUC lathe, G-code system A (0i-TF / 30i-TB)**, **FANUC lathe, G-code system B (0i-TF / 30i-TB)** (`G79`), **FANUC lathe, G-code system C (0i-TF / 30i-TB)** (`G24`), **Mach4 lathe**, **Syntec lathe, code type A**, **Syntec lathe, code type B** (`G79`) and **Syntec lathe, code type C** (`G24`).
+
+The moves come from a macro you can copy and change: see [Make your own cycle](../../make-your-own.md).

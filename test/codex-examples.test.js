@@ -15,13 +15,14 @@ require("../src/MetaCycleMacro");
 
 const OPTIONS = {
 	mill: { machineMode: "mill", xAxisMode: "radius", defaultFeedMode: "perMinute", gCodeDialectId: "fanucIso", samples: 24, rapidRate: 10000 },
-	lathe: { machineMode: "latheDiameter", xAxisMode: "diameter", defaultFeedMode: "perRev", gCodeDialectId: "fanucIso", samples: 24, rapidRate: 10000 }
+	lathe: { machineMode: "latheDiameter", xAxisMode: "diameter", defaultFeedMode: "perRev", gCodeDialectId: "fanucIso", samples: 24, rapidRate: 10000, rapidRates: { c: 36000 } }
 };
 
 // A cycle the built-in tables leave unbound: a preset that binds it.
 function optionsFor(entry) {
 	if (entry.shared !== false) return OPTIONS[entry.mode];
-	const preset = getMachinePresets().find(({ machine: { bindings } }) => bindings?.[entry.mode]?.[entry.id]);
+	const presets = getMachinePresets().filter(({ machine: { bindings } }) => bindings?.[entry.mode]?.[entry.id]);
+	const preset = presets.find(({ machine: { bindings } }) => bindings[entry.mode][entry.id].code === entry.commonCode) || presets[0];
 	// A cycle no preset has yet: a machine whose owner typed the page's code.
 	const machine = preset?.machine || { gCodeDialectId: "fanucIso", bindings: { [entry.mode]: { [entry.id]: { code: entry.commonCode } } }, label: entry.label };
 	return { ...OPTIONS[entry.mode], gCodeDialectId: compileMachineCodes(machine.gCodeDialectId, machine.bindings, machine.label).profile.id };
@@ -77,6 +78,16 @@ for (const entry of CANNED_CYCLES) {
 			assert.equal(chronoblade.unknownTimeRows, 0, "every move of a simulated cycle is timed");
 			assert.ok(chronoblade.cuttingTimeSeconds > 0);
 			assert.ok(!vision.some(row => row.notSimulated || /Depth marker only/.test((row.warnings || []).join(" "))), "nothing is marked as not simulated");
+		} else if (entry.support === "Simulated") {
+			// Lathe: every block of the cycle moves, except a first line that only sets values.
+			const source = example.trimEnd().split("\n");
+			const drawn = new Set(vision.filter(row => row.type === "motion" && row.cycleId === entry.id).map(row => row.lineNumber));
+			const own = source.flatMap((text, index) => new RegExp(`\\bG${String(entry.commonCode).replace(".", "\\.")}(?![.\\d])`).test(text) ? [index + 1] : []);
+			assert.deepEqual(own.slice(entry.firstLine && own.length > 1 ? 1 : 0).filter(line => !drawn.has(line)), [], "every cycle block draws its moves");
+			assert.ok(vision.some(row => row.cycleId === entry.id && row.instruction !== "G0"), "the cycle cuts");
+			assert.equal(chronoblade.unknownTimeRows, 0, "every move of a simulated cycle is timed");
+			assert.ok(!vision.some(row => row.notSimulated), "nothing is marked as not simulated");
+			assert.deepEqual(vision.flatMap(row => row.warnings || []), [], "and nothing is warned about");
 		} else if (entry.support === "Depth marker only") {
 			assert.ok(vision.some(row => row.type === "cycle" && row.instruction === `G${entry.commonCode}` && /Depth marker only/.test(row.warnings.join(" "))), "a depth marker with its reason");
 			assert.ok(chronoblade.unknownTimeRows >= 1, "the cycle's time is unknown, never guessed");

@@ -5,42 +5,33 @@
 **Common associated command:** `G70`  
 **Machine mode:** Lathe  
 **Entry ID:** `cycle.lathe.fanuc.finishing`  
-**KAIJU support:** Recognised
+**Cycle files:** `finish_cycle_fanuc`  
+**KAIJU support:** Simulated
 
 ![One pass follows the written shape at its own feeds and speeds, then returns to the start.](finishing.svg)
 
 **Steps and makers:** [Finishing the shape](../../library/turning/finishing.md)
 
-## Controller purpose
+## What the machine does
 
-Finishes the P/Q contour and returns to the cycle start.
+Follows the shape from line P to line Q once, at the feeds and speeds written in it, and goes back to where it started. It is the finishing cut after `G71`, `G72` or `G73`.
 
-The entry targets the FANUC turning cycle family with conventional system-A/B words, listed in the FANUC Series 0i-D operator's manual (B-64304EN). It does not represent every FANUC G-code system or a Haas variant.
+## Words
 
-## Current KAIJU behavior
+| Word | Meaning |
+| --- | --- |
+| P | First line of the shape |
+| Q | Last line of the shape |
+| F | Feed, for lines of the shape without one |
 
-**Recognised.** FANUC / ISO lathe tables bind this entry to its common command,
-and you can rebind or clear it on the machine page's **Cycles** tab. KAIJU knows the
-block is a cycle, so its words are never read as a move: `U` and `W` aren't
-drawn as incremental steps and the cycle's end point isn't drawn as a feed cut.
-The tool stays where the block starts, which is also where the control leaves
-it after the cycle.
+## What KAIJU draws and times
 
-The cycle itself isn't simulated yet. Vision marks the block with an orange
-**Recognised, not simulated** marker, Chronoblade counts its time as unknown,
-and Alert adds an information note. No pass expansion, finishing-stock
-calculation or thread infeed is drawn. Contour blocks between `P` and `Q` are
-drawn as written.
+**Simulated.** Vision draws every move and Chronoblade times it. A word that isn't in the table is refused with the reason, and the cycle's time then counts as unknown.
 
-The controller format, parameter units and restrictions must be verified
-against the applicable turning manual before a behaviour script is added.
-
-## Example
-
-`G71` roughs the contour between `N100` and `N200`, leaving 0.4 mm on X (diameter) and 0.1 mm on Z; `G70 P100 Q200` then finishes it at the contour's own `F0.1`.
+- It follows the lines the roughing cycle used: the last ones with these numbers above the `G70`, in the same program.
 
 ```gcode
-G18 G21 G99
+G21 G18 G99
 G97 S800 M3
 G0 X52. Z2.
 G71 U2. R0.5
@@ -54,10 +45,18 @@ G0 X100. Z100.
 M30
 ```
 
-Vision marks each cycle block with the orange *Recognised, not simulated* marker and draws the contour blocks as written; Chronoblade counts the cycles' time as unknown.
+## Commands by machine
 
-## Variant ownership
+| Control | Code |
+| --- | --- |
+| FANUC | `G70` (system A), `G70` (system B), `G72` (system C) |
+| Mitsubishi | `G70` |
+| Mazak | `G70`, or `G270` with the mill-style codes |
+| Syntec | `G70` (code types A and B), `G72` (code type C) |
+| Centroid | `G70` (T series) |
+| Mach4 | `G70` |
+| EMCO | `G72` (WinNC for FANUC 31i, system C) |
 
-A different controller behavior gets a new entry ID and behavior script. Rebinding
-this entry changes its trigger word; it does not change its parameter format or
-algorithm. New implementations must keep this page and their support label aligned.
+FANUC / ISO lathe tables bind this entry to `G70`. Presets with this cycle: **Centroid lathe (T-Series)**, **DN Solutions Lynx 2100 / 2600 (FANUC 0i-TF Plus)**, **FANUC lathe, G-code system A (0i-TF / 30i-TB)**, **FANUC lathe, G-code system B (0i-TF / 30i-TB)**, **FANUC lathe, G-code system C (0i-TF / 30i-TB)** (`G72`), **Haas lathe (NGC)**, **Mach4 lathe**, **Mazak lathe, EIA/ISO (Matrix, series T codes)**, **Mitsubishi lathe, G-code list 2 (M800/M80)**, **Mitsubishi lathe, G-code list 3 (M800/M80)**, **Syntec lathe, code type A**, **Syntec lathe, code type B** and **Syntec lathe, code type C** (`G72`).
+
+The moves come from a macro you can copy and change: see [Make your own cycle](../../make-your-own.md).

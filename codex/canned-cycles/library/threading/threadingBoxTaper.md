@@ -11,7 +11,7 @@
 
 R is the difference in radius from the end of the thread to the start of the move. Haas and Mazak use `I`.
 
-**In KAIJU:** [Threading, single pass - FANUC system A](../../lathe/fanuc/threading.md) `G92`
+**In KAIJU:** [Threading, single pass - FANUC system A](../../lathe/fanuc/threading.md) `G92`, [Threading, single pass - Haas](../../lathe/haas/thread_cycle_haas.md) `G92`, [Threading, one pass - Mazak](../../lathe/mazak/thread_cycle_mazak.md) `G92`, [Threading, one pass - Mitsubishi](../../lathe/mitsubishi/thread_cycle_mitsubishi.md) `G92`, [Threading, one pass, one or more starts - Syntec](../../lathe/syntec/thread_cycle_syntec.md) `G92`
 
 ## Known to use this style
 

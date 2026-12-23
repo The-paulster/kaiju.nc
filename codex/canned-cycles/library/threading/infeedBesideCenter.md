@@ -8,6 +8,8 @@ The tip moves a little to one side and back to the center by turns. With `P2` th
 
 The last pass goes straight down the center to the full depth.
 
+**In KAIJU:** [Threading along Z in passes - Fagor](../../lathe/fagor/thread_cycle_fagor.md) `G86`
+
 ## Known to use this style
 
 | Control | Code | How it's chosen | Where it's described |

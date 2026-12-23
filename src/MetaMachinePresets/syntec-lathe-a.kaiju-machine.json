@@ -1,0 +1,38 @@
+{
+  "format": "kaiju-machine/1",
+  "preset": {
+    "id": "syntec-lathe-a",
+    "version": 1,
+    "confidence": "Identified",
+    "sources": [
+      "Syntec, Instruction Guide of Lathe Programming, V7.7 (G-code list, p. 5-6)"
+    ]
+  },
+  "machine": {
+    "label": "Syntec lathe, code type A",
+    "shortName": "Syntec lathe A",
+    "control": "Syntec, G-code type A",
+    "machineMode": "latheDiameter",
+    "gCodeDialectId": "fanucIso",
+    "description": "Syntec lathe control in code type A: G98/G99 feed modes, G32 threads, two-line G70-G76, G83-G89 drilling, and G90/G92/G94 single passes. H in a thread is the number of starts.",
+    "source": "Syntec, Instruction Guide of Lathe Programming, V7.7 (G-code list, p. 5-6)",
+    "bindings": {
+      "lathe": {
+        "cycle.thread_passes_cycle_syntec": {
+          "code": 76
+        },
+        "cycle.thread_cycle_syntec": {
+          "code": 92
+        },
+        "cycle.lathe.fanuc.turning": {
+          "code": 90
+        },
+        "cycle.lathe.fanuc.facing": {
+          "code": 94
+        },
+        "cycle.face_peck_cycle_fanuc": null,
+        "cycle.side_peck_cycle_fanuc": null
+      }
+    }
+  }
+}

@@ -5,45 +5,52 @@
 **Common associated command:** `G81`  
 **Machine mode:** Lathe  
 **Entry ID:** `cycle.lathe.haas.drilling`  
-**KAIJU support:** Recognised
+**Cycle files:** `face_drill_cycle_haas`  
+**KAIJU support:** Simulated
 
 ![The drill rapids to R, feeds to Z in one go, then rapids out.](drill.svg)
 
-**Steps and makers:** [Drill](../../library/holes/drill.md)
+**Steps and makers:** [Drill](../../library/holes/drill.md), [Holes in the face, off center](../../library/turning/liveToolFace.md)
 
-## Controller purpose
+## What the machine does
 
-Drills a hole along Z in one stroke.
+Rapids to R, feeds to Z in one go, then rapids out to the start. It drills again at every new position until G80.
 
-## Current KAIJU behavior
+## Words
 
-**Recognised.** The **Haas lathe (NGC)** preset binds this entry. Other lathe tables leave it unbound, because
-the code means something else on other controls; you can bind it on the machine page's **Cycles** tab.
-KAIJU knows the block is a cycle, so its words are never read as a move.
+| Word | Meaning |
+| --- | --- |
+| Z | Bottom of the hole |
+| R | Where the feed starts |
+| F | Feed |
+| L | Number of holes, with U or W the distance between them |
 
-The tool ends over the hole: X and C at the hole and Z where it started. The cycle
-stays on, and a later block with only a position is another hole, until `G80` or a motion code.
+`W` gives Z as a distance from where drilling starts.
 
-The cycle itself isn't simulated yet. Vision marks each hole with an orange
-**Recognised, not simulated** marker, Chronoblade counts its time as unknown, and
-Alert adds an information note on the cycle's own block.
+## What KAIJU draws and times
 
-## Example
+**Simulated.** Vision draws every move and Chronoblade times it. A word that isn't in the table is refused with the reason, and the cycle's time then counts as unknown.
 
-A 20 mm deep centre hole.
+- R is a place, not a distance as on a FANUC lathe.
+- Turning `C` to the next hole takes time only when **C rapid rate** is filled in on the machine page. Without it that time is unknown.
 
 ```gcode
-G18 G21 G99
+G21 G18 G99
 G97 S1000 M3
-G0 X0. Z5.
-G81 X0. Z-20. R2. F0.15
+G0 X50. Z10.
+G81 Z-15. R2. F0.1
+X30.
 G80
 G0 X100. Z100.
 M30
 ```
 
-## Variant ownership
+## Commands by machine
 
-A different controller behavior gets a new entry ID and behavior script. Rebinding
-this entry changes its trigger word; it does not change its parameter format or
-algorithm. New implementations must keep this page and their support label aligned.
+| Control | Code |
+| --- | --- |
+| Haas | `G81` |
+
+Presets with this cycle: **Haas lathe (NGC)**.
+
+The moves come from a macro you can copy and change: see [Make your own cycle](../../make-your-own.md).

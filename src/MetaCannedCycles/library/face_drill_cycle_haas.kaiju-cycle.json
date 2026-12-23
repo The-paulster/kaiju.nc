@@ -1,0 +1,36 @@
+{
+  "format": "kaiju-cycle/1",
+  "id": "cycle.lathe.haas.drilling",
+  "label": "Drilling - Haas",
+  "shortLabel": "Face drilling",
+  "code": "G81",
+  "mode": "lathe",
+  "runs": "hole",
+  "words": {
+    "Z": "bottom of the hole",
+    "R": "where the feed starts",
+    "F": "feed",
+    "L": "number of holes, with U or W the distance between them"
+  },
+  "repeats": "L",
+  "makers": {
+    "Haas": "G81"
+  },
+  "codex": "turning/liveToolFace",
+  "example": {
+    "program": [
+      "G0 X50. Z10.",
+      "G81 Z-15. R2. F0.1",
+      "X30."
+    ],
+    "moves": [
+      "G0 X50 Z2",
+      "G1 X50 Z-15",
+      "G0 X50 Z10",
+      "G0 X30 Z10",
+      "G0 X30 Z2",
+      "G1 X30 Z-15",
+      "G0 X30 Z10"
+    ]
+  }
+}

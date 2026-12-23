@@ -1,0 +1,42 @@
+{
+  "format": "kaiju-cycle/1",
+  "label": "Side drilling, out after each peck - Mach4",
+  "shortLabel": "Side drilling",
+  "code": "G87",
+  "mode": "lathe",
+  "runs": "hole",
+  "along": "X",
+  "words": {
+    "X": "depth of the hole",
+    "R": "where the feed starts",
+    "Q": "size of every peck, as a radius; without Q it drills in one go",
+    "P": "wait at the bottom, in seconds",
+    "L": "number of holes",
+    "F": "feed"
+  },
+  "counts": [
+    "L"
+  ],
+  "repeats": "L",
+  "makers": {
+    "Mach4": "G87"
+  },
+  "codex": "turning/liveToolSide",
+  "example": {
+    "program": [
+      "G0 X50. Z-10.",
+      "G87 X20. R44. Q6. P0.5 F0.1"
+    ],
+    "moves": [
+      "G0 X44 Z-10",
+      "G1 X32 Z-10",
+      "G0 X44 Z-10",
+      "G0 X34 Z-10",
+      "G1 X20 Z-10",
+      "G0 X50 Z-10"
+    ]
+  },
+  "seconds": [
+    "P"
+  ]
+}

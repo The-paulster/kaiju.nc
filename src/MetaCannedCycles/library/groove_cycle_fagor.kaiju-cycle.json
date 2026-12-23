@@ -1,0 +1,44 @@
+{
+  "format": "kaiju-cycle/1",
+  "label": "Grooving into the side - Fagor",
+  "shortLabel": "Side grooving",
+  "code": "G88",
+  "mode": "lathe",
+  "runs": "once",
+  "words": {
+    "X": "first corner of the groove",
+    "Z": "first corner of the groove",
+    "Q": "bottom of the groove along X",
+    "R": "other side of the groove along Z",
+    "C": "largest step along Z; KAIJU takes the cutter to be this wide",
+    "D": "how far above the part it starts, as a radius",
+    "K": "wait at the bottom of every cut, in hundredths of a second",
+    "F": "feed"
+  },
+  "counts": [
+    "K"
+  ],
+  "ends": "start",
+  "makers": {
+    "Fagor": "G88 (8055 T)"
+  },
+  "codex": "turning/grooveMultiPlunge",
+  "example": {
+    "program": [
+      "G0 X50. Z5.",
+      "G88 X40. Z-10. Q30. R-20. C4. D1. K20 F0.1"
+    ],
+    "moves": [
+      "G0 X42 Z-10",
+      "G1 X30 Z-10",
+      "G0 X42 Z-10",
+      "G0 X42 Z-13",
+      "G1 X30 Z-13",
+      "G0 X42 Z-13",
+      "G0 X42 Z-16",
+      "G1 X30 Z-16",
+      "G0 X42 Z-16",
+      "G0 X50 Z5"
+    ]
+  }
+}

@@ -76,9 +76,18 @@ test("KAIJU's own peck distances are 1 and 0.5 mm in an inch program too", async
 		const document = await open("N1G20\nG0X1.\nM30", profile);
 		close(options(document).peckClearance, 1 / 25.4);
 		close(options(document).chipBreakRetract, 0.5 / 25.4);
+		assert.equal(options(document).threadPullOut, 1, "in leads, so the same in both");
 	}
 	assert.equal(withProgramUnitLengths(METRIC, "mm"), METRIC);
 	assert.equal(withProgramUnitLengths(METRIC, undefined), METRIC);
+});
+
+test("the smallest thread cut is converted where it can only be millimetres", async () => {
+	const cut = async (units, threadSmallestCut) => options(await open(`${units}\nG0X1.\nM30`, { ...METRIC, workOffsets: {}, threadSmallestCut })).threadSmallestCut;
+	assert.equal(await cut("G21", 0.025), 0.025);
+	close(await cut("G20", 0.025), 0.025 / 25.4);
+	assert.equal(await cut("G20", 0.001), 0.001, "0.001 inch");
+	assert.equal(await cut("G20", 0), 0);
 });
 
 test("a rapid rate over 5000 is in mm/min, and one axis tells for the others", () => {

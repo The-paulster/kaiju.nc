@@ -1,0 +1,68 @@
+{
+  "format": "kaiju-machine/1",
+  "preset": {
+    "id": "centroid-lathe",
+    "version": 1,
+    "confidence": "Identified",
+    "sources": [
+      "Centroid T-Series operator's manual (chapter 11, G codes)"
+    ]
+  },
+  "machine": {
+    "label": "Centroid lathe (T-Series)",
+    "shortName": "Centroid lathe",
+    "control": "Centroid T-Series",
+    "machineMode": "latheDiameter",
+    "gCodeDialectId": "fanucIso",
+    "description": "Centroid lathe control: G98/G99 feed modes, G32 threads, G71-G76 in one or two lines, G83-G85 on the center line with R as a place, and G90/G92/G94 single passes. U and W stock has no sign.",
+    "source": "Centroid T-Series operator's manual (chapter 11, G codes)",
+    "bindings": {
+      "lathe": {
+        "cycle.lathe.fanuc.finishing": {
+          "code": 70
+        },
+        "cycle.rough_cycle_centroid": {
+          "code": 71
+        },
+        "cycle.face_rough_cycle_centroid": {
+          "code": 72
+        },
+        "cycle.repeat_shape_cycle_centroid": {
+          "code": 73
+        },
+        "cycle.face_groove_cycle_centroid": {
+          "code": 74
+        },
+        "cycle.groove_cycle_centroid": {
+          "code": 75
+        },
+        "cycle.thread_passes_cycle_centroid": {
+          "code": 76
+        },
+        "cycle.face_peck_cycle_centroid": {
+          "code": 83
+        },
+        "cycle.face_tap_cycle_centroid": {
+          "code": 84
+        },
+        "cycle.face_bore_cycle_centroid": {
+          "code": 85
+        },
+        "cycle.turn_cycle_centroid": {
+          "code": 90
+        },
+        "cycle.face_cycle_centroid": {
+          "code": 94
+        },
+        "cycle.lathe.fanuc.threading": {
+          "code": 92
+        },
+        "cycle.lathe.fanuc.sideDrilling": null,
+        "cycle.lathe.fanuc.sideTapping": null,
+        "cycle.lathe.fanuc.sideBoring": null,
+        "cycle.face_peck_cycle_fanuc": null,
+        "cycle.side_peck_cycle_fanuc": null
+      }
+    }
+  }
+}

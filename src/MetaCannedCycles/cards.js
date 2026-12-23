@@ -5,6 +5,7 @@
 const fs = require('fs');
 const path = require('path');
 const { last, getRepeats, createState, updateState, checkCycle, makeApproach, getFinalZ, readDwellMilliseconds } = require('./mill/common');
+const { readLatheCard, createLatheState, updateLatheState, expandLathe } = require('./lathe/cards');
 
 const CYCLE_FILE_FORMAT = 'kaiju-cycle/1';
 const CYCLE_FILE_EXTENSION = '.kaiju-cycle.json';
@@ -37,7 +38,7 @@ const RUNS = Object.freeze({
 	// cycle that is on stays on, so each position in the macro is a hole.
 	once: 'once'
 });
-const SUPPORT = Object.freeze({ hole: 'Simulated (G17, G90)', once: 'Simulated (G17, G90)', missing: 'Not found' });
+const SUPPORT = Object.freeze({ hole: 'Simulated (G17, G90)', once: 'Simulated (G17, G90)', lathe: 'Simulated', missing: 'Not found' });
 
 let runMacro;
 // The runner: ({ entry, values, position }, options) => { blocks } or { problem }.
@@ -52,7 +53,15 @@ function readText(value, what, { optional = false, max = MAX_LABEL_LENGTH } = {}
 	return value.trim();
 }
 
-// Checks one card and its macro and gives the catalog entry they describe.
+function checkCardWords(words) {
+	for (const [letter, meaning] of Object.entries(words)) {
+		if (!Object.hasOwn(WORD_MACROS, letter)) throw new Error(`"${letter}" can't be a cycle's word. Use one capital letter other than G, N or O.`);
+		readText(meaning, `what ${letter} means`);
+	}
+}
+
+// Checks one card and its macro and gives the catalog entry they describe. `macro` is the
+// file's text, or a function that reads it when a program first uses the cycle.
 function makeCardEntry(name, card, macro) {
 	if (!CYCLE_NAME.test(name)) throw new Error('Name the files with small letters, digits and at least one underscore, such as peck_cycle_haas.');
 	if (!card || typeof card !== 'object' || Array.isArray(card)) throw new Error('The card must be a JSON object.');
@@ -60,24 +69,30 @@ function makeCardEntry(name, card, macro) {
 	const label = readText(card.label, 'a "label"');
 	const code = /^G(\d{1,3}(?:\.\d{1,2})?)$/i.exec(readText(card.code, 'a "code" such as "G83"'));
 	if (!code) throw new Error('The "code" must be a G code such as "G83".');
-	if (card.mode !== undefined && card.mode !== 'mill') throw new Error('Only mill cycles can run from a macro so far.');
-	const runs = card.runs === undefined ? RUNS.hole : card.runs;
-	if (!Object.hasOwn(RUNS, runs)) throw new Error('"runs" must be "hole" (at every position until G80) or "once" (in its own block only).');
+	if (card.mode !== undefined && card.mode !== 'mill' && card.mode !== 'lathe') throw new Error('"mode" must be "mill" or "lathe".');
+	const isLathe = card.mode === 'lathe';
 	if (!card.words || typeof card.words !== 'object' || Array.isArray(card.words)) throw new Error('The card needs "words": each letter the cycle reads, and what it means.');
-	for (const [letter, meaning] of Object.entries(card.words)) {
-		if (!Object.hasOwn(WORD_MACROS, letter)) throw new Error(`"${letter}" can't be a cycle's word. Use one capital letter other than G, N or O.`);
-		readText(meaning, `what ${letter} means`);
-	}
-	if (runs === RUNS.hole && !(card.words.Z && card.words.R)) throw new Error('A cycle that makes a hole needs Z (the depth) and R (where it starts) in "words".');
-	if (typeof macro !== 'string' || !macro.trim()) throw new Error(`${name}${CYCLE_MACRO_EXTENSION} is missing or empty.`);
+	checkCardWords(card.words);
+	const lathe = isLathe ? readLatheCard(card, checkCardWords) : undefined;
+	const runs = isLathe ? lathe.runs : card.runs === undefined ? RUNS.hole : card.runs;
+	if (!isLathe && !Object.hasOwn(RUNS, runs)) throw new Error('"runs" must be "hole" (at every position until G80) or "once" (in its own block only).');
+	if (!isLathe && runs === RUNS.hole && !(card.words.Z && card.words.R)) throw new Error('A cycle that makes a hole needs Z (the depth) and R (where it starts) in "words".');
+	if (typeof macro !== 'function' && (typeof macro !== 'string' || !macro.trim())) throw new Error(`${name}${CYCLE_MACRO_EXTENSION} is missing or empty.`);
 	const counts = card.counts === undefined ? [] : card.counts;
 	if (!Array.isArray(counts) || counts.some(letter => !Object.hasOwn(card.words, letter))) throw new Error('"counts" must list letters from "words" that are whole numbers, such as ["K"].');
 	const letters = Object.keys(card.words).join('');
 	const entry = {
-		id: card.id || `cycle.${name}`, name, label, shortLabel: card.shortLabel, mode: 'mill', commonCode: Number(code[1]),
-		support: SUPPORT[runs], shared: false, card: true, runs, words: Object.freeze({ ...card.words }), letters, counts, macro,
-		makers: card.makers, codexPage: card.codex, builtIn: card.builtIn === true, example: card.example
+		id: card.id || `cycle.${name}`, name, label, shortLabel: card.shortLabel, mode: isLathe ? 'lathe' : 'mill', commonCode: Number(code[1]),
+		support: isLathe ? SUPPORT.lathe : SUPPORT[runs], shared: card.shared === true, card: true, runs, words: Object.freeze({ ...card.words }), letters, counts, macro,
+		makers: card.makers, codexPage: card.codex, builtIn: card.builtIn === true, example: card.example, ...lathe
 	};
+	if (typeof macro === 'function') Object.defineProperty(entry, 'macro', { enumerable: true, get: macro });
+	if (isLathe) {
+		entry.createState = createLatheState;
+		entry.updateState = (cycle, words, state) => updateLatheState(entry, cycle, words, state);
+		entry.expand = (cycle, words, state, options, readShape) => expandLathe(entry, cycle, words, state, options, { run, makeValues, machineValues, readShape });
+		return entry;
+	}
 	entry.createState = (self, match, words, state) => createCardState(self, match, words, state);
 	entry.updateState = (cycle, words, state) => updateCardState(entry, cycle, words, state);
 	entry.expand = (cycle, words, state, options) => runs === RUNS.hole ? expandHole(entry, cycle, words, state, options) : expandOnce(entry, cycle, words, state, options);
@@ -93,12 +108,19 @@ function parseCycleFiles(name, cardText, macroText) {
 	} catch (error) {
 		throw new Error(`The card isn't valid JSON: ${error.message}`, { cause: error });
 	}
-	return makeCardEntry(name, card, macroText === undefined ? undefined : macroText.replace(/^\uFEFF/, ''));
+	return makeCardEntry(name, card, typeof macroText === 'string' ? macroText.replace(/^\uFEFF/, '') : macroText);
 }
 
 // The card of a copy someone starts their own cycle from.
-function makeOwnCard({ label, commonCode, runs, words, counts }) {
-	return { format: CYCLE_FILE_FORMAT, label: `${label} (mine)`, code: `G${commonCode}`, runs, words: { ...words }, ...(counts.length ? { counts } : {}) };
+function makeOwnCard({ label, commonCode, mode, runs, words, counts, along, cuts, firstLine, smallestStep, fromStart, ignoresSign, seconds, everyBlock, repeats, shape, ends, startsSpindle, keepsFeed }) {
+	const lists = { counts, cuts, smallestStep, fromStart, ignoresSign, seconds, everyBlock };
+	return {
+		format: CYCLE_FILE_FORMAT, label: `${label} (mine)`, code: `G${commonCode}`, ...(mode === 'lathe' ? { mode } : {}), runs, ...(along === 'X' ? { along } : {}), ...(shape ? { shape } : {}),
+		words: { ...words },
+		...(firstLine ? { firstLine: { words: { ...firstLine.words }, ...(firstLine.smallestStep.length ? { smallestStep: firstLine.smallestStep } : {}), ...(firstLine.counts.length ? { counts: firstLine.counts } : {}) } } : {}),
+		...Object.fromEntries(Object.entries(lists).filter(([, letters]) => letters && letters.length)),
+		...(repeats ? { repeats: repeats.length > 1 ? [...repeats] : repeats } : {}), ...(ends ? { ends } : {}), ...(startsSpindle ? { startsSpindle } : {}), ...(keepsFeed ? { keepsFeed } : {})
+	};
 }
 
 // A cycle whose files aren't there: its code is known, its moves aren't.
@@ -203,9 +225,14 @@ function expandOnce(entry, cycle, words, state, options) {
 
 // ---- Files --------------------------------------------------------------------------
 
+function readOnce(file) {
+	let text;
+	return () => text ??= fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, '');
+}
+
 // The cards of one folder: { entries, problems: [{ file, message }] }. A card that can't
 // be used never hides the others.
-function readCycleFolder(folder) {
+function readCycleFolder(folder, { isLibrary = false } = {}) {
 	const entries = [], problems = [];
 	let names;
 	try {
@@ -217,7 +244,7 @@ function readCycleFolder(folder) {
 		const name = file.slice(0, -CYCLE_FILE_EXTENSION.length);
 		try {
 			const macro = path.join(folder, name + CYCLE_MACRO_EXTENSION);
-			entries.push(parseCycleFiles(name, fs.readFileSync(path.join(folder, file), 'utf8'), fs.existsSync(macro) ? fs.readFileSync(macro, 'utf8') : undefined));
+			entries.push(parseCycleFiles(name, fs.readFileSync(path.join(folder, file), 'utf8'), isLibrary ? readOnce(macro) : fs.existsSync(macro) ? fs.readFileSync(macro, 'utf8') : undefined));
 		} catch (error) {
 			problems.push({ file, name, message: error.message });
 		}
@@ -229,9 +256,9 @@ let library;
 // KAIJU's own cards. One that can't be read is a packaging mistake, so it throws.
 function getCycleLibrary() {
 	if (!library) {
-		const { entries, problems } = readCycleFolder(LIBRARY_DIRECTORY);
+		const { entries, problems } = readCycleFolder(LIBRARY_DIRECTORY, { isLibrary: true });
 		if (problems.length) throw new Error(`${problems[0].file}: ${problems[0].message}`);
-		library = Object.freeze(entries.map(entry => Object.freeze(entry)));
+		library = Object.freeze(entries.map(entry => Object.freeze(Object.assign(entry, { library: true }))));
 	}
 	return library;
 }

@@ -429,6 +429,11 @@ FANUC lathe p. 52-69; Haas lathe p. 327-329.
 - Alarms: PS0064 and PS0329 not monotonic, PS0065 no `G0`/`G1` in the `P` block,
   PS0325 X doesn't move in the `P` block, or `G41`/`G42` inside the contour.
 - One-block form (Haas): `D` is the depth of cut; `I` and `K` are extra roughing stock.
+- Less than one depth of cut left over is cut as a thinner layer (Mitsubishi lathe p. 387), and a layer that lands on a
+  flat goes on along it to the wall (Mitsubishi's figure, p. 402).
+- Mitsubishi lathe p. 386-403, as delivered: the layers start above the shape's first point, level with its last one
+  (parameter 1271 bit 5 at 0); the shape decides the side of the stock (1273 bit 2 at 0); `H0` leaves hollows for the
+  last pass, and `H1` follows the shape after every layer and pulls away along Z (1272 bit 0 at 0).
 - Example, `G72` and `G70`: FANUC lathe p. 76.
 
 ### `G73` pattern repeating
@@ -448,7 +453,8 @@ FANUC lathe p. 78-81; Haas lathe p. 335 on.
 - First block: `R` return amount. Second: `X Z`, `P` step in X, `Q` step in Z, `R` relief, `F`.
 - Peck and return until the end depth, move away by the relief, rapid back, step over, repeat.
 - `P` and `Q` have no decimal point and are radius values.
-- Without X and P, `G74` is plain peck drilling. Without Z and Q, `G75` is a cut-off.
+- Without X and P, `G74` is plain peck drilling. Without Z and Q, `G75` is a cut-off. The sign of the relief is then the
+  way it goes: plus is X+ in `G74` and Z+ in `G75` (FANUC p. 78, 80; Mazak p. 14-22, 14-25).
 - Haas examples O60741, O60742, O60751 and O60752.
 
 ### `G76` threading
@@ -461,6 +467,9 @@ FANUC lathe p. 82-87; Mitsubishi lathe p. 416-420; Haas lathe p. 341-344.
 - `P` and `Q` have no decimal point and are radius values. FANUC allows angles 80, 60, 55, 30, 29 and 0.
 - Depth after pass n is first cut × √n, never less than the smallest cut per pass, down to
   the thread height minus the finishing allowance. The finishing passes take the rest.
+- Each pass starts further along Z, toward the thread, by its depth times the tangent of half the angle (Mitsubishi
+  p. 416-420, Mazak p. 14-27, Syntec p. 103). The finishing passes stay where the last roughing pass was and go
+  straight in (FANUC fig. 4.2.7 (b), p. 83, and the same three).
 - Mitsubishi draws the same √n rule. Haas states it as `D*sqrt(N)`.
 - Example, p. 87: `G76 P011060 Q100 R200`, then `G76 X60.64 Z25.0 P3680 Q1800 F6.0`.
   Worked out: depths 1.8, 2.546, 3.118 and 3.48, then 3.68; diameters 64.4, 62.908,
@@ -507,14 +516,9 @@ LinuxCNC accepts `G87` and `G88` but doesn't implement them, and calls its own `
 
 At version 0.9.8, compared with the FANUC and Haas manuals:
 
-- Lathe `G90`, `G92`, `G94`, and `G83` to `G85` and `G87` to `G89`. `G90`, `G92`, `G94`,
-  `G83` and `G87` were run: each is drawn as one straight move, without the
-  *not simulated* marker or an unknown time.
-- Lathe `G70` to `G76` are recognised, but their passes aren't drawn. On the control, `G71` to `G73`
-  continue after the `Q` block, and `G70` ends back at its start point.
-- `G87` back boring.
+- `G87` back boring on a mill.
 - Repeats: `K`, `L` and `K0`.
-- Dwells: `P` in `G76`, the second dwell at R in `G84`/`G74`, and Haas seconds.
+- Dwells on a mill: `P` in `G76`, the second dwell at R in `G84`/`G74`, and Haas seconds.
 - `P` or `Q` in a block that drills nothing shouldn't be kept for the next hole (FANUC mill p. 47, 52).
 - Hole patterns, pocket cycles and variable pecks.
 
@@ -522,7 +526,10 @@ At version 0.9.8, compared with the FANUC and Haas manuals:
 
 - `G53` inside a drilling cycle. None of these manuals settles it; FANUC's common volume,
   B-64604EN, should.
-- How controls round the last `G71` and `G72` pass.
 - Whether the sqrt(n) sequence of `G76` carries on after a pass held at the smallest cut.
+- The lathe manuals of Siemens (ISO turning) and Tormach: neither could be downloaded.
+- Mach4's lathe `R`: its word list calls it a distance (p. 39), and every example uses it as a place (p. 41). KAIJU takes a place.
+- Fagor `G66`, `G68` and `G69`, whose shape is named with `S` and `E` and can hold Fagor's own `G36`, `G39`, `G08` and `G09`; LinuxCNC `G70`
+  to `G72`, whose shape is a subroutine; and NUM's cycles, whose words have two letters. KAIJU has no card for these.
 - Okuma's cycle words, from an Okuma manual.
 - How NUM `G89` comes out: the steps say rapid (Flexium p. 233), the table on p. 241 says feed.

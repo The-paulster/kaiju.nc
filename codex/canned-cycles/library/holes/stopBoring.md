@@ -11,7 +11,7 @@
 3. Stop the spindle.
 4. Rapid out to R (`G99`) or the start height (`G98`), then start the spindle.
 
-**In KAIJU:** [Boring, spindle stop - FANUC](../../mill/fanuc/stopBoring.md) `G86`, [Boring, spindle stop - Haas](../../lathe/haas/stopBoring.md) `G86`
+**In KAIJU:** [Boring, spindle stop - FANUC](../../mill/fanuc/stopBoring.md) `G86`, [Boring, spindle stop - Haas](../../lathe/haas/stopBoring.md) `G86`, [Side boring, spindle stop - Haas](../../lathe/haas/side_stop_bore_cycle_haas.md) `G246`
 
 ## Known to use this style
 

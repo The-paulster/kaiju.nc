@@ -1,0 +1,109 @@
+{
+  "format": "kaiju-cycle/1",
+  "label": "Threading in passes, one or more starts - Syntec",
+  "shortLabel": "Threading in passes",
+  "code": "G76",
+  "mode": "lathe",
+  "runs": "once",
+  "words": {
+    "X": "bottom of the thread at its end",
+    "Z": "end of the thread",
+    "R": "taper: X at the start less X at the end, as a radius",
+    "P": "height of the thread, in the smallest step",
+    "Q": "first cut, in the smallest step",
+    "F": "pitch, from one thread to the next",
+    "H": "number of threads side by side"
+  },
+  "firstLine": {
+    "words": {
+      "P": "finishing passes, pull-out (tenths of the lead) and angle, 2 digits each",
+      "Q": "smallest cut, in the smallest step",
+      "R": "stock for the finishing passes"
+    },
+    "smallestStep": [
+      "Q",
+      "R"
+    ]
+  },
+  "smallestStep": [
+    "P",
+    "Q"
+  ],
+  "counts": [
+    "H"
+  ],
+  "ends": "start",
+  "makers": {
+    "Syntec": "G76 (code types A and B), G78 (code type C)"
+  },
+  "codex": "threading/threadingPasses",
+  "example": {
+    "program": [
+      "G0 X50. Z70.",
+      "G76 P011060 Q150 R20",
+      "G76 X36.75 Z20. R0. P1624 Q1000 H3 F2.5"
+    ],
+    "moves": [
+      "G0 X37.998 Z69.4226",
+      "G32 X37.998 Z22.5",
+      "G32 X42.998 Z20",
+      "G0 X50 Z20",
+      "G0 X50 Z70",
+      "G0 X37.998 Z69.4226",
+      "G32 X37.998 Z22.5",
+      "G32 X42.998 Z20",
+      "G0 X50 Z20",
+      "G0 X50 Z70",
+      "G0 X37.998 Z69.4226",
+      "G32 X37.998 Z22.5",
+      "G32 X42.998 Z20",
+      "G0 X50 Z20",
+      "G0 X50 Z70",
+      "G0 X37.1696 Z69.1835",
+      "G32 X37.1696 Z22.5",
+      "G32 X42.1696 Z20",
+      "G0 X50 Z20",
+      "G0 X50 Z70",
+      "G0 X37.1696 Z69.1835",
+      "G32 X37.1696 Z22.5",
+      "G32 X42.1696 Z20",
+      "G0 X50 Z20",
+      "G0 X50 Z70",
+      "G0 X37.1696 Z69.1835",
+      "G32 X37.1696 Z22.5",
+      "G32 X42.1696 Z20",
+      "G0 X50 Z20",
+      "G0 X50 Z70",
+      "G0 X36.79 Z69.0739",
+      "G32 X36.79 Z22.5",
+      "G32 X41.79 Z20",
+      "G0 X50 Z20",
+      "G0 X50 Z70",
+      "G0 X36.79 Z69.0739",
+      "G32 X36.79 Z22.5",
+      "G32 X41.79 Z20",
+      "G0 X50 Z20",
+      "G0 X50 Z70",
+      "G0 X36.79 Z69.0739",
+      "G32 X36.79 Z22.5",
+      "G32 X41.79 Z20",
+      "G0 X50 Z20",
+      "G0 X50 Z70",
+      "G0 X36.75 Z69.0739",
+      "G32 X36.75 Z22.5",
+      "G32 X41.75 Z20",
+      "G0 X50 Z20",
+      "G0 X50 Z70",
+      "G0 X36.75 Z69.0739",
+      "G32 X36.75 Z22.5",
+      "G32 X41.75 Z20",
+      "G0 X50 Z20",
+      "G0 X50 Z70",
+      "G0 X36.75 Z69.0739",
+      "G32 X36.75 Z22.5",
+      "G32 X41.75 Z20",
+      "G0 X50 Z20",
+      "G0 X50 Z70"
+    ]
+  }
+}

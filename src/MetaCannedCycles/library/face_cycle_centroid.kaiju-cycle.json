@@ -1,0 +1,31 @@
+{
+  "format": "kaiju-cycle/1",
+  "label": "Facing, one pass - Centroid",
+  "shortLabel": "Facing cycle",
+  "code": "G94",
+  "mode": "lathe",
+  "runs": "pass",
+  "words": {
+    "X": "end X",
+    "Z": "end Z",
+    "R": "taper: Z at the start less Z at the end",
+    "L": "wait at the end of the cut, in seconds",
+    "F": "feed"
+  },
+  "makers": {
+    "Centroid": "G94 (T series)"
+  },
+  "codex": "turning/boxFacing",
+  "example": {
+    "program": [
+      "G0 X52. Z2.",
+      "G94 X20. Z-2. R-1. L1.5 F0.1"
+    ],
+    "moves": [
+      "G0 X52 Z-3",
+      "G1 X20 Z-2",
+      "G1 X20 Z2",
+      "G0 X52 Z2"
+    ]
+  }
+}

@@ -10,9 +10,13 @@ const scripts = [
 	require('./mill/fineBoring'), require('./mill/feedBoring'),
 	require('./mill/stopBoring'), require('./mill/backBoring'),
 	require('./mill/manualBoring'), require('./mill/dwellBoring'),
-	...require('./mill/recognised'),
-	...require('./lathe/catalog')
+	...require('./mill/recognised')
 ];
+// By maker (the last part of a name), FANUC's first, then by code.
+function compareCards(left, right) {
+	const [a, b] = [left, right].map(({ name }) => name.split('_').at(-1));
+	return (b === 'fanuc') - (a === 'fanuc') || a.localeCompare(b) || left.commonCode - right.commonCode;
+}
 const library = new Map(getCycleLibrary().map(entry => [entry.id, entry]));
 // A card with a script's ID takes its place. A `builtIn` one only names the script: its
 // macro makes the same moves and is there to start your own from.
@@ -23,7 +27,7 @@ const CANNED_CYCLES = Object.freeze([
 		library.delete(entry.id);
 		return card.builtIn ? Object.freeze({ ...entry, name: card.name }) : card;
 	}),
-	...library.values()
+	...[...library.values()].sort(compareCards)
 ]);
 const byId = new Map(CANNED_CYCLES.map(entry => [entry.id, entry]));
 const libraryNames = new Set(getCycleLibrary().map(entry => entry.name));
@@ -67,13 +71,15 @@ function getCycleOperationDefinitions() {
 		label: entry.label, shortLabel: entry.shortLabel, statusGroup: getStatusGroup(entry), cycleId: entry.id,
 		mode: entry.mode, commonCode: entry.commonCode, support: entry.support, codexTopic: byId.has(entry.id) ? entry.id : 'cannedCycles',
 		...(entry.file ? { ownFile: true } : {}),
+		// A turning pass, which stays on like a motion code.
+		...(entry.runs === 'pass' ? { isPass: true } : {}),
 		...(entry.createState ? {} : { nonMotion: true, notSimulated: 'cycle', modalCycle: entry.modal, leaves: entry.leaves }),
 		...(entry.missing ? { missingReason: entry.reason } : {})
 	})]));
 }
 // A single turning pass (G90) shares the motion codes' group, a drilling cycle has its own.
 function getStatusGroup(entry) {
-	if (entry.modal === 'turning') return 'motion';
+	if (entry.runs === 'pass') return 'motion';
 	// Over at the end of its block.
 	if (entry.runs === 'once') return undefined;
 	return entry.createState || entry.modal ? 'cycle' : undefined;

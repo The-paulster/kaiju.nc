@@ -10,7 +10,7 @@
 4. Move the tool off the wall and out by hand, then press cycle start.
 5. The control rapids to R (`G99`) or the start height (`G98`) and starts the spindle.
 
-**In KAIJU:** [Boring, manual return - FANUC](../../mill/fanuc/manualBoring.md) `G88`
+**In KAIJU:** [Boring, manual return - FANUC](../../mill/fanuc/manualBoring.md) `G88`, [Face boring, out by hand - Haas](../../lathe/haas/face_manual_bore_cycle_haas.md) `G87`, [Face boring, dwell, out by hand - Haas](../../lathe/haas/face_dwell_manual_bore_cycle_haas.md) `G88`, [Side boring, out by hand - Haas](../../lathe/haas/side_manual_bore_cycle_haas.md) `G247`, [Side boring, dwell, out by hand - Haas](../../lathe/haas/side_dwell_manual_bore_cycle_haas.md) `G248`
 
 ## Known to use this style
 

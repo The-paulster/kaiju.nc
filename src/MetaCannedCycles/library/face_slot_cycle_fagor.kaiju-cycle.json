@@ -1,0 +1,47 @@
+{
+  "format": "kaiju-cycle/1",
+  "label": "Slots along X in the face with a live tool - Fagor",
+  "shortLabel": "Face slots",
+  "code": "G63",
+  "mode": "lathe",
+  "runs": "once",
+  "words": {
+    "X": "where the slot starts",
+    "Z": "where the slot starts",
+    "L": "length of the slot, as a radius; positive mills towards X-",
+    "I": "depth of the slot",
+    "Q": "angle of the first slot",
+    "A": "angle from one slot to the next",
+    "J": "number of slots",
+    "D": "how far above the part it starts",
+    "F": "feed along the slot; it goes in at the feed from before",
+    "S": "speed of the live tool; its sign is the way it turns"
+  },
+  "counts": [
+    "J"
+  ],
+  "startsSpindle": true,
+  "makers": {
+    "Fagor": "G63 (8055 T)"
+  },
+  "codex": "turning/slotsInFace",
+  "example": {
+    "program": [
+      "G0 X70. Z10. F0.3",
+      "G63 X60. Z0 L10. I3. Q0 A90. J2 D2. F0.1"
+    ],
+    "moves": [
+      "G0 X60 Z2",
+      "G1 X60 Z-3 C0",
+      "G1 X40 Z-3 C0",
+      "G0 X40 Z2 C0",
+      "G0 X60 Z2 C0",
+      "G0 X60 Z2 C90",
+      "G1 X60 Z-3 C90",
+      "G1 X40 Z-3 C90",
+      "G0 X40 Z2 C90",
+      "G0 X60 Z2 C90"
+    ]
+  },
+  "keepsFeed": true
+}

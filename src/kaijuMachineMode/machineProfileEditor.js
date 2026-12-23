@@ -343,7 +343,11 @@ ${renderBindingTablePanes({ beforeCycles: `<h2>Cycle parameters</h2>
 <div class="field"><label for="peckClearance">G83 peck clearance</label><input id="peckClearance" type="number" min="0" step="any" required></div>
 <p class="help">How far above the last bottom a G83 peck rapids back to before feeding again (a FANUC parameter, in program units). Typical values are 0.5 to 1 mm.</p>
 <div class="field"><label for="chipBreakRetract">G73 chip-break retract</label><input id="chipBreakRetract" type="number" min="0" step="any" required></div>
-<p class="help">How far a G73 peck backs off to break the chip (a FANUC parameter, in program units).</p>` })}
+<p class="help">How far a G73 peck, or a lathe’s G83 or G87, backs off to break the chip (a FANUC parameter, in program units).</p>
+<div id="threadFields"><div class="field"><label for="threadPullOut">Thread pull-out</label><input id="threadPullOut" type="number" min="0" step="any" required></div>
+<p class="help">How early a G92 thread, or a Haas G76, starts to pull out, in leads: 1 is one lead before the end. FANUC parameter 5130 counts it in tenths, so 10 there is 1 here. On a Haas it’s Setting 95.</p>
+<div class="field"><label for="threadSmallestCut">Smallest thread cut</label><input id="threadSmallestCut" type="number" min="0" step="any" required></div>
+<p class="help">The least a G76 pass cuts when the program doesn’t say, in program units. 0 is no limit. FANUC parameter 5140, or Setting 99 on a Haas.</p></div>` })}
 </form></section></main>
 <script nonce="${nonce}">
 const api = acquireVsCodeApi();
@@ -354,7 +358,7 @@ let profiles = copy(initial.profiles), selectedId = initial.currentId, defaultId
 let dirty = false, busy = false;
 // The list the page started from, once it isn't the one it opened with.
 let loaded;
-const keys = ['label','shortName','control','source','description','peckClearance','chipBreakRetract','toolChangeZ','toolChangeMaxZ','toolChangeZFrame','maxCuttingFeed','cuttingFeedUnits','spindleWarningRpm','requireCssLimit','warnMillSpindleStopped','warnLatheSpindleStopped','warnLiveToolStopped',${Object.keys(AFTER_DEFAULTS).map(key => `'${key}'`).join(",")},'semicolonMode','emptyMacros','signedAngles','roundInWords','g53Motion','usableMacros','subprogramNumbers','m97LocalCall','subprogramFolder','rapidRateUnits','machineMode','gCodeDialectId','rapidRate','toolChangeSeconds','extraStationSeconds','cAxisCoordinates','cAxisResetOnDisable','requiresSemicolons','requiresPercentDelimiters','cssSurfaceSpeedUnit','maxSpindleRpm','cAxisTravel','rotaryFeedRule','rotaryFeedScale','startupFeedMode','startupPlane','startupDistanceMode','startupSpindleMode','turretStationCount','turretIndexing','rapidX','rapidY','rapidZ','rapidC'];
+const keys = ['label','shortName','control','source','description','peckClearance','chipBreakRetract','threadPullOut','threadSmallestCut','toolChangeZ','toolChangeMaxZ','toolChangeZFrame','maxCuttingFeed','cuttingFeedUnits','spindleWarningRpm','requireCssLimit','warnMillSpindleStopped','warnLatheSpindleStopped','warnLiveToolStopped',${Object.keys(AFTER_DEFAULTS).map(key => `'${key}'`).join(",")},'semicolonMode','emptyMacros','signedAngles','roundInWords','g53Motion','usableMacros','subprogramNumbers','m97LocalCall','subprogramFolder','rapidRateUnits','machineMode','gCodeDialectId','rapidRate','toolChangeSeconds','extraStationSeconds','cAxisCoordinates','cAxisResetOnDisable','requiresSemicolons','requiresPercentDelimiters','cssSurfaceSpeedUnit','maxSpindleRpm','cAxisTravel','rotaryFeedRule','rotaryFeedScale','startupFeedMode','startupPlane','startupDistanceMode','startupSpindleMode','turretStationCount','turretIndexing','rapidX','rapidY','rapidZ','rapidC'];
 const axisKeys = { rapidX: 'x', rapidY: 'y', rapidZ: 'z', rapidC: 'c' };
 const shiftKeys = { workShiftX: 'x', workShiftY: 'y', workShiftZ: 'z' };
 keys.push(...Object.keys(shiftKeys));
@@ -363,7 +367,7 @@ for (const code of ['G54','G55','G56','G57','G58','G59']) for (const axis of ['x
 const referenceKeys = {};
 for (const number of [2,3,4]) for (const axis of ['x','y','z']) { const id = 'reference-' + number + '-' + axis; referenceKeys[id] = { number, axis }; keys.push(id); }
 const checkboxes = new Set(['cAxisResetOnDisable','requiresSemicolons','requiresPercentDelimiters','m97LocalCall','signedAngles','requireCssLimit','warnMillSpindleStopped','warnLatheSpindleStopped','warnLiveToolStopped']);
-const numeric = new Set(['rapidRate','toolChangeSeconds','extraStationSeconds','maxSpindleRpm','rotaryFeedScale','turretStationCount','peckClearance','chipBreakRetract']);
+const numeric = new Set(['rapidRate','toolChangeSeconds','extraStationSeconds','maxSpindleRpm','rotaryFeedScale','turretStationCount','peckClearance','chipBreakRetract','threadPullOut','threadSmallestCut']);
 // Numbers that may be empty.
 const optionalNumeric = new Set(['toolChangeZ','toolChangeMaxZ','maxCuttingFeed','spindleWarningRpm',${AFTER_NUMBER_KEYS.map(key => `'${key}'`).join(",")}]);
 const timingDrafts = new Map();
@@ -413,6 +417,7 @@ function safetyFields() {
  const lathe = getCodes(profile).bindings?.lathe;
  byId('warnMillSpindleStoppedField').hidden = profile.machineMode.startsWith('lathe');
  byId('warnLatheSpindleStoppedField').hidden = profile.machineMode === 'mill';
+ byId('threadFields').hidden = profile.machineMode === 'mill';
  byId('requireCssLimitField').hidden = profile.machineMode === 'mill' || !lathe?.['${G_CODE_OPERATIONS.SPINDLE_CSS}'];
  byId('warnLiveToolStoppedField').hidden = profile.machineMode === 'mill' || !(lathe?.['liveTool.clockwise'] || lathe?.['liveTool.counterclockwise']);
 }

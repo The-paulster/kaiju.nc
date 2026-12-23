@@ -13,7 +13,7 @@ It stays on: another line with only `X` cuts the next pass at that diameter.
 
 FANUC has three code lists. The code above is system A; system B uses `G77` and system C uses `G20`.
 
-**In KAIJU:** [OD/ID turning, single pass - FANUC system A](../../lathe/fanuc/turning.md) `G90`
+**In KAIJU:** [OD/ID turning, single pass - FANUC system A](../../lathe/fanuc/turning.md) `G90`, [OD/ID turning, one pass - Centroid](../../lathe/centroid/turn_cycle_centroid.md) `G90`, [OD/ID turning, single pass - Haas](../../lathe/haas/turn_cycle_haas.md) `G90`, [Turning, one box - Mazak](../../lathe/mazak/turn_cycle_mazak.md) `G90`, [Turning, one box - Mitsubishi](../../lathe/mitsubishi/turn_cycle_mitsubishi.md) `G90`
 
 ## Known to use this style
 

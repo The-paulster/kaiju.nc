@@ -5,54 +5,63 @@
 **Common associated command:** `G75`  
 **Machine mode:** Lathe  
 **Entry ID:** `cycle.lathe.fanuc.groovingTwoBlock`  
-**KAIJU support:** Recognised
+**Cycle files:** `groove_cycle_fanuc`  
+**KAIJU support:** Simulated
 
 ![The blade pecks toward the center, moves along Z, and does it again.](groovePeck.svg)
 
 **Steps and makers:** [Grooving in pecks](../../library/turning/groovePeck.md), [Parting off, slower near the center](../../library/turning/partingOff.md)
 
-## Controller purpose
+## What the machine does
 
-Pecks along X; Z stepping can produce multiple radial grooves.
+Pecks along X into the side, backing off a little after each peck so the chip breaks. With `Z` and `Q` it moves over and pecks again until it reaches `Z`, which cuts a wide groove or several grooves. Without them it cuts one groove, or parts the bar off.
 
-The entry targets the FANUC turning cycle family with conventional system-A/B words, listed in the FANUC Series 0i-D operator's manual (B-64304EN). It does not represent every FANUC G-code system or a Haas variant.
+## Words
 
-## Current KAIJU behavior
+First line:
 
-**Recognised.** FANUC / ISO lathe tables bind this entry to its common command,
-and you can rebind or clear it on the machine page's **Cycles** tab. KAIJU knows the
-block is a cycle, so its words are never read as a move: `U` and `W` aren't
-drawn as incremental steps and the cycle's end point isn't drawn as a feed cut.
-The tool stays where the block starts, which is also where the control leaves
-it after the cycle.
+| Word | Meaning |
+| --- | --- |
+| R | How far it backs off after a peck, as a radius |
 
-The cycle itself isn't simulated yet. Vision marks the block with an orange
-**Recognised, not simulated** marker, Chronoblade counts its time as unknown,
-and Alert adds an information note. No pass expansion, finishing-stock
-calculation or thread infeed is drawn. Contour blocks between `P` and `Q` are
-drawn as written.
+Second line:
 
-The controller format, parameter units and restrictions must be verified
-against the applicable turning manual before a behaviour script is added.
+| Word | Meaning |
+| --- | --- |
+| X | Depth |
+| Z | Where the last cut is |
+| P | Size of every peck along X, as a radius, in the smallest step |
+| Q | Step along Z, in the smallest step |
+| R | How far it moves away at the bottom; without Z its sign is the way |
+| F | Feed |
 
-## Example
+`U` gives X and `W` gives Z as a distance from where the tool is.
 
-A single groove at `Z-20.` to `X30.`, pecking 2 mm at a time on X (`P2000`, radius, least input increment) with a 0.5 mm retract.
+## What KAIJU draws and times
+
+**Simulated.** Vision draws every move and Chronoblade times it. A word that isn't in the table is refused with the reason, and the cycle's time then counts as unknown.
+
+- `P` and `Q` count in 0.001 mm without a decimal point: `P2000` is 2 mm.
+- Leave `R` off the second line when the tool can't move sideways at the bottom. Without `Z` its sign says which way the tool moves away: plus is toward Z+.
+- The first line's values stay until the program gives others, so a later cycle can leave it out.
 
 ```gcode
-G18 G21 G99
+G21 G18 G99
 G97 S600 M3
-G0 X52. Z-20.
+G0 X42. Z-10.
 G75 R0.5
-G75 X30. P2000 F0.05
-G0 X100.
+G75 X30. Z-22. P2000 Q3000 F0.08
+G0 X100. Z100.
 M30
 ```
 
-Vision marks each cycle block with the orange *Recognised, not simulated* marker and draws the contour blocks as written; Chronoblade counts the cycles' time as unknown.
+## Commands by machine
 
-## Variant ownership
+| Control | Code |
+| --- | --- |
+| FANUC | `G75` (system A), `G75` (system B), `G77` (system C) |
+| Syntec | `G75` (code types A and B), `G77` (code type C) |
 
-A different controller behavior gets a new entry ID and behavior script. Rebinding
-this entry changes its trigger word; it does not change its parameter format or
-algorithm. New implementations must keep this page and their support label aligned.
+FANUC / ISO lathe tables bind this entry to `G75`. Presets with this cycle: **DN Solutions Lynx 2100 / 2600 (FANUC 0i-TF Plus)**, **FANUC lathe, G-code system A (0i-TF / 30i-TB)**, **FANUC lathe, G-code system B (0i-TF / 30i-TB)**, **FANUC lathe, G-code system C (0i-TF / 30i-TB)** (`G77`), **Mach4 lathe**, **Syntec lathe, code type A**, **Syntec lathe, code type B** and **Syntec lathe, code type C** (`G77`).
+
+The moves come from a macro you can copy and change: see [Make your own cycle](../../make-your-own.md).

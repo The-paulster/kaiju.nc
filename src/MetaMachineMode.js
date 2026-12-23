@@ -64,8 +64,10 @@ const GENERIC_MACHINE_PROFILE = Object.freeze({
 	cAxisTravel: "direct", rotaryFeedRule: "degrees", rotaryFeedScale: 1,
 	maxSpindleRpm: 0, cssSurfaceSpeedUnit: "program",
 	// Canned-cycle machine parameters (FANUC-style defaults, program units):
-	// G83 clearance above the previous peck, G73 chip-break retract.
-	peckClearance: 1, chipBreakRetract: 0.5,
+	// G83 clearance above the previous peck, G73 chip-break retract, how far a thread pulls
+	// out at its end, in leads (FANUC parameter 5130, Haas Setting 95), and the least a
+	// threading pass cuts when the program doesn't say (FANUC 5140, Haas Setting 99).
+	peckClearance: 1, chipBreakRetract: 0.5, threadPullOut: 1, threadSmallestCut: 0,
 	toolChangeZ: null, toolChangeMaxZ: null, toolChangeZFrame: "work",
 	maxCuttingFeed: null, cuttingFeedUnits: "mm", spindleWarningRpm: null,
 	requireCssLimit: false, warnMillSpindleStopped: false, warnLatheSpindleStopped: false, warnLiveToolStopped: false,
@@ -173,7 +175,7 @@ function normalizeMachineProfiles(value, { validateGCodeProfiles = true } = {}) 
 			profile[key] = raw[key] === undefined ? GENERIC_MACHINE_PROFILE[key] : raw[key];
 			if (!values.includes(profile[key])) throw new Error(`Select a valid ${key}.`);
 		}
-		for (const key of ["turretStationCount", "maxSpindleRpm", "rotaryFeedScale", "peckClearance", "chipBreakRetract"]) {
+		for (const key of ["turretStationCount", "maxSpindleRpm", "rotaryFeedScale", "peckClearance", "chipBreakRetract", "threadPullOut", "threadSmallestCut"]) {
 			profile[key] = raw[key] === undefined ? GENERIC_MACHINE_PROFILE[key] : raw[key];
 			if (typeof profile[key] !== "number" || !Number.isFinite(profile[key]) || profile[key] < 0) throw new Error(`${key} must be a non-negative number.`);
 		}
@@ -793,7 +795,7 @@ function getMachineModeForDocument(document) {
 			startupPlane: machineProfile.startupPlane, startupDistanceMode: machineProfile.startupDistanceMode, startupSpindleMode: machineProfile.startupSpindleMode,
 			defaultFeedMode: machineProfile.startupFeedMode === "machine" ? profile.defaultFeedMode : machineProfile.startupFeedMode
 			} : {}),
-			peckClearance: lengths.peckClearance, chipBreakRetract: lengths.chipBreakRetract,
+			peckClearance: lengths.peckClearance, chipBreakRetract: lengths.chipBreakRetract, threadPullOut: lengths.threadPullOut, threadSmallestCut: lengths.threadSmallestCut,
 			workOffsets: getDocumentWorkOffsets(document) || lengths.workOffsets,
 			workReferenceShift: lengths.workReferenceShift
 		},

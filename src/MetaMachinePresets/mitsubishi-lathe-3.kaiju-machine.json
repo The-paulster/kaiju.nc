@@ -1,0 +1,107 @@
+{
+  "format": "kaiju-machine/1",
+  "preset": {
+    "id": "mitsubishi-lathe-3",
+    "version": 1,
+    "confidence": "Identified",
+    "sources": [
+      "Mitsubishi M800/M80 lathe programming manual, IB-1501275-U (G-code lists, p. 24-28; fixed cycles, p. 373-474)"
+    ]
+  },
+  "machine": {
+    "label": "Mitsubishi lathe, G-code list 3 (M800/M80)",
+    "shortName": "Mitsubishi lathe 3",
+    "control": "Mitsubishi M800/M80, G-code list 3",
+    "machineMode": "latheDiameter",
+    "gCodeDialectId": "fanucIso",
+    "description": "Mitsubishi turning center in G-code list 3, also right for 5 and 7: G90/G91 distance modes, G94/G95 feed modes, G92 for the spindle limit, G33 threads, two-line G70-G76, G83-G89 and G83.2 drilling, and G77/G78/G79 single passes.",
+    "source": "Mitsubishi M800/M80 lathe programming manual, IB-1501275-U (G-code lists, p. 24-28; fixed cycles, p. 373-474)",
+    "bindings": {
+      "lathe": {
+        "coordinate.positionSet": {
+          "code": 92
+        },
+        "spindle.rpmLimit": {
+          "code": 92,
+          "requiredWords": [
+            "S"
+          ]
+        },
+        "feed.perMinute": {
+          "code": 94
+        },
+        "feed.perRevolution": {
+          "code": 95
+        },
+        "motion.threading": {
+          "code": 33
+        },
+        "cycle.returnInitial": {
+          "code": 98
+        },
+        "cycle.returnR": {
+          "code": 99
+        },
+        "cycle.rough_cycle_mitsubishi": {
+          "code": 71
+        },
+        "cycle.face_rough_cycle_mitsubishi": {
+          "code": 72
+        },
+        "cycle.repeat_shape_cycle_mitsubishi": {
+          "code": 73
+        },
+        "cycle.face_groove_cycle_mitsubishi": {
+          "code": 74
+        },
+        "cycle.groove_cycle_mitsubishi": {
+          "code": 75
+        },
+        "cycle.thread_passes_cycle_mitsubishi": {
+          "code": 76
+        },
+        "cycle.thread_two_tools_cycle_mitsubishi": {
+          "code": 76.1
+        },
+        "cycle.face_drill_cycle_mitsubishi": {
+          "code": 83
+        },
+        "cycle.side_drill_cycle_mitsubishi": {
+          "code": 87
+        },
+        "cycle.face_tap_cycle_mitsubishi": {
+          "code": 84
+        },
+        "cycle.side_tap_cycle_mitsubishi": {
+          "code": 88
+        },
+        "cycle.face_left_tap_cycle_mitsubishi": {
+          "code": 84.1
+        },
+        "cycle.side_left_tap_cycle_mitsubishi": {
+          "code": 88.1
+        },
+        "cycle.face_bore_cycle_mitsubishi": {
+          "code": 85
+        },
+        "cycle.side_bore_cycle_mitsubishi": {
+          "code": 89
+        },
+        "cycle.turn_cycle_mitsubishi": {
+          "code": 77
+        },
+        "cycle.thread_cycle_mitsubishi": {
+          "code": 78
+        },
+        "cycle.face_cycle_mitsubishi": {
+          "code": 79
+        },
+        "cycle.face_deep_drill_cycle_mitsubishi": {
+          "code": 83.2
+        },
+        "cycle.face_peck_cycle_fanuc": null,
+        "cycle.side_peck_cycle_fanuc": null
+      }
+    }
+  }
+}

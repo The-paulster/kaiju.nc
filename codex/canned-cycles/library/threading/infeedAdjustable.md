@@ -10,6 +10,8 @@
 
 With `G7`, J and K are on the diameter.
 
+**In KAIJU:** [Threading in passes - grblHAL](../../lathe/grblhal/thread_passes_cycle_grblhal.md) `G76`, [Threading in passes - LinuxCNC](../../lathe/linuxcnc/thread_passes_cycle_linuxcnc.md) `G76`
+
 ## Known to use this style
 
 | Control | Code | Words | Where it's described |

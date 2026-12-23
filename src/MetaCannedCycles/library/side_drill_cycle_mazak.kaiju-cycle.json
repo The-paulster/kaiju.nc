@@ -1,0 +1,53 @@
+{
+  "format": "kaiju-cycle/1",
+  "label": "Side drilling - Mazak",
+  "shortLabel": "Side drilling",
+  "code": "G87",
+  "mode": "lathe",
+  "runs": "hole",
+  "along": "X",
+  "words": {
+    "X": "depth of the hole",
+    "R": "distance from the tool to where the feed starts: a radius, sign ignored",
+    "P": "wait at the bottom, in milliseconds",
+    "Q": "size of every peck, as a radius, in the smallest step",
+    "F": "feed",
+    "K": "number of holes, in the standard mode",
+    "L": "number of holes, in the T32 mode"
+  },
+  "smallestStep": [
+    "Q"
+  ],
+  "fromStart": [
+    "R"
+  ],
+  "ignoresSign": [
+    "R"
+  ],
+  "everyBlock": [
+    "Q"
+  ],
+  "repeats": [
+    "K",
+    "L"
+  ],
+  "makers": {
+    "Mazak": "G87, or G287 with the mill-style codes"
+  },
+  "codex": "turning/liveToolSide",
+  "example": {
+    "program": [
+      "G0 X60. Z-10.",
+      "G87 X30. R-2. Q5000 F0.1"
+    ],
+    "moves": [
+      "G0 X56 Z-10",
+      "G1 X46 Z-10",
+      "G0 X47 Z-10",
+      "G1 X36 Z-10",
+      "G0 X37 Z-10",
+      "G1 X30 Z-10",
+      "G0 X60 Z-10"
+    ]
+  }
+}

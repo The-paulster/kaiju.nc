@@ -83,6 +83,7 @@ const BINDING_TABLE_STYLES = `
 .binding-table input.binding-input { font-family:var(--vscode-editor-font-family, monospace); }
 .binding-table input.binding-input::placeholder { font-style:italic; }
 .support-badge { display:inline-block; padding:0 6px; border-radius:8px; font-size:.95em; white-space:nowrap; border:1px solid var(--vscode-panel-border); color:var(--vscode-descriptionForeground); }
+.binding-table .binding-group td { padding-top:1rem; opacity:.75; }
 .support-badge.recognised { border-color:#ffa24c; color:#ffa24c; }
 .changed-dot { color:var(--vscode-charts-orange, #d18616); margin-left:4px; }
 .binding-notice { margin:6px 0; min-height:1.4em; } .binding-notice.error { color:var(--vscode-errorForeground); }
@@ -166,6 +167,14 @@ function bindingTableClient(hooks) {
 	const modesFor = machine => machine.machineMode === "mill" ? ["mill"] : machine.machineMode === "auto" ? ["mill", "lathe"] : ["lathe"];
 	const labelOf = (operation, mode) => mode === "lathe" && data.operations[operation].latheLabel || data.operations[operation].label || operation;
 	const isCycleRow = operation => operation.startsWith("cycle.");
+	// The cycles this machine has a code for come first. A row keeps its place while its code
+	// is edited.
+	let cycleOrder = {};
+	function readCycleOrder(machine, codes, mode) {
+		const key = machine.id + "|" + mode;
+		if (cycleOrder.key !== key) cycleOrder = { key, own: operationsFor("cycles", mode).filter(operation => codes.bindings[mode][operation]) };
+		return cycleOrder.own;
+	}
 	function operationsFor(pane, mode) {
 		return Object.keys(data.operations).filter(operation => {
 			const definition = data.operations[operation];
@@ -310,7 +319,12 @@ function bindingTableClient(hooks) {
 					: machine.label + " has its own bindings, based on " + codes.label + ".";
 			part(pane, "[data-binding-reset-all]").disabled = !editable;
 			const search = state[pane].search;
-			const rows = operationsFor(pane, state[pane].mode).map(operation => rowHtml(operation, codes, state[pane].mode, editable, search)).join("");
+			const toRows = operations => operations.map(operation => rowHtml(operation, codes, state[pane].mode, editable, search)).join("");
+			const operations = operationsFor(pane, state[pane].mode);
+			const own = pane === "cycles" ? readCycleOrder(machine, codes, state[pane].mode) : operations;
+			const first = toRows(operations.filter(operation => own.includes(operation)));
+			const others = toRows(operations.filter(operation => !own.includes(operation)));
+			const rows = first + (first && others ? "<tr class=\"binding-group\"><td colspan=\"5\">Other cycles. Type your machine's code to use one.</td></tr>" : "") + others;
 			document.getElementById(pane + "Body").innerHTML = rows || "<tr><td colspan=\"5\" class=\"help\">Nothing matches “" + escapeHtml(search) + "”.</td></tr>";
 		}
 	}

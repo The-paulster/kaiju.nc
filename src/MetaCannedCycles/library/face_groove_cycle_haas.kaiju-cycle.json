@@ -1,0 +1,47 @@
+{
+  "format": "kaiju-cycle/1",
+  "label": "Face peck drilling / grooving - Haas",
+  "shortLabel": "Face peck grooving",
+  "code": "G74",
+  "mode": "lathe",
+  "runs": "once",
+  "words": {
+    "X": "where the last cut is",
+    "Z": "depth",
+    "I": "step along X, as a diameter",
+    "K": "size of every peck along Z",
+    "D": "how far it moves away from the wall at the bottom, as a radius",
+    "F": "feed"
+  },
+  "ends": "start",
+  "makers": {
+    "Haas": "G74"
+  },
+  "codex": "turning/facePeck",
+  "example": {
+    "program": [
+      "G0 X30. Z1.",
+      "G74 X22. Z-6. I4. K4. D0.5 F0.1"
+    ],
+    "moves": [
+      "G1 X30 Z-3",
+      "G0 X30 Z-2.5",
+      "G1 X30 Z-6",
+      "G0 X31 Z-6",
+      "G0 X31 Z1",
+      "G0 X26 Z1",
+      "G1 X26 Z-3",
+      "G0 X26 Z-2.5",
+      "G1 X26 Z-6",
+      "G0 X27 Z-6",
+      "G0 X27 Z1",
+      "G0 X22 Z1",
+      "G1 X22 Z-3",
+      "G0 X22 Z-2.5",
+      "G1 X22 Z-6",
+      "G0 X23 Z-6",
+      "G0 X23 Z1",
+      "G0 X30 Z1"
+    ]
+  }
+}

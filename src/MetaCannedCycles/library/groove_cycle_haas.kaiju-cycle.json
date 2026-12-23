@@ -1,0 +1,44 @@
+{
+  "format": "kaiju-cycle/1",
+  "label": "OD/ID peck grooving - Haas",
+  "shortLabel": "Peck grooving",
+  "code": "G75",
+  "mode": "lathe",
+  "runs": "once",
+  "words": {
+    "X": "depth",
+    "Z": "where the last cut is",
+    "I": "size of every peck along X, as a radius",
+    "K": "step along Z",
+    "D": "how far it moves away from the wall at the bottom",
+    "F": "feed"
+  },
+  "ends": "start",
+  "makers": {
+    "Haas": "G75"
+  },
+  "codex": "turning/groovePeck",
+  "example": {
+    "program": [
+      "G0 X42. Z-10.",
+      "G75 X30. Z-16. I4. K3. F0.1"
+    ],
+    "moves": [
+      "G1 X34 Z-10",
+      "G0 X35 Z-10",
+      "G1 X30 Z-10",
+      "G0 X42 Z-10",
+      "G0 X42 Z-13",
+      "G1 X34 Z-13",
+      "G0 X35 Z-13",
+      "G1 X30 Z-13",
+      "G0 X42 Z-13",
+      "G0 X42 Z-16",
+      "G1 X34 Z-16",
+      "G0 X35 Z-16",
+      "G1 X30 Z-16",
+      "G0 X42 Z-16",
+      "G0 X42 Z-10"
+    ]
+  }
+}

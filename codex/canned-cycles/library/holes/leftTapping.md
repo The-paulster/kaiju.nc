@@ -9,7 +9,7 @@
 3. Wait for P, then turn the spindle right.
 4. Feed back up to R. Wait for P, then the spindle turns left again. With `G98` the tool goes up to the start height.
 
-**In KAIJU:** [Left-hand tapping - FANUC](../../mill/fanuc/leftTapping.md) `G74`, [Left-hand rigid tapping - Hurco ISNC](../../mill/hurco/leftRigidTapping.md) `G84.3`
+**In KAIJU:** [Left-hand tapping - FANUC](../../mill/fanuc/leftTapping.md) `G74`, [Left-hand rigid tapping - Hurco ISNC](../../mill/hurco/leftRigidTapping.md) `G84.3`, [Face tapping, left hand - Haas](../../lathe/haas/face_left_tap_cycle_haas.md) `G184`, [Face tapping, live tool, left hand - Haas](../../lathe/haas/face_live_left_tap_cycle_haas.md) `G186`, [Side tapping, live tool, left hand - Haas](../../lathe/haas/side_left_tap_cycle_haas.md) `G196`, [Face tapping, left hand - Mitsubishi](../../lathe/mitsubishi/face_left_tap_cycle_mitsubishi.md) `G84.1`, [Side tapping, left hand - Mitsubishi](../../lathe/mitsubishi/side_left_tap_cycle_mitsubishi.md) `G88.1`
 
 ## Known to use this style
 

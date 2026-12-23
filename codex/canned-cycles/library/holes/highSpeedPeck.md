@@ -12,7 +12,7 @@
 4. Feed down to a further Q below the last depth. Repeat 3 and 4 until Z.
 5. Rapid up to R (`G99`) or the start height (`G98`).
 
-**In KAIJU:** [High-speed peck drilling - FANUC](../../mill/fanuc/highSpeedPeck.md) `G73`, [High-speed peck drilling - Haas](../../mill/haas/chip_break_cycle_haas.md) `G73`
+**In KAIJU:** [High-speed peck drilling - FANUC](../../mill/fanuc/highSpeedPeck.md) `G73`, [High-speed peck drilling - Haas](../../mill/haas/chip_break_cycle_haas.md) `G73`, [Face drilling - Mazak](../../lathe/mazak/face_drill_cycle_mazak.md) `G83`, [Side drilling - Mazak](../../lathe/mazak/side_drill_cycle_mazak.md) `G87`, [Face drilling - Mitsubishi](../../lathe/mitsubishi/face_drill_cycle_mitsubishi.md) `G83`, [Step drilling with a wait after every peck, special format - Mitsubishi](../../lathe/mitsubishi/face_step_drill_cycle_mitsubishi.md) `G83.1`, [Side drilling - Mitsubishi](../../lathe/mitsubishi/side_drill_cycle_mitsubishi.md) `G87`
 
 ## Known to use this style
 

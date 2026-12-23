@@ -29,6 +29,8 @@ const {
 	formatDocumentText
 } = require("../kaijuReconstructor/formatter");
 const { getAssumptionPlace, getDetailedExecutionTrace } = require("../MetaExecutionTrace");
+const { getShapeLabels } = require("../MetaMotionEngine");
+const { getMotionOptions } = require("../MetaMachineMode");
 const {
 	getDecompositionOptions
 } = require("./options");
@@ -120,6 +122,7 @@ async function decomposeDocument(document, runtimeOptions = {}) {
 
 	const outputLines = [];
 	const decomposedLineEntries = [];
+	const shapeLabels = findShapeLabels(trace.executionEntries || [], context);
 
 	for (const entry of trace.executionEntries || []) {
 		const lineNumber = entry.lineNumber;
@@ -128,7 +131,10 @@ async function decomposeDocument(document, runtimeOptions = {}) {
 		const effectiveLine = entry.effectiveCodeLine === undefined ? line : entry.effectiveCodeLine;
 		context.macroValues = readSnapshotValues(entry.macroValues, context);
 
-		const labelLine = makeFirstVisitLabelLine(line, codeLine, entry.external ? `${entry.external.uri}:${entry.external.lineNumber}` : lineNumber, context);
+		// A cycle that cuts to a shape finds its lines by their numbers.
+		const shapeLabel = shapeLabels.size ? (/^\s*(N\s*\d+)/i.exec(codeLine) || [])[1] : undefined;
+		const isShapeLine = shapeLabel !== undefined && shapeLabels.has(Number(shapeLabel.replace(/\D/g, "")));
+		const labelLine = isShapeLine ? undefined : makeFirstVisitLabelLine(line, codeLine, entry.external ? `${entry.external.uri}:${entry.external.lineNumber}` : lineNumber, context);
 		if (labelLine) outputLines.push(labelLine);
 
 		const controlComment = makeTraceControlComment(entry.control, entry, context);
@@ -157,6 +163,7 @@ async function decomposeDocument(document, runtimeOptions = {}) {
 			const { code, comment } = splitTouch(effectiveLine, entry.traceLine);
 			let decomposedLine = await decomposeLine(code, entry, context);
 			if (decomposedLine !== undefined && decomposedLine.trim()) {
+				if (isShapeLine) decomposedLine = `${shapeLabel} ${decomposedLine.trimStart()}`;
 				if (comment) decomposedLine = `${decomposedLine.trimEnd()} ${comment}`;
 				decomposedLineEntries.push({ sourceLineNumber: lineNumber, executionIndex: entry.executionIndex, outputLineIndex: outputLines.length });
 				outputLines.push(decomposedLine);
@@ -524,6 +531,14 @@ function isOutputLine(codeLine) {
 	}
 
 	return /[A-Za-z]/.test(withoutLabel);
+}
+
+function findShapeLabels(entries, context) {
+	const options = getMotionOptions(context.document);
+	return new Set(entries.flatMap(entry => {
+		const code = entry.effectiveCodeLine === undefined ? entry.codeLine || "" : maskProtectedRanges(entry.effectiveCodeLine);
+		return /G.*P/i.test(code) && /Q/i.test(code) ? getShapeLabels(code, readSnapshotValues(entry.macroValues, context), context.macroAliases, options) : [];
+	}));
 }
 
 function makeFirstVisitLabelLine(line, codeLine, lineNumber, context) {

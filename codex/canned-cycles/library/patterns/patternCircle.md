@@ -11,7 +11,7 @@
 
 A negative number of holes goes clockwise on Mitsubishi.
 
-**In KAIJU:** [Bolt hole circle - Mitsubishi](../../mill/mitsubishi/bolt_circle_cycle_mitsubishi.md) `G34`
+**In KAIJU:** [Holes in the face with a live tool, drilled or tapped - Fagor](../../lathe/fagor/face_drill_tap_cycle_fagor.md) `G60`, [Bolt hole circle - Mitsubishi](../../mill/mitsubishi/bolt_circle_cycle_mitsubishi.md) `G34`
 
 ## Known to use this style
 

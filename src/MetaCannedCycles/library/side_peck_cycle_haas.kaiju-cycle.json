@@ -1,0 +1,42 @@
+{
+  "format": "kaiju-cycle/1",
+  "label": "Side peck drilling - Haas",
+  "shortLabel": "Side peck drilling",
+  "code": "G243",
+  "mode": "lathe",
+  "runs": "hole",
+  "along": "X",
+  "words": {
+    "X": "bottom of the hole, as a diameter",
+    "R": "where the feed starts, as a diameter",
+    "Q": "size of every peck, as a radius",
+    "I": "first peck, instead of Q, as a radius",
+    "J": "how much smaller each peck gets, as a radius",
+    "K": "smallest peck, as a radius",
+    "P": "wait at the bottom, in seconds when written with a decimal point",
+    "F": "feed",
+    "L": "number of holes, with U or W the distance between them"
+  },
+  "repeats": "L",
+  "makers": {
+    "Haas": "G243"
+  },
+  "codex": "turning/liveToolSide",
+  "example": {
+    "program": [
+      "G0 X60. Z-10.",
+      "G243 X30. R54. I6. J2. K3. F0.1"
+    ],
+    "moves": [
+      "G0 X54 Z-10",
+      "G1 X42 Z-10",
+      "G0 X54 Z-10",
+      "G0 X44 Z-10",
+      "G1 X34 Z-10",
+      "G0 X54 Z-10",
+      "G0 X36 Z-10",
+      "G1 X30 Z-10",
+      "G0 X60 Z-10"
+    ]
+  }
+}

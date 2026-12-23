@@ -179,10 +179,26 @@ test("search, mill/lathe tabs for an automatic machine, and Codex links", () => 
 	assert.equal(dom.get("cyclesPane").querySelector("[data-binding-modes]").hidden, false, "Automatic machines can switch tables");
 	click("cycles", { "data-binding-mode": "lathe" });
 	assert.match(dom.get("cyclesBody").innerHTML, /data-operation="cycle.lathe.fanuc.threadingTwoBlock"[^>]*value="G76"/);
-	assert.match(dom.get("cyclesBody").innerHTML, /support-badge recognised">Recognised/);
+	assert.match(dom.get("cyclesBody").innerHTML, /support-badge">Simulated/);
 	click("cycles", { "data-codex": "cycle.lathe.fanuc.threadingTwoBlock" });
 	assert.deepEqual(events.codex, ["cycle.lathe.fanuc.threadingTwoBlock"]);
 	assert.equal(typeof table.parseBinding, "function");
+});
+
+test("the Cycles tab lists the machine's own cycles first, and a row keeps its place while its code is edited", () => {
+	const { dom, change } = setupTable({ id: "lathe", label: "Lathe", machineMode: "latheDiameter", gCodeDialectId: "fanucIso" });
+	const listed = () => [...dom.get("cyclesBody").innerHTML.matchAll(/data-operation="([^"]+)"[^>]*?value="([^"]*)"|binding-group/g)].map(([, operation, code]) => operation ? { operation, code } : "divider");
+	const before = listed(), divider = before.indexOf("divider");
+	assert.ok(divider > 10);
+	assert.ok(before.slice(0, divider).every(row => row.code) && before.slice(divider + 1).every(row => !row.code));
+	const [first] = before, last = before.at(-1);
+	change("cycles", first.operation, "lathe", "");
+	change("cycles", last.operation, "lathe", "G199");
+	assert.deepEqual(listed().map(row => row.operation), before.map(row => row.operation));
+	assert.deepEqual([listed()[0].code, listed().at(-1).code], ["", "G199"]);
+	// A search that leaves one group shows no divider.
+	dom.get("cyclesPane").querySelector("[data-binding-search]").listeners.input({ target: { value: "g199" } });
+	assert.deepEqual(listed().map(row => row.operation), [last.operation]);
 });
 
 test("a name beside a code is the machine's, and leaves its codes alone", () => {

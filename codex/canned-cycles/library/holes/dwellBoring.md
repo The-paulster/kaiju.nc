@@ -9,7 +9,7 @@
 3. Wait for P, which cleans up the bottom.
 4. Feed back up to R, then rapid to the start height with `G98`.
 
-**In KAIJU:** [Boring, dwell and feed out - FANUC](../../mill/fanuc/dwellBoring.md) `G89`, [Face boring - FANUC](../../lathe/fanuc/faceBoring.md) `G85`, [Side boring - FANUC](../../lathe/fanuc/sideBoring.md) `G89`, [Boring, dwell - Haas](../../lathe/haas/dwellBoring.md) `G89`
+**In KAIJU:** [Boring, dwell and feed out - FANUC](../../mill/fanuc/dwellBoring.md) `G89`, [Face boring - FANUC](../../lathe/fanuc/faceBoring.md) `G85`, [Side boring - FANUC](../../lathe/fanuc/sideBoring.md) `G89`, [Boring, dwell - Haas](../../lathe/haas/dwellBoring.md) `G89`, [Side boring, dwell - Haas](../../lathe/haas/side_dwell_bore_cycle_haas.md) `G249`, [Boring with a wait, out at the same feed, special format - Mitsubishi](../../lathe/mitsubishi/face_dwell_bore_cycle_mitsubishi.md) `G89`
 
 ## Known to use this style
 

@@ -407,6 +407,23 @@ test("the Cycles tab edits the machine's peck clearance and chip-break retract",
 	assert.deepEqual(machine.normalizeMachineProfiles([sent])[0].chipBreakRetract, 0.25);
 });
 
+test("a lathe's Cycles tab edits how early a thread pass pulls out, and a mill's doesn't show it", () => {
+	setup();
+	const open = machineMode => runPage({ profiles: [machine.GENERIC_MACHINE_PROFILE, profile("own", { machineMode, gCodeDialectId: "fanucIso" })],
+		dialects: [{ id: "fanucIso", label: "FANUC / ISO" }], currentId: "own", defaultId: "own" });
+	assert.equal(open("mill").elements.get("threadFields").hidden, true);
+	const page = open("latheDiameter"), node = page.elements.get("threadPullOut");
+	assert.equal(page.elements.get("threadFields").hidden, false);
+	assert.equal(node.value, 1, "one lead");
+	node.value = "0"; node.handlers.input();
+	page.elements.get("use").onclick();
+	const [saved] = machine.normalizeMachineProfiles([page.messages[0].profiles.find(entry => entry.id === "own")]);
+	assert.equal(saved.threadPullOut, 0, "no pull-out");
+	assert.throws(() => machine.normalizeMachineProfiles([{ ...saved, threadPullOut: -1 }]), /threadPullOut must be a non-negative number/);
+	// Machines saved before the setting existed get the usual lead.
+	assert.equal(machine.normalizeMachineProfiles([{ ...saved, threadPullOut: undefined }])[0].threadPullOut, 1);
+});
+
 test("the Safety tab's minimum tool change Z can be negative or blank", () => {
 	setup();
 	for (const [typed, saved] of [["-50", -50], ["", null]]) {

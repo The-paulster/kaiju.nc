@@ -13,7 +13,7 @@
 
 The feed must match the pitch. Feed override and feed hold don't work during the cycle on most controls.
 
-**In KAIJU:** [Tapping - FANUC](../../mill/fanuc/tapping.md) `G84`, [Face tapping - FANUC](../../lathe/fanuc/faceTapping.md) `G84`, [Side tapping - FANUC](../../lathe/fanuc/sideTapping.md) `G88`
+**In KAIJU:** [Tapping - FANUC](../../mill/fanuc/tapping.md) `G84`, [Face tapping - FANUC](../../lathe/fanuc/faceTapping.md) `G84`, [Side tapping - FANUC](../../lathe/fanuc/sideTapping.md) `G88`, [Face tapping - Centroid](../../lathe/centroid/face_tap_cycle_centroid.md) `G84`, [Holes in the face with a live tool, drilled or tapped - Fagor](../../lathe/fagor/face_drill_tap_cycle_fagor.md) `G60`, [Holes in the side with a live tool, drilled or tapped - Fagor](../../lathe/fagor/side_drill_tap_cycle_fagor.md) `G61`, [Drilling or tapping on the center line - Fagor](../../lathe/fagor/center_drill_tap_cycle_fagor.md) `G83`, [Face tapping - Haas](../../lathe/haas/face_tap_cycle_haas.md) `G84`, [Face tapping - Mach4](../../lathe/mach4/face_tap_cycle_mach4.md) `G84`, [Side tapping - Mach4](../../lathe/mach4/side_tap_cycle_mach4.md) `G88`, [Face tapping - Mazak](../../lathe/mazak/face_tap_cycle_mazak.md) `G84`, [Side tapping - Mazak](../../lathe/mazak/side_tap_cycle_mazak.md) `G88`, [Tapping, special format - Mitsubishi](../../lathe/mitsubishi/face_mill_tap_cycle_mitsubishi.md) `G84`, [Face tapping - Mitsubishi](../../lathe/mitsubishi/face_tap_cycle_mitsubishi.md) `G84`, [Side tapping - Mitsubishi](../../lathe/mitsubishi/side_tap_cycle_mitsubishi.md) `G88`
 
 ## Known to use this style
 

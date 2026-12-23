@@ -5,42 +5,51 @@
 **Common associated command:** `G76`  
 **Machine mode:** Lathe  
 **Entry ID:** `cycle.lathe.fanuc.threadingTwoBlock`  
-**KAIJU support:** Recognised
+**Cycle files:** `thread_passes_cycle_fanuc`  
+**KAIJU support:** Simulated
 
 ![The control cuts the whole thread by itself, a little deeper each pass.](threadingPasses.svg)
 
 **Steps and makers:** [Threading in passes](../../library/threading/threadingPasses.md), [Threading in passes, taper](../../library/threading/threadingTaperPasses.md), [Infeed along one side, shrinking passes](../../library/threading/infeedOneSide.md)
 
-## Controller purpose
+## What the machine does
 
-Cuts a thread in repeated synchronized passes with finishing passes.
+Cuts a whole thread. The first pass is `Q` deep, and each later one is thinner so every pass removes the same amount. The tool moves in along one side of the thread. The finishing passes come last, and then it goes back to where it started.
 
-The entry targets the FANUC turning cycle family with conventional system-A/B words, listed in the FANUC Series 0i-D operator's manual (B-64304EN). It does not represent every FANUC G-code system or a Haas variant.
+## Words
 
-## Current KAIJU behavior
+First line:
 
-**Recognised.** FANUC / ISO lathe tables bind this entry to its common command,
-and you can rebind or clear it on the machine page's **Cycles** tab. KAIJU knows the
-block is a cycle, so its words are never read as a move: `U` and `W` aren't
-drawn as incremental steps and the cycle's end point isn't drawn as a feed cut.
-The tool stays where the block starts, which is also where the control leaves
-it after the cycle.
+| Word | Meaning |
+| --- | --- |
+| P | Finishing passes, pull-out (tenths of the lead) and angle, 2 digits each |
+| Q | Smallest cut, in the smallest step |
+| R | Stock for the finishing passes |
 
-The cycle itself isn't simulated yet. Vision marks the block with an orange
-**Recognised, not simulated** marker, Chronoblade counts its time as unknown,
-and Alert adds an information note. No pass expansion, finishing-stock
-calculation or thread infeed is drawn. Contour blocks between `P` and `Q` are
-drawn as written.
+Second line:
 
-The controller format, parameter units and restrictions must be verified
-against the applicable turning manual before a behaviour script is added.
+| Word | Meaning |
+| --- | --- |
+| X | Bottom of the thread at its end |
+| Z | End of the thread |
+| R | Taper, as a radius |
+| P | Height of the thread, in the smallest step |
+| Q | First cut, in the smallest step |
+| F | Lead |
 
-## Example
+`U` gives X and `W` gives Z as a distance from where the tool is.
 
-An M20 × 1.5 external thread. First block: one finishing pass, no chamfer, 60° (`P010060`), 0.1 mm minimum cut (`Q100`) and 0.05 mm finishing allowance (`R0.05`). Second block: minor diameter `X18.16`, end `Z-20.`, thread height 0.92 mm (`P920`), first cut 0.3 mm (`Q300`) and the lead `F1.5`.
+## What KAIJU draws and times
+
+**Simulated.** Vision draws every move and Chronoblade times it. A word that isn't in the table is refused with the reason, and the cycle's time then counts as unknown.
+
+- The first line's `P` is three numbers of two digits: `P010060` is 1 finishing pass, no pull-out, and a 60 degree thread. Pull-out is in tenths of the lead, at 45 degrees.
+- `P` and `Q` count in 0.001 mm without a decimal point: `P920` is 0.92 mm.
+- KAIJU moves the start of each pass along Z by its depth times the tangent of half the angle, so the tool cuts on one side. The finishing passes go straight in from there, as in the manual's figure.
+- The first line's values stay until the program gives others, so a later cycle can leave it out.
 
 ```gcode
-G18 G21 G99
+G21 G18 G99
 G97 S500 M3
 G0 X22. Z5.
 G76 P010060 Q100 R0.05
@@ -49,10 +58,13 @@ G0 X100. Z100.
 M30
 ```
 
-Vision marks each cycle block with the orange *Recognised, not simulated* marker and draws the contour blocks as written; Chronoblade counts the cycles' time as unknown.
+## Commands by machine
 
-## Variant ownership
+| Control | Code |
+| --- | --- |
+| FANUC | `G76` (system A), `G76` (system B), `G78` (system C) |
+| EMCO | `G78` (WinNC for FANUC 31i, system C) |
 
-A different controller behavior gets a new entry ID and behavior script. Rebinding
-this entry changes its trigger word; it does not change its parameter format or
-algorithm. New implementations must keep this page and their support label aligned.
+FANUC / ISO lathe tables bind this entry to `G76`. Presets with this cycle: **DN Solutions Lynx 2100 / 2600 (FANUC 0i-TF Plus)**, **FANUC lathe, G-code system A (0i-TF / 30i-TB)**, **FANUC lathe, G-code system B (0i-TF / 30i-TB)** and **FANUC lathe, G-code system C (0i-TF / 30i-TB)** (`G78`).
+
+The moves come from a macro you can copy and change: see [Make your own cycle](../../make-your-own.md).

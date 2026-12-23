@@ -5,45 +5,57 @@
 **Common associated command:** `G84`  
 **Machine mode:** Lathe  
 **Entry ID:** `cycle.lathe.fanuc.faceTapping`  
-**KAIJU support:** Recognised
+**Cycle files:** `face_tap_cycle_fanuc`  
+**KAIJU support:** Simulated
 
 ![A driven tool drills, taps or bores along Z at a distance from the center, while the spindle holds the part still.](liveToolFace.svg)
 
 **Steps and makers:** [Holes in the face, off center](../../library/turning/liveToolFace.md), [Tapping, right hand](../../library/holes/tapping.md)
 
-## Controller purpose
+## What the machine does
 
-Taps a hole on the end face, along Z.
+Taps along Z into the face: feeds in, turns the spindle the other way and feeds back out. The cycle stays on, so each later line with a position (or only a `C`) is another hole, until `G80` or a motion code.
 
-## Current KAIJU behavior
+## Words
 
-**Recognised.** FANUC / ISO and DMG MORI lathe tables bind this entry to its common command,
-and you can rebind or clear it on the machine page's **Cycles** tab.
-KAIJU knows the block is a cycle, so its words are never read as a move.
+| Word | Meaning |
+| --- | --- |
+| Z | Depth of the hole |
+| R | Where the feed starts: distance from where the tool is, as a radius |
+| P | Wait at the bottom, in milliseconds |
+| F | Feed |
+| K | Number of holes |
 
-The tool ends over the hole: X and C at the hole and Z where it started. The cycle
-stays on, and a later block with only a position is another hole, until `G80` or a motion code.
+`W` gives Z as a distance from where drilling starts.
 
-The cycle itself isn't simulated yet. Vision marks each hole with an orange
-**Recognised, not simulated** marker, Chronoblade counts its time as unknown, and
-Alert adds an information note on the cycle's own block.
+## What KAIJU draws and times
 
-## Example
+**Simulated.** Vision draws every move and Chronoblade times it. A word that isn't in the table is refused with the reason, and the cycle's time then counts as unknown.
 
-An M10 × 1.5 centre tap, 20 mm deep.
+- `R` is a distance from where the tool is, not a place, and it is a radius on the side. Without `R`, drilling starts where the tool is.
+- The feed is the one you program. KAIJU doesn't check it against the tap's lead.
+- Turning `C` to the next hole takes time only when **C rapid rate** is filled in on the machine page. Without it that time is unknown.
 
 ```gcode
-G18 G21 G99
+G21 G18 G98
 G97 S1000 M3
-G0 X0. Z5.
-G84 X0. Z-20. R0. F1.5
+G0 X40. Z5. C0.
+G84 Z-20. R-3. F1000.
+C90.
+C180.
 G80
 G0 X100. Z100.
 M30
 ```
 
-## Variant ownership
+## Commands by machine
 
-A different controller behavior gets a new entry ID and behavior script. Rebinding
-this entry changes its trigger word; it does not change its parameter format or
-algorithm. New implementations must keep this page and their support label aligned.
+| Control | Code |
+| --- | --- |
+| FANUC | `G84` |
+| Syntec | `G84` |
+| EMCO | `G84` (WinNC for FANUC 31i, system C) |
+
+FANUC / ISO lathe tables bind this entry to `G84`. Presets with this cycle: **DN Solutions Lynx 2100 / 2600 (FANUC 0i-TF Plus)**, **FANUC lathe, G-code system A (0i-TF / 30i-TB)**, **FANUC lathe, G-code system B (0i-TF / 30i-TB)**, **FANUC lathe, G-code system C (0i-TF / 30i-TB)**, **Syntec lathe, code type A**, **Syntec lathe, code type B** and **Syntec lathe, code type C**.
+
+The moves come from a macro you can copy and change: see [Make your own cycle](../../make-your-own.md).

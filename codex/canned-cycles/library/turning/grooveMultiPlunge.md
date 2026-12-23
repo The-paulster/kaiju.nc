@@ -11,6 +11,8 @@
 
 It rapids out after each plunge (not drawn). Then each finishing pass takes one wall and half of the floor. Without `Q562=1` it plunges side by side.
 
+**In KAIJU:** [Grooving into the side - Fagor](../../lathe/fagor/groove_cycle_fagor.md) `G88`, [Grooving into the face - Fagor](../../lathe/fagor/face_groove_cycle_fagor.md) `G89`
+
 ## Known to use this style
 
 | Control | Code | Notes | Where it's described |

@@ -26,6 +26,8 @@ output for every recorded occurrence without a separate output-line cap, so
 consumers can map all completed occurrences to the generated trace.
 A work offset set as a macro (`getOffsetMacro`) stays in the code with its value.
 Every other write to #1000-#9999 is left out with a header warning (`warnLeftOutWrite`).
+A label gets a line of its own, except on the first and last line of a shape a lathe cycle
+names (`G71 P100 Q200`, `getShapeLabels`): the cycle finds the shape by them, so they stay on their lines.
 A skip move's touch is written back as a comment with its value, `(TOUCH [@-3.2])`.
 
 ## Connections
@@ -41,6 +43,7 @@ A skip move's touch is written back as a comment with its value, `(TOUCH [@-3.2]
 - Consumes `MetaExecutionTrace` occurrence records, resolved conditions,
   assignments, termination state, safety problems, and selected effective
   inline actions. It never walks program control flow independently.
+- Asks `MetaMotionEngine` which line numbers a cycle takes its shape from.
 - Reuses Reconstructor formatting for output formatting rather than duplicating
   it.
   Disables profile-driven `%` insertion because trace occurrence line numbers

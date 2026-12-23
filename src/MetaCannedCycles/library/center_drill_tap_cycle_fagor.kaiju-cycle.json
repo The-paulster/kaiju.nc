@@ -1,0 +1,45 @@
+{
+  "format": "kaiju-cycle/1",
+  "label": "Drilling or tapping on the center line - Fagor",
+  "shortLabel": "Center drill or tap",
+  "code": "G83",
+  "mode": "lathe",
+  "runs": "once",
+  "words": {
+    "X": "where the hole is",
+    "Z": "where the hole starts",
+    "I": "depth from Z; positive drills towards Z-",
+    "B": "first peck; B0 taps",
+    "D": "how far above the hole it starts",
+    "K": "wait at the bottom, in hundredths of a second",
+    "H": "how far it moves back after a peck; without H back to the start",
+    "C": "where rapid stops above the last depth; 1 mm without C",
+    "L": "smallest peck, when R makes them smaller",
+    "R": "drilling: each peck is this many times the last; tapping: kind of tap",
+    "F": "feed"
+  },
+  "counts": [
+    "K"
+  ],
+  "makers": {
+    "Fagor": "G83 (8055 T)"
+  },
+  "codex": "holes/peckDrilling",
+  "example": {
+    "program": [
+      "G0 X50. Z20.",
+      "G83 X0 Z0 I25. B10. D2. K50 C1. F0.1"
+    ],
+    "moves": [
+      "G0 X0 Z2",
+      "G1 X0 Z-10",
+      "G0 X0 Z2",
+      "G0 X0 Z-9",
+      "G1 X0 Z-20",
+      "G0 X0 Z2",
+      "G0 X0 Z-19",
+      "G1 X0 Z-25",
+      "G0 X0 Z2"
+    ]
+  }
+}

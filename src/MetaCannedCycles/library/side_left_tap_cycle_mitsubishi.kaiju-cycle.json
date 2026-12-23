@@ -1,0 +1,44 @@
+{
+  "format": "kaiju-cycle/1",
+  "label": "Side tapping, left hand - Mitsubishi",
+  "shortLabel": "Side left tapping",
+  "code": "G88.1",
+  "mode": "lathe",
+  "runs": "hole",
+  "along": "X",
+  "words": {
+    "X": "depth of the hole",
+    "R": "distance from the tool to where the feed starts: a radius, sign ignored",
+    "P": "wait at the bottom, in milliseconds",
+    "Q": "size of every peck, as a radius, in the smallest step",
+    "D": "spindle that turns the tap",
+    "F": "feed",
+    "K": "number of holes"
+  },
+  "smallestStep": [
+    "Q"
+  ],
+  "fromStart": [
+    "R"
+  ],
+  "ignoresSign": [
+    "R"
+  ],
+  "repeats": "K",
+  "makers": {
+    "Mitsubishi": "G88.1"
+  },
+  "codex": "turning/liveToolSide",
+  "example": {
+    "program": [
+      "G0 X60. Z-10.",
+      "G88.1 X30. R-2. P500 F1."
+    ],
+    "moves": [
+      "G0 X56 Z-10",
+      "G1 X30 Z-10",
+      "G1 X56 Z-10",
+      "G0 X60 Z-10"
+    ]
+  }
+}

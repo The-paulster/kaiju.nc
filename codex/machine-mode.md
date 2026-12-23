@@ -33,9 +33,10 @@ Click the machine in the bottom bar (or run **KAIJU: Select Machine**):
 - **Import**, **Paste**, **Export** and **Copy** share machines (see below).
 - **Edit machines…** opens the machine page.
 
-Presets cover FANUC mills, FANUC lathes (G-code system A), Haas NGC mills and
-lathes, Hurco in ISNC mode, and DN Solutions
-Lynx lathes. Each preset names its control, its sources, and how sure we are
+Presets cover FANUC, Haas NGC and Hurco (ISNC mode) mills, and these lathes: FANUC
+(G-code systems A, B and C), Haas NGC, Mitsubishi M800/M80 (G-code lists 2 and 3), Mazak
+EIA/ISO, Syntec (code types A, B and C), Centroid, Mach4, Fagor 8055 T and DN Solutions
+Lynx. Each preset names its control, its sources, and how sure we are
 (*Read*, *Seen*, *Identified*, *Inferred*). Always check a preset against your
 machine; a preset never contains work offsets.
 
@@ -56,7 +57,8 @@ machine; a preset never contains work offsets.
    and the **toolsetter offset**: where your common touch-off point sits.
 5. In **Controls** and **Cycles**, check the codes your control uses: type a
    code into a row, or leave it empty if the machine doesn't have it. In
-   **Cycles**, also set the G83 peck clearance and G73 chip-break retract.
+   **Cycles**, also set the G83 peck clearance, the G73 chip-break retract and, on a
+   lathe, the thread pull-out of `G92`.
 6. In **Safety**, configure the [machine safety alerts](safety.md) you want.
 7. Choose **Use this machine**.
 
@@ -147,10 +149,9 @@ Machine tab chooses the set they start from.
 In **Cycles**, a machine set to work out mill or lathe per program has separate
 Mill and Lathe lists; a mill or a lathe shows its own.
 The common command is a reference; the actual binding controls interpretation.
-FANUC / ISO pre-binds the milling and lathe entries. Lathe entries are
-**Recognised**: their blocks are never drawn as moves, but the cycles aren't
-simulated yet. See [Canned cycles](canned-cycles/README.md) for support and
-individual cycle behavior.
+FANUC / ISO pre-binds the FANUC milling and lathe entries. The cycles your machine has a
+code for are at the top of the list, and the other makers' cycles are below. See
+[Canned cycles](canned-cycles/README.md) for support and individual cycle behavior.
 
 If none of them moves like yours, [make your own](canned-cycles/make-your-own.md): a small macro, and a card
 that says what its words mean.

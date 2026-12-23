@@ -10,7 +10,7 @@
 4. Rapid out and move over again. Repeat to the last layer.
 5. Follow the shape once, leaving the finishing stock.
 
-**In KAIJU:** [Facing roughing, two-block - FANUC](../../lathe/fanuc/facingTwoBlock.md) `G72`
+**In KAIJU:** [Facing roughing, two-block - FANUC](../../lathe/fanuc/facingTwoBlock.md) `G72`, [Facing roughing - Centroid](../../lathe/centroid/face_rough_cycle_centroid.md) `G72`, [Facing roughing - Haas](../../lathe/haas/face_rough_cycle_haas.md) `G72`, [Roughing along X, to a shape - Mazak](../../lathe/mazak/face_rough_cycle_mazak.md) `G72`, [Roughing along X, to a shape - Mitsubishi](../../lathe/mitsubishi/face_rough_cycle_mitsubishi.md) `G72`
 
 ## Known to use this style
 

@@ -1,0 +1,36 @@
+{
+  "format": "kaiju-cycle/1",
+  "label": "Side boring, out by hand - Haas",
+  "shortLabel": "Side manual boring",
+  "code": "G247",
+  "mode": "lathe",
+  "runs": "hole",
+  "along": "X",
+  "words": {
+    "X": "bottom of the hole, as a diameter",
+    "R": "where the feed starts, as a diameter",
+    "F": "feed",
+    "L": "number of holes, with U or W the distance between them"
+  },
+  "repeats": "L",
+  "makers": {
+    "Haas": "G247"
+  },
+  "codex": "turning/liveToolSide",
+  "example": {
+    "program": [
+      "G0 X60. Z-10.",
+      "G247 X40. R54. F0.1",
+      "Z-20."
+    ],
+    "moves": [
+      "G0 X54 Z-10",
+      "G1 X40 Z-10",
+      "G0 X60 Z-10",
+      "G0 X60 Z-20",
+      "G0 X54 Z-20",
+      "G1 X40 Z-20",
+      "G0 X60 Z-20"
+    ]
+  }
+}

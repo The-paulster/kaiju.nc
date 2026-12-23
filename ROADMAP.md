@@ -89,9 +89,11 @@ and confidence, and is tested against an example from that source. Unchecked
 cycles are marked as less certain.
 
 - [ ] Source and check the 13 existing mill cycles (M)
-- [ ] FANUC lathe `G70`–`G76` (L), then Haas variants
-- [ ] Lathe drilling, `G80`–`G89` (M)
-- [ ] Lathe `G90`, `G92` and `G94` cycles in G-code system A (M)
+- [x] Lathe `G70`–`G76` (L): FANUC, Haas, Mitsubishi, Mazak, Syntec, Centroid, Mach4, EMCO
+- [x] Fagor lathe `G60`–`G63` and `G81`–`G89`; LinuxCNC and grblHAL `G76`
+- [ ] Fagor `G66`, `G68` and `G69`, LinuxCNC `G70`–`G72`, and NUM's lathe cycles, which need two-letter words (M)
+- [x] Lathe drilling, `G80`–`G89` (M)
+- [x] Lathe `G90`, `G92` and `G94` cycles in G-code system A (M), and in B and C
 
 Before each group, write a short checklist of questions to look up in the
 machine's manual.

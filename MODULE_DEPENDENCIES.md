@@ -229,6 +229,8 @@ flowchart TD
 	decomposition --> text
 	decomposition --> macro
 	decomposition --> trace
+	decomposition --> motion
+	decomposition --> machine
 	decomposition --> reconFormatter
 	decomposition --> decompositionOptions[kaijuDecomposition/options.js]
 
@@ -323,9 +325,12 @@ flowchart TD
 	canned --> manualBoring[MetaCannedCycles/mill/manualBoring.js]
 	canned --> dwellBoring[MetaCannedCycles/mill/dwellBoring.js]
 	canned --> millRecognised[MetaCannedCycles/mill/recognised.js]
-	canned --> latheCatalog[MetaCannedCycles/lathe/catalog.js]
 	canned --> cycleCards[MetaCannedCycles/cards.js]
 	cycleCards --> cycleCommon
+	cycleCards --> latheCards[MetaCannedCycles/lathe/cards.js]
+	latheCards --> cycleCommon
+	motion --> latheCards
+	motion --> latheShape[MetaCannedCycles/lathe/shape.js]
 	spotDrilling --> cycleCommon
 	peckDrilling --> cycleCommon
 	highSpeedPeck --> cycleCommon

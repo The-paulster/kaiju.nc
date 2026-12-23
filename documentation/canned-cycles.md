@@ -44,23 +44,16 @@ options, including the machine's `peckClearance` and `chipBreakRetract`. Peck
 cycles need a positive Q and at most 1,000 pecks; each bottom is worked out from R, so a
 depth that Q divides gets no extra peck from rounding. G87 (back boring) and G88
 (manual return) keep the schematic depth marker with unknown-time rows.
-Lathe G70-G76 entries are **recognised**: `recognised: true` makes them bindable
-(FANUC / ISO lathe tables bind their common codes) without a behaviour script.
-Their operation definitions carry `nonMotion: true` and `notSimulated: "cycle"`,
-so MetaMotionEngine never reads their words as motion, Vision marks the block,
-Chronoblade emits an unknown-time row and Alert an information note. Only entries
-with `createState` run as cycles (`getRuntimeCycle`).
+**Lathe cycles are all cards** (see [below](#lathe-cards)). Built-in entries come by maker, FANUC's first, then by code.
+`shared: false`, a card's default, keeps a code out of the built-in tables, where it means something else on other
+lathes; the presets bind it.
 
-Recognised entries with `modal` stay on (`modalCycle` on the definition, `state.recognisedCycle`
-in the engine): `"face"` (G83-G85) and `"side"` (G87-G89) drilling until G80 or a motion code,
-`"turning"` (G90, G92, G94 in G-code system A) until a motion code. A later block with only a
-position is another marked, untimed pass. `applyRecognisedCyclePosition` leaves the tool over the
-hole, or at the start of a turning pass. In one block the last of a turning cycle and a motion code
-counts (`G90 G0 X40.` is a rapid). `shared: false` keeps a code out of the built-in tables, where it
-means something else on other lathes; the presets bind it.
-
-Mill entries of this kind (Haas G12/G13, G47, G150; Hurco G84.2/G84.3) are in
-`mill/recognised.js`, bound by those presets. `leaves` names the axes whose position isn't known
+**Recognised** entries (`recognised: true`) are bindable without a behaviour script: Haas G12/G13, G47 and G150, and
+Hurco G84.2/G84.3, in `mill/recognised.js`, bound by those presets. Their operation definitions carry `nonMotion: true`
+and `notSimulated: "cycle"`, so MetaMotionEngine never reads their words as motion, Vision marks the block, Chronoblade
+emits an unknown-time row and Alert an information note. Only entries with `createState` run as cycles
+(`getRuntimeCycle`). One with `modal` stays on (`modalCycle` on the definition, `state.recognisedCycle` in the engine),
+so a later block with only a position is marked too. `leaves` names the axes whose position isn't known
 after a block that runs once; `applyUnknownEnd` loses them and those the block names, until the
 program gives them again.
 
@@ -98,7 +91,37 @@ entry with the ID `cycle.NAME`; names have an underscore, so no ID is ever one o
   runs them all, so a contributed cycle needs its two files, a Codex page and nothing else.
 - `counts` lists letters that are whole numbers, for Alert's and Reconstructor's decimal points.
 
-Mill cycles only, so far. Contour cycles (`G71`, `G150`) read the program's own shape and can't be a macro.
+### Lathe cards
+
+`mode: "lathe"` makes a card a lathe's. `lathe/cards.js` checks its lathe parts (`readLatheCard`), keeps its words
+between blocks and expands a block; the user's page on them is `codex/canned-cycles/make-your-own.md`.
+
+- `runs` is `hole` (until `G80`), `pass` (`G90`, `G92`, `G94`: again at every position until a motion code, and
+  `isPass` on the definition, so in one block the last of the pass and a motion code counts) or `once`.
+- X and Z always reach the macro as places, whether they were given as X, U, or in G91. `getSiteLetters` gives the
+  words that move to a hole; an axis the card lists itself, as in broaching, is a word of the cycle.
+- `firstLine` is the first line of a two-line cycle. Its values are kept in `state.cycleFirstLines` by cycle.
+- `shape: "rough"` or `"finish"` cuts to the lines from P to Q. `readCycleShape` runs them in a copy of the state,
+  forward from a roughing cycle and back from a finishing one, and gives moves. In the macro, `G71` and `G72` cut it in
+  layers and `G70` follows it (`planShapeMoves`); the geometry is `lathe/shape.js` (`roughShape`, `followShape`), with X
+  as a radius. A hollow is cleared to its bottom before the next one. A layer that takes the rest can be thin. One that
+  lands on a flat goes on along it. Their `K`, `I` and `J` are how Mitsubishi differs: hollows left for the last pass,
+  layers from above the shape (`startAtShape`), and pulling away along the cut.
+- After a roughing cycle its shape lines are a drawing (`state.shapeAhead`, `enterShape`, `leaveShape`): they run in
+  the state's place and it is put back after them, so hovers, the bottom bar and Alert's arc check still work there and
+  no row is reported.
+- KAIJU's own lathe macros run in FANUC's codes, whatever the machine's are. They get `LATHE_MACROS` too: X per radius,
+  the thread pull-out (0 after a Haas `M24`) and its angle, the smallest thread cut, the side of the shape the tool is
+  on, and with `keepsFeed` the feed from before the cycle.
+- `ignoresSign` is a hole cycle whose R is a distance toward the hole whatever its sign (Mitsubishi, Mazak), `seconds` a
+  wait not in milliseconds (Mach4), and `repeats` can be more than one letter (Mazak).
+- A cycle that can't be worked out moves nothing. The tool is then where the control would leave it, where that is
+  known (`applyUnsimulatedCycleEnd`).
+- `startsSpindle` is for Alert: the control starts the spindle for the cycle.
+
+Every card's `example` has its moves worked out by hand from the maker's manual, and `test/cycle-files.test.js` compares
+them. `test/lathe-cycles.test.js` runs them again under every lathe preset, with that preset's codes. What a maker's manual leaves open is on the entry's
+Codex page, and in [the sources](canned-cycle-sources.md).
 
 ## Pictures
 
@@ -129,7 +152,7 @@ cycle scripts or arbitrary file paths supplied by webview messages.
 
 Each new variant gets a distinct stable ID, script, common command, mode, support
 label, and Codex page (`codex/canned-cycles/<mode>/<family>/<name>.md`, named by
-its ID). Every page carries one `gcode` example, and `test/codex-examples.test.js`
+its ID). A lathe card's page also lists its words, first line and codes. Every page carries one `gcode` example, and `test/codex-examples.test.js`
 checks it against the page's support label, so a page can't promise more than
 KAIJU does. A controller variant must not silently change an existing
 variant's parameter contract. New bindings, behavior, and reference pages ship together.

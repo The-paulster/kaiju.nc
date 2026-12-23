@@ -1,0 +1,56 @@
+{
+  "format": "kaiju-cycle/1",
+  "id": "cycle.lathe.fanuc.faceDrilling",
+  "label": "Face drilling - FANUC",
+  "code": "G83",
+  "mode": "lathe",
+  "shared": true,
+  "runs": "hole",
+  "words": {
+    "Z": "depth of the hole",
+    "R": "where the feed starts: distance from where the tool is, as a radius",
+    "P": "wait at the bottom, in milliseconds",
+    "Q": "size of every peck, as a radius, in the smallest step",
+    "F": "feed",
+    "K": "number of holes"
+  },
+  "smallestStep": [
+    "Q"
+  ],
+  "fromStart": [
+    "R"
+  ],
+  "everyBlock": [
+    "Q"
+  ],
+  "repeats": "K",
+  "makers": {
+    "FANUC": "G83, or G83.5",
+    "Syntec": "G83"
+  },
+  "codex": "turning/liveToolFace",
+  "example": {
+    "program": [
+      "G0 X50. Z5.",
+      "G83 Z-20. R-3. Q10000 F0.1",
+      "X30. Q10000"
+    ],
+    "moves": [
+      "G0 X50 Z2",
+      "G1 X50 Z-8",
+      "G0 X50 Z-7.5",
+      "G1 X50 Z-18",
+      "G0 X50 Z-17.5",
+      "G1 X50 Z-20",
+      "G0 X50 Z5",
+      "G0 X30 Z5",
+      "G0 X30 Z2",
+      "G1 X30 Z-8",
+      "G0 X30 Z-7.5",
+      "G1 X30 Z-18",
+      "G0 X30 Z-17.5",
+      "G1 X30 Z-20",
+      "G0 X30 Z5"
+    ]
+  }
+}

@@ -117,10 +117,20 @@ test("making your own copies one of KAIJU's under a new name, and never writes o
 	assert.equal(host.messages.at(-1).kind, "error");
 	assert.equal(fs.readFileSync(path.join(shop, "probe_cycle_mine.nc"), "utf8"), "O1 (MINE)");
 	assert.ok(!fs.existsSync(path.join(shop, "probe_cycle_mine.kaiju-cycle.json")));
-	host.ui.quickPick = () => undefined;
+	// The open program is a mill's, so its cycles come first.
+	let listed;
+	host.ui.quickPick = items => { listed = items; };
 	const count = opened.length;
 	await run();
 	assert.equal(opened.length, count, "Escape makes nothing");
+	assert.deepEqual(listed.filter(item => !item.entry).map(item => item.label), ["Mill", "Lathe"]);
+	assert.equal(listed.filter(item => item.entry).length, require("../src/MetaCannedCycles/cards").getCycleLibrary().length, "and every cycle is there");
+	// A lathe's cycle is copied with everything its card says.
+	host.ui.quickPick = items => items.find(item => /^thread_passes_cycle_fanuc/.test(item.description));
+	host.ui.inputBox = options => options.value;
+	await run();
+	const thread = cycles.getCannedCycle("cycle.thread_passes_cycle_mine");
+	assert.deepEqual([thread.mode, thread.runs, thread.ends, Object.keys(thread.firstLine.words)], ["lathe", "once", "start", ["P", "Q", "R"]]);
 });
 
 test("a cycle's own files open from the Cycles tab, and a machine's subprogram folder works too", async () => {

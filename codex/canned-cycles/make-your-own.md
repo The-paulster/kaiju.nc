@@ -9,7 +9,7 @@ If your machine has a cycle KAIJU doesn't know, or yours moves differently, you 
 | `peck_cycle_mine.kaiju-cycle.json` | The card: what the cycle is called, and what each word means |
 | `peck_cycle_mine.nc` | The macro: the moves, in the same Macro B your control uses |
 
-This page builds one from start to finish: a `G83` whose first peck is deeper than the rest.
+This page builds one from start to finish: a `G83` whose first peck is deeper than the rest. Lathe cycles work the same way, with [a few parts of their own](#on-a-lathe).
 
 ![The first peck is I deep and every other peck is Q deep.](make-your-own.svg)
 
@@ -117,6 +117,7 @@ To share a cycle only with your shop, give people both files. They go in the sho
 | `code` | The code it usually has. The Cycles tab decides the real one. |
 | `runs` | `hole`: at every position until `G80`. `once`: only in its own block, as hole patterns and pockets do. |
 | `words` | Each letter the cycle reads, and what it means. A block with another letter, such as a `K` the card doesn't list, isn't simulated, and KAIJU says which letter it was. |
+| `mode` | `mill` or `lathe`. Without it the cycle is for a mill. |
 | `counts` | Optional. Letters that are whole numbers, such as `["K"]` for a number of holes, so Alert doesn't ask for a decimal point. |
 
 ## The macro
@@ -140,8 +141,86 @@ To share a cycle only with your shop, give people both files. They go in the sho
 
 To refuse a block, use an alarm: `IF[#17LE0]THEN #3000=1(NEEDS Q)`. KAIJU shows the message on the cycle's line.
 
+## On a lathe
+
+A lathe card has `"mode": "lathe"`. This one parts a bar off, and slows down near the center:
+
+```json
+{
+  "format": "kaiju-cycle/1",
+  "label": "Parting off, slow near the center",
+  "code": "G175",
+  "mode": "lathe",
+  "runs": "once",
+  "words": {
+    "X": "where the cut ends",
+    "D": "diameter where the slow feed starts",
+    "E": "slow feed",
+    "F": "feed"
+  },
+  "ends": "start"
+}
+```
+
+```text
+O1 (PARTING OFF, SLOW NEAR THE CENTER)
+(#24 END X, #7 SLOW FROM THIS DIAMETER D)
+(#9 FEED F, #8 SLOW FEED E)
+IF[#24EQ#0]THEN #3000=1(NEEDS X)
+IF[#8LE0]THEN #3000=2(NEEDS E)
+G1 X#7 F#9
+G1 X#24 F#8
+M99
+```
+
+```gcode
+G21 G18 G99
+G97 S800 M3
+G0 X42. Z-30.
+G175 X-1. D15. E0.04 F0.1
+G0 X100. Z100.
+M30
+```
+
+These parts of the card are only for a lathe:
+
+| Part | Meaning |
+| --- | --- |
+| `runs` | `hole`: at every position until `G80`. `pass`: again at every position until a motion code, as `G90` and `G92` do on a FANUC lathe. `once`: only in its own block. |
+| `along` | `"X"` for a hole into the side. Without it a hole goes along Z, into the face. |
+| `ends` | `"start"`: the tool goes back to where the cycle started. |
+| `firstLine` | For a cycle written on two lines, the first one's `words`, as in `"firstLine": {"words": {"R": "back off after a peck"}}`. |
+| `smallestStep` | Letters that count in 0.001 mm without a decimal point, such as `["P", "Q"]`. |
+| `seconds` | Letters that are a wait in seconds, such as `["P"]`. Without it, `P` in a hole cycle is in milliseconds. The macro always gets milliseconds. |
+| `fromStart` | `["R"]` when R is a distance from where the tool is, not a place. |
+| `ignoresSign` | `["R"]` when that distance is always toward the hole, whatever its sign. |
+| `everyBlock` | Letters that aren't kept for the next hole, such as `["Q"]`. |
+| `repeats` | The letter that is a number of holes, such as `"K"`, or `["K", "L"]` when either is. |
+| `keepsFeed` | `true` when `F` is only for a part of the cycle. The feed from before it is in `#136`, and comes back after the cycle. `#9` is empty when the line has no `F`. |
+| `startsSpindle` | `true` when the control starts the spindle for the cycle, as in rigid tapping, so Alert doesn't ask for `M3`. |
+| `shape` | For a cycle that cuts to a shape between line `P` and line `Q`. `"rough"`: those lines aren't run again after the cycle. `"finish"`: they are lines a roughing cycle already used. |
+
+`U` and `W` needn't be on the card when they are X and Z as distances: the macro always gets places in `#24` and `#26`. The macro starts where the tool is, `#5001` in X and `#5002` in Z, and also has:
+
+| Variable | Value |
+| --- | --- |
+| `#116`, `#117`, `#118`, `#121`, `#123` | The first line's P, Q, R, U and W. Every letter is 100 and its place in the alphabet. |
+| `#130` | 2 when X is a diameter, 1 when it's a radius |
+| `#131`, `#132` | How early a thread pulls out, in leads, and its angle: **Thread pull-out** on the machine page |
+| `#133` | **Smallest thread cut** from the machine page, 0 for none |
+| `#134`, `#135` | For a cycle with a `shape`: 1 or -1, the side of the shape the tool is on in X and in Z. For a control that takes stock without a sign: `#134*ABS[#21]`. |
+| `#136` | With `keepsFeed`, the feed from before the cycle |
+
+In the macro of a cycle with a `shape`, `G71 D R U W F` cuts it in layers along Z (`D` is the depth of one, `R` how far the tool pulls away), `G72` does the same along X, and `G70 U W F` follows the shape once. `U` and `W` are the stock to leave. Three more words change how the layers go:
+
+| Word | Meaning |
+| --- | --- |
+| `K` | `K0`: pull away at 45 degrees after a layer. `K1`: follow the shape up instead, so hollows are cleared too. `K2`: pull away at 45 degrees and leave hollows for the pass along the shape. Without `K`, the shape decides as on a FANUC: `K1` when its first line has both X and Z. |
+| `I` | `I1` in `G71` and `I2` in `G72`, and the same in the `G70` after it: begin above the shape's first point, level with its last one, not where the tool is. |
+| `J` | `J1`, with `K1`: pull away along the cut, not across it. |
+
 ## When something is wrong
 
 KAIJU never draws a guess. If a card can't be read, a message says what to fix. If the macro stops, reads a variable it never set, or loops forever, the cycle's line gives the reason and the macro's line number, and its time counts as unknown.
 
-Not possible yet: lathe cycles, `G91`, and cycles in the G18/G19 planes. Variables a macro changes don't reach your program.
+Not possible yet: on a mill, `G91` and cycles in the G18/G19 planes; on a lathe, cycles in polar or cylindrical interpolation. Variables a macro changes don't reach your program.

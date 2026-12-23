@@ -1,0 +1,48 @@
+{
+  "format": "kaiju-cycle/1",
+  "label": "Side tapping, out after each peck - Mitsubishi",
+  "shortLabel": "Side deep tapping",
+  "code": "G88",
+  "mode": "lathe",
+  "runs": "hole",
+  "along": "X",
+  "words": {
+    "X": "depth of the hole",
+    "R": "distance from the tool to where the feed starts: a radius, sign ignored",
+    "P": "wait at the bottom, in milliseconds",
+    "Q": "size of every peck, as a radius, in the smallest step",
+    "D": "spindle that turns the tap",
+    "F": "feed",
+    "K": "number of holes"
+  },
+  "smallestStep": [
+    "Q"
+  ],
+  "fromStart": [
+    "R"
+  ],
+  "ignoresSign": [
+    "R"
+  ],
+  "repeats": "K",
+  "makers": {
+    "Mitsubishi": "G88 (parameter 1272 bit 4 at 1)"
+  },
+  "codex": "turning/liveToolSide",
+  "example": {
+    "program": [
+      "G0 X60. Z-10.",
+      "G88 X30. R-2. P500 Q5000 F1."
+    ],
+    "moves": [
+      "G0 X56 Z-10",
+      "G1 X46 Z-10",
+      "G1 X56 Z-10",
+      "G1 X36 Z-10",
+      "G1 X56 Z-10",
+      "G1 X30 Z-10",
+      "G1 X56 Z-10",
+      "G0 X60 Z-10"
+    ]
+  }
+}

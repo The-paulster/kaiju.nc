@@ -1,0 +1,61 @@
+{
+  "format": "kaiju-cycle/1",
+  "label": "Pecking or grooving into the side - Centroid",
+  "shortLabel": "Side grooving",
+  "code": "G75",
+  "mode": "lathe",
+  "runs": "once",
+  "words": {
+    "X": "depth",
+    "Z": "where the last cut is",
+    "P": "size of every peck along X, as a radius",
+    "I": "size of every peck along X, as a radius, in the one-line form",
+    "Q": "step along Z",
+    "K": "step along Z, in the one-line form",
+    "R": "how far it moves away at the bottom, but not in the first cut",
+    "D": "how far it moves away at the bottom, in the one-line form",
+    "L": "wait at the bottom, in seconds",
+    "F": "feed"
+  },
+  "firstLine": {
+    "words": {
+      "R": "how far it backs off after a peck, as a radius"
+    }
+  },
+  "smallestStep": [
+    "P",
+    "Q",
+    "D"
+  ],
+  "ends": "start",
+  "makers": {
+    "Centroid": "G75 (T series)"
+  },
+  "codex": "turning/groovePeck",
+  "example": {
+    "program": [
+      "G0 X42. Z-10.",
+      "G75 R0.5",
+      "G75 X30. Z-16. P4. Q3. R0.2 L0.5 F0.1"
+    ],
+    "moves": [
+      "G1 X34 Z-10",
+      "G0 X35 Z-10",
+      "G1 X30 Z-10",
+      "G0 X42 Z-10",
+      "G0 X42 Z-13",
+      "G1 X34 Z-13",
+      "G0 X35 Z-13",
+      "G1 X30 Z-13",
+      "G0 X30 Z-12.8",
+      "G0 X42 Z-12.8",
+      "G0 X42 Z-16",
+      "G1 X34 Z-16",
+      "G0 X35 Z-16",
+      "G1 X30 Z-16",
+      "G0 X30 Z-15.8",
+      "G0 X42 Z-15.8",
+      "G0 X42 Z-10"
+    ]
+  }
+}

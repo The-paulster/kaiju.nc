@@ -14,6 +14,8 @@ The blue passes are tool 2's.
 
 `G76.1` in the same manual is different: each tool cuts a thread of its own at the same time.
 
+**In KAIJU:** [Threads at once from several turrets, one-line format - Mitsubishi](../../lathe/mitsubishi/thread_two_tools_cycle_mitsubishi.md) `G76.1`
+
 ## Known to use this style
 
 | Control | Code | Where it's described |

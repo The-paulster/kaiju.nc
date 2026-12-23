@@ -13,6 +13,8 @@
 
 Some controls let the moves through finished thread run faster than the cutting feed.
 
+**In KAIJU:** [Face tapping, out after each peck - Mitsubishi](../../lathe/mitsubishi/face_deep_tap_cycle_mitsubishi.md) `G84`, [Side tapping, out after each peck - Mitsubishi](../../lathe/mitsubishi/side_deep_tap_cycle_mitsubishi.md) `G88`
+
 ## Known to use this style
 
 | Control | Code | How it's chosen | Where it's described |

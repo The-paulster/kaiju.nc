@@ -2,7 +2,7 @@
   "format": "kaiju-machine/1",
   "preset": {
     "id": "fanuc-lathe-a",
-    "version": 2,
+    "version": 3,
     "confidence": "Identified",
     "sources": [
       "FANUC Series 0i-F lathe operator's manual, B-64604EN-1 (G-code list; multiple repetitive cycles)"
@@ -14,7 +14,7 @@
     "control": "FANUC 0i-TF / 30i-TB, G-code system A",
     "machineMode": "latheDiameter",
     "gCodeDialectId": "fanucIso",
-    "description": "FANUC turning centre in G-code system A (the usual default): X in diameter, U/W incremental, G98/G99 feed modes, two-block G70-G76, G83-G89 drilling and G90/G92/G94 single-pass cycles (recognised).",
+    "description": "FANUC turning center in G-code system A (the usual default): X in diameter, U/W incremental, G98/G99 feed modes, two-block G70-G76, G83-G89 drilling and G90/G92/G94 single passes, all simulated.",
     "source": "FANUC Series 0i-F lathe operator's manual, B-64604EN-1 (G-code list; multiple repetitive cycles)",
     "bindings": {
       "lathe": {

@@ -11,7 +11,7 @@
 
 R is the difference in Z from the end of the cut to its start. Haas and Mazak use `K`.
 
-**In KAIJU:** [Facing, single pass - FANUC system A](../../lathe/fanuc/facing.md) `G94`
+**In KAIJU:** [Facing, single pass - FANUC system A](../../lathe/fanuc/facing.md) `G94`, [Facing, one pass - Centroid](../../lathe/centroid/face_cycle_centroid.md) `G94`, [Facing, single pass - Haas](../../lathe/haas/face_cycle_haas.md) `G94`, [Facing, one box - Mazak](../../lathe/mazak/face_cycle_mazak.md) `G94`, [Facing, one box - Mitsubishi](../../lathe/mitsubishi/face_cycle_mitsubishi.md) `G94`
 
 ## Known to use this style
 

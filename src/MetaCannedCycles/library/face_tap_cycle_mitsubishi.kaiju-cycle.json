@@ -1,0 +1,47 @@
+{
+  "format": "kaiju-cycle/1",
+  "label": "Face tapping - Mitsubishi",
+  "shortLabel": "Face tapping",
+  "code": "G84",
+  "mode": "lathe",
+  "runs": "hole",
+  "words": {
+    "Z": "depth of the hole",
+    "R": "distance from the tool to where the feed starts: a radius, sign ignored",
+    "P": "wait at the bottom, in milliseconds",
+    "Q": "size of every peck, as a radius, in the smallest step",
+    "D": "spindle that turns the tap",
+    "F": "feed",
+    "K": "number of holes"
+  },
+  "smallestStep": [
+    "Q"
+  ],
+  "fromStart": [
+    "R"
+  ],
+  "ignoresSign": [
+    "R"
+  ],
+  "repeats": "K",
+  "makers": {
+    "Mitsubishi": "G84"
+  },
+  "codex": "turning/liveToolFace",
+  "example": {
+    "program": [
+      "G0 X50. Z5.",
+      "G84 Z-18. R-3. P500 Q8000 F1."
+    ],
+    "moves": [
+      "G0 X50 Z2",
+      "G1 X50 Z-6",
+      "G1 X50 Z-5.5",
+      "G1 X50 Z-14",
+      "G1 X50 Z-13.5",
+      "G1 X50 Z-18",
+      "G1 X50 Z2",
+      "G0 X50 Z5"
+    ]
+  }
+}

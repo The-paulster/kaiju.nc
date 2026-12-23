@@ -1,0 +1,56 @@
+{
+  "format": "kaiju-cycle/1",
+  "id": "cycle.lathe.fanuc.roughingTwoBlock",
+  "label": "OD/ID roughing, two-block - FANUC",
+  "code": "G71",
+  "mode": "lathe",
+  "shared": true,
+  "runs": "once",
+  "shape": "rough",
+  "words": {
+    "P": "first line of the shape",
+    "Q": "last line of the shape",
+    "U": "stock left on X, as a diameter",
+    "W": "stock left on Z",
+    "F": "feed"
+  },
+  "firstLine": {
+    "words": {
+      "U": "depth of cut, as a radius",
+      "R": "how far the tool pulls away after a layer"
+    }
+  },
+  "ends": "start",
+  "makers": {
+    "FANUC": "G71 (system A), G71 (system B), G73 (system C)",
+    "Syntec": "G71 (code types A and B), G73 (code type C)",
+    "EMCO": "G73 (WinNC for FANUC 31i, system C)"
+  },
+  "codex": "turning/roughingAlongZ",
+  "example": {
+    "program": [
+      "G0 X40. Z2.",
+      "G71 U4. R1.",
+      "G71 P10 Q20 U1. W0.2 F0.3",
+      "N10 G0 X24.",
+      "G1 Z-10.",
+      "N20 X40."
+    ],
+    "moves": [
+      "G0 X41 Z2.2",
+      "G0 X33 Z2.2",
+      "G1 X33 Z-9.8",
+      "G1 X35 Z-8.8",
+      "G0 X35 Z2.2",
+      "G0 X25 Z2.2",
+      "G1 X25 Z-9.8",
+      "G1 X27 Z-8.8",
+      "G0 X27 Z2.2",
+      "G0 X25 Z2.2",
+      "G1 X25 Z-9.8",
+      "G1 X41 Z-9.8",
+      "G0 X40 Z-9.8",
+      "G0 X40 Z2"
+    ]
+  }
+}

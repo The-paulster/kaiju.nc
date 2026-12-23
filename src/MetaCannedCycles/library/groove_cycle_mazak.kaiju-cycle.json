@@ -1,0 +1,57 @@
+{
+  "format": "kaiju-cycle/1",
+  "label": "Pecking a groove into the side - Mazak",
+  "shortLabel": "Side groove cycle",
+  "code": "G75",
+  "mode": "lathe",
+  "runs": "once",
+  "words": {
+    "X": "depth",
+    "Z": "where the last cut is",
+    "P": "size of every peck along X, as a radius, in the smallest step",
+    "Q": "step along Z, in the smallest step",
+    "R": "how far it moves away at the bottom; without Z its sign is the way",
+    "F": "feed"
+  },
+  "firstLine": {
+    "words": {
+      "R": "how far it backs off after a peck, as a radius"
+    }
+  },
+  "smallestStep": [
+    "P",
+    "Q"
+  ],
+  "ends": "start",
+  "makers": {
+    "Mazak": "G75, or G275 with the mill-style codes"
+  },
+  "codex": "turning/groovePeck",
+  "example": {
+    "program": [
+      "G0 X42. Z-10.",
+      "G75 R0.5",
+      "G75 X30. Z-16. P4000 Q3000 R0.4 F0.1"
+    ],
+    "moves": [
+      "G1 X34 Z-10",
+      "G0 X35 Z-10",
+      "G1 X30 Z-10",
+      "G0 X30 Z-9.6",
+      "G0 X42 Z-9.6",
+      "G0 X42 Z-13",
+      "G1 X34 Z-13",
+      "G0 X35 Z-13",
+      "G1 X30 Z-13",
+      "G0 X30 Z-12.6",
+      "G0 X42 Z-12.6",
+      "G0 X42 Z-16",
+      "G1 X34 Z-16",
+      "G0 X35 Z-16",
+      "G1 X30 Z-16",
+      "G0 X30 Z-15.6",
+      "G0 X42 Z-15.6",
+      "G0 X42 Z-10"
+    ]
+  }
+}

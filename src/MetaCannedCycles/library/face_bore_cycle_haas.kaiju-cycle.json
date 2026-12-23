@@ -1,0 +1,31 @@
+{
+  "format": "kaiju-cycle/1",
+  "label": "Face boring - Haas",
+  "shortLabel": "Face boring",
+  "code": "G85",
+  "mode": "lathe",
+  "runs": "hole",
+  "words": {
+    "Z": "bottom of the hole",
+    "R": "where the feed starts",
+    "F": "feed",
+    "L": "number of holes, with U or W the distance between them"
+  },
+  "repeats": "L",
+  "makers": {
+    "Haas": "G85"
+  },
+  "codex": "turning/liveToolFace",
+  "example": {
+    "program": [
+      "G0 X0. Z10.",
+      "G85 Z-15. R2. F0.1"
+    ],
+    "moves": [
+      "G0 X0 Z2",
+      "G1 X0 Z-15",
+      "G1 X0 Z2",
+      "G0 X0 Z10"
+    ]
+  }
+}

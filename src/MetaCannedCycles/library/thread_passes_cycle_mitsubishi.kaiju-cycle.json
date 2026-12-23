@@ -1,0 +1,69 @@
+{
+  "format": "kaiju-cycle/1",
+  "label": "Threading in passes, two lines - Mitsubishi",
+  "shortLabel": "Threading in passes",
+  "code": "G76",
+  "mode": "lathe",
+  "runs": "once",
+  "words": {
+    "X": "bottom of the thread at its end",
+    "Z": "end of the thread",
+    "R": "taper: X at the start less X at the end, as a radius",
+    "P": "height of the thread, in the smallest step",
+    "Q": "first cut, in the smallest step",
+    "F": "lead"
+  },
+  "firstLine": {
+    "words": {
+      "P": "finishing passes, pull-out (tenths of the lead) and angle, 2 digits each",
+      "Q": "smallest cut, in the smallest step",
+      "R": "stock for the finishing passes"
+    },
+    "smallestStep": [
+      "Q",
+      "R"
+    ]
+  },
+  "smallestStep": [
+    "P",
+    "Q"
+  ],
+  "ends": "start",
+  "makers": {
+    "Mitsubishi": "G76"
+  },
+  "codex": "threading/threadingPasses",
+  "example": {
+    "program": [
+      "G0 X60. Z70.",
+      "G76 P011560 R0.2",
+      "G76 U-28. W-46. R-9. P6. Q3.5 F4."
+    ],
+    "moves": [
+      "G0 X60 Z67.9793",
+      "G0 X19.7907 Z67.9793",
+      "G32 X34.6522 Z30",
+      "G32 X46.6522 Z24",
+      "G0 X60 Z24",
+      "G0 X60 Z70",
+      "G0 X60 Z67.1423",
+      "G0 X17.2188 Z67.1423",
+      "G32 X31.7527 Z30",
+      "G32 X43.7527 Z24",
+      "G0 X60 Z24",
+      "G0 X60 Z70",
+      "G0 X60 Z66.6514",
+      "G0 X15.7103 Z66.6514",
+      "G32 X30.0522 Z30",
+      "G32 X42.0522 Z24",
+      "G0 X60 Z24",
+      "G0 X60 Z70",
+      "G0 X60 Z66.6514",
+      "G0 X15.3103 Z66.6514",
+      "G32 X29.6522 Z30",
+      "G32 X41.6522 Z24",
+      "G0 X60 Z24",
+      "G0 X60 Z70"
+    ]
+  }
+}

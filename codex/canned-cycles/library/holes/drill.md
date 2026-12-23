@@ -9,7 +9,7 @@
 3. Rapid up to R. `G99` stops here.
 4. Rapid up to the start height with `G98`.
 
-**In KAIJU:** [Drilling - FANUC](../../mill/fanuc/drilling.md) `G81`, [Drilling - Haas](../../lathe/haas/drilling.md) `G81`
+**In KAIJU:** [Drilling - FANUC](../../mill/fanuc/drilling.md) `G81`, [Drilling - Haas](../../lathe/haas/drilling.md) `G81`, [Side drilling - Haas](../../lathe/haas/side_drill_cycle_haas.md) `G241`, [Drilling, special format - Mitsubishi](../../lathe/mitsubishi/face_plain_drill_cycle_mitsubishi.md) `G81`
 
 ## Known to use this style
 

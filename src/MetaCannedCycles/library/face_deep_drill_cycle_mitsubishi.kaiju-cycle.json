@@ -1,0 +1,71 @@
+{
+  "format": "kaiju-cycle/1",
+  "label": "Face deep drilling, out after each peck - Mitsubishi",
+  "shortLabel": "Face deep drilling",
+  "code": "G83.2",
+  "mode": "lathe",
+  "runs": "hole",
+  "words": {
+    "Z": "depth of the hole",
+    "R": "distance from the tool to where the feed starts: a radius, sign ignored",
+    "I": "first peck, as a radius",
+    "K": "every later peck, as a radius",
+    "A": "how far above the last depth rapid stops, as a radius",
+    "Q": "wait after every peck, in milliseconds",
+    "J": "wait outside after every peck, in milliseconds",
+    "F": "feed"
+  },
+  "smallestStep": [
+    "I",
+    "K",
+    "A"
+  ],
+  "counts": [
+    "Q",
+    "J"
+  ],
+  "fromStart": [
+    "R"
+  ],
+  "ignoresSign": [
+    "R"
+  ],
+  "makers": {
+    "Mitsubishi": "G83.2 (code lists 3, 5, 7), G79 (code lists 2, 4, 6)"
+  },
+  "codex": "turning/liveToolFace",
+  "example": {
+    "program": [
+      "G0 X0. Z0.",
+      "G83.2 Z110. R20. I30. K20. A5. Q1000 J500 F0.3",
+      "X100."
+    ],
+    "moves": [
+      "G0 X0 Z20",
+      "G1 X0 Z50",
+      "G0 X0 Z0",
+      "G0 X0 Z45",
+      "G1 X0 Z70",
+      "G0 X0 Z0",
+      "G0 X0 Z65",
+      "G1 X0 Z90",
+      "G0 X0 Z0",
+      "G0 X0 Z85",
+      "G1 X0 Z110",
+      "G0 X0 Z0",
+      "G0 X100 Z0",
+      "G0 X100 Z20",
+      "G1 X100 Z50",
+      "G0 X100 Z0",
+      "G0 X100 Z45",
+      "G1 X100 Z70",
+      "G0 X100 Z0",
+      "G0 X100 Z65",
+      "G1 X100 Z90",
+      "G0 X100 Z0",
+      "G0 X100 Z85",
+      "G1 X100 Z110",
+      "G0 X100 Z0"
+    ]
+  }
+}

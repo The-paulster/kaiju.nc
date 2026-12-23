@@ -11,7 +11,7 @@
 
 It can round or chamfer the edge first, and can call for a parts catcher.
 
-**In KAIJU:** [OD/ID peck grooving, two-block - FANUC](../../lathe/fanuc/groovingTwoBlock.md) `G75`
+**In KAIJU:** [OD/ID peck grooving, two-block - FANUC](../../lathe/fanuc/groovingTwoBlock.md) `G75`, [Pecking a groove into the side - Mazak](../../lathe/mazak/groove_cycle_mazak.md) `G75`, [Pecking a groove into the side - Mitsubishi](../../lathe/mitsubishi/groove_cycle_mitsubishi.md) `G75`
 
 ## Known to use this style
 

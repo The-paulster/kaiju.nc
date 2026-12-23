@@ -12,6 +12,8 @@
 
 The spindle must not turn: the control stops with an alarm if it does. A line with another `C` or `M19` angle cuts the next slot.
 
+**In KAIJU:** [Broaching - Haas](../../lathe/haas/broach_cycle_haas.md) `G156`
+
 ## Known to use this style
 
 | Control | Code | Words | Where it's described |

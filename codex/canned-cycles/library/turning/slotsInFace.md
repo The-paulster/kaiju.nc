@@ -13,6 +13,8 @@
 
 The spindle is held still while the tool cuts.
 
+**In KAIJU:** [Slots along X in the face with a live tool - Fagor](../../lathe/fagor/face_slot_cycle_fagor.md) `G63`
+
 ## Known to use this style
 
 | Control | Code | Words | Where it's described |

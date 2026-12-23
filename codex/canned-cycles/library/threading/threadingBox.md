@@ -13,7 +13,7 @@ It stays on: each new line with only `X` cuts the next pass. `F` is the lead.
 
 FANUC has three code lists. The code above is system A; system B uses `G78` and system C uses `G21`.
 
-**In KAIJU:** [Threading, single pass - FANUC system A](../../lathe/fanuc/threading.md) `G92`
+**In KAIJU:** [Threading, single pass - FANUC system A](../../lathe/fanuc/threading.md) `G92`, [Threading, single pass - Haas](../../lathe/haas/thread_cycle_haas.md) `G92`, [Threading, one pass - Mazak](../../lathe/mazak/thread_cycle_mazak.md) `G92`, [Threading, one pass - Mitsubishi](../../lathe/mitsubishi/thread_cycle_mitsubishi.md) `G92`, [Threading, one pass, one or more starts - Syntec](../../lathe/syntec/thread_cycle_syntec.md) `G92`
 
 ## Known to use this style
 

@@ -2,12 +2,13 @@
   "format": "kaiju-machine/1",
   "preset": {
     "id": "haas-ngc-lathe",
-    "version": 2,
+    "version": 3,
     "confidence": "Seen",
     "sources": [
       "Haas lathe G-codes (official): https://haascnc.com/service/online-operator-s-manuals/lathe-operator-s-manual/lathe---g-codes.html",
       "Haas lathe G71: https://www.haascnc.com/service/codes-settings.type=gcode.machine=lathe.value=G71.html",
-      "Haas lathe G76: https://www.haascnc.com/service/codes-settings.type=gcode.machine=lathe.value=G76.html"
+      "Haas lathe G76: https://www.haascnc.com/service/codes-settings.type=gcode.machine=lathe.value=G76.html",
+      "Haas lathe operator's manual, NGC, 2022 (canned cycles, p. 325-393; Settings 95 and 99)"
     ]
   },
   "machine": {
@@ -17,19 +18,10 @@
     "machineMode": "latheDiameter",
     "gCodeDialectId": "fanucIso",
     "m97LocalCall": true,
-    "description": "Haas ST/DS lathes: G70-G76 (Haas documents one-block G71 with D and G76 with K/D/A/P), G81-G89 drilling and G90/G92/G94 single-pass cycles are recognised; live-tool radial cycles such as G241 aren't bound yet.",
+    "description": "Haas ST/DS lathes: one-block G71-G76 with D, I and K, G81-G89 drilling with R as a place, G90/G92/G94 single passes, live-tool G95, G184, G186, G195, G196 and G241-G249, and G156 broaching. The smallest thread cut is Setting 99's default.",
     "source": "Haas lathe G-codes (official)",
     "bindings": {
       "lathe": {
-        "cycle.lathe.fanuc.turning": {
-          "code": 90
-        },
-        "cycle.lathe.fanuc.threading": {
-          "code": 92
-        },
-        "cycle.lathe.fanuc.facing": {
-          "code": 94
-        },
         "cycle.lathe.haas.drilling": {
           "code": 81
         },
@@ -42,9 +34,94 @@
         "cycle.lathe.haas.dwellBoring": {
           "code": 89
         },
-        "cycle.lathe.fanuc.sideDrilling": null,
-        "cycle.lathe.fanuc.sideTapping": null
+        "cycle.rough_cycle_haas": {
+          "code": 71
+        },
+        "cycle.face_rough_cycle_haas": {
+          "code": 72
+        },
+        "cycle.repeat_shape_cycle_haas": {
+          "code": 73
+        },
+        "cycle.face_groove_cycle_haas": {
+          "code": 74
+        },
+        "cycle.groove_cycle_haas": {
+          "code": 75
+        },
+        "cycle.thread_passes_cycle_haas": {
+          "code": 76
+        },
+        "cycle.face_peck_cycle_haas": {
+          "code": 83
+        },
+        "cycle.face_tap_cycle_haas": {
+          "code": 84
+        },
+        "cycle.face_bore_cycle_haas": {
+          "code": 85
+        },
+        "cycle.face_manual_bore_cycle_haas": {
+          "code": 87
+        },
+        "cycle.face_dwell_manual_bore_cycle_haas": {
+          "code": 88
+        },
+        "cycle.turn_cycle_haas": {
+          "code": 90
+        },
+        "cycle.thread_cycle_haas": {
+          "code": 92
+        },
+        "cycle.face_cycle_haas": {
+          "code": 94
+        },
+        "cycle.face_live_tap_cycle_haas": {
+          "code": 95
+        },
+        "cycle.broach_cycle_haas": {
+          "code": 156
+        },
+        "cycle.face_left_tap_cycle_haas": {
+          "code": 184
+        },
+        "cycle.face_live_left_tap_cycle_haas": {
+          "code": 186
+        },
+        "cycle.side_tap_cycle_haas": {
+          "code": 195
+        },
+        "cycle.side_left_tap_cycle_haas": {
+          "code": 196
+        },
+        "cycle.side_drill_cycle_haas": {
+          "code": 241
+        },
+        "cycle.side_spot_cycle_haas": {
+          "code": 242
+        },
+        "cycle.side_peck_cycle_haas": {
+          "code": 243
+        },
+        "cycle.side_bore_cycle_haas": {
+          "code": 245
+        },
+        "cycle.side_stop_bore_cycle_haas": {
+          "code": 246
+        },
+        "cycle.side_manual_bore_cycle_haas": {
+          "code": 247
+        },
+        "cycle.side_dwell_manual_bore_cycle_haas": {
+          "code": 248
+        },
+        "cycle.side_dwell_bore_cycle_haas": {
+          "code": 249
+        },
+        "cycle.face_peck_cycle_fanuc": null,
+        "cycle.side_peck_cycle_fanuc": null
       }
-    }
+    },
+    "threadSmallestCut": 0.025
   }
 }

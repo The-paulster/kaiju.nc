@@ -1,0 +1,62 @@
+{
+  "format": "kaiju-cycle/1",
+  "label": "Threading in passes - Mach4",
+  "shortLabel": "Threading",
+  "code": "G76",
+  "mode": "lathe",
+  "runs": "once",
+  "words": {
+    "X": "bottom of the thread at its end",
+    "Z": "end of the thread",
+    "R": "taper, as a radius",
+    "P": "height of the thread",
+    "Q": "first cut",
+    "F": "lead"
+  },
+  "firstLine": {
+    "words": {
+      "P": "finishing passes, pull-out (tenths of the lead) and angle, 2 digits each",
+      "Q": "smallest cut",
+      "R": "stock for the finishing passes",
+      "K": "0 one side, 1 both in turn; 2 and 3 the same with equal cuts"
+    },
+    "counts": [
+      "K"
+    ]
+  },
+  "ends": "start",
+  "makers": {
+    "Mach4": "G76"
+  },
+  "codex": "threading/infeedAlternate",
+  "example": {
+    "program": [
+      "G0 X22. Z5.",
+      "G76 P010060 Q0.1 R0.05 K1",
+      "G76 X18. Z-20. P1. Q0.5 F1.5"
+    ],
+    "moves": [
+      "G0 X22 Z4.7113",
+      "G0 X19 Z4.7113",
+      "G32 X19 Z-20",
+      "G0 X22 Z-20",
+      "G0 X22 Z4.2535",
+      "G0 X18.5858 Z4.2535",
+      "G32 X18.5858 Z-20",
+      "G0 X22 Z-20",
+      "G0 X22 Z4.5",
+      "G0 X18.2679 Z4.5",
+      "G32 X18.2679 Z-20",
+      "G0 X22 Z-20",
+      "G0 X22 Z4.3938",
+      "G0 X18.1 Z4.3938",
+      "G32 X18.1 Z-20",
+      "G0 X22 Z-20",
+      "G0 X22 Z4.4226",
+      "G0 X18 Z4.4226",
+      "G32 X18 Z-20",
+      "G0 X22 Z-20",
+      "G0 X22 Z5"
+    ]
+  }
+}

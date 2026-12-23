@@ -1,0 +1,67 @@
+{
+  "format": "kaiju-cycle/1",
+  "label": "Pecking or grooving into the face - Centroid",
+  "shortLabel": "Face grooving",
+  "code": "G74",
+  "mode": "lathe",
+  "runs": "once",
+  "words": {
+    "X": "where the last cut is",
+    "Z": "depth",
+    "P": "step along X, as a radius",
+    "I": "step along X, as a radius, in the one-line form",
+    "Q": "size of every peck along Z",
+    "K": "size of every peck along Z, in the one-line form",
+    "R": "how far it moves away at the bottom, but not in the first cut",
+    "D": "how far it moves away at the bottom, in the one-line form",
+    "L": "wait at the bottom, in seconds",
+    "F": "feed"
+  },
+  "firstLine": {
+    "words": {
+      "R": "how far it backs off after a peck"
+    }
+  },
+  "smallestStep": [
+    "P",
+    "Q",
+    "D"
+  ],
+  "ends": "start",
+  "makers": {
+    "Centroid": "G74 (T series)"
+  },
+  "codex": "turning/facePeck",
+  "example": {
+    "program": [
+      "G0 X40. Z2.",
+      "G74 R0.5",
+      "G74 X28. Z-10. P3. Q5. R0.2 L0.5 F0.1"
+    ],
+    "moves": [
+      "G1 X40 Z-3",
+      "G0 X40 Z-2.5",
+      "G1 X40 Z-8",
+      "G0 X40 Z-7.5",
+      "G1 X40 Z-10",
+      "G0 X40 Z2",
+      "G0 X34 Z2",
+      "G1 X34 Z-3",
+      "G0 X34 Z-2.5",
+      "G1 X34 Z-8",
+      "G0 X34 Z-7.5",
+      "G1 X34 Z-10",
+      "G0 X34.4 Z-10",
+      "G0 X34.4 Z2",
+      "G0 X28 Z2",
+      "G1 X28 Z-3",
+      "G0 X28 Z-2.5",
+      "G1 X28 Z-8",
+      "G0 X28 Z-7.5",
+      "G1 X28 Z-10",
+      "G0 X28.4 Z-10",
+      "G0 X28.4 Z2",
+      "G0 X40 Z2"
+    ]
+  }
+}

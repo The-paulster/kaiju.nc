@@ -1,0 +1,60 @@
+{
+  "format": "kaiju-cycle/1",
+  "label": "Roughing along X, to a shape - Mitsubishi",
+  "shortLabel": "Face roughing cycle",
+  "code": "G72",
+  "mode": "lathe",
+  "runs": "once",
+  "shape": "rough",
+  "words": {
+    "P": "first line of the shape",
+    "Q": "last line of the shape",
+    "U": "stock left on X, as a diameter",
+    "W": "stock left on Z",
+    "F": "feed",
+    "D": "depth of cut, in the special format"
+  },
+  "firstLine": {
+    "words": {
+      "W": "depth of cut",
+      "R": "how far the tool pulls away after a layer",
+      "H": "1 when the shape has hollows, 0 when it has none"
+    },
+    "counts": [
+      "H"
+    ]
+  },
+  "smallestStep": [
+    "D"
+  ],
+  "ends": "start",
+  "makers": {
+    "Mitsubishi": "G72"
+  },
+  "codex": "turning/roughingAlongX",
+  "example": {
+    "program": [
+      "G0 X44. Z4.",
+      "G72 W3. R1. H0",
+      "G72 P10 Q20 U1. W0.2 F0.3",
+      "N10 G0 X40. Z-4.",
+      "G1 X20.",
+      "N20 Z2."
+    ],
+    "moves": [
+      "G0 X41 Z2.2",
+      "G0 X41 Z-0.8",
+      "G1 X21 Z-0.8",
+      "G1 X23 Z0.2",
+      "G0 X41 Z0.2",
+      "G0 X41 Z-3.8",
+      "G1 X21 Z-3.8",
+      "G1 X23 Z-2.8",
+      "G0 X41 Z-2.8",
+      "G0 X41 Z-3.8",
+      "G1 X21 Z-3.8",
+      "G1 X21 Z2.2",
+      "G0 X44 Z4"
+    ]
+  }
+}

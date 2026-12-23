@@ -1,0 +1,66 @@
+{
+  "format": "kaiju-cycle/1",
+  "label": "Threading along Z in passes - Fagor",
+  "shortLabel": "Threading",
+  "code": "G86",
+  "mode": "lathe",
+  "runs": "once",
+  "words": {
+    "X": "first point of the thread",
+    "Z": "first point of the thread",
+    "Q": "last point of the thread along X",
+    "R": "last point of the thread along Z",
+    "I": "height of the thread, as a radius; negative for an inside thread",
+    "B": "first cut, as a radius; negative cuts this much every pass",
+    "E": "smallest cut, as a radius",
+    "D": "how far above the thread it moves back, as a radius",
+    "L": "stock for the last pass, as a radius; negative goes straight in, 0 repeats",
+    "C": "pitch; positive along the taper, negative along Z",
+    "J": "where it pulls out, before the end along Z; negative ends at the last point",
+    "A": "angle it moves in at, 30 without A; negative alternates sides",
+    "H": "side it comes from: 0 straight, 1 or 3 one side, 2, 4 or 5 alternating",
+    "V": "number of starts",
+    "W": "angle of the spindle for the thread's start",
+    "K": "place an old thread was measured, with W its angle",
+    "M": "how much the pitch changes every turn",
+    "U": "1 cuts only a part of a thread, which KAIJU does not run"
+  },
+  "counts": [
+    "H",
+    "V"
+  ],
+  "makers": {
+    "Fagor": "G86 (8055 T)"
+  },
+  "codex": "threading/threadingPasses",
+  "example": {
+    "program": [
+      "G0 X30. Z5.",
+      "G86 X20. Z0 Q20. R-20. I1. B0.5 E0.1 D1. L0.1 C1.5 J1.5 A30."
+    ],
+    "moves": [
+      "G0 X22 Z0",
+      "G0 X22 Z0.2887",
+      "G0 X19 Z0.2887",
+      "G32 X19 Z-18.5",
+      "G32 X22 Z-20",
+      "G0 X22 Z0.1691",
+      "G0 X18.5858 Z0.1691",
+      "G32 X18.5858 Z-18.5",
+      "G32 X22 Z-20",
+      "G0 X22 Z0.0774",
+      "G0 X18.2679 Z0.0774",
+      "G32 X18.2679 Z-18.5",
+      "G32 X22 Z-20",
+      "G0 X22 Z0.0577",
+      "G0 X18.2 Z0.0577",
+      "G32 X18.2 Z-18.5",
+      "G32 X22 Z-20",
+      "G0 X22 Z0",
+      "G0 X18 Z0",
+      "G32 X18 Z-18.5",
+      "G32 X22 Z-20",
+      "G0 X22 Z0"
+    ]
+  }
+}

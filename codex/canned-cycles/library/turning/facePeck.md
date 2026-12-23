@@ -13,7 +13,7 @@
 
 Without `X` and `P` it's plain peck drilling on the center line. On most controls `P` and `Q` are written without a decimal point.
 
-**In KAIJU:** [Face peck drilling / grooving, two-block - FANUC](../../lathe/fanuc/faceGroovingTwoBlock.md) `G74`
+**In KAIJU:** [Face peck drilling / grooving, two-block - FANUC](../../lathe/fanuc/faceGroovingTwoBlock.md) `G74`, [Pecking or grooving into the face - Centroid](../../lathe/centroid/face_groove_cycle_centroid.md) `G74`, [Pecking or grooving into the face - EMCO](../../lathe/emco/face_groove_cycle_emco.md) `G76`, [Face peck drilling / grooving - Haas](../../lathe/haas/face_groove_cycle_haas.md) `G74`, [Pecking into the face - Mazak](../../lathe/mazak/face_groove_cycle_mazak.md) `G74`, [Pecking into the face - Mitsubishi](../../lathe/mitsubishi/face_groove_cycle_mitsubishi.md) `G74`
 
 ## Known to use this style
 

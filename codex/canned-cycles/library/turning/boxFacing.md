@@ -11,7 +11,7 @@
 
 FANUC has three code lists. The code above is system A; system B uses `G79` and system C uses `G24`.
 
-**In KAIJU:** [Facing, single pass - FANUC system A](../../lathe/fanuc/facing.md) `G94`
+**In KAIJU:** [Facing, single pass - FANUC system A](../../lathe/fanuc/facing.md) `G94`, [Facing, one pass - Centroid](../../lathe/centroid/face_cycle_centroid.md) `G94`, [Facing, single pass - Haas](../../lathe/haas/face_cycle_haas.md) `G94`, [Facing, one box - Mazak](../../lathe/mazak/face_cycle_mazak.md) `G94`, [Facing, one box - Mitsubishi](../../lathe/mitsubishi/face_cycle_mitsubishi.md) `G94`
 
 ## Known to use this style
 

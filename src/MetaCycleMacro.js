@@ -83,7 +83,8 @@ function runOnce(entry, macro, values, position, options) {
 // Why the macro's moves can't be trusted, if they can't. Line numbers are the file's.
 function describeProblem(entry, trace) {
 	const file = entry.name + CYCLE_MACRO_EXTENSION;
-	if (trace.stop) return `${file} line ${trace.stop.line}: ${trace.stop.message}`;
+	// A cycle's own alarm can be something only KAIJU can't do, so it isn't said to be the control's.
+	if (trace.stop) return `${file} line ${trace.stop.line}: ${trace.stop.message.replace(": the control would alarm and stop here.", ".")}`;
 	const [assumed] = [...trace.assumptions.keys()];
 	if (assumed) return `${file} uses ${assumed}, which it doesn't set.`;
 	const [problem] = trace.problems;

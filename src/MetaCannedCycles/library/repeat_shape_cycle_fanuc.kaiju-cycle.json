@@ -1,0 +1,56 @@
+{
+  "format": "kaiju-cycle/1",
+  "id": "cycle.lathe.fanuc.patternTwoBlock",
+  "label": "Pattern roughing, two-block - FANUC",
+  "code": "G73",
+  "mode": "lathe",
+  "shared": true,
+  "runs": "once",
+  "shape": "rough",
+  "words": {
+    "P": "first line of the shape",
+    "Q": "last line of the shape",
+    "U": "stock left on X, as a diameter",
+    "W": "stock left on Z",
+    "F": "feed"
+  },
+  "firstLine": {
+    "words": {
+      "U": "how far away the first pass is in X, as a radius",
+      "W": "how far away the first pass is in Z",
+      "R": "number of passes"
+    },
+    "counts": [
+      "R"
+    ]
+  },
+  "ends": "start",
+  "makers": {
+    "FANUC": "G73 (system A), G73 (system B), G75 (system C)",
+    "Mazak": "G73, or G273 with the mill-style codes",
+    "Syntec": "G73 (code types A and B), G75 (code type C)",
+    "EMCO": "G75 (WinNC for FANUC 31i, system C)"
+  },
+  "codex": "turning/patternRepeating",
+  "example": {
+    "program": [
+      "G0 X60. Z5.",
+      "G73 U6. W3. R2",
+      "G73 P10 Q20 U1. W0.2 F0.3",
+      "N10 G0 X30. Z2.",
+      "G1 Z-20.",
+      "N20 X50."
+    ],
+    "moves": [
+      "G0 X73 Z8.2",
+      "G0 X43 Z5.2",
+      "G1 X43 Z-16.8",
+      "G1 X63 Z-16.8",
+      "G0 X61 Z5.2",
+      "G0 X31 Z2.2",
+      "G1 X31 Z-19.8",
+      "G1 X51 Z-19.8",
+      "G0 X60 Z5"
+    ]
+  }
+}

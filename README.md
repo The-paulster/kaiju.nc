@@ -113,7 +113,7 @@ Reconstructor tidies a program: upper-case codes, spacing, decimals, tool number
 
 KAIJU checks, draws and times every program as the machine you're on, named in the bottom bar. Click it to switch.
 
-- **Start from a preset** for FANUC mills and lathes, Haas NGC, Hurco (ISNC) or DN Solutions Lynx, then give it your own name.
+- **Start from a preset** for FANUC, Haas NGC, Hurco (ISNC) or DN Solutions Lynx, or for a Mitsubishi, Mazak, Syntec, Centroid, Mach4 or Fagor lathe, then give it your own name.
 - **Set its codes like game keybindings**: which G and M words switch each function on your control.
 - **Add safety limits** on the Safety tab, such as the tool change Z range, maximum cutting feed and spindle RPM. Alert warns when a program goes past them.
 - **Share it with your shop** as one `.kaiju-machine.json` file, or put machine files in `.kaiju/machines` in a shared workspace.

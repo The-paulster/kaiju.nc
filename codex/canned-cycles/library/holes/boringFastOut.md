@@ -11,6 +11,8 @@
 3. Wait for P if it's given.
 4. Feed back up to R at the second feed rate, then go up to the start height with `G98`.
 
+**In KAIJU:** [Face boring, out at twice the feed - Mach4](../../lathe/mach4/face_bore_cycle_mach4.md) `G85`, [Side boring, out at twice the feed - Mach4](../../lathe/mach4/side_bore_cycle_mach4.md) `G89`, [Face boring - Mazak](../../lathe/mazak/face_bore_cycle_mazak.md) `G85`, [Side boring - Mazak](../../lathe/mazak/side_bore_cycle_mazak.md) `G89`, [Face boring - Mitsubishi](../../lathe/mitsubishi/face_bore_cycle_mitsubishi.md) `G85`, [Side boring - Mitsubishi](../../lathe/mitsubishi/side_bore_cycle_mitsubishi.md) `G89`
+
 ## Known to use this style
 
 | Control | Code | What sets the feed out | Where it's described |

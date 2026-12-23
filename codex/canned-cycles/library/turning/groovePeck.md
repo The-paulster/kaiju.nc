@@ -13,7 +13,7 @@
 
 Without `Z` and `Q` it cuts one groove, or parts off. On most controls `P` and `Q` are written without a decimal point.
 
-**In KAIJU:** [OD/ID peck grooving, two-block - FANUC](../../lathe/fanuc/groovingTwoBlock.md) `G75`
+**In KAIJU:** [OD/ID peck grooving, two-block - FANUC](../../lathe/fanuc/groovingTwoBlock.md) `G75`, [Pecking or grooving into the side - Centroid](../../lathe/centroid/groove_cycle_centroid.md) `G75`, [Pecking or grooving into the side - EMCO](../../lathe/emco/groove_cycle_emco.md) `G77`, [OD/ID peck grooving - Haas](../../lathe/haas/groove_cycle_haas.md) `G75`, [Pecking a groove into the side - Mazak](../../lathe/mazak/groove_cycle_mazak.md) `G75`, [Pecking a groove into the side - Mitsubishi](../../lathe/mitsubishi/groove_cycle_mitsubishi.md) `G75`
 
 ## Known to use this style
 

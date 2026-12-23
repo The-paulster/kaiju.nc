@@ -1,0 +1,58 @@
+{
+  "format": "kaiju-cycle/1",
+  "label": "Roughing up to an arc along X - Fagor",
+  "shortLabel": "Arc facing",
+  "code": "G85",
+  "mode": "lathe",
+  "runs": "once",
+  "words": {
+    "X": "first point of the arc",
+    "Z": "first point of the arc",
+    "Q": "last point of the arc along X",
+    "R": "last point of the arc along Z",
+    "I": "from the first point to the center along X, as a radius",
+    "K": "from the first point to the center along Z",
+    "C": "largest depth of a pass along Z; all passes are the same",
+    "D": "how far it pulls away at 45 degrees; without D it follows the arc",
+    "L": "stock left on X, as a radius",
+    "M": "stock left on Z",
+    "F": "feed of the last roughing pass, which is left out without F",
+    "H": "feed of the finishing pass; without H there is none"
+  },
+  "ends": "start",
+  "makers": {
+    "Fagor": "G85 (8055 T)"
+  },
+  "codex": "turning/cornerRoughing",
+  "example": {
+    "program": [
+      "G0 X44. Z12. F0.3",
+      "G85 X40. Z0 Q20. R10. I-10. K0 C4. D1. F0.2 H0.1"
+    ],
+    "moves": [
+      "G0 X44 Z8",
+      "G1 X32 Z8",
+      "G0 X34 Z9",
+      "G0 X44 Z9",
+      "G0 X44 Z4",
+      "G1 X38.3303 Z4",
+      "G0 X40.3303 Z5",
+      "G0 X44 Z5",
+      "G0 X44 Z0",
+      "G1 X40 Z0",
+      "G0 X42 Z1",
+      "G0 X44 Z1",
+      "G0 X44 Z0",
+      "G1 X40 Z0",
+      "G2 X20 Z10",
+      "G1 X20 Z12",
+      "G0 X44 Z12",
+      "G0 X44 Z0",
+      "G1 X40 Z0",
+      "G2 X20 Z10",
+      "G1 X20 Z12",
+      "G0 X44 Z12"
+    ]
+  },
+  "keepsFeed": true
+}

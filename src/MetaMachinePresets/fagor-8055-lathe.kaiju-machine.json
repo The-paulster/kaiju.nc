@@ -1,0 +1,143 @@
+{
+  "format": "kaiju-machine/1",
+  "preset": {
+    "id": "fagor-8055-lathe",
+    "version": 1,
+    "confidence": "Identified",
+    "sources": [
+      "Fagor CNC 8055 T programming manual, soft V01.3x (table of G functions, p. 61-62; canned cycles, chapter 9)"
+    ]
+  },
+  "machine": {
+    "label": "Fagor lathe (8055 T)",
+    "shortName": "Fagor lathe",
+    "control": "Fagor CNC 8055 T",
+    "machineMode": "latheDiameter",
+    "gCodeDialectId": "fanucIso",
+    "description": "Fagor 8055 lathe: G70/G71 for inch and metric, G90/G91 distance modes, G94/G95 feed modes, G33 threads, G81-G89 with all their words in one line, and live-tool holes and slots with G60-G63. G66, G68 and G69 aren't simulated, nor are P parameters.",
+    "source": "Fagor CNC 8055 T programming manual, soft V01.3x (table of G functions, p. 61-62; canned cycles, chapter 9)",
+    "bindings": {
+      "lathe": {
+        "units.inch": {
+          "code": 70
+        },
+        "units.metric": {
+          "code": 71
+        },
+        "coordinate.positionSet": {
+          "code": 92
+        },
+        "spindle.rpmLimit": {
+          "code": 92,
+          "requiredWords": [
+            "S"
+          ]
+        },
+        "feed.perMinute": {
+          "code": 94
+        },
+        "feed.perRevolution": {
+          "code": 95
+        },
+        "motion.threading": {
+          "code": 33
+        },
+        "feed.inverseTime": {
+          "code": 32
+        },
+        "path.exactStop": {
+          "code": 7
+        },
+        "path.cutting": {
+          "code": 5
+        },
+        "cycle.face_drill_tap_cycle_fagor": {
+          "code": 60
+        },
+        "cycle.side_drill_tap_cycle_fagor": {
+          "code": 61
+        },
+        "cycle.side_slot_cycle_fagor": {
+          "code": 62
+        },
+        "cycle.face_slot_cycle_fagor": {
+          "code": 63
+        },
+        "cycle.corner_rough_cycle_fagor": {
+          "code": 81
+        },
+        "cycle.corner_face_cycle_fagor": {
+          "code": 82
+        },
+        "cycle.center_drill_tap_cycle_fagor": {
+          "code": 83
+        },
+        "cycle.arc_rough_cycle_fagor": {
+          "code": 84
+        },
+        "cycle.arc_face_cycle_fagor": {
+          "code": 85
+        },
+        "cycle.thread_cycle_fagor": {
+          "code": 86
+        },
+        "cycle.face_thread_cycle_fagor": {
+          "code": 87
+        },
+        "cycle.groove_cycle_fagor": {
+          "code": 88
+        },
+        "cycle.face_groove_cycle_fagor": {
+          "code": 89
+        },
+        "cycle.lathe.fanuc.finishing": null,
+        "cycle.lathe.fanuc.roughingTwoBlock": null,
+        "cycle.lathe.fanuc.facingTwoBlock": null,
+        "cycle.lathe.fanuc.patternTwoBlock": null,
+        "cycle.lathe.fanuc.faceGroovingTwoBlock": null,
+        "cycle.lathe.fanuc.groovingTwoBlock": null,
+        "cycle.lathe.fanuc.threadingTwoBlock": null,
+        "cycle.lathe.fanuc.faceDrilling": null,
+        "cycle.lathe.fanuc.faceTapping": null,
+        "cycle.lathe.fanuc.faceBoring": null,
+        "cycle.lathe.fanuc.sideDrilling": null,
+        "cycle.lathe.fanuc.sideTapping": null,
+        "cycle.lathe.fanuc.sideBoring": null,
+        "cycle.cancel": null,
+        "cycle.returnInitial": null,
+        "cycle.returnR": null,
+        "path.highAccuracy": null,
+        "path.cornerOverride": null,
+        "path.tapping": null,
+        "motion.referenceReturn": null,
+        "motion.referenceReturnOther": null,
+        "motion.returnFromReference": null,
+        "motion.referenceCheck": null,
+        "motion.skip": null,
+        "interpolation.polarEnable": null,
+        "interpolation.polarDisable": null,
+        "interpolation.cylindrical": null,
+        "coordinate.setting": null,
+        "coordinate.localShift": null,
+        "coordinate.extended": null,
+        "coordinate.extendedOther": null,
+        "coordinate.work5": null,
+        "coordinate.work6": null,
+        "compensation.automatic": null,
+        "toolLength.plus": null,
+        "toolLength.minus": null,
+        "toolLength.dynamic": null,
+        "toolLength.additional": null,
+        "toolLength.centrePoint1": null,
+        "toolLength.centrePoint2": null,
+        "toolLength.off": null,
+        "program.macroCall": null,
+        "program.modalMacroCall": null,
+        "program.blockMacroCall": null,
+        "program.modalMacroCancel": null,
+        "cycle.face_peck_cycle_fanuc": null,
+        "cycle.side_peck_cycle_fanuc": null
+      }
+    }
+  }
+}

@@ -15,7 +15,6 @@ All notable changes to the "KAIJU.NC" extension will be documented in this file.
 - **Vision is much faster with large programs.** With 60,000 lines, zooming and opening Dual View are about 10 times faster. A report of 20,000 lines opens in about a third less time. Pointing at a crowded node no longer freezes the view.
 
 - **Drilling, turning and rotary moves are drawn and timed as what they are.** Some were read as rapid moves through the part, so times and Vision can differ from 0.9.8.
-  - Lathe drilling cycles (`G83`–`G85`, `G87`–`G89`) are recognised. So are `G90`, `G92` and `G94` on the FANUC, DN Solutions Lynx and Haas lathe presets, and `G81`, `G82`, `G86` and `G89` on the Haas lathe. Each pass or hole is marked, and its time counts as unknown.
   - Haas `G12`/`G13`, `G47` and `G150`, and Hurco `G84.2`/`G84.3`, are recognised by those presets but not simulated. `G68.2` is recognised as a tilted plane.
   - A machine you added from a preset earlier keeps its old codes. Add it again, or set the codes on the machine page's Cycles tab.
   - A cut that turns A, B or C on a mill is timed as FANUC and Mitsubishi do, with 1° as 1 mm; it was left out. A rapid turn is a row with unknown time. For a Haas, which goes by the part's diameter, see **Rotary feed interpretation** on the machine page. Holes drilled by indexing (`A90.` under a cycle) are drawn and timed.
@@ -31,7 +30,17 @@ All notable changes to the "KAIJU.NC" extension will be documented in this file.
 
 - **`X[ROUND[#1]]` follows your control.** FANUC and Haas round to 0.001 mm inside a position, so 12.3456 is now X12.346; KAIJU gave X12 on every machine. For a Mitsubishi, which rounds to a whole number, set **ROUND in a position** on the machine page (**Machine** tab). `#2=ROUND[#1]` is a whole number everywhere, as before. **Signed angles** now also counts for a formula right inside a word, such as `X[ASIN[#1]]`, in Vision and Chronoblade.
 
-- **You can add your own canned cycles.** A cycle is two small files: a card that says what its words mean, and a macro with its moves. **KAIJU: Make Your Own Canned Cycle…** copies one of KAIJU's to start from. Give it a code on the machine page's Cycles tab, and Vision and Chronoblade draw and time it like any other.
+- **Lathe canned cycles are drawn and timed.** Vision draws every move and Chronoblade times it: roughing and finishing to a shape (`G70`–`G73`), grooving and pecking (`G74`, `G75`), threading (`G76`), single passes (`G90`, `G92`, `G94`), and drilling, tapping and boring in the face and the side. There are 136 of them, for FANUC, Haas, Mitsubishi, Mazak, Syntec, Centroid, Mach4, Fagor, EMCO, LinuxCNC and grblHAL, each with a Codex page.
+  - The lines from `P` to `Q` are read as the shape: `G71` cuts its layers, clears hollows, and the program goes on after `Q`. Point at a line of the shape to see it as before.
+  - FANUC lathes in G-code systems B and C have machine presets of their own. The Haas lathe preset now has Haas's own cycles, with `D`, `I` and `K`, `R` as a place, live tools, `G241`–`G249` and broaching. Mitsubishi M800/M80 (G-code lists 2 and 3), Mazak EIA/ISO, Syntec (types A, B and C), Centroid, Mach4 and Fagor 8055 T lathes have presets too.
+  - Two new settings on a lathe's Cycles tab: **Thread pull-out** says how early a `G92` thread ends, and **Smallest thread cut** how little a `G76` pass takes. **G73 chip-break retract** is also for a lathe's `G83` and `G87`.
+  - A cycle KAIJU can't work out is still marked, with the reason: a missing word, a word it doesn't know, or a shape that goes back on itself.
+  - Decomposition keeps the line numbers a shape needs, so its result runs.
+  - Formatting and Alert leave a cycle's counts and smallest-step values alone on every lathe: `R50` in a `G76` first line is 0.05 mm, and stays `R50`.
+
+- **The Cycles tab lists your machine's cycles first**, and the other makers' below them.
+
+- **You can add your own canned cycles.** A cycle is two small files: a card that says what its words mean, and a macro with its moves. **KAIJU: Make Your Own Canned Cycle…** copies one of KAIJU's to start from, for a mill or a lathe. Give it a code on the machine page's Cycles tab, and Vision and Chronoblade draw and time it like any other.
   - Haas `G83` and `G73` with `I`, `J` and `K` (pecks that get smaller), `G73` with `K` and `Q`, and the hole patterns `G70`, `G71` and `G72` are now drawn and timed with the Haas mill preset.
   - Mitsubishi's hole patterns are new: `G34` circle, `G35` line, `G36` arc and `G37.1` grid. Mazak and Syntec use the same ones, some with other codes. Set the code on the Cycles tab.
   - The Codex page **Make your own canned cycle** builds one step by step. If yours is in a control's manual, you can send it in from there, so it can be built in for everyone.

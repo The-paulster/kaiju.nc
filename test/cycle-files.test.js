@@ -11,22 +11,26 @@ const motion = require("../src/MetaMotionEngine");
 require("../src/MetaCycleMacro");
 
 const library = cards.getCycleLibrary();
-const base = { machineMode: "mill", xAxisMode: "radius", defaultFeedMode: "perMinute", rapidRate: 600 };
+const base = {
+	mill: { machineMode: "mill", xAxisMode: "radius", defaultFeedMode: "perMinute", rapidRate: 600 },
+	lathe: { machineMode: "latheDiameter", xAxisMode: "diameter", defaultFeedMode: "perRev", rapidRate: 6000, rapidRates: { c: 36000 } }
+};
 
 // Options for a machine that has these codes: { "cycle.peck_cycle_haas": 83 }.
-function withCodes(codes) {
-	const bindings = { mill: Object.fromEntries(Object.entries(codes).map(([cycle, code]) => [cycle, { code }])) };
+function withCodes(codes, mode = "mill") {
+	const bindings = { [mode]: Object.fromEntries(Object.entries(codes).map(([cycle, code]) => [cycle, { code }])) };
 	const own = dialect.compileMachineCodes("fanucIso", bindings, "Cycle files test");
-	return { ...base, gCodeDialectId: own ? own.profile.id : "fanucIso" };
+	return { ...base[mode], gCodeDialectId: own ? own.profile.id : "fanucIso" };
 }
 
 const round = value => Number(value.toFixed(4)) + 0;
+const showTurningMove = ({ instruction, end }) => `${instruction} X${round(end.x)} Z${round(end.z)}${end.c === undefined ? "" : ` C${round(end.c)}`}`;
 const showMove = row => `${row.instruction} X${round(row.end.x)} Y${round(row.end.y)} Z${round(row.end.z)}`;
 function run(text, options) {
 	const document = makeDocument(text);
 	const vision = motion.analyzeVisionRange(document, undefined, options);
 	const time = motion.analyzeChronobladeRange(document, undefined, options);
-	return { rows: vision.rows, moves: vision.rows.filter(row => row.cycleId).map(showMove), time,
+	return { rows: vision.rows, moves: vision.rows.filter(row => row.cycleId).map(row => row.end.y === undefined ? showTurningMove(row) : showMove(row)), time,
 		warnings: [...new Set([...vision.rows, ...time.rows].flatMap(row => row.warnings || []))] };
 }
 
@@ -55,12 +59,26 @@ test("every library card has a macro, a name of its own and a place in the catal
 		assert.equal(inCatalog.commonCode, entry.commonCode, entry.name);
 		assert.equal(inCatalog.label, entry.label, entry.name);
 		assert.ok(Object.keys(entry.makers).length, `${entry.name} names a maker`);
-		assert.ok(entry.macro.includes(`(#`), `${entry.name}'s macro explains its variables`);
+		assert.match(entry.macro, /\([^)]*#\d/, `${entry.name}'s macro explains its variables`);
 	}
 	for (const name of ["peck_cycle_fanuc", "peck_cycle_haas", "bolt_circle_cycle_mitsubishi"]) assert.ok(library.some(entry => entry.name === name), name);
 });
 
-for (const entry of library.filter(entry => !entry.builtIn)) {
+for (const entry of library.filter(entry => entry.mode === "lathe")) {
+	test(`${entry.name} makes the moves its card says`, () => {
+		const { program, moves } = entry.example;
+		const { rows, warnings, time } = run(["G21 G18 G99", "G97 S1000 M3", ...program].join("\n"), withCodes({ [entry.id]: entry.commonCode }, "lathe"));
+		assert.deepEqual(warnings, []);
+		assert.equal(time.summary.unknownTimeRows, 0);
+		assert.deepEqual(rows.filter(row => row.cycleId === entry.id).map(showTurningMove), moves);
+		// Every word the example gives the cycle is one its card explains.
+		const own = program.filter(line => new RegExp(`\\bG${entry.commonCode}\\b`).test(line)).join(" ");
+		const known = [...entry.letters, ...(entry.firstLine?.letters || []), ..."GXZUWYVCH"];
+		for (const [, letter] of own.matchAll(/ ([A-Z])-?\d/g)) assert.ok(known.includes(letter), `${entry.name} explains ${letter}`);
+	});
+}
+
+for (const entry of library.filter(entry => entry.mode === "mill" && !entry.builtIn)) {
 	test(`${entry.name} makes the moves its card says`, () => {
 		const { block, before = "", from, moves, holes } = entry.example;
 		const options = withCodes({ [entry.id]: entry.commonCode });
@@ -188,13 +206,49 @@ test("a card says what is wrong with it", () => {
 	check("my_cycle", makeCard({ format: "x" }), macro, /kaiju-cycle\/1/);
 	check("my_cycle", makeCard({ label: " " }), macro, /"label"/);
 	check("my_cycle", makeCard({ code: "M83" }), macro, /G code/);
-	check("my_cycle", makeCard({ mode: "lathe" }), macro, /mill/);
+	check("my_cycle", makeCard({ mode: "router" }), macro, /"mill" or "lathe"/);
 	check("my_cycle", makeCard({ runs: "twice" }), macro, /"hole".*"once"/);
 	check("my_cycle", makeCard({ words: { Z: "depth" } }), macro, /Z .*and R/);
 	check("my_cycle", makeCard({ words: { Z: "depth", R: "start", G: "no" } }), macro, /"G" can't be/);
 	check("my_cycle", makeCard({ words: { Z: "depth", R: "start", constructor: "no" } }), macro, /can't be/);
 	check("my_cycle", makeCard({ counts: ["K"] }), macro, /"counts"/);
 	check("my_cycle", makeCard(), " ", /my_cycle\.nc is missing or empty/);
+});
+
+test("a lathe card says what is wrong with it", () => {
+	const macro = "G1 Z#26 F#9\nM99";
+	const words = { X: "end X", Z: "end Z", P: "first line", Q: "last line", F: "feed" };
+	const make = card => cards.makeCardEntry("my_cycle", makeCard({ mode: "lathe", words, ...card }), macro);
+	const check = (card, pattern) => assert.throws(() => make(card), pattern);
+	assert.deepEqual([make({}).mode, make({}).support, make({}).id], ["lathe", "Simulated", "cycle.my_cycle"]);
+	check({ runs: "twice" }, /"hole".*"pass".*"once"/);
+	check({ along: "Y" }, /"along" must be "Z"/);
+	check({ words: { X: "depth" } }, /hole along Z needs Z/);
+	check({ along: "X", words: { Z: "depth" } }, /hole along X needs X/);
+	check({ runs: "pass", words: { X: "end X" } }, /needs X and Z/);
+	check({ runs: "once", shape: "other" }, /"rough".*"finish"/);
+	check({ runs: "hole", shape: "rough" }, /needs "runs": "once"/);
+	check({ runs: "once", shape: "rough", words: { X: "end X" } }, /needs "runs": "once", and P and Q/);
+	check({ firstLine: { words: { R: "back off" } } }, /"firstLine" is for a cycle with "runs": "once"/);
+	check({ runs: "once", firstLine: {} }, /its own "words"/);
+	check({ runs: "once", firstLine: { words: { G: "no" } } }, /"G" can't be/);
+	check({ runs: "once", firstLine: { words: { R: "back off" }, counts: ["K"] } }, /"counts" must list/);
+	check({ smallestStep: ["K"] }, /"smallestStep" must list letters/);
+	check({ repeats: "K" }, /"repeats"/);
+	check({ repeats: ["P", "K"] }, /"repeats"/);
+	check({ seconds: ["K"] }, /"seconds" must list letters/);
+	check({ words: { ...words, R: "start" }, ignoresSign: ["R"] }, /"ignoresSign" is for the R of a hole that is also in "fromStart"/);
+	check({ words: { ...words, R: "start" }, runs: "once", fromStart: ["R"], ignoresSign: ["R"] }, /"ignoresSign" is for the R of a hole/);
+	check({ keepsFeed: true }, /"keepsFeed" can only be true, in a cycle with "runs": "once"/);
+	check({ ends: "finish" }, /"ends" can only be "start"/);
+});
+
+test("a copy of a library cycle's card is a card that works the same", () => {
+	for (const entry of library) {
+		const copy = cards.makeCardEntry("my_copy", JSON.parse(JSON.stringify(cards.makeOwnCard(entry))), entry.macro);
+		for (const part of ["mode", "runs", "along", "shape", "words", "counts", "cuts", "smallestStep", "seconds", "fromStart", "ignoresSign", "everyBlock", "repeats", "ends", "startsSpindle", "keepsFeed"]) assert.deepEqual(copy[part], entry[part], `${entry.name}: ${part}`);
+		assert.deepEqual(copy.firstLine?.words, entry.firstLine?.words, entry.name);
+	}
 });
 
 test("a machine keeps the code of a cycle whose files are gone, and says so", t => {
@@ -243,6 +297,17 @@ test("the cycle built on the make-your-own page makes the moves the page lists",
 	assert.deepEqual(moves.slice(-9).slice(1), hole(20).slice(1));
 	const refused = run(block("gcode").replace(" I12.", ""), options);
 	assert.match(refused.warnings.join(), /NEEDS I/);
+});
+
+test("the lathe cycle on the make-your-own page parts off at its two feeds and goes back", t => {
+	const page = fs.readFileSync(path.join(__dirname, "..", "codex/canned-cycles/make-your-own.md"), "utf8").replace(/\r\n/g, "\n");
+	const [, lathe] = page.split("## On a lathe\n");
+	const block = language => lathe.match(new RegExp("```" + language + "\\n([\\s\\S]*?)```"))[1];
+	useShop(t, { part_off_cycle_mine: [JSON.parse(block("json")), block("text")] });
+	const { moves, warnings, time } = run(block("gcode"), withCodes({ "cycle.part_off_cycle_mine": 175 }, "lathe"));
+	assert.deepEqual(warnings, []);
+	assert.deepEqual(moves, ["G1 X15 Z-30", "G1 X-1 Z-30", "G0 X42 Z-30"]);
+	assert.deepEqual(time.rows.filter(row => row.cycleId && row.instruction === "G1").map(row => row.feed), [0.1, 0.04]);
 });
 
 test("a computed number of holes is rounded as a count, not as a length", () => {

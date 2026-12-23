@@ -13,6 +13,9 @@ const MAX_INCH_LENGTH = 150;
 const DEFAULT_PECK_CLEARANCE = 1;
 const DEFAULT_CHIP_BREAK_RETRACT = 0.5;
 
+// No control's smallest thread cut is this many inches: it's 0.001 in, or 0.025 mm.
+const MAX_INCH_THREAD_CUT = 0.01;
+
 const LINEAR_AXES = ["x", "y", "z"];
 const AFTER_NUMBERS = ["afterX", "afterY", "afterZ", "afterU", "afterV", "afterW"];
 
@@ -52,7 +55,8 @@ function withProgramUnitLengths(machine, programUnits) {
 	const converted = {
 		...machine,
 		peckClearance: isMetric || (machine.peckClearance ?? DEFAULT_PECK_CLEARANCE) === DEFAULT_PECK_CLEARANCE ? toInch(machine.peckClearance ?? DEFAULT_PECK_CLEARANCE) : machine.peckClearance,
-		chipBreakRetract: isMetric || (machine.chipBreakRetract ?? DEFAULT_CHIP_BREAK_RETRACT) === DEFAULT_CHIP_BREAK_RETRACT ? toInch(machine.chipBreakRetract ?? DEFAULT_CHIP_BREAK_RETRACT) : machine.chipBreakRetract
+		chipBreakRetract: isMetric || (machine.chipBreakRetract ?? DEFAULT_CHIP_BREAK_RETRACT) === DEFAULT_CHIP_BREAK_RETRACT ? toInch(machine.chipBreakRetract ?? DEFAULT_CHIP_BREAK_RETRACT) : machine.chipBreakRetract,
+		...(machine.threadSmallestCut >= MAX_INCH_THREAD_CUT ? { threadSmallestCut: toInch(machine.threadSmallestCut) } : {})
 	};
 	if (!isMetric) return converted;
 	const convertPosition = position => position && { ...position, ...Object.fromEntries(LINEAR_AXES.filter(axis => Number.isFinite(position[axis])).map(axis => [axis, toInch(position[axis])])) };

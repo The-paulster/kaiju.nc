@@ -7,7 +7,7 @@ const path = require("path");
 const { setCustomCycles } = require("../MetaGCodeDialect");
 const { getCannedCycle } = require("../MetaCannedCycles");
 const { CYCLE_FILE_EXTENSION, CYCLE_MACRO_EXTENSION, CYCLE_NAME, getCycleLibrary, parseCycleFiles, makeOwnCard } = require("../MetaCannedCycles/cards");
-const { getMachineProfileState, notifyMachineProfilesChanged } = require("../MetaMachineMode");
+const { getMotionOptions, getMachineProfileState, notifyMachineProfilesChanged } = require("../MetaMachineMode");
 const { getShopFolder } = require("./machinePicker");
 // Runs the macros.
 require("../MetaCycleMacro");
@@ -147,10 +147,21 @@ async function openCycleFiles(file) {
 	await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(vscode.Uri.file(file)), { preview: false, viewColumn: vscode.ViewColumn.Beside });
 }
 
+// KAIJU's own cycles to start from, the open program's kind of machine first.
+function listCyclesToCopy() {
+	const document = vscode.window.activeTextEditor && vscode.window.activeTextEditor.document;
+	const isLathe = Boolean(document) && String(getMotionOptions(document).machineMode).startsWith("lathe");
+	const describe = words => Object.entries(words).map(([letter, meaning]) => `${letter} ${meaning}`).join(", ");
+	return (isLathe ? ["lathe", "mill"] : ["mill", "lathe"]).flatMap(mode => [
+		{ label: mode === "lathe" ? "Lathe" : "Mill", kind: vscode.QuickPickItemKind.Separator },
+		...getCycleLibrary().filter(entry => entry.mode === mode).map(entry => ({ label: entry.label, description: `${entry.name} · G${entry.commonCode}`, detail: describe(entry.words), entry }))
+	]);
+}
+
 async function makeNewCycle(load) {
 	const [folder] = getCycleFolders();
 	if (!folder) throw new Error("Open the folder your programs are in first, or give your machine a subprogram folder. Your cycle's files go there.");
-	const picked = await vscode.window.showQuickPick(getCycleLibrary().map(entry => ({ label: entry.label, description: `${entry.name} · G${entry.commonCode}`, detail: Object.entries(entry.words).map(([letter, meaning]) => `${letter} ${meaning}`).join(", "), entry })),
+	const picked = await vscode.window.showQuickPick(listCyclesToCopy(),
 		{ title: "Make your own canned cycle", placeHolder: "Start from a copy of the closest one", matchOnDescription: true, matchOnDetail: true });
 	if (!picked) return;
 	const name = await vscode.window.showInputBox({

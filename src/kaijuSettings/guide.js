@@ -91,8 +91,8 @@ const GUIDE = {
 	},
 	"kaijuNC.alerts.notSimulated.enabled": {
 		title: "Recognised but not simulated", core: true,
-		summary: "A gentle note on blocks KAIJU knows but doesn't draw or time yet, such as lathe G71/G76 cycles, G68 rotation or a ,R/,C corner that can't be applied, and a warning on a G65 call whose program can't be found, so a Vision path or Chronoblade time is never mistaken for complete.",
-		example: "G71 P10 Q20 U0.5 W0.1 F0.25   →  ⓘ recognised, but not simulated yet."
+		summary: "A gentle note on blocks KAIJU knows but doesn't draw or time yet, such as G68 rotation, a cycle it has no moves for or a ,R/,C corner that can't be applied, and a warning on a G65 call whose program can't be found, so a Vision path or Chronoblade time is never mistaken for complete.",
+		example: "G68 X0. Y0. R45.   →  ⓘ recognised, but not applied yet."
 	},
 	"kaijuNC.alerts.unboundGCodes.enabled": {
 		title: "Codes not on this machine",

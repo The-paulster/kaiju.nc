@@ -96,9 +96,11 @@ Some suites deserve a note:
   dragging, playback and escaping).
 - `cycle-files.test.js` runs the example of every library cycle and compares the macros of KAIJU's own
   cycles with their scripts; `cycle-folder.test.js` loads, changes and makes a user's cycle files.
+- `lathe-cycles.test.js` checks lathe cycles against the manuals' own examples, how a `P` to `Q` shape is read,
+  and what the tool, the modes, Alert and Decomposition are like after them, as written and in Trace.
 - `codex-examples.test.js` runs the `gcode` example on every canned-cycle
   Codex page and checks it behaves as the page's support label says: every
-  hole of a *Simulated* cycle is drawn and timed, a *Depth marker* shows its
+  hole or pass of a *Simulated* cycle is drawn and timed, a *Depth marker* shows its
   reason with unknown time, and a *Recognised* cycle gets the not-simulated
   marker and is never drawn as a move.
 - `cross-feature-consistency.test.js` checks that features reading the same

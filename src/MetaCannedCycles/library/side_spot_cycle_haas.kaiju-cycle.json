@@ -1,0 +1,37 @@
+{
+  "format": "kaiju-cycle/1",
+  "label": "Side spot drilling - Haas",
+  "shortLabel": "Side spot drilling",
+  "code": "G242",
+  "mode": "lathe",
+  "runs": "hole",
+  "along": "X",
+  "words": {
+    "X": "bottom of the hole, as a diameter",
+    "R": "where the feed starts, as a diameter",
+    "P": "wait at the bottom, in seconds when written with a decimal point",
+    "F": "feed",
+    "L": "number of holes, with U or W the distance between them"
+  },
+  "repeats": "L",
+  "makers": {
+    "Haas": "G242"
+  },
+  "codex": "turning/liveToolSide",
+  "example": {
+    "program": [
+      "G0 X60. Z-10.",
+      "G242 X46. R54. P0.5 F0.1",
+      "Z-20."
+    ],
+    "moves": [
+      "G0 X54 Z-10",
+      "G1 X46 Z-10",
+      "G0 X60 Z-10",
+      "G0 X60 Z-20",
+      "G0 X54 Z-20",
+      "G1 X46 Z-20",
+      "G0 X60 Z-20"
+    ]
+  }
+}

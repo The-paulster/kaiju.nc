@@ -33,7 +33,7 @@ rather than replicate its capabilities.
 
 ## Canned cycle ownership
 
-`MetaCannedCycles/` owns cycle variants, conventional commands, parameter state, and generated moves. `MetaGCodeDialect` owns their actual profile bindings; `MetaMotionEngine` calculates geometry/time from their generated moves. `MetaCycleMacro.js` runs the macro of a cycle that is a card and a macro file; load it wherever such cycles must run. See [Canned cycles](canned-cycles.md).
+`MetaCannedCycles/` owns cycle variants, conventional commands, parameter state, and generated moves. `MetaGCodeDialect` owns their actual profile bindings; `MetaMotionEngine` calculates geometry/time from their generated moves. `MetaCycleMacro.js` runs the macro of a cycle that is a card and a macro file; load it wherever such cycles must run. Every lathe cycle is one of these: `MetaCannedCycles/lathe/cards.js` owns what a lathe card means, and `lathe/shape.js` the geometry of cycles that cut to a shape. See [Canned cycles](canned-cycles.md).
 
 ## Boundary
 
@@ -166,7 +166,7 @@ G10 rewrite does, keeping the physical position. They add to `options.frameShift
 `options.workOffsets` stays what the offsets themselves are. On lathes they shift C too, where a
 C never given counts as 0. Operations marked
 `notSimulated` or `transform` (rotation, scaling, mirror, polar coordinates,
-subprogram and macro calls, recognised lathe cycles) are never read as motion;
+subprogram and macro calls, cycles that are only recognised) are never read as motion;
 `getNotSimulatedOperation` lets Vision mark them, Chronoblade emit unknown-time
 rows for calls and cycles, and Alert add information notes (not for
 calls, which Trace follows; with execution entries a followed call gives Vision

@@ -687,7 +687,7 @@ function resolveGCodeOperations(words, options = {}) {
 // G90 G0 X40.: the last code of a group counts, and a single turning pass shares
 // the motion codes' group.
 function dropOverriddenCycles(matches) {
-	const isTurning = ({ operation }) => G_CODE_OPERATION_DEFINITIONS[operation].modalCycle === "turning";
+	const isTurning = ({ operation }) => G_CODE_OPERATION_DEFINITIONS[operation].isPass;
 	if (!matches.some(isTurning)) return matches;
 	const isMotion = ({ operation }) => Number.isFinite(G_CODE_OPERATION_DEFINITIONS[operation].motionCode) && !G_CODE_OPERATION_DEFINITIONS[operation].oneBlock;
 	const last = matches.findLast(match => isTurning(match) || isMotion(match));

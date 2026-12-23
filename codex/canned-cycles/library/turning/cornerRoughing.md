@@ -11,6 +11,8 @@
 
 It can work along Z, as drawn, or along X.
 
+**In KAIJU:** [Roughing up to a slope or shoulder along Z - Fagor](../../lathe/fagor/corner_rough_cycle_fagor.md) `G81`, [Roughing up to a slope or shoulder along X - Fagor](../../lathe/fagor/corner_face_cycle_fagor.md) `G82`, [Roughing up to an arc along Z - Fagor](../../lathe/fagor/arc_rough_cycle_fagor.md) `G84`, [Roughing up to an arc along X - Fagor](../../lathe/fagor/arc_face_cycle_fagor.md) `G85`
+
 ## Known to use this style
 
 | Control | Code | Notes | Where it's described |

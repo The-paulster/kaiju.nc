@@ -1,0 +1,36 @@
+{
+  "format": "kaiju-cycle/1",
+  "label": "Facing, one box - Mitsubishi",
+  "shortLabel": "Facing cycle",
+  "code": "G94",
+  "mode": "lathe",
+  "runs": "pass",
+  "words": {
+    "X": "end X",
+    "Z": "end Z",
+    "R": "taper: Z at the start less Z at the end",
+    "K": "the same as R, in the special format",
+    "F": "feed"
+  },
+  "makers": {
+    "Mitsubishi": "G94 (code lists 2, 4, 6), G79 (code lists 3, 5, 7)"
+  },
+  "codex": "turning/boxFacing",
+  "example": {
+    "program": [
+      "G0 X62. Z2.",
+      "G94 X20. Z-2. K-1. F0.2",
+      "Z-4."
+    ],
+    "moves": [
+      "G0 X62 Z-3",
+      "G1 X20 Z-2",
+      "G1 X20 Z2",
+      "G0 X62 Z2",
+      "G0 X62 Z-5",
+      "G1 X20 Z-4",
+      "G1 X20 Z2",
+      "G0 X62 Z2"
+    ]
+  }
+}

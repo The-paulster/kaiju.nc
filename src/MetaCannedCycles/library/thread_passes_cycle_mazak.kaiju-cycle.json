@@ -1,0 +1,73 @@
+{
+  "format": "kaiju-cycle/1",
+  "label": "Threading in passes - Mazak",
+  "shortLabel": "Threading in passes",
+  "code": "G76",
+  "mode": "lathe",
+  "runs": "once",
+  "words": {
+    "X": "bottom of the thread at its end",
+    "Z": "end of the thread",
+    "R": "taper: X at the start less X at the end, as a radius",
+    "P": "height of the thread, in the smallest step",
+    "Q": "first cut, in the smallest step",
+    "F": "lead"
+  },
+  "firstLine": {
+    "words": {
+      "P": "finishing passes, pull-out (tenths of the lead) and angle, 2 digits each",
+      "R": "stock for the finishing passes, as a diameter"
+    },
+    "smallestStep": [
+      "R"
+    ]
+  },
+  "smallestStep": [
+    "P",
+    "Q"
+  ],
+  "ends": "start",
+  "makers": {
+    "Mazak": "G76, or G276 with the mill-style codes"
+  },
+  "codex": "threading/threadingPasses",
+  "example": {
+    "program": [
+      "G0 X100. Z20.",
+      "G76 P011060 R0.2",
+      "G76 X60.64 Z-80. P3.68 Q1.8 F6."
+    ],
+    "moves": [
+      "G0 X100 Z18.9608",
+      "G0 X64.4 Z18.9608",
+      "G32 X64.4 Z-74",
+      "G32 X76.4 Z-80",
+      "G0 X100 Z-80",
+      "G0 X100 Z20",
+      "G0 X100 Z18.5303",
+      "G0 X62.9088 Z18.5303",
+      "G32 X62.9088 Z-74",
+      "G32 X74.9088 Z-80",
+      "G0 X100 Z-80",
+      "G0 X100 Z20",
+      "G0 X100 Z18.2",
+      "G0 X61.7646 Z18.2",
+      "G32 X61.7646 Z-74",
+      "G32 X73.7646 Z-80",
+      "G0 X100 Z-80",
+      "G0 X100 Z20",
+      "G0 X100 Z17.9331",
+      "G0 X60.84 Z17.9331",
+      "G32 X60.84 Z-74",
+      "G32 X72.84 Z-80",
+      "G0 X100 Z-80",
+      "G0 X100 Z20",
+      "G0 X100 Z17.9331",
+      "G0 X60.64 Z17.9331",
+      "G32 X60.64 Z-74",
+      "G32 X72.64 Z-80",
+      "G0 X100 Z-80",
+      "G0 X100 Z20"
+    ]
+  }
+}

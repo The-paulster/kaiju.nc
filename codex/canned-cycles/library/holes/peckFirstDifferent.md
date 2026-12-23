@@ -13,6 +13,8 @@
 5. Feed down by the second peck size. Repeat 3 to 5 until the full depth.
 6. Rapid out.
 
+**In KAIJU:** [Drilling or tapping on the center line - Fagor](../../lathe/fagor/center_drill_tap_cycle_fagor.md) `G83`, [Face deep drilling, out after each peck - Mitsubishi](../../lathe/mitsubishi/face_deep_drill_cycle_mitsubishi.md) `G83.2`, [Side deep drilling, out after each peck - Mitsubishi](../../lathe/mitsubishi/side_deep_drill_cycle_mitsubishi.md) `G83.2`
+
 ## Known to use this style
 
 | Control | Code | Words | Where it's described |

@@ -11,6 +11,8 @@
 
 It works outward too: the thread runs from X to Q, whichever is larger.
 
+**In KAIJU:** [Threading the face in passes - Fagor](../../lathe/fagor/face_thread_cycle_fagor.md) `G87`
+
 ## Known to use this style
 
 | Control | Code | Words | Where it's described |

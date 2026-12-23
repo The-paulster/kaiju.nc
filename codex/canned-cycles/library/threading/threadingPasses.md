@@ -13,7 +13,7 @@ On FANUC, `P` in the first line is three pairs of digits: finishing passes, pull
 
 How the tool moves in between passes is a style of its own: see [one side](infeedOneSide.md), [both sides in turn](infeedAlternate.md), [beside the center line](infeedBesideCenter.md) and [straight in](infeedStraight.md).
 
-**In KAIJU:** [Threading, two-block - FANUC](../../lathe/fanuc/threadingTwoBlock.md) `G76`
+**In KAIJU:** [Threading, two-block - FANUC](../../lathe/fanuc/threadingTwoBlock.md) `G76`, [Threading in passes - Centroid](../../lathe/centroid/thread_passes_cycle_centroid.md) `G76`, [Threading along Z in passes - Fagor](../../lathe/fagor/thread_cycle_fagor.md) `G86`, [Threading in passes - grblHAL](../../lathe/grblhal/thread_passes_cycle_grblhal.md) `G76`, [Threading in passes - Haas](../../lathe/haas/thread_passes_cycle_haas.md) `G76`, [Threading in passes - LinuxCNC](../../lathe/linuxcnc/thread_passes_cycle_linuxcnc.md) `G76`, [Threading in passes - Mach4](../../lathe/mach4/thread_passes_cycle_mach4.md) `G76`, [Threading in passes - Mazak](../../lathe/mazak/thread_passes_cycle_mazak.md) `G76`, [Threading in passes, two lines - Mitsubishi](../../lathe/mitsubishi/thread_passes_cycle_mitsubishi.md) `G76`, [Threading in passes, special one-line format - Mitsubishi](../../lathe/mitsubishi/thread_passes_one_line_cycle_mitsubishi.md) `G76`, [Threads at once from several turrets, one-line format - Mitsubishi](../../lathe/mitsubishi/thread_two_tools_cycle_mitsubishi.md) `G76.1`, [Threading in passes, one or more starts - Syntec](../../lathe/syntec/thread_passes_cycle_syntec.md) `G76`
 
 ## Known to use this style
 

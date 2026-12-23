@@ -1,0 +1,61 @@
+{
+  "format": "kaiju-cycle/1",
+  "label": "Roughing by repeating the shape - Mitsubishi",
+  "shortLabel": "Shape repeating cycle",
+  "code": "G73",
+  "mode": "lathe",
+  "runs": "once",
+  "shape": "rough",
+  "words": {
+    "P": "first line of the shape",
+    "Q": "last line of the shape",
+    "U": "stock left on X, as a diameter",
+    "W": "stock left on Z",
+    "I": "first pass away in X, as a radius, in the special format",
+    "K": "first pass away in Z, in the special format",
+    "D": "number of passes, in the special format",
+    "F": "feed"
+  },
+  "firstLine": {
+    "words": {
+      "U": "how far away the first pass is in X, as a radius",
+      "W": "how far away the first pass is in Z",
+      "R": "number of passes"
+    },
+    "counts": [
+      "R"
+    ]
+  },
+  "smallestStep": [
+    "I",
+    "K"
+  ],
+  "counts": [
+    "D"
+  ],
+  "ends": "start",
+  "makers": {
+    "Mitsubishi": "G73"
+  },
+  "codex": "turning/patternRepeating",
+  "example": {
+    "program": [
+      "G0 X60. Z5.",
+      "G73 P10 Q20 U1. W0.2 I6. K3. D2 F0.3",
+      "N10 G0 X30. Z2.",
+      "G1 Z-20.",
+      "N20 X50."
+    ],
+    "moves": [
+      "G0 X73 Z8.2",
+      "G0 X43 Z5.2",
+      "G1 X43 Z-16.8",
+      "G1 X63 Z-16.8",
+      "G0 X61 Z5.2",
+      "G0 X31 Z2.2",
+      "G1 X31 Z-19.8",
+      "G1 X51 Z-19.8",
+      "G0 X60 Z5"
+    ]
+  }
+}

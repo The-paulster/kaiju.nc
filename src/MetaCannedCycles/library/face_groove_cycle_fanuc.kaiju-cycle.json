@@ -1,0 +1,56 @@
+{
+  "format": "kaiju-cycle/1",
+  "id": "cycle.lathe.fanuc.faceGroovingTwoBlock",
+  "label": "Face peck drilling / grooving, two-block - FANUC",
+  "code": "G74",
+  "mode": "lathe",
+  "shared": true,
+  "runs": "once",
+  "words": {
+    "X": "where the last cut is",
+    "Z": "depth",
+    "P": "step along X, as a radius, in the smallest step",
+    "Q": "size of every peck along Z, in the smallest step",
+    "R": "how far it moves away at the bottom; without X its sign is the way",
+    "F": "feed"
+  },
+  "firstLine": {
+    "words": {
+      "R": "how far it backs off after a peck"
+    }
+  },
+  "smallestStep": [
+    "P",
+    "Q"
+  ],
+  "ends": "start",
+  "makers": {
+    "FANUC": "G74 (system A), G74 (system B), G76 (system C)",
+    "Syntec": "G74 (code types A and B), G76 (code type C)"
+  },
+  "codex": "turning/facePeck",
+  "example": {
+    "program": [
+      "G0 X30. Z1.",
+      "G74 R0.5",
+      "G74 X22. Z-6. P2000 Q4000 F0.1"
+    ],
+    "moves": [
+      "G1 X30 Z-3",
+      "G0 X30 Z-2.5",
+      "G1 X30 Z-6",
+      "G0 X30 Z1",
+      "G0 X26 Z1",
+      "G1 X26 Z-3",
+      "G0 X26 Z-2.5",
+      "G1 X26 Z-6",
+      "G0 X26 Z1",
+      "G0 X22 Z1",
+      "G1 X22 Z-3",
+      "G0 X22 Z-2.5",
+      "G1 X22 Z-6",
+      "G0 X22 Z1",
+      "G0 X30 Z1"
+    ]
+  }
+}

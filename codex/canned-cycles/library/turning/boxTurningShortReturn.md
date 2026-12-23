@@ -13,6 +13,8 @@
 
 Without `P` it is ordinary [box turning](boxTurning.md).
 
+**In KAIJU:** [OD/ID turning, one pass - Centroid](../../lathe/centroid/turn_cycle_centroid.md) `G90`
+
 ## Known to use this style
 
 | Control | Code | Words | Where it's described |

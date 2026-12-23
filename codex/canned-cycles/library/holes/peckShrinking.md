@@ -13,7 +13,7 @@
 5. Feed down by the last peck less J. Once that would be smaller than K, every peck is K.
 6. At Z, rapid out.
 
-**In KAIJU:** [Peck drilling - Haas](../../mill/haas/peck_cycle_haas.md) `G83`
+**In KAIJU:** [Holes in the face with a live tool, drilled or tapped - Fagor](../../lathe/fagor/face_drill_tap_cycle_fagor.md) `G60`, [Holes in the side with a live tool, drilled or tapped - Fagor](../../lathe/fagor/side_drill_tap_cycle_fagor.md) `G61`, [Drilling or tapping on the center line - Fagor](../../lathe/fagor/center_drill_tap_cycle_fagor.md) `G83`, [Face peck drilling - Haas](../../lathe/haas/face_peck_cycle_haas.md) `G83`, [Peck drilling - Haas](../../mill/haas/peck_cycle_haas.md) `G83`, [Side peck drilling - Haas](../../lathe/haas/side_peck_cycle_haas.md) `G243`
 
 ## Known to use this style
 

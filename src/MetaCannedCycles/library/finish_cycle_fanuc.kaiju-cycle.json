@@ -1,0 +1,42 @@
+{
+  "format": "kaiju-cycle/1",
+  "id": "cycle.lathe.fanuc.finishing",
+  "label": "Finishing - FANUC",
+  "code": "G70",
+  "mode": "lathe",
+  "shared": true,
+  "runs": "once",
+  "shape": "finish",
+  "words": {
+    "P": "first line of the shape",
+    "Q": "last line of the shape",
+    "F": "feed, for lines of the shape without one"
+  },
+  "ends": "start",
+  "makers": {
+    "FANUC": "G70 (system A), G70 (system B), G72 (system C)",
+    "Mitsubishi": "G70",
+    "Mazak": "G70, or G270 with the mill-style codes",
+    "Syntec": "G70 (code types A and B), G72 (code type C)",
+    "Centroid": "G70 (T series)",
+    "Mach4": "G70",
+    "EMCO": "G72 (WinNC for FANUC 31i, system C)"
+  },
+  "codex": "turning/finishing",
+  "example": {
+    "program": [
+      "G0 X42. Z2.",
+      "N10 G0 X30.",
+      "G1 Z-10. F0.1",
+      "N20 X42.",
+      "G0 Z2.",
+      "G70 P10 Q20"
+    ],
+    "moves": [
+      "G0 X30 Z2",
+      "G1 X30 Z-10",
+      "G1 X42 Z-10",
+      "G0 X42 Z2"
+    ]
+  }
+}

@@ -1,0 +1,61 @@
+{
+  "format": "kaiju-cycle/1",
+  "label": "OD/ID roughing - Haas",
+  "shortLabel": "Turning roughing",
+  "code": "G71",
+  "mode": "lathe",
+  "runs": "once",
+  "shape": "rough",
+  "words": {
+    "P": "first line of the shape",
+    "Q": "last line of the shape",
+    "D": "depth of cut, as a radius",
+    "U": "stock left on X, as a diameter",
+    "W": "stock left on Z",
+    "I": "extra stock on X, taken off by one more pass, as a radius",
+    "K": "extra stock on Z, taken off by one more pass",
+    "F": "feed"
+  },
+  "firstLine": {
+    "words": {
+      "U": "depth of cut, as a radius",
+      "R": "how far the tool pulls away after a layer"
+    }
+  },
+  "ends": "start",
+  "makers": {
+    "Haas": "G71"
+  },
+  "codex": "turning/roughingAlongZ",
+  "example": {
+    "program": [
+      "G0 X40. Z2.",
+      "G71 P10 Q20 D4. I0.5 K0.1 U1. W0.2 F0.3",
+      "N10 G0 X24.",
+      "G1 Z-10.",
+      "N20 X40."
+    ],
+    "moves": [
+      "G0 X42 Z2.3",
+      "G0 X34 Z2.3",
+      "G1 X34 Z-9.7",
+      "G1 X36 Z-8.7",
+      "G0 X36 Z2.3",
+      "G0 X26 Z2.3",
+      "G1 X26 Z-9.7",
+      "G1 X28 Z-8.7",
+      "G0 X28 Z2.3",
+      "G0 X26 Z2.3",
+      "G1 X26 Z-9.7",
+      "G1 X42 Z-9.7",
+      "G0 X40 Z-9.7",
+      "G0 X40 Z2",
+      "G0 X40 Z2.2",
+      "G0 X25 Z2.2",
+      "G1 X25 Z-9.8",
+      "G1 X41 Z-9.8",
+      "G0 X40 Z-9.8",
+      "G0 X40 Z2"
+    ]
+  }
+}
