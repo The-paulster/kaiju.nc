@@ -206,7 +206,7 @@ test("recursive FANUC Macro B programs format idempotently without corrupting sy
 		const options = getFormattingOptions(document, settings);
 		const once = formatDocumentText(text, options);
 		assert.equal(formatDocumentText(once, options), once, `macro program ${index}: idempotent`);
-		assert.doesNotMatch(once, /^\s*(?:N\d+\s*)?\/[1-9]\.\d+/m, `macro program ${index}: block skip kept intact`);
+		assert.doesNotMatch(once, /^\s*(?:N\d+\s*)?\/\s*[1-9]\.\d+/m, `macro program ${index}: block skip kept intact`);
 		assert.doesNotMatch(once, /,\s+[RC](?=[-+#.[\d])/i, `macro program ${index}: comma address kept intact`);
 		assert.doesNotMatch(once, /\d[eE][-+]?\d+\.\d+/, `macro program ${index}: scientific notation kept intact`);
 		if (index < 60 && !text.includes("(X10 (nested))")) {
@@ -247,6 +247,7 @@ test("Reconstructor and Alert handle nested Macro B brackets, skips, comments, c
 		formatDocumentText("/1 WHILE[ABS[#180] LT 5] DO1\n/1 #180=#180+1\n/1 END1\nG01 X1", options),
 		"/1 WHILE[ABS[#180] LT 5.000] DO1\n    /1 #180 = #180 + 1.000\n/1 END1\nG01 X1.000"
 	);
+	assert.equal(formatDocumentText("N5 DO1\nG01 X1\nEND1", options), "N5 DO1\n    G01 X1.000\nEND1", "a loop without WHILE");
 
 	// Nested address brackets format every literal, not just up to the first ].
 	assert.equal(

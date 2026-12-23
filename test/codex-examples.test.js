@@ -9,11 +9,20 @@ const { makeDocument } = require("./helpers");
 const motion = require("../src/MetaMotionEngine");
 const { CANNED_CYCLES } = require("../src/MetaCannedCycles");
 const { getCycleCodexPage } = require("../src/kaijuCodex");
+const { compileMachineCodes } = require("../src/MetaGCodeDialect");
+const { getMachinePresets } = require("../src/MetaMachinePresets");
 
 const OPTIONS = {
 	mill: { machineMode: "mill", xAxisMode: "radius", defaultFeedMode: "perMinute", gCodeDialectId: "fanucIso", samples: 24, rapidRate: 10000 },
 	lathe: { machineMode: "latheDiameter", xAxisMode: "diameter", defaultFeedMode: "perRev", gCodeDialectId: "fanucIso", samples: 24, rapidRate: 10000 }
 };
+
+// A cycle the built-in tables leave unbound: a preset that binds it.
+function optionsFor(entry) {
+	if (entry.shared !== false) return OPTIONS[entry.mode];
+	const { machine } = getMachinePresets().find(({ machine: { bindings } }) => bindings?.[entry.mode]?.[entry.id]);
+	return { ...OPTIONS[entry.mode], gCodeDialectId: compileMachineCodes(machine.gCodeDialectId, machine.bindings, machine.label).profile.id };
+}
 
 function pageOf(entry) {
 	const text = fs.readFileSync(path.join(__dirname, "..", "codex", getCycleCodexPage(entry.id)), "utf8").replace(/\r\n/g, "\n");
@@ -41,7 +50,7 @@ for (const entry of CANNED_CYCLES) {
 		assert.equal(support, entry.support, "the page and the catalog agree on support");
 		assert.ok(example, "the page has a gcode example");
 		const document = makeDocument(example);
-		const options = OPTIONS[entry.mode];
+		const options = optionsFor(entry);
 		const vision = motion.analyzeVisionRange(document, undefined, options).rows;
 		const chronoblade = motion.analyzeChronobladeRange(document, undefined, options).summary;
 		const lines = cycleLines(example, entry.commonCode);
@@ -60,9 +69,12 @@ for (const entry of CANNED_CYCLES) {
 			assert.ok(vision.some(row => row.type === "cycle" && row.instruction === `G${entry.commonCode}` && /Depth marker only/.test(row.warnings.join(" "))), "a depth marker with its reason");
 			assert.ok(chronoblade.unknownTimeRows >= 1, "the cycle's time is unknown, never guessed");
 		} else if (entry.support === "Recognised") {
-			// Lathe cycles are one-shot: only the blocks carrying the code run it.
-			const blocks = example.trimEnd().split("\n").map((text, index) => ({ text, line: index + 1 }))
-				.filter(({ text }) => new RegExp(`\\bG${entry.commonCode}\\b`).test(text)).map(({ line }) => line);
+			// Only the blocks carrying the code run it, or for a cycle that stays on also
+			// the positions after it.
+			const source = example.trimEnd().split("\n");
+			const own = text => new RegExp(`\\bG${entry.commonCode}\\b`).test(text);
+			const blocks = source.map((text, index) => index + 1).filter(line => own(source[line - 1])
+				|| (entry.modal && /^[XZC]/.test(source[line - 1]) && source.slice(0, line).some(own)));
 			for (const line of blocks) {
 				assert.ok(vision.some(row => row.lineNumber === line && row.notSimulated && row.instruction.startsWith(`G${entry.commonCode}`)), `line ${line} has the not-simulated marker`);
 				assert.ok(!vision.some(row => row.type === "motion" && row.lineNumber === line), `line ${line} isn't drawn as a move`);

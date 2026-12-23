@@ -14,7 +14,9 @@ const CUT_SHORT = new Set(["capped", "repeating", "error"]);
 function buildNMap(document, trace) {
 	const jumps = trace ? trace.jumps : new Map();
 	const calls = trace ? trace.calls : new Map();
-	const { sections, toolGroups, flow, hiddenLabels } = getProgramSections(document, [...jumps.values(), ...calls.values()].flatMap(targets => [...targets.keys()]));
+	const returns = trace ? trace.returns : new Map();
+	const callsFromFiles = trace ? trace.callsFromFiles : new Map();
+	const { sections, toolGroups, flow, hiddenLabels } = getProgramSections(document, [...jumps.values(), ...calls.values(), callsFromFiles].flatMap(targets => [...targets.keys()]));
 	const blocks = makeBlocks(sections, toolGroups, flow);
 	const blockAt = makeBlockFinder(blocks);
 	const runsOf = line => (trace && getLineOccurrence(trace, line)?.count) || 0;
@@ -32,7 +34,7 @@ function buildNMap(document, trace) {
 
 	blocks.forEach((block, index) => {
 		block.rows.sort((left, right) => left.line - right.line);
-		if (trace) addCounts(block, blocks[index - 1], { blockAt, jumps, calls, runsOf, cutShort, loopEnds });
+		if (trace) addCounts(block, blocks[index - 1], { blockAt, jumps, calls, callsFromFiles, returns, runsOf, cutShort, loopEnds, arrivedAt: trace.stoppedOnArrival ? trace.stopLine : undefined });
 	});
 	if (cutShort) markOpenCounts(blocks, jumps, [trace.stopLine, ...trace.stopCallLines]);
 	const stopLoop = cutShort && trace.stop && trace.stop.loop ? markStopLoop(blocks, blockAt, trace.stop.loop) : undefined;
@@ -78,7 +80,9 @@ function makeBlockFinder(blocks) {
 function addGotoRow(goto, blockAt, jumps) {
 	const block = blockAt(goto.lineNumber);
 	if (!block) return;
-	const taken = jumps.get(goto.lineNumber) || new Map();
+	const all = jumps.get(goto.lineNumber) || new Map();
+	// A line can have two, after THEN and after ELSE.
+	const taken = goto.computed ? all : new Map([...all].filter(([line]) => line === goto.targetLine));
 	const lines = goto.computed ? [...taken.keys()] : goto.targetLine === undefined ? [] : [goto.targetLine];
 	const edges = lines.filter(line => blockAt(line)).map(line => ({ to: blockAt(line).id, count: taken.get(line) || 0 }));
 	block.rows.push({
@@ -145,7 +149,7 @@ function makeFlowEdges(targets, block, blockAt) {
 	}).map(([line, count]) => ({ to: blockAt(line).id, count }));
 }
 
-function addCounts(block, previous, { blockAt, jumps, calls, runsOf, cutShort, loopEnds }) {
+function addCounts(block, previous, { blockAt, jumps, calls, callsFromFiles, returns, runsOf, cutShort, loopEnds, arrivedAt }) {
 	let back = 0;
 	let arrivedByArrow = 0;
 	let loopPasses = 0;
@@ -161,7 +165,10 @@ function addCounts(block, previous, { blockAt, jumps, calls, runsOf, cutShort, l
 			if (line >= block.line) back += count;
 		}
 	}
-	for (const targets of calls.values()) arrivedByArrow += targets.get(block.line) || 0;
+	// The way back from a call isn't drawn, but M99 P didn't run on from the block above.
+	for (const targets of [...calls.values(), callsFromFiles, ...returns.values()]) arrivedByArrow += targets.get(block.line) || 0;
+	// The last jump, when Trace stopped before running the line it went to.
+	if (arrivedAt === block.line) arrivedByArrow--;
 	block.runs = runsOf(block.line) - loopPasses;
 	const entries = block.runs - back;
 	if (!cutShort && back && entries > 1) block.perEntry = { entries, each: block.runs / entries };

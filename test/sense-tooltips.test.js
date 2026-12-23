@@ -201,14 +201,31 @@ test("warnings come before the positions", async () => {
 	assert.equal(text.match(/drawn as programmed|chord distance/g).length, 1, "the reason is given once");
 });
 
+test("a macro on a line Trace didn't reach shows the value assigned, whatever follows it", async () => {
+	const document = await open("GOTO 99;\n#50=6.;\n#51=7. #52=[#51+1.](EIGHT);\nG1 X#50 Y#51 Z#52;\nN99 M30;");
+	const shown = [];
+	for (const macro of ["#50", "#51", "#52"]) shown.push(/Resolved (.*?) No executed value/.exec(readable(await hoverAt(document, 3, macro)))?.[1]);
+	assert.deepEqual(shown, ["6", "7", "8"]);
+});
+
 test("a macro shows its name, and how its values changed", async () => {
 	const document = await open(MILL);
 	const counter = await hoverAt(document, lineOf(document, "G01 X["), "#110");
 	assert.match(readable(counter), /^#110 PASS 1\/12 KAIJU Sense Resolved 1 Occurrence Value 1 1 2 2 3 3 4 4 5 5 Occurrence Value 8 8 9 9 10 10 11 11 12 12 Source Line 3/);
-	assert.equal((counter.value.match(/charts-green/g) || []).length, 8, "the first of each run has nothing to compare with");
+	assert.equal((counter.value.match(/charts-green/g) || []).length, 9, "only the first occurrence has nothing before it");
 	assert.match(readable(await hoverAt(document, lineOf(document, "G01 X["), "#100")), /^#100 STEP OVER/);
 	const unknown = await open("G00 X#999\nM30");
 	assert.match(readable(await hoverAt(unknown, 0, "#999")), /^#999 KAIJU Sense No definition found/);
+});
+
+test("each row's first value is coloured against the occurrence before it", async () => {
+	const document = await open("#1=0\nWHILE [#1 LT 30] DO1\n#1=#1+1\nG0 X#1\nEND1\nM30", "mill", 0);
+	const uncoloured = async () => [...(await hoverAt(document, 3, "#1")).value.matchAll(/<br>&nbsp;((?:&nbsp;)*)(<span[^>]*>)?<samp>([^<]*)</g)].filter(match => !match[2]).map(match => match[3]);
+	assert.deepEqual(await uncoloured(), ["1"], "26 rose from 25");
+	await clickLink(await hoverAt(document, 3, "#1"), "Occurrence 26");
+	for (let step = 0; step < 11; step++) await clickLink(await hoverAt(document, 3, "G0"), "Previous");
+	assert.match(readable(await hoverAt(document, 3, "#1")), /Resolved 15 Occurrence Value 13 13 14 14 15 15/);
+	assert.deepEqual(await uncoloured(), [], "13 rose from 12");
 });
 
 test("the arrows choose another occurrence and read the tooltip again", async () => {

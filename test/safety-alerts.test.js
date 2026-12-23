@@ -86,6 +86,8 @@ test("cutting feed uses execution order, active units and the feed mode", () => 
 	assert.match(warnings("G20\nG1 X1 F20\nM30", "excessiveFeed")[0].message, /508 mm\/min/);
 	assert.match(warnings("G21 G0 X0 Y0 Z0\nG93 G1 X50 F20\nM30", "excessiveFeed")[0].message, /1000 mm\/min/);
 	assert.deepEqual(lines("G0 X0 Y0 Z0\nG31 Z-10 F800\nG0 X10 F800\nM30", "excessiveFeed"), []);
+	use({ maxCuttingFeed: 200, cuttingFeedUnits: "inch" });
+	for (const [units, expected] of [["", [1]], ["G20 ", [1]], ["G21 ", []]]) assert.deepEqual(lines(`${units}G0 X0 Y0 Z0\nG1 X5 F300\nG1 X6 F150\nM30`, "excessiveFeed"), expected, `${units}without G20 or G21 a feed is in the limit's unit`);
 	use({ maxCuttingFeed: 500, machineMode: "latheDiameter" });
 	assert.match(warnings("G97 S3000 M3\nG99 G1 Z-10 F0.2\nM30", "excessiveFeed")[0].message, /600 mm\/min/);
 });
@@ -122,12 +124,34 @@ test("stopped spindle checks understand starts, stops, probing and inherited ent
 		"Cutting move with the live tool stopped."
 	]);
 
+	// With the live tool stopped and the C axis off, a cut turns again.
+	for (const end of ["M5\nM46", "M46\nM5", "M5 M46"]) {
+		const source = `G0 X40 Z0\nG98 M45\nM13 S1000\nG1 Z1 F100\n${end}\nT0303\nG99 G96 S250\nG1 Z-10. F0.1\nM30`;
+		assert.deepEqual(warnings(source, "spindleStopped").map(warning => warning.message), ["Cutting move with the lathe main spindle stopped."], end);
+		assert.deepEqual(lines(source.replace("G96 S250", "G96 S250 M3"), "spindleStopped"), [], end);
+	}
+	assert.match(warnings("G0 X40 Z0\nG98 M45\nM13 S1000\nG1 Z1 F100\nM5\nM46\nM45\nG1 Z2\nM30", "spindleStopped")[0].message, /live tool/, "but not with the C axis on again");
+
 	// A live tool with its own stop leaves a running main spindle to turn with.
 	use({ machineMode: "latheDiameter", gCodeDialectId: "dmgMori", warnLatheSpindleStopped: true, warnLiveToolStopped: true,
 		bindings: { lathe: { "liveTool.stop": { code: 15, letter: "M" } } } });
 	assert.deepEqual(lines("G0 X50 Z2\nG97 S1000 M3\nG1 Z-5 F0.2\nS2000 M13\nG1 Z-10\nM15\nG1 Z-15\nM30", "spindleStopped"), []);
 	assert.deepEqual(warnings("G0 X50 Z2\nS2000 M13\nG1 Z-10 F0.2\nM15\nG1 Z-15\nM30", "spindleStopped").map(warning => warning.message),
 		["Cutting move with the live tool stopped."]);
+});
+
+test("rigid tapping under M29 needs no spindle start, until G80 or a motion code", () => {
+	use({ warnMillSpindleStopped: true });
+	const start = "G0 X0. Y0. Z5.\nM5\n";
+	for (const block of ["M29 S500\nG84 X10. Z-10. R2. F750.\nX20.\nG80", "M29 S500\nG74 X10. Z-10. R2. F750.\nG80", "G84 X10. Z-10. R2. F750. M29 S500\nG80"]) {
+		assert.deepEqual(lines(`${start}${block}\nM30`, "spindleStopped"), [], block);
+	}
+	assert.deepEqual(lines(`${start}G84 X10. Z-10. R2. F750.\nG80\nM30`, "spindleStopped"), [2], "tapping without M29 needs M3 on FANUC");
+	assert.deepEqual(lines(`${start}M29 S500\nG81 X10. Z-10. R2. F750.\nG80\nM30`, "spindleStopped"), [3], "only tapping drives the spindle");
+	for (const end of ["G80", "G0 X0."]) {
+		assert.deepEqual(lines(`${start}M29 S500\nG84 X10. Z-10. R2. F750.\n${end}\nG84 X10. Z-10. R2. F750.\nG80\nM30`, "spindleStopped"), [5], end);
+	}
+	assert.deepEqual(lines(`${start}M29 S500\nG84 X10. Z-10. R2. F750.\nG80\nG1 Z-1. F100.\nM30`, "spindleStopped"), [5]);
 });
 
 test("Safety Alerts pauses and restores the configured warnings together", async () => {

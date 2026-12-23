@@ -3,6 +3,7 @@
 // kaijuSense/macro.js.
 const { makeWebviewNonce, escapeScriptJson } = require("../MetaWebviewSecurity");
 const vscode = require("vscode");
+const { getSemicolonMode } = require("../MetaMachineMode");
 const { inspectOrphanMacros } = require("../MetaMacroInspection");
 const { getOrphanKillerOptions } = require("./options");
 
@@ -55,7 +56,8 @@ async function runOrphanKiller() {
 	orphanState.sourceColumn = editor.viewColumn;
 	updateOrphanHighlights();
 
-	if (!orphanPanel) {
+	const isNewPanel = !orphanPanel;
+	if (isNewPanel) {
 		orphanPanel = vscode.window.createWebviewPanel(
 			"kaijuOrphanKiller",
 			"KAIJU Orphan Killer",
@@ -93,6 +95,8 @@ async function runOrphanKiller() {
 	}
 
 	await renderOrphanPanel(editor.document);
+	// Only on opening: after that the width is the user's.
+	if (isNewPanel) await compactOrphanPanelEditorGroup(getOrphanKillerOptions(editor.document));
 }
 
 async function refreshOrphanPanel() {
@@ -140,7 +144,7 @@ async function setOrphanLive(document, live) {
 
 async function renderOrphanPanel(document) {
 	const options = getOrphanKillerOptions(document);
-	const result = inspectOrphanMacros(document, options);
+	const result = inspectOrphanMacros(document, { ...options, semicolonComments: getSemicolonMode(document) === "comment" });
 	const previous = orphanState.occurrences[orphanState.activeIndex];
 	orphanState.occurrences = [...result.undefinedUses, ...result.unusedDefinitions]
 		.flatMap(item => item.occurrences.map(occurrence => ({ ...occurrence, macro: item.macro })))
@@ -158,7 +162,6 @@ async function renderOrphanPanel(document) {
 	orphanPanel.title = "KAIJU Orphan Killer";
 	orphanPanel.webview.html = renderOrphanHtml(document, result, orphanState.live, orphanState);
 	updateOrphanHighlights();
-	await compactOrphanPanelEditorGroup(document, options);
 }
 
 function getActiveOrphanRange() {
@@ -221,7 +224,7 @@ async function navigateOrphan(message) {
 	postOrphanNavigation();
 }
 
-async function compactOrphanPanelEditorGroup(document, options) {
+async function compactOrphanPanelEditorGroup(options) {
 	const compactPanelWidth = options.compactPanelWidth;
 
 	try {

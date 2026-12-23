@@ -20,6 +20,7 @@ test("the page lists every KAIJU setting exactly once, each explained and groupe
 		assert.ok(setting.title && setting.summary, `${setting.key} has a title and an explanation`);
 	}
 	for (const key of Object.keys(GUIDE)) assert.ok(allKeys.includes(key), `guide entry ${key} matches a real setting`);
+	for (const feature of ["sense", "vision", "chronoblade"]) assert.match(settings.find(setting => setting.key === `kaijuNC.${feature}.xAxisMode`).summary, /^Legacy/, "the machine's type decides how X is read");
 	assert.ok(settings.filter(setting => setting.core).length >= 12, "core settings are marked");
 	assert.deepEqual(GROUPS.map(group => group.id).filter(id => !settings.some(setting => setting.group === id)), [], "no empty groups");
 });
@@ -120,6 +121,54 @@ test("the page renders groups, explanations, pictures and live examples, and sen
 	page.search.listeners.input({ target: { value: "" } });
 	page.windowDouble.listeners.message({ data: { type: "error", key: "kaijuNC.alerts.rapidFeed.enabled", message: "Choose on or off." } });
 	assert.match(page.main.innerHTML, /<span class="error" role="alert">Choose on or off\.<\/span>/);
+	page.documentDouble.listeners.click({ target: { closest: () => ({ getAttribute: name => name === "data-reset" ? "kaijuNC.alerts.rapidFeed.enabled" : null }) } });
+	page.search.listeners.input({ target: { value: "" } });
+	assert.doesNotMatch(page.main.innerHTML, /class="error"/, "resetting a setting clears its error");
+});
+
+// Just enough of a DOM tree to redraw one.
+class TreeNode {
+	constructor(tagName, properties = {}, ...children) {
+		Object.assign(this, { tagName, id: "", className: "", childNodes: [], removed: false }, properties);
+		for (const child of children) this.insert(child, this.childNodes.length);
+	}
+	get children() { return this.childNodes; }
+	insert(child, at) { if (child.parent) child.remove(); child.removed = false; child.parent = this; this.childNodes.splice(at, 0, child); }
+	remove() { this.parent.childNodes.splice(this.parent.childNodes.indexOf(this), 1); this.parent = undefined; this.removed = true; }
+	contains(node) { return node === this || Boolean(node.parent) && this.contains(node.parent); }
+	before(...nodes) { for (const node of nodes) this.parent.insert(node, this.parent.childNodes.indexOf(this)); }
+	after(...nodes) { for (const node of nodes.reverse()) this.parent.insert(node, this.parent.childNodes.indexOf(this) + 1); }
+	closest() { return this.className.startsWith("setting") ? this : this.parent && this.parent.closest(); }
+}
+
+test("a redraw leaves the field being edited in place and refreshes everything around it", () => {
+	const tree = (arrowSize, lineThickness, changed) => {
+		const card = (id, value, className) => new TreeNode("ARTICLE", { id, className }, new TreeNode("DIV"),
+			new TreeNode("DIV", { className: "control" }, new TreeNode("INPUT", { id: `control-${id}`, type: "number", value, defaultValue: value })), new TreeNode("DIV", { className: "meta", text: className }));
+		return new TreeNode("MAIN", {}, new TreeNode("SECTION", { id: "group-machine" }), new TreeNode("SECTION", { id: "group-vision" }, card("line", lineThickness, changed), card("arrow", arrowSize, "setting")));
+	};
+	const page = runPage();
+	const shown = tree("2.5", "1", "setting"), next = [tree("2.5", "2", "setting changed"), tree("4", "2", "setting changed"), tree("5", "2", "setting changed")];
+	page.main.childNodes = page.main.children = shown.childNodes;
+	page.main.contains = node => shown.contains(node);
+	page.documentDouble.createElement = () => next.shift();
+	const [line, arrow] = shown.childNodes[1].childNodes;
+	const field = arrow.childNodes[1].childNodes[0];
+	page.documentDouble.activeElement = field;
+	const saved = () => page.windowDouble.listeners.message({ data: { type: "data", data: getPageData() } });
+	// Line thickness was saved while Arrow size holds a number that isn't finished.
+	field.value = "3";
+	saved();
+	assert.deepEqual([field.removed, shown.contains(field), field.value], [false, true, "3"]);
+	assert.equal(line.removed, true);
+	assert.deepEqual(shown.childNodes[1].childNodes.map(card => [card.className, card.childNodes[1].childNodes[0].value]), [["setting changed", "2"], ["setting", "3"]]);
+	// Saved as something else, then changed elsewhere with nothing typed: the field follows.
+	field.defaultValue = "3";
+	saved();
+	assert.deepEqual([field.value, field.defaultValue], ["4", "4"]);
+	saved();
+	assert.equal(field.value, "5");
+	assert.deepEqual(page.messages, [], "a redraw saves nothing");
 });
 
 test("the current machine and Generic Machine's bindings are chosen by name from what exists", () => {
@@ -139,6 +188,16 @@ test("the current machine and Generic Machine's bindings are chosen by name from
 	assert.match(page.main.innerHTML, /<select id="control-kaijuNC-machineProfiles-defaultProfile"[^>]*><option value="generic" selected>Generic Machine<\/option>/);
 	assert.match(page.main.innerHTML, /<details class="details"><summary>VS Code description<\/summary><p>/, "the formal description is folded away");
 	assert.match(page.main.innerHTML, /<h3>Your machines<span class="key">machineProfiles\.customProfiles<\/span><\/h3>/);
+});
+
+test("a machine that can't be read is left out of the choices, and the page still works", () => {
+	configurationValues.clear();
+	const { GENERIC_MACHINE_PROFILE } = require("../src/MetaMachineMode");
+	configurationValues.set("kaijuNC.machineProfiles.customProfiles", [{ ...GENERIC_MACHINE_PROFILE, id: "newer", label: "Newer", emptyMacros: "ask" }, { ...GENERIC_MACHINE_PROFILE, id: "good", label: "Good" }]);
+	const { choices } = getPageData().settings.find(setting => setting.key === "kaijuNC.machineProfiles.defaultProfile");
+	assert.deepEqual(choices.map(choice => choice.value), ["generic", "genericMill", "genericLathe", "good"]);
+	assert.equal(validateUpdate("kaijuNC.vision.plane", "auto"), "auto");
+	configurationValues.clear();
 });
 
 test("code reads setting defaults from package.json instead of repeating them", () => {

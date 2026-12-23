@@ -31,6 +31,7 @@ function getVisionOptions(document, rawOptions = {}) {
 			? rawOptions.plane
 			: normalizeVisionPlane(getConfiguredValue(config, "plane", AUTO_VISION_PLANE), defaultPlane),
 		useToolColors: rawOptions.useToolColors === true,
+		useDepthColors: rawOptions.useDepthColors === true && rawOptions.useToolColors !== true,
 		referenceFrame: normalizeVisionReferenceFrame(rawOptions.referenceFrame),
 		initialPosition: normalizeVisionInitialPosition(rawOptions.initialPosition),
 		machineMode: profile.id,
@@ -42,7 +43,7 @@ function getVisionOptions(document, rawOptions = {}) {
 		xzOrientation: config.get("xzOrientation", getSettingDefault("kaijuNC.vision.xzOrientation")),
 		xyOrientation: config.get("xyOrientation", getSettingDefault("kaijuNC.vision.xyOrientation")),
 		zyOrientation: config.get("zyOrientation", getSettingDefault("kaijuNC.vision.zyOrientation")),
-		cssSurfaceSpeedUnit: config.get("cssSurfaceSpeedUnit", chronobladeConfig.get("cssSurfaceSpeedUnit", getSettingDefault("kaijuNC.chronoblade.cssSurfaceSpeedUnit"))),
+		cssSurfaceSpeedUnit: getConfiguredValue(config, "cssSurfaceSpeedUnit", chronobladeConfig.get("cssSurfaceSpeedUnit", getSettingDefault("kaijuNC.chronoblade.cssSurfaceSpeedUnit"))),
 		samples: clampNumber(config.get("samples", chronobladeConfig.get("samples", getSettingDefault("kaijuNC.chronoblade.samples"))), 12, 500),
 		compactPanelWidth: clampNumber(config.get("compactPanelWidth", getSettingDefault("kaijuNC.vision.compactPanelWidth")), 0.25, 0.8),
 		zoomStep: clampNumber(config.get("zoomStep", getSettingDefault("kaijuNC.vision.zoomStep")), 1.01, 5),
@@ -66,6 +67,15 @@ function getVisionOptions(document, rawOptions = {}) {
 		compassOffsetX: clampNumber(config.get("compassOffsetX", getSettingDefault("kaijuNC.vision.compassOffsetX")), 0, 240),
 		compassOffsetY: clampNumber(config.get("compassOffsetY", getSettingDefault("kaijuNC.vision.compassOffsetY")), 0, 240),
 		humanFormat: getHumanFormatOptions(document)
+	};
+}
+
+// Chronoblade's own settings for its times. A machine's CSS unit comes first.
+function getChronobladeTimingOptions(document) {
+	const config = vscode.workspace.getConfiguration("kaijuNC.chronoblade", document.uri);
+	return {
+		samples: clampNumber(config.get("samples", getSettingDefault("kaijuNC.chronoblade.samples")), 12, 500),
+		...(getMachineModeForDocument(document).machineSettings ? {} : { cssSurfaceSpeedUnit: config.get("cssSurfaceSpeedUnit", getSettingDefault("kaijuNC.chronoblade.cssSurfaceSpeedUnit")) })
 	};
 }
 
@@ -142,6 +152,7 @@ function clampNumber(value, min, max) {
 
 module.exports = {
 	getVisionOptions,
+	getChronobladeTimingOptions,
 	normalizeVisionWorkOffsets,
 	normalizeVisionReferenceFrame,
 	normalizeVisionInitialPosition,

@@ -30,6 +30,23 @@ test("G73 breaks the chip with a small retract between pecks", () => {
 	assert.deepEqual(zPath(cycleRows("G99 G73 X10 Y0 Z-10 R2 Q4 F100", { chipBreakRetract: 1 })), [10, 2, -2, -1, -6, -5, -10, 2]);
 });
 
+test("pecks that divide the depth exactly leave no sliver from adding Q up", () => {
+	for (const [r, z, q, count] of [["1.", "-10.", "1.1", 10], ["1.", "-5.", ".3", 20], ["2.", "-5.", "0.1", 70], ["1.", "-2.", "[1/3]", 9], ["2.", "-10.", "5.", 3], ["1.", "-1.", "1.999", 2]]) {
+		for (const code of ["G83", "G73"]) {
+			const feeds = cycleRows(`G99 ${code} X10 Y0 Z${z} R${r} Q${q} F100`).filter(row => row.motionCode === 1);
+			assert.equal(feeds.length, count, `${code} R${r} Z${z} Q${q}`);
+			assert.equal(feeds.at(-1).end.z, Number(z), "the last peck ends at Z");
+		}
+	}
+});
+
+test("a dwell P with a decimal point is in seconds, as on Haas", () => {
+	const dwells = block => report(block).rows.filter(row => row.type === "dwell").map(row => row.timeSeconds);
+	assert.deepEqual(dwells("G4 P2.\nG4 P2\nG4 P.5\nG04 P2000\n#1=2.5\nG4 P#1\nG4 X1.5"), [2, 0.002, 0.5, 2, 0.0025, 1.5]);
+	assert.deepEqual(dwells("G99 G82 X10 Y0 Z-10 R2 P1.5 F100\nX20\nX30 P500\nG80"), [1.5, 1.5, 0.5]);
+	assert.deepEqual(dwells("G99 G89 X10 Y0 Z-10 R2 P0.3 F100\nG80"), [0.3]);
+});
+
 test("G82 and G89 dwell at the bottom; dwell time is counted, not drawn", () => {
 	const spot = report("G99 G82 X10 Y0 Z-10 R2 P500 F100").summary;
 	close(spot.dwellTimeSeconds, 0.5, "G82 P500");
@@ -57,6 +74,46 @@ test("modal holes repeat the cycle at each new position", () => {
 	assert.equal(rows.at(-1).end.z, 10, "the last hole returns to the initial plane (G98)");
 });
 
+test("G83 with a peck no deeper than the clearance has no rapid from R to R", () => {
+	assert.deepEqual(zPath(cycleRows("G99 G83 X10 Y0 Z0 R2 Q1 F100")), [10, 2, 1, 2, 0, 2]);
+	assert.equal(report("G99 G83 X10 Y0 Z0 R2 Q1 F100").summary.unknownTimeRows, 0);
+});
+
+test("a dwell between holes is a dwell, not a hole or the cycle's own P", () => {
+	const { rows, summary } = report("G99 G82 X10 Y0 Z-10 R2 P500 F100\nG4 X1.\nX20\nG4 P5000\nX30\nG80");
+	assert.deepEqual(rows.filter(row => row.type === "dwell").map(row => [row.lineNumber, row.timeSeconds]), [[3, 0.5], [4, 1], [5, 0.5], [6, 5], [7, 0.5]]);
+	assert.equal(rows.some(row => row.type === "motion" && (row.lineNumber === 4 || row.lineNumber === 6)), false);
+	close(summary.cuttingTimeSeconds, 3 * 12 / 100 * 60, "three holes");
+	// As written, a call's P isn't the cycle's either, and the hole beside it is drilled.
+	const written = report("G99 G82 X10 Y0 Z-10 R2 P500 F100\nX20 M98 P8001\nM98 P8002\nX30\nG80");
+	assert.deepEqual(written.rows.filter(row => row.type === "dwell").map(row => row.timeSeconds), [0.5, 0.5, 0.5]);
+});
+
+test("frame shifts and transforms between holes don't drill or change the cycle", () => {
+	const program = block => `G99 G81 X10 Y0 Z-10 R2 F100\n${block}\nX20\nG80`;
+	for (const block of ["G52 X50. Y0", "G92 X0 Y0", "G68 X0 Y0 R45.", "G51.1 X0"]) {
+		const rows = cycleRows(program(block));
+		assert.equal(rows.some(row => row.lineNumber === 4), false, block);
+		assert.deepEqual(zPath(rows.filter(row => row.lineNumber === 5)), [2, -10, 2], block);
+	}
+	assert.deepEqual(zPath(cycleRows(program("G98")).filter(row => row.lineNumber === 5)), [2, -10, 10], "G98 on its own still counts");
+});
+
+test("a G91 cycle leaves the tool at its own R, after all its repeats", () => {
+	const rows = block => motion.analyzeVisionRange(makeDocument(start + block), undefined, options).rows;
+	const once = rows("G91 G99 G81 X10. Z-7. R-3. F100\nG90 X30.\nG80\nG0 X50.");
+	assert.deepEqual([once.find(row => row.type === "cycle")].map(row => [row.start.z, row.end.z]), [[7, 0]], "R from the initial plane, Z from R");
+	assert.deepEqual(zPath(once.filter(row => row.lineNumber === 4)), [7, 0, 7], "the same hole in G90");
+	assert.equal(once.at(-1).start.z, 7);
+	const repeated = rows("G91 G98 G81 X10. Z-7. R-3. F100 K5\nG80\nG0 X10.").at(-1);
+	assert.deepEqual([repeated.start.x, repeated.start.z, repeated.end.x], [50, 10, 60]);
+	// Given in G90 and stepped in G91, R and Z stay as they were.
+	const stepped = rows("G99 G81 X10. Z-7. R2. F100\nG91 X10. L3\nG80\nG0 X5.");
+	assert.deepEqual([stepped.find(row => row.type === "cycle").end.z, stepped.at(-1).start.x, stepped.at(-1).start.z], [-7, 40, 2]);
+	assert.match(rows("G91 G99 G81 X10. Z-7. R-3. F100 K0\nG80\nG0 X5.").at(-1).warnings[0], /X isn't known since G81 K0/);
+	assert.match(rows("G99 G81 X10. Z-7. R#500 F100\nG80\nG0 X5.").at(-1).warnings[0], /Z isn't known since G81/);
+});
+
 test("a peck cycle without a usable Q is reported, not guessed", () => {
 	for (const block of ["G99 G83 X10 Y0 Z-10 R2 F100", "G99 G83 X10 Y0 Z-10 R2 Q0 F100", "G99 G83 X10 Y0 Z-1000 R2 Q0.5 F100"]) {
 		const result = report(block);
@@ -66,8 +123,69 @@ test("a peck cycle without a usable Q is reported, not guessed", () => {
 });
 
 test("G87 and G88 stay depth markers; every other mill cycle is simulated", () => {
-	for (const entry of cycles.getCannedCycles("mill")) {
+	// Entries only a preset binds have no behaviour yet.
+	for (const entry of cycles.getCannedCycles("mill").filter(({ shared }) => shared !== false)) {
 		const expected = ["cycle.mill.fanuc.backBoring", "cycle.mill.fanuc.manualBoring"].includes(entry.id) ? "Depth marker only" : "Simulated (G17, G90)";
 		assert.equal(entry.support, expected, entry.id);
 	}
+});
+
+test("K0 or L0 stores the cycle: no hole, no time, and the tool stays", () => {
+	const options = { machineMode: "mill", gCodeDialectId: "fanucIso", samples: 24, defaultFeedMode: "perMinute", rapidRate: 6000 };
+	for (const [start, repeat] of [["G99 G81 Z-10. R2. F100.", "K0"], ["G98 G83 Z-10. R2. Q3. F100.", "L0"], ["G98 G87 Z-10. R2. Q1. F100.", "K0"]]) {
+		const source = `G21 G17 G90 G94 G54\nG0 X0 Y0 Z50.\n${start} ${repeat}\nX10. Y10.\nG80\nM30`;
+		const rows = motion.analyzeVisionRange(makeDocument(source), undefined, options).rows;
+		assert.deepEqual(rows.filter(row => row.lineNumber === 3), [], start);
+		assert.ok(rows.some(row => row.lineNumber === 4 && (row.type === "motion" || row.type === "cycle")));
+		const timed = motion.analyzeChronobladeRange(makeDocument(source), undefined, options);
+		assert.deepEqual(timed.rows.filter(row => row.lineNumber === 3), []);
+		if (!start.includes("G87")) {
+			assert.equal(timed.summary.unknownTimeRows, 0);
+			assert.deepEqual(rows.find(row => row.lineNumber === 4).start, { x: 0, y: 0, z: 50 }, "the way to the first hole starts where the tool was");
+		}
+	}
+	const [row, ...others] = motion.analyzeVisionRange(makeDocument("G21 G17 G90 G94 G54\nG0 X0 Y0 Z50.\nG99 G81 X5. Y5. Z-10. R2. F100. K0\nM30"), undefined, options).rows.filter(({ lineNumber }) => lineNumber === 3);
+	assert.deepEqual([others.length, row.start.z, row.end.z], [0, 50, 50], "with a position too, nothing is drilled");
+	assert.match(row.warnings.join(" "), /K0 drills no hole\. KAIJU can't tell whether the tool goes to this position\./);
+});
+
+// ---- Rotary axes on a mill ---------------------------------------------------
+const rotaryOptions = { machineMode: "mill", gCodeDialectId: "fanucIso", samples: 24, defaultFeedMode: "perMinute", rapidRate: 6000 };
+const rotaryReport = (source, options = rotaryOptions) => motion.analyzeChronobladeRange(makeDocument(`G21 G17 G90 G94 G54\n${source}`), undefined, options);
+const rotaryRows = (source, options) => rotaryReport(source, options).rows.filter(row => /rotary move$/.test(row.instruction));
+const listRotary = (source, options) => rotaryRows(source, options).map(row => `${row.lineNumber} ${row.instruction} ${Number.isNaN(row.timeSeconds) ? "?" : row.timeSeconds}`);
+
+test("indexing a rotary axis under a cycle drills a hole each time", () => {
+	for (const axis of ["A", "B", "C"]) {
+		const source = `G0 X5. Y0 Z50.\nG98 G81 X10. Y0 Z-5. R2. F100\n${axis}90.\n${axis}180.\nG80\n${axis}0.`;
+		const holes = motion.analyzeVisionRange(makeDocument(`G90\n${source}`), undefined, rotaryOptions).rows.filter(row => row.cycleId && row.motionCode === 1);
+		assert.deepEqual(holes.map(row => [row.lineNumber, row.end.x, row.end.z]), [[3, 10, -5], [4, 10, -5], [5, 10, -5]], axis);
+		assert.deepEqual(listRotary(source), [`4 ${axis}90. rotary move ?`, `5 ${axis}180. rotary move ?`, `7 ${axis}0. rotary move ?`], axis);
+	}
+});
+
+test("a rotary move on a mill is a row with unknown time, not left out", () => {
+	const report = rotaryReport("G0 X0. Y0. A0.\nZ5.\nG1 Z-1. F200.\nA360. F500.\nG1 X50. A3600. F500.\nG0 Z50.\nG0 A0.");
+	assert.deepEqual(report.rows.filter(row => /rotary/.test(row.instruction)).map(row => row.lineNumber), [5, 6, 8]);
+	assert.equal(report.summary.unknownTimeRows, 3);
+	assert.equal(report.rows.filter(row => row.type === "motion" && row.lineNumber === 6)[0].timeSeconds, 6, "X's own time stays");
+});
+
+test("an A repeated without a change adds nothing", () => {
+	assert.deepEqual(listRotary("G0 X0. Y0. A0.\nZ5. A0.\nG1 Z-1. F200. A0.\nX10. A0.\nG0 Z5.\nX20. A45.\nZ2. A45."), ["7 A45. rotary move ?"]);
+	assert.deepEqual(listRotary("G0 X0. Y0. A0.\nG91 A0.\nX5. A0.\nA10.\nG90 A10."), ["5 A10. rotary move ?"], "steps");
+});
+
+test("inverse time gives a rotary block its time", () => {
+	assert.deepEqual(listRotary("G0 X0. Y0. A0.\nG93 G1 X10. A90. F2.\nA360. F.5\nA0.\nG94 G0 A20."), ["4 A360. rotary move 120", "5 A0. rotary move ?", "6 A20. rotary move ?"]);
+	assert.equal(rotaryReport("G0 X0. Y0. A0.\nG93 G1 X10. A90. F2.\nA360. F.5").summary.totalTimeSeconds, 150);
+	assert.match(rotaryRows("G0 X0. Y0. A0.\nG93 G1 A90.")[0].warnings[0], /G93 needs an F in each block/);
+});
+
+test("only a block that moves turns a rotary axis", () => {
+	assert.deepEqual(listRotary("G0 X0. Y0. A0.\nG65 P9000 A90. B2. C3.\nG10 L2 P1 A90.\nG52 A10.\nG92 A0.\nM98 P1000 A5.\nG4 P100"), []);
+	assert.deepEqual(listRotary("G0 X0. Y0. Z0. A0.\nG91 G28 Z0. A0.\nG90 G0 A0.\nX5. A0."), ["3 A0. rotary move ?", "4 A0. rotary move ?"], "home isn't known in the work frame");
+	assert.deepEqual(listRotary("G0 X0. Y0. A0.\n#1=30\nA[#1*3]\nA#2"), ["4 A90 rotary move ?", "5 A#2 rotary move ?"]);
+	const lathe = { ...rotaryOptions, machineMode: "latheDiameter", xAxisMode: "diameter", defaultFeedMode: "perRev" };
+	assert.deepEqual(listRotary("G0 X50. Z5.\nC90.\nG1 X40. A30. F0.2", lathe), [], "a lathe's C is drawn and timed");
 });

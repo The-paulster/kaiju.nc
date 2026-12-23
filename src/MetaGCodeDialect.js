@@ -70,6 +70,7 @@ const G_CODE_OPERATIONS = Object.freeze({
 	POSITION_SET: "coordinate.positionSet",
 	ROTATION_ON: "transform.rotationOn",
 	ROTATION_OFF: "transform.rotationOff",
+	TILTED_PLANE_ON: "transform.tiltedPlaneOn",
 	SCALING_ON: "transform.scalingOn",
 	SCALING_OFF: "transform.scalingOff",
 	MIRROR_ON: "transform.mirrorOn",
@@ -120,7 +121,8 @@ const G_CODE_OPERATION_DEFINITIONS = Object.freeze({
 	[G_CODE_OPERATIONS.CYCLE_CANCEL]: operationDefinition({ statusGroup: "cycle", statusOff: true, label: "Canned cycle cancel", shortLabel: "Cycle cancel", codexTopic: "cannedCycles" }),
 	[G_CODE_OPERATIONS.SPINDLE_CSS]: operationDefinition({ statusGroup: "spindleSpeedMode", label: "Constant surface speed", shortLabel: "CSS" }),
 	[G_CODE_OPERATIONS.SPINDLE_FIXED_RPM]: operationDefinition({ statusGroup: "spindleSpeedMode", label: "Fixed spindle speed (CSS cancel)", shortLabel: "Fixed RPM" }),
-	[G_CODE_OPERATIONS.SPINDLE_RPM_LIMIT]: operationDefinition({ statusGroup: "speedLimit", label: "Maximum spindle speed clamp", shortLabel: "Max RPM", sharesCodeWith: G_CODE_OPERATIONS.POSITION_SET }),
+	// The clamp is its S value, so a code entered without the S reads it too.
+	[G_CODE_OPERATIONS.SPINDLE_RPM_LIMIT]: operationDefinition({ argumentWord: "S", statusGroup: "speedLimit", label: "Maximum spindle speed clamp", shortLabel: "Max RPM", sharesCodeWith: G_CODE_OPERATIONS.POSITION_SET }),
 	[G_CODE_OPERATIONS.POLAR_INTERPOLATION_ENABLE]: operationDefinition({ statusGroup: "polarInterpolation", label: "Polar coordinate interpolation on", shortLabel: "Polar interp. on" }),
 	[G_CODE_OPERATIONS.POLAR_INTERPOLATION_DISABLE]: operationDefinition({ statusGroup: "polarInterpolation", statusOff: true, label: "Polar coordinate interpolation off", shortLabel: "Polar interp. off" }),
 	// C is the cylinder's radius, and C0 turns it off.
@@ -172,6 +174,8 @@ const G_CODE_OPERATION_DEFINITIONS = Object.freeze({
 	[G_CODE_OPERATIONS.POSITION_SET]: operationDefinition({ label: "Coordinate system setting (current position)", nonMotion: true, needsAxisWord: "XYZABCUVWH", sharesCodeWith: G_CODE_OPERATIONS.SPINDLE_RPM_LIMIT, codexTopic: "machineMode" }),
 	[G_CODE_OPERATIONS.ROTATION_ON]: operationDefinition({ statusGroup: "rotation", label: "Coordinate system rotation on", shortLabel: "Rotation on", nonMotion: true, transform: "rotation", transformOn: true, support: "Recognised" }),
 	[G_CODE_OPERATIONS.ROTATION_OFF]: operationDefinition({ statusGroup: "rotation", statusOff: true, label: "Coordinate system rotation off", shortLabel: "Rotation off", nonMotion: true, transform: "rotation", transformOn: false, support: "Recognised" }),
+	// Turned off by the code that turns rotation off.
+	[G_CODE_OPERATIONS.TILTED_PLANE_ON]: operationDefinition({ statusGroup: "rotation", label: "Tilted working plane on", shortLabel: "Tilted plane", nonMotion: true, transform: "tiltedPlane", transformOn: true, support: "Recognised" }),
 	[G_CODE_OPERATIONS.SCALING_ON]: operationDefinition({ statusGroup: "scaling", label: "Scaling on", nonMotion: true, transform: "scaling", transformOn: true, support: "Recognised" }),
 	[G_CODE_OPERATIONS.SCALING_OFF]: operationDefinition({ statusGroup: "scaling", statusOff: true, label: "Scaling off", nonMotion: true, transform: "scaling", transformOn: false, support: "Recognised" }),
 	[G_CODE_OPERATIONS.MIRROR_ON]: operationDefinition({ statusGroup: "mirror", label: "Programmable mirror image on", shortLabel: "Mirror on", nonMotion: true, transform: "mirror", transformOn: true, support: "Recognised" }),
@@ -275,6 +279,7 @@ const MILL_COMMON_BINDINGS = Object.freeze({
 	[G_CODE_OPERATIONS.POSITION_SET]: binding(92),
 	[G_CODE_OPERATIONS.ROTATION_ON]: binding(68),
 	[G_CODE_OPERATIONS.ROTATION_OFF]: binding(69),
+	[G_CODE_OPERATIONS.TILTED_PLANE_ON]: binding(68.2),
 	[G_CODE_OPERATIONS.SCALING_ON]: binding(51),
 	[G_CODE_OPERATIONS.SCALING_OFF]: binding(50),
 	[G_CODE_OPERATIONS.MIRROR_ON]: binding(51.1),
@@ -552,7 +557,10 @@ function normalizeBindingSource(source) {
 		if (!Object.prototype.hasOwnProperty.call(G_CODE_OPERATION_DEFINITIONS, operation)) {
 			throw new Error(`Unknown canonical G-code operation: ${operation}`);
 		}
-		normalized[operation] = candidate === null ? null : binding(candidate && candidate.code, candidate || {});
+		const { argumentWord } = G_CODE_OPERATION_DEFINITIONS[operation];
+		const options = argumentWord && candidate && !candidate.argumentWord
+			? { ...candidate, argumentWord, requiredWords: [...new Set([].concat(candidate.requiredWords || [], argumentWord))] } : candidate || {};
+		normalized[operation] = candidate === null ? null : binding(options.code, options);
 	}
 	return normalized;
 }
@@ -651,13 +659,23 @@ function resolveGCodeOperations(words, options = {}) {
 		}
 	}
 
-	const resolved = Object.freeze(matches);
+	const resolved = Object.freeze(dropOverriddenCycles(matches));
 	if (words && typeof words === "object") {
 		const byProfile = cached || new Map();
 		byProfile.set(cacheKey, resolved);
 		if (!cached) resolutionCache.set(words, byProfile);
 	}
 	return resolved;
+}
+
+// G90 G0 X40.: the last code of a group counts, and a single turning pass shares
+// the motion codes' group.
+function dropOverriddenCycles(matches) {
+	const isTurning = ({ operation }) => G_CODE_OPERATION_DEFINITIONS[operation].modalCycle === "turning";
+	if (!matches.some(isTurning)) return matches;
+	const isMotion = ({ operation }) => Number.isFinite(G_CODE_OPERATION_DEFINITIONS[operation].motionCode) && !G_CODE_OPERATION_DEFINITIONS[operation].oneBlock;
+	const last = matches.findLast(match => isTurning(match) || isMotion(match));
+	return matches.filter(match => match === last || !(isTurning(match) || isMotion(match)));
 }
 
 // For a copy of a block that differs only in macro-computed values its matches
@@ -691,6 +709,12 @@ function makeBindingKey(letter, code) {
 
 function hasGCodeOperation(words, operation, options) {
 	return resolveGCodeOperations(words, options).some(match => match.operation === operation);
+}
+
+// Whether the machine's tables say what a G code does.
+function isGCodeBound(value, options = {}) {
+	const { bindings } = getGCodeDialectProfile(options.gCodeDialectId);
+	return getBindingIndex(bindings[options.machineMode === "mill" ? "mill" : "lathe"]).has(makeBindingKey("G", value));
 }
 
 function sameCode(expected, actual) {
@@ -778,5 +802,6 @@ module.exports = {
 	formatGCodeBinding,
 	copyResolvedOperations,
 	resolveGCodeOperations,
-	hasGCodeOperation
+	hasGCodeOperation,
+	isGCodeBound
 };

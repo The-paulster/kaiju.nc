@@ -56,6 +56,54 @@ test("G68, G51, G51.1 and G16 are recognised: no phantom move, and moves while o
 	}
 });
 
+test("a tilted plane (G68.2) is no move, and G69 ends it", () => {
+	const rows = vision("G90 G54 G0 X50. Y50. Z100.\nG68.2 X0. Y0. Z40. I0. J45. K0.\nG53.1\nG0 X10. Y10.\nG69\nG0 X20.");
+	assert.deepEqual(rows.filter(row => row.type === "motion").map(row => [row.lineNumber, row.end.x, row.end.y, row.end.z]), [[4, 10, 10, 100], [6, 20, 10, 100]]);
+	const notes = line => rows.filter(row => row.lineNumber === line).flatMap(row => row.warnings).join(" ");
+	assert.match(notes(2), /G68\.2 Tilted working plane on: recognised, but not applied yet/);
+	assert.match(notes(4), /Tilted working plane \(G68\.2\) is on/);
+	assert.doesNotMatch(notes(6), /is on/);
+	const status = line => motion.getModalStateAtLine(makeDocument("G68.2 X0. Y0. Z40.\nG69"), line, mill).modalGroups.find(group => group.key === "rotation")?.shortLabel;
+	assert.deepEqual([status(0), status(1)], ["Tilted plane", undefined]);
+});
+
+test("Haas pocket, engraving and bolt circle codes are no moves, and the tool's place after them is unknown", () => {
+	const options = millPreset("haas-ngc-mill");
+	const head = "G20 G90 G17 G54\nG0 X1. Y1. Z.1 S3000 M3\n";
+	for (const [code, unknown] of [["G150 P1000 G41 J0.35 K0.01 Z-0.5 R0.1 D1 F15.", "xyz"], ["G47 P0 X2. Y2. I0. J.25 R.05 Z-.01 F15.", "xyz"], ["G12 I.5 Z-.2 D1 F15.", "z"], ["G13 I.5 K1. Q.25 Z-.2 D1 F15.", "z"], ["G70 I2. J0. L6", "xy"], ["G71 I2. J0. K30. L3", "xy"], ["G72 X2. I.5 J45. L4", "xy"]]) {
+		const source = `${head}${code}\nG0 X3.\nG0 X4. Y4. Z1.\nG0 X5.`;
+		const rows = vision(source, options);
+		assert.deepEqual(rows.filter(row => row.lineNumber === 3).map(row => [row.type === "motion", row.markerKind, row.position?.x]), [[false, "notSimulated", 1]], code);
+		const after = rows.find(row => row.lineNumber === 4 && row.type === "motion");
+		for (const axis of "xyz") assert.equal(Number.isFinite(after.start[axis]), !unknown.includes(axis), `${code} leaves ${axis}`);
+		const last = rows.find(row => row.lineNumber === 6);
+		assert.deepEqual([last.start.x, last.end.x, last.end.y, last.end.z], [4, 5, 4, 1], "known again once it is given");
+		const report = motion.analyzeChronobladeRange(makeDocument(source), undefined, options);
+		assert.ok(report.rows.some(row => row.lineNumber === 3 && row.notSimulated && Number.isNaN(row.timeSeconds)), `${code} takes time KAIJU can't tell`);
+	}
+	const holes = vision(`${head}G81 G98 Z-.5 R.1 F9. L0\nG70 X1. Y1. I2. J0. L6\nX3. Y3.\nG80`, options);
+	assert.deepEqual([3, 4, 5].map(line => holes.filter(row => row.lineNumber === line && row.type === "motion").length), [0, 0, 3], "a bolt circle isn't one more hole, and the cycle stays on");
+});
+
+test("Hurco's rigid tapping is a cycle that stays on, in place of the one before it", () => {
+	const options = millPreset("hurco-isnc-mill");
+	const source = "G21 G90 G17 G54\nG0 X0. Y0. Z5.\nG98 G81 X5. Z-3. R2. F100.\nG98 G84.2 X10. Y10. Z-12. R5. F800.\nX30.\nG80\nG0 X40.\nG99 G84.3 X50. Z-12. R2. F800.\nG80\nG0 X60.";
+	const rows = vision(source, options);
+	const kinds = line => rows.filter(row => row.lineNumber === line).map(row => row.notSimulated ? "cycle" : row.type);
+	assert.deepEqual([4, 5, 7, 8].map(kinds), [["cycle"], ["cycle"], ["motion"], ["cycle"]]);
+	const at = line => rows.find(row => row.lineNumber === line && row.type === "motion").start;
+	assert.deepEqual([at(7).x, at(7).y, at(7).z], [30, 10, 5]);
+	assert.deepEqual([at(10).x, Number.isFinite(at(10).z)], [50, false], "after G99 it is at R");
+});
+
+test("a code the machine doesn't have is still drawn as the move that is on, and says so", () => {
+	const notes = (block, options = mill) => vision(`G21 G90 G54 G0 X0. Y0. Z5.\n${block}`, options).filter(row => row.lineNumber === 2 && row.type === "motion").map(row => [row.end.x, /doesn't know (.+) on this machine/.exec(row.warnings.join(" "))?.[1]]);
+	assert.deepEqual(notes("G0 G110 X1. Y1."), [[1, "G110"]]);
+	assert.deepEqual(notes("G150 G47 X2."), [[2, "G150 and G47"]]);
+	assert.deepEqual(notes("G1 G41 G61 X3. F100."), [[3, undefined]]);
+	assert.deepEqual(notes("G77 X4.", millPreset("haas-ngc-mill")), [], "a cycle there");
+});
+
 test("G52 shifts every work frame and G52 X0. cancels it", () => {
 	const rows = vision("G90 G54 G0 X0. Y0. Z5.\nG52 X100.\nG0 X0.\nG55 G0 X0.\nG54 G52 X0.\nG0 X0.", { ...mill, workOffsets: { G54: { x: -200 }, G55: { x: -500 } } });
 	assert.match(rows.find(row => row.lineNumber === 2).instruction, /G52 shifts work frames X\+100/);
@@ -122,4 +170,91 @@ test("Alert notes recognised-but-not-simulated blocks as a hint (no squiggle), a
 	} finally {
 		configurationValues.delete("kaijuNC.alerts.notSimulated.enabled");
 	}
+});
+
+// ---- Lathe cycles that stay on -----------------------------------------------
+const { getMachinePresets } = require("../src/MetaMachinePresets");
+const presetOptions = id => {
+	const { machine: preset } = getMachinePresets().find(item => item.preset.id === id);
+	return { ...lathe, workOffsets: {}, referenceFrame: undefined, gCodeDialectId: dialect.compileMachineCodes(preset.gCodeDialectId, preset.bindings, preset.label).profile.id };
+};
+const millPreset = id => ({ ...presetOptions(id), machineMode: "mill", xAxisMode: undefined });
+const LATHE_PRESETS = ["fanuc-lathe-a", "haas-ngc-lathe", "dn-lynx-lathe"];
+const HEAD = "G18 G21 G99\nT0101\nG97 S1200 M3\n";
+
+// Each block's outcome after the header: "cycle", the move's end, or nothing.
+function outcomes(source, options) {
+	const rows = vision(HEAD + source, options);
+	return source.split("\n").map((text, index) => {
+		const own = rows.filter(row => row.lineNumber === index + 4 && (row.type === "motion" || row.notSimulated));
+		assert.ok(own.length <= 1, text);
+		if (!own.length) return "";
+		return own[0].notSimulated ? "cycle" : `${own[0].instruction} ${["x", "z", "c"].filter(axis => own[0].end[axis] !== undefined).map(axis => `${axis.toUpperCase()}${own[0].end[axis]}`).join(" ")}`;
+	});
+}
+
+test("lathe drilling cycles aren't drawn as rapids through the part, and leave the tool over the hole", () => {
+	for (const options of [lathe, { ...lathe, gCodeDialectId: "dmgMori" }, ...LATHE_PRESETS.map(presetOptions)]) {
+		assert.deepEqual(outcomes("G0 X40. Z5.\nG83 X0. Z-45. R0. Q8000 F0.2\nX10.\nG80\nG0 Z100.", { ...options, workOffsets: {} }), ["", "cycle", "cycle", "", "G0 X10 Z100"]);
+	}
+	const source = "G0 X55. Z5.\nG83 X0. Z-45. R0. Q8000 F0.2\nG0 Z100.";
+	const report = motion.analyzeChronobladeRange(makeDocument(HEAD + source), undefined, lathe);
+	assert.equal(report.summary.unknownTimeRows, 1);
+	assert.equal(report.rows.find(row => row.lineNumber === 5).timeSeconds, NaN);
+	assert.deepEqual(report.rows.filter(row => row.type === "motion").map(row => row.distance), [Math.hypot(0, 95)]);
+});
+
+test("a side cycle drills along X at each Z and C position", () => {
+	const side = "G0 X55. Z5.\nG87 Z-15. C0. X30. R0. Q3000 F0.1\nC90.\nW-10.\nG0 X80.";
+	assert.deepEqual(outcomes(side, presetOptions("fanuc-lathe-a")), ["", "cycle", "cycle", "cycle", "G0 X80 Z-25 C90"]);
+	assert.deepEqual(outcomes("G0 X55. Z5.\nG87 Z-15. C0. X30. F0.1 \nH30. K3\nG0 X80.", presetOptions("fanuc-lathe-a")).at(-1), "G0 X80 Z-15 C90", "each repeat takes the step again");
+});
+
+test("single turning, threading and facing passes stay on and end where they start", () => {
+	for (const id of LATHE_PRESETS) {
+		const options = presetOptions(id);
+		assert.deepEqual(outcomes("G0 X62. Z2.\nG90 X56. Z-40. F0.25\nX52.\nU-14.\nG0 X100.", options), ["", "cycle", "cycle", "cycle", "G0 X100 Z2"], id);
+		assert.deepEqual(outcomes("G0 X55. Z5.\nG92 X49.4 Z-30. F1.5\nX49.\nG1 Z0. F0.2", options), ["", "cycle", "cycle", "G1 X55 Z0"], id);
+		assert.deepEqual(outcomes("G0 X62. Z2.\nG94 X0. Z-1. F0.2\nZ-2.\nG0 Z50.", options), ["", "cycle", "cycle", "G0 X62 Z50"], id);
+	}
+});
+
+test("only a block that gives a position runs the lathe cycle that is on", () => {
+	const options = presetOptions("fanuc-lathe-a");
+	assert.deepEqual(outcomes("G0 X62. Z2.\nG90 X56. Z-40. F0.25\nG4 X1.\nM8\nF0.3\nG50 S2000\nX52.\nG0 X100.", options), ["", "cycle", "", "", "", "", "cycle", "G0 X100 Z2"]);
+	const rows = vision(`${HEAD}G0 X62. Z2.\nG90 X56. Z-40. F0.25\nG28 U0. W0.\nT0202\nX52.`, options);
+	assert.ok(!rows.some(row => row.notSimulated && row.lineNumber === 6), "a reference return isn't a pass");
+	assert.ok(rows.some(row => row.notSimulated && row.lineNumber === 8), "and doesn't end the cycle");
+	assert.deepEqual(outcomes("G0 X62. Z2.\nG90 X56. Z-40. F0.25\nG80\nX52.", options), ["", "cycle", "", "cycle"], "G80 ends drilling cycles only");
+});
+
+test("in one block, the last of a turning cycle and a motion code counts", () => {
+	const options = presetOptions("fanuc-lathe-a");
+	assert.deepEqual(outcomes("G0 X62. Z2.\nG18 G90 G54 G0 X40. Z3.\nX38.", options), ["", "G0 X40 Z3", "G0 X38 Z3"], "a header written for G-code system B still draws its rapid");
+	assert.deepEqual(outcomes("G0 X62. Z2.\nG0 G90 X56. Z-40. F0.25\nX52.\nG0 X70.", options), ["", "cycle", "cycle", "G0 X70 Z2"]);
+	assert.deepEqual(outcomes("G0 X62. Z2.\nG90 G40\nG0 X50.", options), ["", "", "G0 X50 Z2"], "without a position it only turns the cycle on");
+});
+
+test("the bottom bar shows a lathe cycle while it is on", () => {
+	const options = presetOptions("fanuc-lathe-a");
+	const bar = blocks => {
+		const document = makeDocument(blocks.join("\n"));
+		return motion.getModalStateAtLine(document, blocks.length - 1, options).modalGroups.filter(group => ["motion", "cycle"].includes(group.key)).map(group => `${group.code} ${group.shortLabel}`);
+	};
+	assert.deepEqual(bar(["G0 X62. Z2.", "G90 X56. Z-40. F0.25", "X52."]), ["G90 Turning cycle"]);
+	assert.deepEqual(bar(["G90 X56. Z-40. F0.25", "G0 X70."]), ["G00 Rapid"]);
+	assert.deepEqual(bar(["G0 X0 Z5.", "G83 Z-20. F0.1"]), ["G83 Face drilling - FANUC"], "in place of the motion code, as on a mill");
+	assert.deepEqual(bar(["G0 X0 Z5.", "G83 Z-20. F0.1", "G80"]), ["G00 Rapid"]);
+});
+
+test("the built-in lathe tables keep G90 absolute and leave G92 and G94 alone", () => {
+	const table = dialect.getGCodeDialectProfile("fanucIso").bindings.lathe;
+	assert.equal(table["distance.absolute"].code, 90);
+	for (const id of ["turning", "threading", "facing"]) assert.equal(table[`cycle.lathe.fanuc.${id}`], null, id);
+	assert.equal(table["cycle.lathe.fanuc.faceDrilling"].code, 83);
+	assert.deepEqual(outcomes("G0 X62. Z2.\nG90 X56. Z-40.\nX52.", { ...lathe, workOffsets: {} }), ["", "G0 X56 Z-40", "G0 X52 Z-40"]);
+	const haas = dialect.getGCodeDialectProfile(presetOptions("haas-ngc-lathe").gCodeDialectId).bindings.lathe;
+	assert.equal(haas["cycle.lathe.haas.dwellBoring"].code, 89, "a Haas lathe's G89 bores along Z");
+	assert.equal(haas["cycle.lathe.fanuc.sideBoring"], null);
+	assert.equal(haas["cycle.lathe.fanuc.sideDrilling"], null);
 });

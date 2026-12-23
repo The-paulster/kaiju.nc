@@ -45,7 +45,8 @@ const vscode = {
 		}
 	},
 	window: {
-		showInputBox: async () => undefined
+		showInputBox: async () => undefined,
+		onDidChangeActiveTextEditor: () => ({ dispose() {} })
 	},
 	ThemeColor: class ThemeColor {
 		constructor(id) { this.id = id; }

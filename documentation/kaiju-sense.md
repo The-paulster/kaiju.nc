@@ -30,8 +30,11 @@ Cycle names and authored words come from the selected dialect bindings. Lathe G7
 - Motion hover and cursor modal status consume `MetaMotionEngine`.
 - Macro hover consumes `MetaMacroEngine` and the passive `MetaExecutionTrace`
   history.
-- Call navigation consumes `MetaSubprograms.findCallAt`.
-- Text scans use `MetaTextRanges`.
+- Call navigation consumes `MetaSubprograms.findCallAt`, and N labels
+  `findPrograms` and `createLabelReader`: each program of a file has its own N numbers, as
+  in Trace.
+- Text scans use `MetaTextRanges`, and leave out `;` comments on machines that have
+  them (`getSemicolonMode`).
 - Machine-profile defaults come from `MetaMachineMode`.
 - Modal meanings come from the active program's shared `MetaGCodeDialect`
   profile, keeping cursor status and motion hovers aligned with reports.
@@ -124,7 +127,10 @@ table is not height-capped, so the sidebar continues through its rows rather
 than leaving unused panel space. Its horizontal scrollbar stays immediately
 beneath the toolbar while the macro rows scroll. The occurrence selector also supports mouse-wheel stepping. It builds this richer snapshot only while the
 view is visible, through `MetaExecutionTrace` playback deltas and checkpoints;
-ordinary passive Trace stays compact. Macros sort with the most recently read
+ordinary passive Trace stays compact. The snapshot is kept until an edit, or until
+Trace has run again with a different result (a setting, the machine or a called file
+changed). The pinned line moves with lines added or removed above it. Macros sort
+with the most recently read
 or assigned value at the selected occurrence first. Compared with the preceding
 occurrence, increased values are green and decreased values are red.
 Macro hovers present the first Alias-style source when available, otherwise the
@@ -146,8 +152,11 @@ field, after the dialect's groups. Their name is the machine's, so
 `kaijuNC.sense.modalNames` doesn't replace it. The hover on a listed code shows
 its name (`commandName` from `readCodeWords`), then a `modalNames` name, then
 *Machine command*.
-`nLabels.js` keeps one label/reference index per document version; caret moves
-only refresh highlights.
+`nLabels.js` keeps one label/reference index per document version and semicolon
+mode, divided by program; caret moves only refresh highlights. An edit rebuilds it
+once, 100 ms after the last key. `fork.js` compares the same index before and after
+an edit, 1 s after the last key, so a label being typed isn't taken for another.
+Hover highlights are drawn in every visible editor of the document.
 
 Keep its subfeatures separate: N-label navigation is `nLabels.js`; Ctrl+Click on a
 call is `calls.js`; ambiguous
@@ -169,7 +178,8 @@ Source-order reads use `MetaMotionEngine.getModalStateAtLine` and
 `estimateMotionAtLine`, which keep a walk snapshot every 500 lines per document
 version, so moving the cursor costs only the lines in between. The status bar
 reports each edit's first changed line through `noteDocumentEdit`, which keeps
-the snapshots above it, and waits 120 ms after typing before refreshing.
+the snapshots above it, and waits 120 ms after typing before refreshing. While a
+walk runs, the bar keeps its text, or is hidden when that text is another document's.
 
 Unavailable selected profiles expose a shared profile error. Machine-derived
 analysis is suppressed until repaired; Alert reports the reason, the configuration

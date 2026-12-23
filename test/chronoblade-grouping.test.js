@@ -82,6 +82,35 @@ test("Chronoblade group expansion retains each label occurrence and motion row",
 	assert.equal(context.visibleRows.at(-1).accumulatedTimeSeconds, 10);
 });
 
+test("Chronoblade label totals include the time before the first label, and keep their names when labels are added", () => {
+	const label = (line, instruction, labelTotalTimeSeconds) => ({ type: "label", sourceLineNumber: line, instruction, labelTotalTimeSeconds });
+	const rebuild = rows => {
+		context.chronobladeData = { rows };
+		context.rebuildVisibleRows();
+		return [...context.visibleRows].filter(row => row.kind === "label").map(row => [row.sectionId, row.accumulatedLabelTimeSeconds]);
+	};
+	context.groupLabelsInput = { checked: false };
+	const program = [{ type: "motion", timeSeconds: 7 }, { type: "motion", timeSeconds: null }, label(3, "N10", 60), { type: "motion", timeSeconds: 60 }, label(5, "N20", 1), label(3, "N10", 2)];
+	const before = rebuild(program);
+	assert.deepEqual(before.map(([, total]) => total), [67, 68, 70]);
+	const after = rebuild([program[0], label(2, "N5", 1), ...program.slice(2)]);
+	assert.deepEqual(after.slice(1).map(([id]) => id), before.map(([id]) => id));
+	assert.equal(new Set(after.map(([id]) => id)).size, 4);
+});
+
+test("Chronoblade never shows 60 seconds", () => {
+	const page = vm.createContext({});
+	for (const [name, indent] of [["formatVirtualTime", "\t\t"], ["formatChronobladeMetricTime", ""]]) {
+		const start = source.indexOf(`\n${indent}function ${name}(`);
+		vm.runInContext(source.slice(start, source.indexOf(`\n${indent}}`, start) + indent.length + 2), page);
+	}
+	const cases = [[0, "0.00 s"], [59.994, "59.99 s"], [59.998, "1 min 0.0 s"], [60, "1 min 0.0 s"], [119.94, "1 min 59.9 s"], [119.97, "2 min 0.0 s"], [125.4, "2 min 5.4 s"], [3599.99, "60 min 0.0 s"]];
+	for (const [seconds, text] of cases) {
+		assert.equal(page.formatVirtualTime(seconds), text);
+		assert.equal(page.formatChronobladeMetricTime(seconds), text.replace("min", "m"));
+	}
+});
+
 test("Chronoblade group row shows label names while keeping the count separate", () => {
 	loadHelper("renderVirtualGroupRow");
 	loadHelper("renderVirtualSectionTime");

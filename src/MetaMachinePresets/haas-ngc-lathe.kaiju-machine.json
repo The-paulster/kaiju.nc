@@ -2,7 +2,7 @@
   "format": "kaiju-machine/1",
   "preset": {
     "id": "haas-ngc-lathe",
-    "version": 1,
+    "version": 2,
     "confidence": "Seen",
     "sources": [
       "Haas lathe G-codes (official): https://haascnc.com/service/online-operator-s-manuals/lathe-operator-s-manual/lathe---g-codes.html",
@@ -17,7 +17,34 @@
     "machineMode": "latheDiameter",
     "gCodeDialectId": "fanucIso",
     "m97LocalCall": true,
-    "description": "Haas ST/DS lathes: G70-G76 cycles are recognised (Haas documents one-block G71 with D and G76 with K/D/A/P); live-tool radial cycles such as G241 aren't bound yet.",
-    "source": "Haas lathe G-codes (official)"
+    "description": "Haas ST/DS lathes: G70-G76 (Haas documents one-block G71 with D and G76 with K/D/A/P), G81-G89 drilling and G90/G92/G94 single-pass cycles are recognised; live-tool radial cycles such as G241 aren't bound yet.",
+    "source": "Haas lathe G-codes (official)",
+    "bindings": {
+      "lathe": {
+        "cycle.lathe.fanuc.turning": {
+          "code": 90
+        },
+        "cycle.lathe.fanuc.threading": {
+          "code": 92
+        },
+        "cycle.lathe.fanuc.facing": {
+          "code": 94
+        },
+        "cycle.lathe.haas.drilling": {
+          "code": 81
+        },
+        "cycle.lathe.haas.spotDrilling": {
+          "code": 82
+        },
+        "cycle.lathe.haas.stopBoring": {
+          "code": 86
+        },
+        "cycle.lathe.haas.dwellBoring": {
+          "code": 89
+        },
+        "cycle.lathe.fanuc.sideDrilling": null,
+        "cycle.lathe.fanuc.sideTapping": null
+      }
+    }
   }
 }

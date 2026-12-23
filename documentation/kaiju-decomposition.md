@@ -11,11 +11,13 @@ trace output formatting, and its configuration reads. Its generated notes are co
 single-line meta-comments: `/assignment` records resolved assignments,
 `/comparison` records resolved macro values, the numeric test, Boolean result,
 and the conditional body, and `/flow` records unconditional control flow and subprogram
-calls and returns (Trace's `entry.call`).
+calls and returns (Trace's `entry.call`). A note, warning or prompt about a line of a
+called file names it there (`O2000.nc L3`).
 In the initial comment section, a macro label ending in `{number}` or `[@number]` seeds a
 shared Trace default—for example `(#109 Tool life counter 5 {0})` gives
 `#109` the value `0` without prompting for manual input. Other unresolved
-macro inputs are requested when the user explicitly runs Decomposition.
+macro inputs are requested when the user explicitly runs Decomposition: first those
+the path depends on, then those only a word reads (`X#500`).
 The module also exposes the formatted output instruction and its exact,
 one-based generated-document line number for consumers that need to identify a
 specific execution occurrence.
@@ -29,7 +31,8 @@ A skip move's touch is written back as a comment with its value, `(TOUCH [@-3.2]
 
 - Uses `MetaMacroEngine` for shared macro aliases, numeric literals, and
   expression evaluation. Values rebuilt from Trace's per-line snapshots get the
-  machine's angle rule from the trace result's `signedAngles`.
+  machine's rules from the trace result's `signedAngles` and `wordRounding`. A word on an
+  entry with `hasArguments` is a macro call's argument, where ROUND gives a whole number.
 - Uses its shared address-value tokens for indirect words such as `X#[#100]`
   and formats indirect assignments from Trace's resolved assignment metadata.
   Comparison notes include both address inputs and dereferenced variables.

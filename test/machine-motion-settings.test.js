@@ -94,6 +94,18 @@ test("C travel rules choose direct, shortest, positive, and negative paths while
 	close(polar.points.at(-1).y, 10);
 });
 
+test("the first C goes the machine's way round from C0, unless C keeps its turns", () => {
+	const first = options => {
+		const row = rows("G0 X20\nG1 C270 F100", options)[1];
+		return [row.end.c, Math.round(row.timeSeconds)];
+	};
+	assert.deepEqual(first({ cAxisTravel: "shortest" }), [270, 54]);
+	assert.deepEqual(first({ cAxisTravel: "negative" }), [270, 54]);
+	assert.deepEqual(first({ cAxisTravel: "positive" }), [270, 162]);
+	assert.deepEqual(first({ cAxisTravel: "direct" }), [270, 162]);
+	assert.deepEqual(first({ cAxisTravel: "shortest", cAxisCoordinates: "continuous" }), [270, 162]);
+});
+
 test("rotary feed rules produce distinct controller lengths and sample-independent physical timing", () => {
 	const source = "G0 X20 C0\nG1 H90 F100";
 	close(rows(source)[1].timeSeconds, 54);
@@ -119,7 +131,17 @@ test("turret timings wrap by station count and respect indexing direction", () =
 	close(toolTime("T1200\nT0100", "increasing"), 4);
 	close(toolTime("T1200\nT0100", "decreasing"), 9);
 	close(toolTime("T0100\nT0400", "shortest"), 5);
-	close(toolTime("T0101\nT0102", "shortest"), 4);
+	close(toolTime("T0101\nT0102", "shortest"), 0);
+});
+
+test("a turret doesn't index to set or cancel an offset", () => {
+	const times = (source, options = {}) => motion.analyzeChronobladeRange(makeDocument(source), undefined, { ...BASE, toolChangeSeconds: 4, extraStationSeconds: 0.5, turretStationCount: 12, ...options })
+		.rows.filter(row => row.type === "tool").map(row => [row.instruction, row.timeSeconds]);
+	assert.deepEqual(times("T0100\nT0101\nG0 X50. Z0.\nT0100\nT0300\nT0303\nT0300"), [["T0100", 4], ["T0101", 0], ["T0100", 0], ["T0300", 4.5], ["T0303", 0], ["T0300", 0]]);
+	assert.deepEqual(times("T1212\nT0\nT0202\nT0000\nT0202"), [["T1212", 4], ["T0", 0], ["T0202", 4.5], ["T0000", 0], ["T0202", 0]], "T0 leaves the station that is in");
+	assert.deepEqual(times("T0\nT0101"), [["T0", 0], ["T0101", 4]]);
+	assert.deepEqual(times("T0101\nT0102\nT112\nT0202\nT0101"), [["T0101", 4], ["T0102", 0], ["T112", 0], ["T0202", 4], ["T0101", 4]], "another offset of the same station");
+	assert.deepEqual(times("T1 M6\nT0 M6\nT1 M6", { machineMode: "mill", xAxisMode: "radius", turretStationCount: undefined }), [["T1", 4], ["T0", 4], ["T1", 4]], "on a mill T0 empties the spindle");
 });
 
 test("physical spindle limit caps fixed and CSS RPM without inventing a program limit", () => {

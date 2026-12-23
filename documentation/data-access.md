@@ -9,7 +9,8 @@ For static macro relationships, use `inspectOrphanMacros(document, options)`
 from `MetaMacroInspection`. It returns `{ undefinedUses, unusedDefinitions }`;
 each item contains `macro`, `name`, deduplicated one-based `lines`, and exact
 zero-based `{ line, start, end }` occurrences with exclusive end. Pass the
-owner-provided Orphan Killer options to share configured ignored ranges.
+owner-provided Orphan Killer options to share configured ignored ranges, and
+`semicolonComments` when `;` starts a comment on the machine.
 Macros declared by `MetaMacroEngine.buildAliasEntries` are excluded from
 `undefinedUses` when Alias supplies a name for them.
 This is source inspection, not proof of runtime assignment or call semantics.
@@ -23,7 +24,7 @@ This is source inspection, not proof of runtime assignment or call semantics.
 | Find assignments | `findMacroAssignments` from `MetaMacroEngine` | Returns normalized macro name plus the unevaluated value expression. |
 | Resolve aliases or expressions | `buildMacroAliasMap`, `evaluateNumericExpression`, `resolveMacroAlias`, `setMacroValue` from `MetaMacroEngine` | One numeric/alias interpretation for every consumer. |
 | Read header defaults | `buildInitialMacroDefaults` from `MetaMacroEngine` | Returns the shared trailing-`{number}` or `[@number]` defaults as a `Map`, with identical header and numeric-literal rules; a marker naming one macro (`[@#100]`) copies that macro's header default. |
-| Read a macro or address-value token | `readMacroToken`, `readNumericValueToken` from `MetaMacroEngine` | Returns `{ text, start, end }` with exclusive end, or `undefined`; balances nested brackets and recognizes `#[expression]`. |
+| Read a macro or address-value token | `readMacroToken`, `readNumericValueToken` from `MetaMacroEngine` | Returns `{ text, start, end }` with exclusive end, or `undefined`; balances nested brackets and recognizes `#[expression]`. A value's sign may have spaces after it (`Z - #1`). |
 | Resolve an assignment target | `resolveMacroReference` from `MetaMacroEngine` | Returns the numeric/alias target in the supplied macro state, or `undefined` for an invalid indirect address. |
 | Collect evaluated macro references | `getExpressionMacroReferences` from `MetaMacroEngine` | Returns unique direct references and resolved indirect variables, including address inputs, using the supplied values and aliases. |
 
@@ -117,9 +118,9 @@ Use `MetaMotionEngine` for all motion/modal interpretation:
 | --- | --- |
 | Cursor hover | `estimateMotionAtLine` (optional `execution`, below) and `getMotionCodeForGCode` |
 | Cursor modal status | `getModalStateAtLine` (cached walk; report edits with `noteDocumentEdit`; optional `execution`, below) |
-| State at a line, for code to be written there | `getProgramStateAtLine(document, lineNumber, options, execution, { after })` (same walk): programmed `position`, modes, feed and speed, units, polar and cylindrical interpolation, `cutterCompensation`, `cannedCycle` and `activeTransforms` (the active words, where there are any), `macroValues` and `macroAliases`, before the line or after it; or `{ profileError }` |
+| State at a line, for code to be written there | `getProgramStateAtLine(document, lineNumber, options, execution, { after })` (same walk): `position` in the active work frame (an axis not known there is undefined), modes, feed and speed, units, polar and cylindrical interpolation, `cutterCompensation`, `cannedCycle` and `activeTransforms` (the active words, where there are any), `macroValues` and `macroAliases`, before the line or after it; or `{ profileError }` |
 | Macro value after a line's occurrence | `getMacroValueAtLine` (same walk and `execution` as `getModalStateAtLine`; `NaN` without a value). Prefer `MetaExecutionTrace.getMacroHistory` for the occurrences it records. |
-| Arc and feed diagnostics | `analyzeArcAtLine`, or `createMotionCheck(document, options, { arcs, feed, corners, toolChanges, safety })`, which returns `{ visitLine(lineNumber, effectiveCodeLine), finish() }`. Feed it executed lines through `MetaExecutionTrace.addTraceObserver(factory, { getSignature })` (the passive trace) or `buildExecutionTrace`'s `visitLine`; `finish()` returns `{ arcs, missingFeeds, corners, lowToolChanges, safetyFindings }`: arc analyses by line, feed findings as `{ lineNumber, zeroFeed, word }`, tool changes outside the configured Z bounds as `{ lineNumber, z, word, above? }`, machine safety findings by `kind` and `lineNumber` with the relevant values and source range, and `,R`/`,C` corners that aren't applied as `{ lineNumber, message, word }`. A program ending in M99 without M30/M02 returns no feed findings. `analyzeArcsInDocument` walks source order and returns only `arcs`. |
+| Arc and feed diagnostics | `analyzeArcAtLine`, or `createMotionCheck(document, options, { arcs, feed, corners, toolChanges, safety })`, which returns `{ visitLine(lineNumber, effectiveCodeLine), finish() }`. Feed it executed lines through `MetaExecutionTrace.addTraceObserver(factory, { getSignature })` (the passive trace) or `buildExecutionTrace`'s `visitLine`; `finish()` returns `{ arcs, missingFeeds, corners, lowToolChanges, safetyFindings }`: arc analyses by line, feed findings as `{ lineNumber, zeroFeed, word, inverseTime?, inverseTimeWord? }` (`inverseTime` is `during` or `after` when inverse time dropped the feed), tool changes outside the configured Z bounds as `{ lineNumber, z, word, above? }`, machine safety findings by `kind` and `lineNumber` with the relevant values and source range, and `,R`/`,C` corners that aren't applied as `{ lineNumber, message, word }`. A program ending in M99 without M30/M02 returns no feed findings. `analyzeArcsInDocument` walks source order and returns only `arcs`. |
 | Authored address words | `parseWords(codeLine, macroValues?, macroAliases?)` returns `{ letter, raw, value, start, end }` with exclusive end; pass offset-preserving masked text. It skips macro names, standalone bracket expressions, and multi-letter identifiers. A comma address (FANUC/Haas `,R` corner rounding, `,C` chamfer) keeps the comma in `letter` (`",R"`, `",C"`) and its range starts at the comma, so it is never read as the arc radius `R` or the C axis. Static consumers should limit checks to literal values; macro values require execution context. |
 | Cycle-time report | `analyzeChronobladeRange` |
 | Toolpath inspection | `analyzeVisionRange` |
@@ -163,36 +164,48 @@ Catalog metadata comes from `MetaCannedCycles`; features must not execute its be
   the cursor reads, after `advancePathWalk(document, options, "status" | "motion",
   execution, budgetMs)` returns true. Only use a path from a trace of the current version;
 - `trace.jumps`, a Map of source line to a Map of target line to count, for every
-  jump taken, and `trace.stopLine`, where the run ended;
+  jump taken, `trace.returns`, the same for a call's line and the line its `M99 P` went
+  on at, and `trace.stopLine`, where the run ended (`trace.stoppedOnArrival`: on a line
+  it jumped to and didn't run);
 - `trace.stop` when the run ended before the program did (an alarm, an error,
   the step cap or a repeated state): `{ line, message, problem, arrival }`.
   `message` says why in words, `problem` is the trace problem it came from (none
-  for an alarm), and `arrival` says how the main program reached that line:
+  for a `#3000` alarm), and `arrival` says how the main program reached that line:
   `{ jumps, olderJumps }`, its last few jumps as `{ from, to }` oldest first, and
   whether any came before them (none in a called program or at the step cap). A repeating or capped run caught in a main-program loop has
   `loop`, `{ top, back, jumps }` (the top line of the cycle, the line that jumps
   back to it, and the ordered `{ from, to }` jumps forming the outer cycle),
   in place of `arrival`. Undefined for a full run;
-- `getAssumedMacros(trace)` for the macros it assumed, `{ zero, empty }`;
+- `getAssumedMacros(trace)` for the macros it assumed, `{ zero, empty }`, and
+  `getAssumptionPlace(trace, macro, lineNumber)` for the line of a called file one of
+  `trace.assumptions`' lines stands for;
+- `describeTraceStop(trace)` for the lines a report shows when it can't use the trace;
 - `trace.problems` of kind `skippedCall`, macro calls the run went past; the trace is
   still usable;
 - `trace.calls`, a Map of calling line to a Map of target (its line, or
   `"O1000 (O1000.nc)"` for another file) to how often it ran; `trace.stopCallLines`, the
-  calling lines still open where the run ended; `trace.programFiles`, the lookups
+  calling lines still open where the run ended; `trace.callsFromFiles`, a Map of a line of
+  the document to how often another file called it; `trace.programFiles`, the lookups
   `MetaSubprograms.areProgramFilesCurrent` checks;
-- `readProgramFlow(document)` for the N labels, `GOTO`s, `WHILE` loops, `calls`,
+- `readProgramFlow(document)` for the N labels, `GOTO`s (also after `THEN` or `ELSE`, where
+  the condition starts with `NOT`), `WHILE` loops (no `condition`
+  for a `DO` without `WHILE`), `calls`,
   `programs` (one per O number) and program-end or alarm lines as written
   (`computed` targets have no `targetLine`);
 - `addTraceObserver` to follow the passive run's executed lines. `visitLine`'s third
   argument is set on the first line after a macro call or its return changes the
-  local macros, or a G66 sets its arguments; an observer that tracks macros must apply it;
+  local macros, or a G66 sets its arguments; an observer that tracks macros must apply it.
+  Its fourth is the place of a called file's line, the same object as in `entry.external`:
+  keep such a line's results by it, not by the calling line;
+- `findTopLevelKeyword(text, keyword)` for where `THEN` or `ELSE` splits a line;
 - `includeExecutionEntries` for occurrence order;
 - `includePlaybackData` for playback deltas;
-- `entry.call` (`{ kind: "call" | "repeat" | "return", name, pass, repeats }`, or
-  `{ kind: "skipped", message }` for a macro call not found) and, for a
+- `entry.call` (`{ kind: "call" | "repeat" | "return", name, pass, repeats }`, with
+  `ownLocals` on a macro call, or `{ kind: "skipped", message }` for one not found) and, for a
   line of another file, `entry.external` (`{ name, uri, lineNumber }`, zero-based line).
   `entry.lineNumber` is then the calling line, so never read its source text from the
-  document: use `sourceLine`. Report rows carry `external` too;
+  document: use `sourceLine`. Its `codeLine` has the file's own macro names as numbers.
+  Report rows carry `external` too, and whatever names a line shows `O2000.nc:4`;
 - `includeDecompositionData` for resolved control decisions, assignments, and
   termination metadata.
 
@@ -210,7 +223,7 @@ presentation.
 
 - Use `getProgramSections(document, keepLines)` from `MetaProgramSections` for N
   sections and tool groups; don't rescan for N labels to outline a program.
-- Use `getToolRanges(document, motionOptions)` and `TOOL_COLORS` from `MetaToolModel`; tool
+- Use `getToolRanges(document, getMotionOptions(document))` and `TOOL_COLORS` from `MetaToolModel`; tool
   expressions already use the shared macro engine.
 - Use `MetaHumanFormat` only after calculation. Formatting must never feed back
   into geometry, timing, comparisons, or state keys.

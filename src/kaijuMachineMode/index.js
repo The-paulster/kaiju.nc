@@ -15,6 +15,7 @@ const {
 	migrateToCurrentMachine,
 	setMachineMode,
 	setGCodeDialect,
+	forgetUntitledDocument,
 	notifyMachineProfilesChanged,
 	onDidChangeMachineMode
 } = require("../MetaMachineMode");
@@ -50,6 +51,7 @@ function registerKaijuMachineMode(context) {
 				: `KAIJU fallback G-code profile set to ${selected.label}.`);
 		}));
 	}
+	context.subscriptions.push(vscode.workspace.onDidCloseTextDocument(document => { void forgetUntitledDocument(document); }));
 	registerMachineProfileEditor(context);
 	// The old G-code Profile editor's command opens its replacement.
 	context.subscriptions.push(vscode.commands.registerCommand("kaijuNC.gCodeDialect.manage", () =>

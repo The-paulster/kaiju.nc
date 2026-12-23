@@ -5,14 +5,32 @@
 ## Responsibility
 
 Vision is the interactive motion-inspection report. It owns the command and
-webview lifecycle, canvas/SVG/table rendering, inspection controls, work-offset
-presentation, marker/label layout, including the contextual or persistent
+webview lifecycle, canvas/SVG/table rendering, inspection controls, measuring,
+work-offset presentation, marker/label layout, including the contextual or persistent
 semantic-marker legend, the compact playback entry control, and Vision-specific
 options.
 
 Vision's tooltips, legend, position readout, and 3D view controls use the
 `kaijuNC.tooltip.background` theme colour. Its dark
 default is `#0A0A0A`, and it follows the editor hover background in light themes.
+
+## Controls
+
+The controls are one row of quiet buttons above the plot. **View**, **Offsets** and
+**Macro** open their panels under it, one at a time (`setOpenPanel`), and the plot is
+drawn again to fit. A pressed or open control says so with `aria-pressed` or
+`aria-expanded`, which also gives it its colour.
+
+- View's switches are chips. A tool's or work frame's chip has a box in its colour:
+  a click shows or hides it, a double-click shows only that one, and **All** or
+  **None** switches a list of more than two.
+- **Color by** has **Tool** and **Depth**; with neither, rapids are orange and cuts
+  yellow (`getPathColoring`). They exclude each other and are saved per program.
+- Depth is a cut's lowest Z, or its lowest X on lathes (`getRowDepth`). Rapids keep
+  their colour. The scale runs over the whole program's cuts, whatever is filtered, in
+  48 steps, with its key in the plot. On mills it starts at Z0 when most of the
+  cutting is below it, so a few moves above the part don't use up the colours.
+- Offsets folds away work frames that the program doesn't use and that hold no value.
 
 ## Canned cycles
 
@@ -21,6 +39,7 @@ Basic G17/G90 mill drilling generates rapid/feed/retract motion through the shar
 Report actions use the program and selected lines captured by `MetaReportSource`
 when the report opened, whichever editor is active. The program may be in a
 background tab; once it is closed, an action warns instead of using another file.
+Deleting every line of an isolated block ends Isolate.
 
 ## Connections
 
@@ -33,11 +52,14 @@ background tab; once it is closed, an action warns instead of using another file
 - Passes its enriched `MetaExecutionTrace` snapshot to Decomposition for
   formatted Trace-line node details, without executing the program again.
   Repeated executions show unique generated-document line numbers and fully
-  substituted instructions. The Node line control selects that Trace output or
+  substituted instructions; an assignment keeps the macro it sets, with the values
+  it read (`#101=5-1`). The Node line control selects that Trace output or
   the authored Source program details, including endpoint and cycle label line
   identifiers; Source program is used for As-written motion.
 - Draws `subprogramEnter`/`subprogramLeave` marker rows as a triangle above or below
-  the point's own marker. Rows with `external` show and open the other file's line.
+  the point's own marker. Rows with `external` show and open the other file's line, in
+  the table, labels and tooltips (`getVisionLineLabel`: `O2000.nc:4`), whatever its
+  language.
 - Its options use `MetaMachineMode` defaults.
 - Its motion rows and legend use profile-resolved `instruction` and
   `motionDisplayWords` data returned by `MetaMotionEngine`.
@@ -101,19 +123,31 @@ before and after the reset with a muted, closely dotted connector in both
 Source and Trace views. Its tooltip identifies the projection reset. The
 connector is not a motion row and contributes no travel or time; rapid moves
 retain their longer dashes.
-The first C move assumes C0 if no previous angle is known. This inspection convention does not infer
-controller-specific shortest-path indexing, rotary unwind, or spindle engagement
+The first C move assumes C0 if no previous angle is known, and goes the way round the machine's
+C travel setting says unless C coordinates are continuous. This inspection convention does not infer
+other controller-specific indexing, rotary unwind, or spindle engagement
 M codes. G1 rotary timing uses the conventional one-linear-unit-per-C-degree
 controller-feed model; Vision's distance and path drawing still use physical
 swept travel. Rotary G0 and G2/G3 timing remains unknown. G12.1 continues to
 interpret C as a virtual Cartesian coordinate.
+
+Hovering a move shows its line, tool, speed, length, time and end, and how many
+others are under it. The speed is the length over the time, so an inverse-time or
+per-revolution feed reads as units per minute. The move is marked in the plot.
+
+**Measure** takes the ends of two moves, within 14 pixels of a click
+(`findMoveEnd`), and shows the distance between them and its parts: along the
+plane's two axes, or along X, Y and Z in 3D and between the panes of Dual View. On
+diameter lathes X is measured as a radius, with the diameter behind it. A third
+click starts again; Esc clears the points, then leaves. It is off during playback.
 
 Hovering a merged node shows its combined entries. Clicking that node pins an
 interactive, scrollable entry list; clicking elsewhere in the Vision viewport
 releases it. Ordinary one-entry nodes retain their hover-only detail.
 Vision saves its main display controls, offsets, and macro-value entries per
 source program in workspace state; its macro drawer only lists macros present
-in that program. Its optional Live control refreshes the open report after its
+in that program and in the files its Trace ran (not #1 to #33 of a macro call there,
+which come from the arguments). Its optional Live control refreshes the open report after its
 source program's passive Trace completes successfully. Turning Live on also
 refreshes the report at once, so edits made while it was off appear without
 another edit (an unchanged program is not traced again, so no Trace event would
@@ -147,13 +181,19 @@ View > WCS numbers is off by default and saved per program. It shows 1-6 above
 nodes independently of Labels, or M for the machine frame. Merged nodes combine
 distinct identifiers, such as 1/2. Node tooltips always show the full bound frame
 label; a move's start and end nodes use their respective frames. WCS numbers are
-hidden during playback with the other static node labels. Their contrast outline
-is 35% thicker than ordinary node text for readability, and their font is 5%
-larger than ordinary node text.
+hidden during playback with the other static node labels. Each stands on a small
+plate in the editor's background colour, so that no path runs through it
+(`getWcsNumberBox`). One that would touch another, or whose dot is left out of a
+crowd, isn't drawn.
 The Offsets panel presents G53-G59 as coordinate frames whose X/Y/Z/C offsets are always applied (C is in degrees). Machine
 profile defaults supply unsaved values. Committing an axis value or
-changing Ref. immediately reanalyzes the toolpaths while retaining the panel
-for continued editing. Apply saves the per-program positions, the single Ref.
+changing Ref. reanalyzes the toolpaths. That replaces the page, so `previewOffsets`
+waits for a pause in the typing and for the mouse button to come up, which keeps the
+click that left the field. The control in use, and what is typed in it, is in the page's
+saved state (`offsetPlace`), so typing and the Tab key go on in the new page.
+The page sends `offsetsDirty` with its options, so that no other change takes the
+preview for saved offsets. Values are shown and sent with at most six decimals.
+Apply saves the per-program positions, the single Ref.
 selection, and the independent Show axes selections. Saved offsets are shared
 with Chronoblade; preview edits affect Vision until Apply. G53 is the default
 reference. The View panel's Zero lines control is the master visibility switch:
@@ -222,7 +262,8 @@ the prior frame's numeric values as coordinates in the new frame.
 Vision playback is a frozen Trace-backed inspection session, not a machine
 simulation. The compact Play control walks existing execution occurrences and
 uses the established Source/Trace line mapping. It presents the selected code,
-a five-line execution context with the active line highlighted, and an optional
+a five-line execution context (always five lines, where there are so many, so that
+the drawing keeps its height) with the active line highlighted, and an optional
 docked right-side macro list with Macro, Alias, and Value columns. Values are
 displayed in a dedicated non-clipping Value column. By default they show three
 decimal places, retaining up to six when the executed assignment explicitly
@@ -238,6 +279,12 @@ horizontal refresh checkbox. The zoom readout sits with the simple G0/G1 legend
 above the viewer. Stop exits playback and rebuilds ordinary Vision.
 Clicking a playback context line focuses and reveals that authored source line
 in the G-code editor, even while Trace output is displayed.
+Each context line has a bar in its tool's colour, and the active line names the
+tool. The strip above the scrubber has a part for each stretch of motion with one
+tool (`getPlaybackTools`), from the tool change to the next one, as wide as its share
+of the events, like the scrubber. Its tooltip has the tool's name and time; a click
+goes to its start. The name is the comment on the tool change, or that of the N label
+above it.
 Playback must only consume prepared execution data; it must never evaluate
 G-code while stepping, playing or scrubbing.
 
@@ -253,22 +300,25 @@ it has got; seeking or stepping clears `progress`, which means the entry is done
 The retained path leaves out the entry being run, and the overlay draws its moves up to
 the dot. The dot and readout follow the move at an even speed; a frame may pass several
 steps. A missing frame counts as at most a quarter of a second, so a hidden tab
-doesn't jump ahead. Isolate keeps only the steps on its lines. The speed is kept in the
-page's saved state.
+doesn't jump ahead. Isolate keeps only the steps on its lines; Steps then plays every
+entry on them, macro lines too (`getNextPlaybackEntry`). The speed is kept in the page's
+saved state.
 
 A current-position canvas dot stays at the
 last resolved tool position, using orange for rapid, yellow for cutting motion,
 lime for tool changes, pink for macro maths, light blue for M commands, red for
 spindle changes, green for G41/G42/G43/G44/G46 compensation and purple for
 G40/G49 cancellation, and dark blue for flow or other non-motion execution.
+It reads the words Trace ran (`effectiveCodeLine`), not comments, and while a cycle
+plays it has the color of the move it is on.
 The persistent semantic-marker legend includes these
 playback-dot colours and meanings; an S word takes precedence over a companion
 M word on a combined spindle block. A compact, axis-coloured bottom-of-view
 readout shows the active tool position for every axis used anywhere in the
-source program; axes remain visible once encountered and use `—` until a
+source program or in a file its Trace ran; axes remain visible once encountered and use `—` until a
 position is resolved.
 
-C appears in that readout only when the source program commands a C word.
+C appears in that readout only when one of them commands a C word.
 
 ## Linking with the editor
 
@@ -283,7 +333,8 @@ Trace row belongs to (`lineRun` of `lineRuns`) and describes what the caret is o
   occurrence past the last run means the last.
 - A row of another file belongs to that file's line and, in the main program, to
   the calling line. Runs of another file's lines are numbered within the report
-  (`externalRun` of `externalRuns`), so a pass chosen there stays in the page.
+  (`externalRun` of `externalRuns`), so a pass chosen there stays in the page. An editor's
+  file is matched by path (`getReportUri`): a folder setting can be in other capitals.
 - The chosen run is drawn over the path and the others under it, in opaque
   strokes in both renderers, so marks stay visible while panning. A row shorter
   than 3 pixels is ringed. A selection of every move marks none.
@@ -306,8 +357,8 @@ label rows stay in the table.
 - `link.js` decides which lines are meant (`getChosenLines`) and what to call them.
   N sections are `MetaProgramSections`'.
 - Rows match lines as linking's do. A row also matches the line of every call it was
-  made in (`callLines`, from the Trace's call and return entries), so an N block that
-  calls a subprogram has its moves. Linking doesn't use `callLines`.
+  made in (`callLines`, from the Trace's call and return entries, also calls in another
+  file), so an N block that calls a subprogram has its moves. Linking doesn't use `callLines`.
 - The page asks the host, which answers with the lines in the program editor last used
   or a problem: none chosen, or a program newer than the report. Only the page knows
   whether they have rows; lines that would leave nothing to see change nothing.
@@ -337,7 +388,8 @@ part can tumble past any pole. The pivot is the view centre. Ctrl+middle-drag
 and left-drag pan; Shift+middle-drag zooms about the point where the drag
 started (drag up to zoom in), and the wheel zooms about the cursor. In the 2D
 planes the middle button pans, and Shift+middle-drag zooms. Clicking a corner
-dot returns to true isometric. While rotating, WebGL rotates one uploaded
+dot returns to true isometric. The free camera fits more than a corner does, so
+`leaveIsoCorner` scales the zoom to keep the part's size on screen. While rotating, WebGL rotates one uploaded
 copy of the 3D path, and labels, endpoints, arrows and the playback dot are
 hidden until release. Without WebGL every frame is reprojected.
 
@@ -352,13 +404,15 @@ frames with no reported move.
 
 The grid box and fitted view cover cutting moves, cycles, and rapids within one
 cutting span of them. Farther moves, such as a return to machine zero, are drawn
-without widening the view. Programs with no cutting moves fit everything.
+without widening the view. Programs with no cutting moves fit everything. A part of any
+size fills the view; a single place gets a view one unit wide. Zoom goes from 100% to a
+view 0.001 units high, or less close where coordinates are large, because SVG holds them
+in 32 bits and its marks would leave the path (`limitZoom`).
 
 Nodes merge only when they also agree in depth, except above 4,000 label
 points, where they merge by screen position and overlapping markers are thinned.
-Above 2,000 rows, the full view is rebuilt 350 ms after a rotation ends and
-labels are built in short background slices. Isometric scenes use a linear
-visibility scan instead of the path index.
+Above 2,000 rows, the full view is rebuilt 350 ms after a rotation ends.
+Isometric scenes use a linear visibility scan instead of the path index.
 
 A move with an unresolved axis is drawn at zero on that axis rather than hidden.
 Screen lengths are foreshortened and paths keep program paint order; there is no
@@ -372,20 +426,41 @@ derives both panes from that one selection. **X horizontal** shows X-Y and X-Z,
 while **X vertical** shows Y-X and Z-X; the same horizontal/vertical choices
 are available for Y and Z. The panes consume the same motion rows,
 Trace/playback position, visibility, offsets, labels, endpoints, grid, tool
-colours, and other inspection state. Pressing **Single View** returns to the
+colours, and other inspection state. Pressing **Dual View** again returns to the
 saved per-program Plane selection.
 
 Zoom is shared at one real-world scale: both panes use the larger projected fit
 extent as their common basis, so equal zoom percentages represent equal units
 per pixel. Panning is stored as X/Y/Z world-axis view offsets and projected
 into each pane, so moving an axis in one pane moves that same axis in every pane
-that displays it without incorrectly coupling unrelated axes. Fit View clears
+that displays it without incorrectly coupling unrelated axes. **Fit** clears
 all three shared view offsets and restores 100% zoom. The dual-view toggle and
 shared-axis selection are webview presentation state; the single-view Plane
 remains the per-program saved Vision plane.
 
 Labels, tool-change labels, and compass lettering retain their configured CSS
 pixel sizes independently of the shared-world fit and zoom level.
+
+`sizeViewer` gives each pane whole screen pixels and `getCanvasPixels` sizes every canvas
+to them, at any display scaling: a stretched canvas has blurred, dimmer lines. Each pane
+numbers its own nodes, so a pinned list also records its pane.
+
+## What a crowded view leaves out
+
+The path comes first: what is drawn on it makes room.
+
+- Nodes within the merge distance of a group's first point join that group. A label
+  names its first line and how many more there are, such as `L63 +3`. A tool change
+  is named by its tool.
+- `layoutPointLabels` puts a label below, above, right or left of its node, wherever it
+  covers no other label, dot, WCS number or the compass, and leaves it out if there is no such
+  place. Markers with a meaning choose first. With more than 45 labels in view each
+  has one line, without the position.
+- A plain dot shrinks with more than two others within 18 pixels, and is left out
+  with seven (`thinCrowdedDots`). Zooming in brings it back, and its move can be
+  pointed at and clicked all the same.
+- Outside playback there is one direction arrow in a neighbourhood of 46 pixels, on
+  the longest move there (`getArrowRows`).
 
 ## Rendering and playback performance
 
@@ -428,14 +503,33 @@ share source-row metadata, arrow calculations retain their latest scale, and
 tooltip HTML is generated on demand. The existing label-cache setting remains
 in effect, including accounting for generated tooltip HTML. Label prewarming
 uses separate cancellable jobs for the projections and yields between batches
-of targets, merging and indexing. Initial scene preparation and foreground
-cache misses can still require synchronous work.
+of targets, merging and indexing.
 
+Keep the work for a frame independent of the number of moves wherever possible,
+and look after a change at a program of 20,000 lines or more:
+
+- With WebGL, plain endpoints (no text, WCS number or marker meaning) are one
+  instanced draw instead of an SVG circle each (`isPlainDot`, `entry.dots`).
+  `getNodeAt` finds them for tooltips, pinning and clicks, as it finds SVG nodes.
+  The Canvas renderer keeps SVG circles.
+- Above 2,000 rows a zoom level's labels are built in slices of 8 ms. Until they
+  are ready, the last labels for the same plane and options stay, scaled to keep
+  their size on screen (`getBackgroundLabelEntry`). Smaller programs build them
+  at once.
+- A scene's path index is built when a click or the Canvas renderer first looks a
+  row up. WebGL draws the whole path without it.
+- A hover shows a merged node's first 24 entries, and how many there are. The
+  pinned list adds the rest 200 at a time as it is scrolled.
+
+A press on a merged node may start a drag; a click that doesn't move pins it.
+The viewer keeps the arrow cursor, for aiming at nodes, and shows the move cursor
+only while a drag is under way.
+Canvas colours come from the theme, so a theme change redraws.
 
 `getVisionSettingsSnapshot(document)` returns saved panel settings, effective options, the saved reference frame, and normalized macro initial values/overrides for File Settings. It does not build an execution trace or open the report.
 
 The Offsets panel identifies **Using machine defaults**, **Using program
-overrides**, or **Preview ? not applied**. Input drafts are retained in the open
+overrides**, or **Preview — not applied**. Input drafts are retained in the open
 panel across profile refreshes, including before blur, until Apply saves them or
 Reset to machine defaults discards them. They are not saved across panel closure.
 Unavailable profiles replace the plot with a repair message and Open Profiles;

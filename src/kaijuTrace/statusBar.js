@@ -5,7 +5,8 @@ const {
 	getExecutionTrace,
 	onDidChangeExecutionTrace,
 	scheduleExecutionTrace,
-	getAssumedMacros
+	getAssumedMacros,
+	getAssumptionPlace
 } = require("../MetaExecutionTrace");
 
 function registerKaijuTraceStatusBar(context) {
@@ -38,8 +39,7 @@ function updateKaijuTraceStatusBar(item) {
 		return;
 	}
 
-	const skipped = trace.problems.filter(problem => problem.kind === "skippedCall").length;
-	if (trace.status === "ready" && !skipped) {
+	if (trace.status === "ready" && !trace.problems.length) {
 		item.text = `KAIJU Trace: ready${getBlockDeleteSuffix(trace)}`;
 		item.color = undefined;
 		item.tooltip = `KAIJU Trace completed ${trace.steps} execution steps.${trace.blockDelete ? " Block delete is on: / blocks are skipped." : ""}`;
@@ -59,7 +59,9 @@ function getBlockDeleteSuffix(trace) {
 
 function getTraceLabel(trace) {
 	if (trace.status === "ready") {
-		return "KAIJU Trace: ready, calls skipped";
+		const { problems } = trace;
+		if (problems.every(problem => problem.kind === "skippedCall")) return "KAIJU Trace: ready, calls skipped";
+		return `KAIJU Trace: ready, ${problems.length} ${problems.length === 1 ? "problem" : "problems"}`;
 	}
 	if (trace.status === "assumed") {
 		return `KAIJU Trace: ${trace.assumptions.size} assumed${trace.assumedEmpty.size ? "" : " zero"}`;
@@ -84,9 +86,8 @@ function makeTraceTooltip(trace) {
 	if (trace.assumptions.size) {
 		const { zero, empty } = getAssumedMacros(trace);
 		for (const [title, macros] of [["Assumed-zero macros:", zero], ["System variables KAIJU doesn't know, read as empty:", empty]]) {
-			if (macros.length) lines.push("", title, ...macros.map(macro => `${macro}: ${formatLineNumbers(trace.assumptions.get(macro))}`));
+			if (macros.length) lines.push("", title, ...macros.map(macro => `${macro}: ${[...trace.assumptions.get(macro)].map(line => formatPlace(getAssumptionPlace(trace, macro, line))).join(", ")}`));
 		}
-		lines.push("", "Tip: To set an assumed default for a macro variable, add a header comment such as (#100 [@3.000]) before the first executable G/M block.");
 	}
 	// The problem that stopped the run is already said above.
 	const problems = trace.problems.filter(problem => !stop || problem !== stop.problem);
@@ -96,6 +97,8 @@ function makeTraceTooltip(trace) {
 			lines.push(`Line ${problem.lineNumber + 1}: ${problem.message}`);
 		}
 	}
+	// Last: makeTraceTooltipMarkdown sets all that follows it in italics.
+	if (trace.assumptions.size) lines.push("", "Tip: To set an assumed default for a macro variable, add a header comment such as (#100 [@3.000]) before the first executable G/M block.");
 	return lines.join("\n");
 }
 
@@ -185,8 +188,8 @@ function makeTraceTooltipMarkdown(trace) {
 	return tooltip;
 }
 
-function formatLineNumbers(occurrences) {
-	return [...occurrences].map(lineNumber => `L${lineNumber + 1}`).join(", ");
+function formatPlace({ lineNumber, external }) {
+	return `L${lineNumber + 1}${external ? ` (${external.name} L${external.lineNumber + 1})` : ""}`;
 }
 
 module.exports = {

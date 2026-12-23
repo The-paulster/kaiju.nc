@@ -44,6 +44,8 @@ function provideDocumentSymbols(document) {
 	let current;
 	for (const section of sections) {
 		while (next < groups.length && groups[next].startLine <= section.lineNumber) current = groups[next++];
+		// A tool group ends with its program.
+		if (current && section.lineNumber > current.endLine) current = undefined;
 		const symbol = makeSymbol(document, {
 			name: section.text,
 			detail: section.comment,
@@ -51,7 +53,7 @@ function provideDocumentSymbols(document) {
 			lineNumber: section.lineNumber,
 			startLine: section.lineNumber,
 			// A tool change without an N line ends the section there.
-			endLine: Math.min(section.endLine, current ? current.endLine : groups.length ? groups[0].startLine - 1 : section.endLine)
+			endLine: Math.min(section.endLine, current ? current.endLine : next < groups.length ? groups[next].startLine - 1 : section.endLine)
 		});
 		(current ? current.symbol.children : symbols).push(symbol);
 	}

@@ -43,8 +43,23 @@ test("N codes sit under their tool, also when the N line comes just before the t
 		{ name: "T3", lines: [12, 13], children: [{ name: "N200", lines: [12, 13] }] }
 	]);
 	assert.deepEqual(outline("T0101\nN1\nG0 X1\nT0101\nN2\nG0 X2").map(entry => [entry.name, entry.children.length]), [["T0101", 2]], "a repeated call is the same tool");
+	assert.deepEqual(outline("O1\nT1 M6\nN20\nM30\nO2\nN10\nG1 X1\nM99\nO3\nN10\nG0 X1\nT2 M6\nM99"), [
+		{ name: "T1", lines: [1, 3], children: [{ name: "N20", lines: [2, 3] }] },
+		{ name: "O2", lines: [4, 4] },
+		{ name: "N10", lines: [5, 7] },
+		{ name: "O3", lines: [8, 8] },
+		{ name: "N10", lines: [9, 10] },
+		{ name: "T2", lines: [11, 12] }
+	], "a program without a tool is under none");
 	assert.deepEqual(outline("G0 X0\n(N10 T1)\nM30"), []);
 	assert.deepEqual(outline(""), []);
+});
+
+test("a mill's tool group starts at M6, not where the next tool is selected", () => {
+	const groups = source => getProgramSections(makeDocument(`G17 G54\n${source}\nM30`)).toolGroups.map(({ tool, startLine, lineNumber, endLine, comment }) => [tool, startLine, lineNumber, endLine, comment]);
+	assert.deepEqual(groups("T1 M6 (FACE)\nT2\nG0 X1. Y1.\nN20 (NEXT)\nT2 M6 (DRILL)\nT1\nG0 X2."), [["T1", 1, 1, 3, "FACE"], ["T2", 4, 5, 8, "DRILL"]]);
+	assert.deepEqual(groups("N10\nT1 (FACE)\nM6\nG0 X1. Y1. T2 (DRILL)\nN20\nM6\nG0 X2."), [["T1", 1, 3, 4, "FACE"], ["T2", 5, 6, 8, "DRILL"]]);
+	assert.deepEqual(groups("T1\nG0 X1. Y1.\nT2\nG0 X2."), [["T1", 1, 1, 2, ""], ["T2", 3, 3, 5, ""]], "no M6: T changes the tool");
 });
 
 test("a program numbering every line keeps only the N lines that mean something", () => {

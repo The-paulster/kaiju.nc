@@ -4,7 +4,7 @@
 
 Each entry identifies a behavior, its common G command, and its current KAIJU support.
 The common command is a reference; the selected profile owns the actual binding.
-FANUC / ISO pre-binds the milling entries and the lathe entries.
+FANUC / ISO pre-binds the FANUC entries.
 
 **Recognised** means KAIJU knows the block is a cycle, so its words are never drawn as a
 move, but the cycle itself isn't simulated: Vision shows an orange *Recognised, not
@@ -30,6 +30,15 @@ Chronoblade counts these operations as unknown time.
 | G87 | [Back boring - FANUC](mill/fanuc/backBoring.md) | Depth marker only |
 | G88 | [Boring, manual return - FANUC](mill/fanuc/manualBoring.md) | Depth marker only |
 | G89 | [Boring, dwell and feed out - FANUC](mill/fanuc/dwellBoring.md) | Simulated (G17, G90) |
+| G12 | [Circular pocket milling, CW - Haas](mill/haas/circularPocketCw.md) | Recognised |
+| G13 | [Circular pocket milling, CCW - Haas](mill/haas/circularPocketCcw.md) | Recognised |
+| G47 | [Text engraving - Haas](mill/haas/engraving.md) | Recognised |
+| G70 | [Bolt hole circle - Haas](mill/haas/boltCircle.md) | Recognised |
+| G71 | [Bolt hole arc - Haas](mill/haas/boltArc.md) | Recognised |
+| G72 | [Bolt holes along an angle - Haas](mill/haas/boltLine.md) | Recognised |
+| G150 | [Pocket milling - Haas](mill/haas/pocket.md) | Recognised |
+| G84.2 | [Rigid tapping - Hurco ISNC](mill/hurco/rigidTapping.md) | Recognised |
+| G84.3 | [Left-hand rigid tapping - Hurco ISNC](mill/hurco/leftRigidTapping.md) | Recognised |
 
 ## Lathe cycles
 
@@ -42,4 +51,20 @@ Chronoblade counts these operations as unknown time.
 | G74 | [Face peck drilling / grooving, two-block - FANUC](lathe/fanuc/faceGroovingTwoBlock.md) | Recognised |
 | G75 | [OD/ID peck grooving, two-block - FANUC](lathe/fanuc/groovingTwoBlock.md) | Recognised |
 | G76 | [Threading, two-block - FANUC](lathe/fanuc/threadingTwoBlock.md) | Recognised |
+| G83 | [Face drilling - FANUC](lathe/fanuc/faceDrilling.md) | Recognised |
+| G84 | [Face tapping - FANUC](lathe/fanuc/faceTapping.md) | Recognised |
+| G85 | [Face boring - FANUC](lathe/fanuc/faceBoring.md) | Recognised |
+| G87 | [Side drilling - FANUC](lathe/fanuc/sideDrilling.md) | Recognised |
+| G88 | [Side tapping - FANUC](lathe/fanuc/sideTapping.md) | Recognised |
+| G89 | [Side boring - FANUC](lathe/fanuc/sideBoring.md) | Recognised |
+| G90 | [OD/ID turning, single pass - FANUC system A](lathe/fanuc/turning.md) | Recognised |
+| G92 | [Threading, single pass - FANUC system A](lathe/fanuc/threading.md) | Recognised |
+| G94 | [Facing, single pass - FANUC system A](lathe/fanuc/facing.md) | Recognised |
+| G81 | [Drilling - Haas](lathe/haas/drilling.md) | Recognised |
+| G82 | [Spot drilling - Haas](lathe/haas/spotDrilling.md) | Recognised |
+| G86 | [Boring, spindle stop - Haas](lathe/haas/stopBoring.md) | Recognised |
+| G89 | [Boring, dwell - Haas](lathe/haas/dwellBoring.md) | Recognised |
+
+The entries marked *system A*, *Haas* and *Hurco* are bound by the machine presets only. On a lathe, `G90`, `G92` and
+`G94` are distance mode, coordinate setting and feed mode in G-code systems B and C.
 

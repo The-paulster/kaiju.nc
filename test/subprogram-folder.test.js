@@ -155,3 +155,36 @@ test("the folder is a machine setting, and stays out of machine files", async ()
 	assert.match(html, /id="subprogramFolder"/);
 	assert.match(html, /'subprogramFolder',/);
 });
+
+test("a called file that was closed, posted again and reopened runs its new text", async () => {
+	const { decomposeDocument } = require("../src/kaijuDecomposition");
+	const { attachTraceOutputLines } = require("../src/MetaExecutionTrace");
+	await withFilesAsync({ "MAIN.nc": "O1\nG90 G0 X0. Y0. Z5.\nM98 P2000\nG0 X60.\nM30", "O2000.nc": "O2000\nG1 Z-1. F100.\nX10.\n#5=1\nX20.\nM99" }, async file => {
+		const main = openFile(file("MAIN.nc"));
+		const run = () => getDetailedExecutionTrace(main, DETAIL);
+		const plunge = trace => trace.executionEntries.find(entry => entry.external && /^G1/.test(entry.sourceLine)).sourceLine;
+		vscode.workspace.textDocuments = [main, openFile(file("O2000.nc"))];
+		const first = run();
+		assert.equal(plunge(first), "G1 Z-1. F100.");
+		assert.equal(run(), first, "nothing changed");
+		// Each move of the called file shows its own code, not the next one's.
+		attachTraceOutputLines(first, (await decomposeDocument(main, { promptForUnknownMacros: false, executionTrace: first })).decompositionLines);
+		assert.deepEqual(first.executionEntries.filter(entry => Number.isFinite(entry.decompositionLineNumber) && /^[GXZ]/.test(entry.sourceLine)).map(entry => `${entry.sourceLine}|${entry.traceLine}`),
+			["G90 G0 X0. Y0. Z5.|G90 G00 X0.000 Y0.000 Z5.000", "G1 Z-1. F100.|G01 Z-1.000 F100.000", "X10.|X10.000", "X20.|X20.000", "G0 X60.|G00 X60.000"]);
+		fs.writeFileSync(file("O2000.nc"), "O2000\nG1 Z-9. F100.\nM99");
+		// Only the editor tab was closed and opened again; its version starts at 1 again.
+		vscode.workspace.textDocuments = [main, openFile(file("O2000.nc"))];
+		assert.equal(areProgramFilesCurrent(main, first.programFiles), false);
+		assert.equal(plunge(run()), "G1 Z-9. F100.");
+	});
+});
+
+async function withFilesAsync(files, run) {
+	const root = fs.mkdtempSync(path.join(os.tmpdir(), "kaiju-folder-"));
+	try {
+		for (const [name, text] of Object.entries(files)) fs.writeFileSync(path.join(root, name), text);
+		await run(name => path.join(root, name));
+	} finally {
+		fs.rmSync(root, { recursive: true, force: true });
+	}
+}

@@ -51,6 +51,7 @@ function getBindingTableData() {
 			label: definition.label || operation,
 			latheLabel: definition.latheLabel,
 			wordLetter: definition.wordLetter || "G",
+			argumentWord: definition.argumentWord,
 			cycleId: definition.cycleId,
 			mode: definition.mode,
 			support: definition.support,
@@ -114,8 +115,10 @@ ${before}<h2>${title}</h2>
 function bindingTableClient(hooks) {
 	const data = hooks.data;
 	const state = { controls: { search: "", mode: undefined }, cycles: { search: "", mode: undefined } };
-	let undo;
 	const panes = ["controls", "cycles"];
+	// Each tab's Undo: { mode, rows }, the rows its last change replaced.
+	const undo = {};
+	let shownCodes;
 	const paneEl = name => document.getElementById(name + "Pane");
 	const part = (name, selector) => paneEl(name).querySelector(selector);
 	const escapeHtml = text => String(text == null ? "" : text).replace(/[&<>"']/g, char => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" })[char]);
@@ -127,6 +130,11 @@ function bindingTableClient(hooks) {
 		const suffix = write ? " L" + write.l + " P" : binding.requiredWords && binding.requiredWords.length ? " " + binding.requiredWords.join(" ") : "";
 		return (binding.letter || "G") + formatCode(binding.code) + suffix;
 	}
+	// What a G10 row writes. Field by field, because an edit can reorder the keys.
+	const writeKey = binding => {
+		const { workOffsetWrite: work, toolOffsetWrite: tool } = binding || {};
+		return JSON.stringify([work && [work.l, work.rule, work.targets || data.workOffsetTargets], tool && [tool.l, tool.wearL, tool.radius, tool.direction]]);
+	};
 	const triggerKey = binding => binding ? (binding.letter || "G") + String(Number(binding.code)) : "";
 	function parseBinding(value, operation, previous) {
 		const text = String(value || "").trim();
@@ -146,7 +154,7 @@ function bindingTableClient(hooks) {
 		}
 		const match = /^([GM])\s*(\d+(?:\.\d+)?)\s*(?:([A-Z])\s*)?$/i.exec(text);
 		if (!match || match[1].toUpperCase() !== letter) throw new Error("Type a " + letter + " code such as " + letter + (letter === "M" ? "98" : "68") + ", or leave the cell empty.");
-		const companion = match[3] ? match[3].toUpperCase() : undefined;
+		const companion = match[3] ? match[3].toUpperCase() : data.operations[operation].argumentWord;
 		return { letter, code: Number(match[2]), requiredWords: companion ? [companion] : [], argumentWord: companion };
 	}
 	const reference = (mode, operation) => {
@@ -167,7 +175,7 @@ function bindingTableClient(hooks) {
 		const definition = data.operations[operation];
 		const binding = codes.bindings[mode][operation];
 		const ref = reference(mode, operation);
-		const changed = triggerKey(binding) !== triggerKey(ref) || (binding && ref && (binding.requiredWords || []).join() !== (ref.requiredWords || []).join());
+		const changed = triggerKey(binding) !== triggerKey(ref) || (binding && ref && ((binding.requiredWords || []).join() !== (ref.requiredWords || []).join() || writeKey(binding) !== writeKey(ref)));
 		const label = labelOf(operation, mode);
 		const name = (hooks.getMachine().codeNames || {})[operation] || "";
 		const haystack = (label + " " + name + " " + formatBinding(binding) + " " + formatBinding(ref) + " " + operation).toLowerCase();
@@ -238,6 +246,7 @@ function bindingTableClient(hooks) {
 			}
 			binding.toolOffsetWrite = next;
 		}
+		dropReplacedUndo(pane, mode, [data.coordinateSetting]);
 		hooks.markDirty();
 		render();
 		noticeFor(pane, binding.toolOffsetWrite ? "G10 tool offset write changed." : "G10 tool offset write turned off.");
@@ -260,15 +269,17 @@ function bindingTableClient(hooks) {
 		const binding = codes.bindings[mode][data.coordinateSetting];
 		if (!binding || !binding.workOffsetWrite) return;
 		binding.workOffsetWrite = Object.assign({}, binding.workOffsetWrite, { [field]: parsed });
+		dropReplacedUndo(pane, mode, [data.coordinateSetting]);
 		hooks.markDirty();
 		render();
 		noticeFor(pane, field === "rule" ? "G10 write rule changed." : "G10 P map changed.");
 	}
-	function noticeFor(pane, text, isError, withUndo) {
+	function noticeFor(pane, text, isError, undoRows) {
+		undo[pane] = undoRows;
 		const node = part(pane, "[data-binding-notice]");
 		node.classList.toggle("error", Boolean(isError));
 		node.textContent = text || "";
-		if (withUndo) {
+		if (undoRows) {
 			const button = document.createElement("button");
 			button.type = "button"; button.textContent = "Undo"; button.setAttribute("data-undo", "1");
 			node.append(button);
@@ -277,6 +288,10 @@ function bindingTableClient(hooks) {
 	function render() {
 		const machine = hooks.getMachine();
 		const codes = hooks.getCodes(machine, false);
+		// Notices are about one machine's codes.
+		const shown = machine.id + "|" + machine.gCodeDialectId;
+		if (shown !== shownCodes) clearNotices();
+		shownCodes = shown;
 		const editable = !hooks.isLocked() && !hooks.isBuiltIn(machine.id);
 		for (const pane of panes) {
 			const modes = modesFor(machine);
@@ -295,24 +310,43 @@ function bindingTableClient(hooks) {
 			document.getElementById(pane + "Body").innerHTML = rows || "<tr><td colspan=\"5\" class=\"help\">Nothing matches “" + escapeHtml(search) + "”.</td></tr>";
 		}
 	}
-	function applyBinding(pane, mode, operation, binding) {
-		const machine = hooks.getMachine();
-		const codes = hooks.getCodes(machine, true);
-		const before = copy(codes.bindings[mode]);
-		const moved = [];
-		codes.bindings[mode][operation] = binding;
-		if (binding) {
-			for (const [other, otherBinding] of Object.entries(codes.bindings[mode])) {
-				if (other !== operation && triggerKey(otherBinding) === triggerKey(binding) && data.operations[other].sharesCodeWith !== operation) {
-					codes.bindings[mode][other] = null;
-					moved.push(labelOf(other, mode));
-				}
+	function clearNotices() {
+		for (const pane of panes) noticeFor(pane, "");
+	}
+	// An edit of a row the other tab's Undo would bring back takes that Undo away.
+	function dropReplacedUndo(pane, mode, operations) {
+		for (const other of panes) {
+			if (other !== pane && undo[other] && undo[other].mode === mode && operations.some(operation => operation in undo[other].rows)) noticeFor(other, "");
+		}
+	}
+	// Puts rows in the machine's table. A code belongs to one function, so a row
+	// elsewhere that has one of these codes is cleared. Returns the names of the cleared
+	// rows, and every changed row as it was.
+	function setRows(pane, mode, rows) {
+		const table = hooks.getCodes(hooks.getMachine(), true).bindings[mode];
+		const before = {}, cleared = [];
+		for (const operation of Object.keys(rows)) {
+			before[operation] = table[operation];
+			table[operation] = rows[operation];
+		}
+		for (const [operation, binding] of Object.entries(rows)) {
+			if (!binding) continue;
+			for (const [other, otherBinding] of Object.entries(table)) {
+				if (other in rows || triggerKey(otherBinding) !== triggerKey(binding) || data.operations[other].sharesCodeWith === operation) continue;
+				before[other] = otherBinding;
+				table[other] = null;
+				cleared.push(labelOf(other, mode));
 			}
 		}
-		undo = { pane, mode, codes, bindings: before };
+		dropReplacedUndo(pane, mode, Object.keys(before));
 		hooks.markDirty();
 		render();
-		noticeFor(pane, moved.length ? formatBinding(binding) + " moved from " + moved.join(", ") + " to " + labelOf(operation, mode) + "." : "", false, moved.length > 0);
+		return { cleared, undoRows: { mode, rows: before } };
+	}
+	function applyBinding(pane, mode, operation, binding) {
+		const { cleared, undoRows } = setRows(pane, mode, { [operation]: binding });
+		if (cleared.length) noticeFor(pane, formatBinding(binding) + " moved from " + cleared.join(", ") + " to " + labelOf(operation, mode) + ".", false, undoRows);
+		else noticeFor(pane, "");
 	}
 	for (const pane of panes) {
 		const root = paneEl(pane);
@@ -322,8 +356,8 @@ function bindingTableClient(hooks) {
 				try {
 					applyToolField(pane, event.target.getAttribute("data-mode"), toolField, event.target.value);
 				} catch (error) {
-					noticeFor(pane, error.message, true);
 					render();
+					noticeFor(pane, error.message, true);
 				}
 				return;
 			}
@@ -332,8 +366,8 @@ function bindingTableClient(hooks) {
 				try {
 					applyOffsetField(pane, event.target.getAttribute("data-mode"), field, event.target.value);
 				} catch (error) {
-					noticeFor(pane, error.message, true);
 					render();
+					noticeFor(pane, error.message, true);
 				}
 				return;
 			}
@@ -360,26 +394,17 @@ function bindingTableClient(hooks) {
 		root.addEventListener("click", event => {
 			const target = event.target;
 			if (!target || !target.getAttribute) return;
-			if (target.getAttribute("data-undo") && undo) {
-				undo.codes.bindings[undo.mode] = undo.bindings;
-				undo = undefined;
-				hooks.markDirty();
-				render();
-				noticeFor(pane, "Undone.");
+			if (target.getAttribute("data-undo") && undo[pane]) {
+				const { cleared } = setRows(pane, undo[pane].mode, undo[pane].rows);
+				noticeFor(pane, "Undone." + (cleared.length ? " This cleared " + cleared.join(", ") + "." : ""));
 			} else if (target.getAttribute("data-reset")) {
 				const operation = target.getAttribute("data-reset");
 				const mode = target.getAttribute("data-mode");
 				applyBinding(pane, mode, operation, copy(reference(mode, operation)));
 			} else if (target.hasAttribute && target.hasAttribute("data-binding-reset-all")) {
-				const machine = hooks.getMachine();
-				const codes = hooks.getCodes(machine, true);
 				const mode = state[pane].mode;
-				const before = copy(codes.bindings[mode]);
-				for (const operation of operationsFor(pane, mode)) codes.bindings[mode][operation] = copy(reference(mode, operation));
-				undo = { pane, mode, codes, bindings: before };
-				hooks.markDirty();
-				render();
-				noticeFor(pane, "Reset to the FANUC / ISO defaults.", false, true);
+				const { cleared, undoRows } = setRows(pane, mode, Object.fromEntries(operationsFor(pane, mode).map(operation => [operation, copy(reference(mode, operation))])));
+				noticeFor(pane, "Reset to the FANUC / ISO defaults." + (cleared.length ? " This cleared " + cleared.join(", ") + " on the " + (pane === "cycles" ? "Controls" : "Cycles") + " tab." : ""), false, undoRows);
 			} else if (target.getAttribute("data-binding-mode")) {
 				state[pane].mode = target.getAttribute("data-binding-mode");
 				render();
@@ -393,7 +418,7 @@ function bindingTableClient(hooks) {
 			render();
 		});
 	}
-	return { render, parseBinding, formatBinding, parseOffsetTargets };
+	return { render, clearNotices, parseBinding, formatBinding, parseOffsetTargets };
 }
 
 module.exports = { getBindingTableData, serializeProfile, BINDING_TABLE_STYLES, renderBindingTablePanes, bindingTableClient, REFERENCE_PROFILE_ID };

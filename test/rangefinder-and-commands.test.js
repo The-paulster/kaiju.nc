@@ -127,6 +127,27 @@ test("Rangefinder selects tool ranges, N blocks and between-label spans cleanly"
 	for (const item of subscriptions) item.dispose();
 });
 
+test("Sense fork watcher follows labels by program, wherever they are, once typing pauses", async () => {
+	const host = installFakeHost();
+	const details = [];
+	vscode.window.createOutputChannel = () => ({ appendLine: line => details.push(line), show() {}, dispose() {} });
+	const subscriptions = [];
+	registerKaijuSenseFork({ subscriptions });
+	const cases = [
+		["above its GOTO", ["N10 G0 X1. (first)\nN10 G0 X2. (second)\nGOTO 10", "N10 G0 X2. (second)\nGOTO 10"]],
+		["in another program", ["O1\nGOTO 10\nN10 M30\nO2\nN10 M99", "O1\nGOTO 10\nN10 M30\nO2\nM99"]],
+		["typing N100", ["GOTO 10\nN10 M0\nN1\nM30", "GOTO 10\nN10 M0\nN10\nM30", "GOTO 10\nN10 M0\nN100\nM30"]]
+	];
+	for (const [name, [before, ...edits]] of cases) {
+		await host.fire("openDocument", host.makeTextDocument(before, `${name}.nc`));
+		for (const text of edits) await host.fire("changeDocument", { document: host.makeTextDocument(text, `${name}.nc`), contentChanges: [] });
+	}
+	await new Promise(resolve => setTimeout(resolve, 1300));
+	assert.equal(host.messages.length, 1);
+	assert.match(details.join("\n"), /Origin:\nLine 2 GOTO 10\nDeleted Target:\nLine 1 \(first\)\nTarget:\nLine 1 \(second\)/);
+	for (const item of subscriptions) item.dispose();
+});
+
 test("Sense fork watcher alerts when a duplicate GOTO target resolves to one label", async () => {
 	const host = installFakeHost();
 	const outputLines = [];
@@ -158,9 +179,9 @@ test("Sense fork watcher alerts when a duplicate GOTO target resolves to one lab
 	host.ui.message = () => "Show Details";
 	host.messages.length = 0;
 	await host.fire("changeDocument", { document: updated, contentChanges: [] });
+	await host.waitFor(() => host.messages.some(item => item.message === "Kaiju Alert: Fork eliminated"), "the alert after a pause");
 	await new Promise(resolve => setImmediate(resolve));
 
-	assert.ok(host.messages.some(item => item.message === "Kaiju Alert: Fork eliminated"));
 	assert.ok(shown, "choosing Show Details opens the output channel");
 	assert.match(outputLines.join("\n"), /Line 1 label N05 IF GOTO 10 \(branch\)/);
 	assert.match(outputLines.join("\n"), /Deleted Target:\nLine 4 \(second\)/);

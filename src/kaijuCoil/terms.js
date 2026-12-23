@@ -42,7 +42,7 @@ function isOneBracket(text) {
 
 function formatNumber(value, places = 3) {
 	if (!Number.isFinite(value)) return "?";
-	const text = value.toFixed(places).replace(/0+$/, "");
+	const text = value.toFixed(places).replace(/(\.\d*?)0+$/, "$1");
 	return text === "-0." ? "0." : text;
 }
 

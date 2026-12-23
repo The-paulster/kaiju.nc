@@ -83,6 +83,80 @@ test("the first edit gives a machine its own bindings; taking a code moves it, w
 	assert.match(dom.get("controlsBody").innerHTML, /Coordinate system setting[\s\S]*?value="G92"/);
 });
 
+test("resetting a tab takes its codes back from the other tab, and Undo returns them", () => {
+	const { dom, codeProfiles, change, click } = setupTable({ id: "lathe", label: "Lathe", machineMode: "latheDiameter", gCodeDialectId: "fanucIso" });
+	const rows = ["feed.perMinute", "feed.perRevolution", "cycle.returnInitial", "cycle.returnR"];
+	const shown = () => rows.map(operation => codeProfiles[0].bindings.lathe[operation]?.code ?? null);
+	const saved = () => {
+		const { lathe } = (compileMachineCodes("fanucIso", { lathe: codeProfiles[0].bindings.lathe }, "Lathe") || { profile: getBindingTableData().builtIns[0] }).profile.bindings;
+		return rows.map(operation => lathe[operation]?.code ?? null);
+	};
+	change("cycles", "cycle.returnInitial", "lathe", "G98");
+	change("cycles", "cycle.returnR", "lathe", "G99");
+	assert.deepEqual(shown(), [null, null, 98, 99]);
+	click("controls", { "data-binding-reset-all": "1" });
+	assert.deepEqual(shown(), [98, 99, null, null]);
+	assert.match(dom.get("controlsPane").querySelector("[data-binding-notice]").textContent, /This cleared Return to initial plane, Return to R plane on the Cycles tab\./);
+	assert.deepEqual([codeProfiles[0].bindings.lathe["coordinate.positionSet"].code, codeProfiles[0].bindings.lathe["spindle.rpmLimit"].code], [50, 50], "the two that share a code keep it");
+	click("controls", { "data-undo": "1" });
+	assert.deepEqual(shown(), [null, null, 98, 99]);
+	assert.deepEqual(saved(), shown(), "what the page shows is what is saved");
+});
+
+test("each tab's Undo reverses only its own last change, on the machine it was made on", () => {
+	const machine = millMachine();
+	const { dom, codeProfiles, change, click, table } = setupTable(machine);
+	const code = operation => codeProfiles[0].bindings.mill[operation]?.code ?? null;
+	const undo = pane => click(pane, { "data-undo": "1" });
+	const offsetChange = value => dom.get("controlsPane").listeners.change({
+		target: { value, getAttribute: name => ({ "data-offset-field": "targets", "data-mode": "mill" })[name] ?? null }
+	});
+	change("controls", "transform.rotationOn", "mill", "G51");
+	change("cycles", "cycle.mill.fanuc.drilling", "mill", "G181");
+	undo("controls");
+	assert.deepEqual(["transform.rotationOn", "transform.scalingOn", "cycle.mill.fanuc.drilling"].map(code), [68, 51, 181]);
+
+	// An older Undo leaves later G10 edits alone, or goes when it would overwrite them.
+	change("cycles", "cycle.mill.fanuc.drilling", "mill", "G82");
+	offsetChange("P7=G54");
+	undo("cycles");
+	assert.deepEqual([code("cycle.mill.fanuc.drilling"), code("cycle.mill.fanuc.spotDrilling")], [181, 82]);
+	assert.deepEqual(codeProfiles[0].bindings.mill["coordinate.setting"].workOffsetWrite.targets, { 7: "G54" });
+	change("cycles", "cycle.mill.fanuc.drilling", "mill", "G10");
+	change("controls", "coordinate.setting", "mill", "G10 L20 P");
+	undo("cycles");
+	assert.deepEqual([code("coordinate.setting"), code("cycle.mill.fanuc.drilling")], [10, null]);
+	assert.equal(codeProfiles[0].bindings.mill["coordinate.setting"].workOffsetWrite.l, 20);
+
+	// A code taken since goes back to the row Undo restores.
+	change("controls", "transform.rotationOn", "mill", "G51");
+	change("cycles", "cycle.mill.fanuc.drilling", "mill", "G68");
+	undo("controls");
+	assert.deepEqual([code("transform.rotationOn"), code("cycle.mill.fanuc.drilling")], [68, null]);
+	assert.match(dom.get("controlsPane").querySelector("[data-binding-notice]").textContent, /^Undone\. This cleared Drilling/);
+
+	// Another machine: the notice and its Undo are gone.
+	change("controls", "transform.rotationOn", "mill", "G51");
+	machine.id = "other";
+	table.render();
+	assert.equal(dom.get("controlsPane").querySelector("[data-binding-notice]").textContent, "");
+	undo("controls");
+	assert.equal(code("transform.rotationOn"), 51);
+});
+
+test("the maximum spindle speed clamp reads S whether or not it's typed", () => {
+	for (const [machineMode, mode] of [["latheDiameter", "lathe"], ["mill", "mill"]]) {
+		const { dom, codeProfiles, change } = setupTable({ id: "m", label: "M", machineMode, gCodeDialectId: "fanucIso" });
+		change("controls", "spindle.rpmLimit", mode, "G92");
+		assert.match(dom.get("controlsBody").innerHTML, /data-operation="spindle\.rpmLimit"[^>]*value="G92 S"/);
+		assert.deepEqual([codeProfiles[0].bindings[mode]["spindle.rpmLimit"].requiredWords, codeProfiles[0].bindings[mode]["spindle.rpmLimit"].argumentWord], [["S"], "S"]);
+		// The same for a machine saved or shared without it.
+		const { profile } = compileMachineCodes("fanucIso", { [mode]: { "spindle.rpmLimit": { letter: "G", code: 92, requiredWords: [] } } }, "Old");
+		assert.equal(profile.bindings[mode]["spindle.rpmLimit"].argumentWord, "S");
+	}
+	assert.equal(compileMachineCodes("fanucIso", { lathe: { "spindle.rpmLimit": { code: 50 } } }, "Same"), undefined, "plain G50 is the built-in G50 S");
+});
+
 test("changed rows are marked and can be reset; a bad code is explained", () => {
 	const { dom, codeProfiles, change, click } = setupTable(millMachine());
 	change("cycles", "cycle.mill.fanuc.backBoring", "mill", "G77");
@@ -139,7 +213,7 @@ test("Generic Machine's bindings are read-only", () => {
 });
 
 test("the G10 P map and write rule are edited under the coordinate-setting row", () => {
-	const { dom, codeProfiles, events, machine } = setupTable(millMachine());
+	const { dom, codeProfiles, events, machine, change, click } = setupTable(millMachine());
 	const rows = dom.get("controlsBody").innerHTML;
 	assert.match(rows, /value="G10 L2 P"[\s\S]*?<tr class="binding-detail">/, "the detail row follows the G10 row");
 	assert.match(rows, /data-offset-field="targets" data-mode="mill" value="P1=G54, P2=G55, P3=G56, P4=G57, P5=G58, P6=G59"/);
@@ -157,6 +231,15 @@ test("the G10 P map and write rule are edited under the coordinate-setting row",
 	assert.match(dom.get("controlsPane").querySelector("[data-binding-notice]").textContent, /distinct P values/);
 	assert.deepEqual(codeProfiles[0].bindings.mill["coordinate.setting"].workOffsetWrite.targets, { 1: "G54", 2: "G59" }, "a bad map changes nothing");
 	assert.ok(events.dirty >= 2);
+	// What the row writes counts as a change too, and Reset brings the default back.
+	const marked = () => /<tr class="changed"><td><div class="fn-name">Programmable data input[\s\S]*?data-reset="coordinate\.setting"/.test(dom.get("controlsBody").innerHTML);
+	assert.equal(marked(), true);
+	click("controls", { "data-reset": "coordinate.setting", "data-mode": "mill" });
+	assert.equal(marked(), false);
+	change("controls", "coordinate.setting", "mill", "G10 L20 P");
+	assert.equal(marked(), true);
+	change("controls", "coordinate.setting", "mill", "G10 L2 P");
+	assert.equal(marked(), false, "the same settings in another order aren't a change");
 });
 
 test("the G10 tool offset write is edited under the coordinate-setting row and kept when the code changes", () => {

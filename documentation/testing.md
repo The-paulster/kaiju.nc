@@ -32,6 +32,10 @@ Some suites deserve a note:
   programs written for the edge cases with Vision's and Chronoblade's rows.
 - `subprograms.test.js` follows calls in one file and between real files in a temporary
   folder, through every consumer, including stops and retracing after a file changes.
+- `called-files.test.js` covers how a file's name and lines are told in every tool, which
+  file a number means, and retracing after edits behind a tab. `trace-flow.test.js` covers
+  jumps after THEN and ELSE, settings that change while a panel has the focus, and what a
+  stop says.
 - `macro-calls.test.js` covers G65 arguments, local macros, empty values and skipped
   calls in every consumer.
 - `modal-macros.test.js` covers G66, G66.1 and G67 in every consumer, with the Mitsubishi
@@ -61,6 +65,14 @@ Some suites deserve a note:
   show, calls, and following edits, in the page and the panel.
 - `vision-playback.test.js` checks that real-time playback's steps are Chronoblade's
   times on every example, and playing, pausing, seeking, speeds and unknown times.
+- `vision-reports.test.js` covers what a report keeps over refreshes and playback, and when
+  it no longer matches its program; `vision-panels.test.js` the Offsets panel, the playback
+  list and dot, and the numbers shown; `vision-view.test.js` sizes, zoom, the wheel and
+  pinned lists.
+- `machine-units.test.js` compares an inch program with its metric twin on one machine, and
+  checks which numbers stay as entered.
+- `shared-modules.test.js` covers the shared text, number and position helpers through the
+  features that use them.
 - `machine-picker.test.js` drives the current-machine commands as a user would:
   the picker, presets, the shop folder, export/import and copy/paste.
 - `fuzz-properties.test.js` runs 250 seeded random programs through every
@@ -69,6 +81,8 @@ Some suites deserve a note:
   pins nested bracket/skip/corner/scientific-notation edge cases and pathological
   parser nesting limits, and checks that Format Document is idempotent and keeps
   the toolpath of every example and several edge-case programs.
+- `round-and-g53.test.js` covers the machine's rules for ROUND in a word and a G53
+  without a motion code in Vision, Chronoblade, hovers, Trace, Decomposition, Coil and Alert.
 - `metamorphic-invariants.test.js` checks semantics-preserving round-trips
   (Decomposition unrolling, Alias toggling, casing/CRLF/comments/packed words,
   and LinuxCNC `;` comment formatting) and runs a matrix of machine settings
@@ -110,7 +124,7 @@ from today's output or screenshots.
 
 | Example | Required default Alert results | Additional checks |
 | --- | --- | --- |
-| 01 Reconstructor | Missing decimal on the loop's `z-10` | T9/T606 normalization, documented formatting, alert cleared after formatting |
+| 01 Reconstructor | Missing decimal on each of the nine whole numbers in its packed lines, but not on `x0` | T9/T606 normalization, documented formatting, alerts cleared after formatting |
 | 02 Diagnostics | Missing GOTO999 destination, stray END2, duplicate N100, out-of-order N90, impossible R5 arc, first-use yellow #199 orphan caution | Undefined #199 and unused #190; applying all documented fixes clears both reports |
 | 03 Syntax gallery | No default alerts with Mill/FANUC | Protected text, execution/finite geometry, expected unused calculation variables; mixed snippets are not controller-validity claims |
 | 04 Rounded plate | No default alerts with Mill/FANUC | Three depths, four R5 corners per pass, R8 central circle, tools, cutting distance, one-second dwell |

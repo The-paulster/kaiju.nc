@@ -2,8 +2,8 @@
 // MetaToolModel.js and protected-text parsing in MetaTextRanges.js.
 const vscode = require("vscode");
 const { getToolRanges } = require("../MetaToolModel");
-const { getMachineModeForDocument } = require("../MetaMachineMode");
-const { maskProtectedRanges } = require("../MetaTextRanges");
+const { getMotionOptions, getSemicolonMode } = require("../MetaMachineMode");
+const { createLabelReader, maskProgramLines } = require("../MetaSubprograms");
 
 function registerKaijuRangefinder(context) {
 	context.subscriptions.push(
@@ -62,7 +62,7 @@ async function runKaijuRangefinderCommand() {
 }
 
 function selectCurrentToolRange(editor) {
-	const toolRanges = getToolRanges(editor.document, getMachineModeForDocument(editor.document).motionOptions);
+	const toolRanges = getToolRanges(editor.document, getMotionOptions(editor.document));
 	const currentRange = findCurrentToolRange(toolRanges, editor.selection.active.line);
 
 	if (!currentRange) {
@@ -75,7 +75,7 @@ function selectCurrentToolRange(editor) {
 }
 
 async function selectPickedToolRange(editor) {
-	const toolRanges = getToolRanges(editor.document, getMachineModeForDocument(editor.document).motionOptions);
+	const toolRanges = getToolRanges(editor.document, getMotionOptions(editor.document));
 
 	if (!toolRanges.length) {
 		vscode.window.showWarningMessage("KAIJU Rangefinder could not find any tool ranges in this file.");
@@ -168,22 +168,24 @@ function findCurrentNBlock(document, lineNumber) {
 
 function buildLabelItems(document) {
 	const labels = [];
+	const lines = Array.from({ length: document.lineCount }, (_, lineNumber) => document.lineAt(lineNumber).text);
+	const codeLines = maskProgramLines(lines, getSemicolonMode(document) === "comment");
+	const readLabel = createLabelReader();
 
-	for (let lineNumber = 0; lineNumber < document.lineCount; lineNumber++) {
-		const line = document.lineAt(lineNumber).text;
-		const codeLine = maskProtectedRanges(line);
-		const match = codeLine.match(/^\s*N\s*(\d+)(?![.\d])/i);
+	for (const [lineNumber, line] of lines.entries()) {
+		// This list also has labels written as "N 20".
+		const label = readLabel(codeLines[lineNumber].replace(/^(\s*)N\s+(?=\d)/i, "$1N"));
 
-		if (!match) {
+		if (!label) {
 			continue;
 		}
 
 		labels.push({
-			label: `N${match[1]}`,
+			label: label.text,
 			description: `L${lineNumber + 1}`,
 			detail: line.trim(),
 			lineNumber,
-			value: Number.parseInt(match[1], 10)
+			value: Number(label.number)
 		});
 	}
 

@@ -201,17 +201,17 @@
 		"comments": {
 			"name": "comment.line.gcode",
 			"begin": "\\(",
-			"end": "\\)",
+			"end": "\\)|$",
 			"patterns": [
 				{
 					"name": "comment.double.gcode",
 					"begin": "\\[",
-					"end": "\\]"
+					"end": "\\]|(?=\\))|$"
 				},
 				{
 					"name": "comment.brace.gcode",
 					"begin": "\\{",
-					"end": "\\}"
+					"end": "\\}|(?=\\))|$"
 				}
 			]
 		},
@@ -271,7 +271,7 @@
 				},
 				{
 					"name": "keyword.operator.math.word.gcode",
-					"match": "(?:\\b(?:EQ|NE|GT|GE|LT|LE|AND|OR|XOR|MOD|SIN|COS|TAN|ATAN|SQRT|ABS|ROUND|FIX|FUP|LN|EXP)\\b|(?<=[\\d\\]])(?:EQ|NE|GT|GE|LT|LE|AND|OR|XOR|MOD)(?=[-+]?(?:\\d|#|\\[|\\.)))"
+					"match": "(?:\\b(?:EQ|NE|GT|GE|LT|LE|AND|OR|XOR|MOD|SIN|COS|TAN|ASIN|ACOS|ATAN|SQRT|ABS|ROUND|FIX|FUP|LN|EXP|POW)\\b|(?<=[\\d\\]])(?:EQ|NE|GT|GE|LT|LE|AND|OR|XOR|MOD)(?=[-+]?(?:\\d|#|\\[|\\.)))"
 				}
 			]
 		},
@@ -279,7 +279,7 @@
 			"patterns": [
 				{
 					"name": "keyword.operator.math.word.gcode",
-					"match": "(?:\\b(?:EQ|NE|GT|GE|LT|LE|AND|OR|XOR|MOD|SIN|COS|TAN|ATAN|SQRT|ABS|ROUND|FIX|FUP|LN|EXP)\\b|(?<=[\\d\\]])(?:EQ|NE|GT|GE|LT|LE|AND|OR|XOR|MOD)(?=[-+]?(?:\\d|#|\\[|\\.)))"
+					"match": "(?:\\b(?:EQ|NE|GT|GE|LT|LE|AND|OR|XOR|MOD|SIN|COS|TAN|ASIN|ACOS|ATAN|SQRT|ABS|ROUND|FIX|FUP|LN|EXP|POW)\\b|(?<=[\\d\\]])(?:EQ|NE|GT|GE|LT|LE|AND|OR|XOR|MOD)(?=[-+]?(?:\\d|#|\\[|\\.)))"
 				}
 			]
 		},
@@ -287,7 +287,7 @@
 			"patterns": [
 				{
 					"name": "support.axis.x.gcode",
-					"match": "(?<![A-Za-z])[Xx](?:[-+]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)|[-+]?#(?:\\d+|[A-Za-z_][A-Za-z0-9_]*)|(?=\\[))"
+					"match": "(?<![A-Za-z])[Xx](?:[-+]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)|[-+]?#(?:\\d+|[A-Za-z_][A-Za-z0-9_]*)|[-+]?(?=\\[))"
 				}
 			]
 		},
@@ -295,7 +295,7 @@
 			"patterns": [
 				{
 					"name": "support.axis.y.gcode",
-					"match": "(?<![A-Za-z])[Yy](?:[-+]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)|[-+]?#(?:\\d+|[A-Za-z_][A-Za-z0-9_]*)|(?=\\[))"
+					"match": "(?<![A-Za-z])[Yy](?:[-+]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)|[-+]?#(?:\\d+|[A-Za-z_][A-Za-z0-9_]*)|[-+]?(?=\\[))"
 				}
 			]
 		},
@@ -303,7 +303,7 @@
 			"patterns": [
 				{
 					"name": "support.axis.z.gcode",
-					"match": "(?<![A-Za-z])[Zz](?:[-+]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)|[-+]?#(?:\\d+|[A-Za-z_][A-Za-z0-9_]*)|(?=\\[))"
+					"match": "(?<![A-Za-z])[Zz](?:[-+]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)|[-+]?#(?:\\d+|[A-Za-z_][A-Za-z0-9_]*)|[-+]?(?=\\[))"
 				}
 			]
 		},
@@ -311,7 +311,7 @@
 			"patterns": [
 				{
 					"name": "support.axis.u.gcode",
-					"match": "(?<![A-Za-z])[Uu](?:[-+]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)|[-+]?#(?:\\d+|[A-Za-z_][A-Za-z0-9_]*)|(?=\\[))"
+					"match": "(?<![A-Za-z])[Uu](?:[-+]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)|[-+]?#(?:\\d+|[A-Za-z_][A-Za-z0-9_]*)|[-+]?(?=\\[))"
 				}
 			]
 		},
@@ -319,7 +319,7 @@
 			"patterns": [
 				{
 					"name": "support.axis.v.gcode",
-					"match": "(?<![A-Za-z])[Vv](?:[-+]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)|[-+]?#(?:\\d+|[A-Za-z_][A-Za-z0-9_]*)|(?=\\[))"
+					"match": "(?<![A-Za-z])[Vv](?:[-+]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)|[-+]?#(?:\\d+|[A-Za-z_][A-Za-z0-9_]*)|[-+]?(?=\\[))"
 				}
 			]
 		},
@@ -327,7 +327,7 @@
 			"patterns": [
 				{
 					"name": "support.axis.w.gcode",
-					"match": "(?<![A-Za-z])[Ww](?:[-+]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)|[-+]?#(?:\\d+|[A-Za-z_][A-Za-z0-9_]*)|(?=\\[))"
+					"match": "(?<![A-Za-z])[Ww](?:[-+]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)|[-+]?#(?:\\d+|[A-Za-z_][A-Za-z0-9_]*)|[-+]?(?=\\[))"
 				}
 			]
 		},
@@ -335,7 +335,7 @@
 			"patterns": [
 				{
 					"name": "support.radius.r.gcode",
-					"match": "(?<![A-Za-z])[Rr](?:[-+]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)|[-+]?#(?:\\d+|[A-Za-z_][A-Za-z0-9_]*)|(?=\\[))"
+					"match": "(?<![A-Za-z])[Rr](?:[-+]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)|[-+]?#(?:\\d+|[A-Za-z_][A-Za-z0-9_]*)|[-+]?(?=\\[))"
 				}
 			]
 		},
@@ -343,7 +343,7 @@
 			"patterns": [
 				{
 					"name": "support.feed.f.gcode",
-					"match": "(?<![A-Za-z])[Ff](?:[-+]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)|[-+]?#(?:\\d+|[A-Za-z_][A-Za-z0-9_]*)|(?=\\[))"
+					"match": "(?<![A-Za-z])[Ff](?:[-+]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)|[-+]?#(?:\\d+|[A-Za-z_][A-Za-z0-9_]*)|[-+]?(?=\\[))"
 				}
 			]
 		},
@@ -351,7 +351,7 @@
 			"patterns": [
 				{
 					"name": "support.axis.a.gcode",
-					"match": "(?<![A-Za-z])[Aa](?:[-+]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)|[-+]?#(?:\\d+|[A-Za-z_][A-Za-z0-9_]*)|(?=\\[))"
+					"match": "(?<![A-Za-z])[Aa](?:[-+]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)|[-+]?#(?:\\d+|[A-Za-z_][A-Za-z0-9_]*)|[-+]?(?=\\[))"
 				}
 			]
 		},
@@ -359,7 +359,7 @@
 			"patterns": [
 				{
 					"name": "support.axis.b.gcode",
-					"match": "(?<![A-Za-z])[Bb](?:[-+]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)|[-+]?#(?:\\d+|[A-Za-z_][A-Za-z0-9_]*)|(?=\\[))"
+					"match": "(?<![A-Za-z])[Bb](?:[-+]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)|[-+]?#(?:\\d+|[A-Za-z_][A-Za-z0-9_]*)|[-+]?(?=\\[))"
 				}
 			]
 		},
@@ -367,7 +367,7 @@
 			"patterns": [
 				{
 					"name": "support.axis.c.gcode",
-					"match": "(?<![A-Za-z])[Cc](?:[-+]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)|[-+]?#(?:\\d+|[A-Za-z_][A-Za-z0-9_]*)|(?=\\[))"
+					"match": "(?<![A-Za-z])[Cc](?:[-+]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)|[-+]?#(?:\\d+|[A-Za-z_][A-Za-z0-9_]*)|[-+]?(?=\\[))"
 				}
 			]
 		},
@@ -375,7 +375,7 @@
 			"patterns": [
 				{
 					"name": "support.arc.i.gcode",
-					"match": "(?<![A-Za-z])[Ii](?:[-+]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)|[-+]?#(?:\\d+|[A-Za-z_][A-Za-z0-9_]*)|(?=\\[))"
+					"match": "(?<![A-Za-z])[Ii](?:[-+]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)|[-+]?#(?:\\d+|[A-Za-z_][A-Za-z0-9_]*)|[-+]?(?=\\[))"
 				}
 			]
 		},
@@ -383,7 +383,7 @@
 			"patterns": [
 				{
 					"name": "support.arc.j.gcode",
-					"match": "(?<![A-Za-z])[Jj](?:[-+]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)|[-+]?#(?:\\d+|[A-Za-z_][A-Za-z0-9_]*)|(?=\\[))"
+					"match": "(?<![A-Za-z])[Jj](?:[-+]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)|[-+]?#(?:\\d+|[A-Za-z_][A-Za-z0-9_]*)|[-+]?(?=\\[))"
 				}
 			]
 		},
@@ -391,7 +391,7 @@
 			"patterns": [
 				{
 					"name": "support.arc.k.gcode",
-					"match": "(?<![A-Za-z])[Kk](?:[-+]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)|[-+]?#(?:\\d+|[A-Za-z_][A-Za-z0-9_]*)|(?=\\[))"
+					"match": "(?<![A-Za-z])[Kk](?:[-+]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)|[-+]?#(?:\\d+|[A-Za-z_][A-Za-z0-9_]*)|[-+]?(?=\\[))"
 				}
 			]
 		},
@@ -399,7 +399,7 @@
 			"patterns": [
 				{
 					"name": "support.code.l.gcode",
-					"match": "(?<![A-Za-z])[Ll](?:\\d+|[-+]?#(?:\\d+|[A-Za-z_][A-Za-z0-9_]*)|(?=\\[))"
+					"match": "(?<![A-Za-z])[Ll](?:\\d+|[-+]?#(?:\\d+|[A-Za-z_][A-Za-z0-9_]*)|[-+]?(?=\\[))"
 				}
 			]
 		},
@@ -407,7 +407,7 @@
 			"patterns": [
 				{
 					"name": "support.code.p.gcode",
-					"match": "(?<![A-Za-z])[Pp](?:\\d+|[-+]?#(?:\\d+|[A-Za-z_][A-Za-z0-9_]*)|(?=\\[))"
+					"match": "(?<![A-Za-z])[Pp](?:[-+]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)|[-+]?#(?:\\d+|[A-Za-z_][A-Za-z0-9_]*)|[-+]?(?=\\[))"
 				}
 			]
 		},
@@ -415,7 +415,7 @@
 			"patterns": [
 				{
 					"name": "support.code.q.gcode",
-					"match": "(?<![A-Za-z])[Qq](?:[-+]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)|[-+]?#(?:\\d+|[A-Za-z_][A-Za-z0-9_]*)|(?=\\[))"
+					"match": "(?<![A-Za-z])[Qq](?:[-+]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)|[-+]?#(?:\\d+|[A-Za-z_][A-Za-z0-9_]*)|[-+]?(?=\\[))"
 				}
 			]
 		},
@@ -423,8 +423,8 @@
 			"patterns": [
 				{
 					"name": "support.code.q.gcode",
-					"begin": "(?<![A-Za-z])[Qq]\\[",
-					"end": "\\]",
+					"begin": "(?<![A-Za-z])[Qq][-+]?\\[",
+					"end": "\\]|$",
 					"patterns": [
 						{
 							"include": "#mathwordoperators"
@@ -440,7 +440,7 @@
 			"patterns": [
 				{
 					"name": "support.code.t.gcode",
-					"match": "(?<![A-Za-z])[Tt](?:\\d+|[-+]?#(?:\\d+|[A-Za-z_][A-Za-z0-9_]*)|(?=\\[))"
+					"match": "(?<![A-Za-z])[Tt](?:\\d+|[-+]?#(?:\\d+|[A-Za-z_][A-Za-z0-9_]*)|[-+]?(?=\\[))"
 				}
 			]
 		},
@@ -448,7 +448,7 @@
 			"patterns": [
 				{
 					"name": "support.code.h.gcode",
-					"match": "(?<![A-Za-z])[Hh](?:[-+]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)|[-+]?#(?:\\d+|[A-Za-z_][A-Za-z0-9_]*)|(?=\\[))"
+					"match": "(?<![A-Za-z])[Hh](?:[-+]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)|[-+]?#(?:\\d+|[A-Za-z_][A-Za-z0-9_]*)|[-+]?(?=\\[))"
 				}
 			]
 		},
@@ -456,7 +456,7 @@
 			"patterns": [
 				{
 					"name": "support.code.s.gcode",
-					"match": "(?<![A-Za-z])[Ss](?:[-+]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)|[-+]?#(?:\\d+|[A-Za-z_][A-Za-z0-9_]*)|(?=\\[))"
+					"match": "(?<![A-Za-z])[Ss](?:[-+]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)|[-+]?#(?:\\d+|[A-Za-z_][A-Za-z0-9_]*)|[-+]?(?=\\[))"
 				}
 			]
 		},
@@ -480,8 +480,8 @@
 			"patterns": [
 				{
 					"name": "support.axis.x.gcode",
-					"begin": "(?<![A-Za-z])[Xx]\\[",
-					"end": "\\]",
+					"begin": "(?<![A-Za-z])[Xx][-+]?\\[",
+					"end": "\\]|$",
 					"patterns": [
 						{
 							"include": "#mathwordoperators"
@@ -497,8 +497,8 @@
 			"patterns": [
 				{
 					"name": "support.axis.y.gcode",
-					"begin": "(?<![A-Za-z])[Yy]\\[",
-					"end": "\\]",
+					"begin": "(?<![A-Za-z])[Yy][-+]?\\[",
+					"end": "\\]|$",
 					"patterns": [
 						{
 							"include": "#mathwordoperators"
@@ -514,8 +514,8 @@
 			"patterns": [
 				{
 					"name": "support.axis.z.gcode",
-					"begin": "(?<![A-Za-z])[Zz]\\[",
-					"end": "\\]",
+					"begin": "(?<![A-Za-z])[Zz][-+]?\\[",
+					"end": "\\]|$",
 					"patterns": [
 						{
 							"include": "#mathwordoperators"
@@ -531,8 +531,8 @@
 			"patterns": [
 				{
 					"name": "support.code.t.gcode",
-					"begin": "(?<![A-Za-z])[Tt]\\[",
-					"end": "\\]",
+					"begin": "(?<![A-Za-z])[Tt][-+]?\\[",
+					"end": "\\]|$",
 					"patterns": [
 						{
 							"include": "#mathwordoperators"
@@ -548,8 +548,8 @@
 			"patterns": [
 				{
 					"name": "support.code.h.gcode",
-					"begin": "(?<![A-Za-z])[Hh]\\[",
-					"end": "\\]",
+					"begin": "(?<![A-Za-z])[Hh][-+]?\\[",
+					"end": "\\]|$",
 					"patterns": [
 						{
 							"include": "#mathwordoperators"
@@ -565,8 +565,8 @@
 			"patterns": [
 				{
 					"name": "support.code.s.gcode",
-					"begin": "(?<![A-Za-z])[Ss]\\[",
-					"end": "\\]",
+					"begin": "(?<![A-Za-z])[Ss][-+]?\\[",
+					"end": "\\]|$",
 					"patterns": [
 						{
 							"include": "#mathwordoperators"
@@ -582,8 +582,8 @@
 			"patterns": [
 				{
 					"name": "support.axis.u.gcode",
-					"begin": "(?<![A-Za-z])[Uu]\\[",
-					"end": "\\]",
+					"begin": "(?<![A-Za-z])[Uu][-+]?\\[",
+					"end": "\\]|$",
 					"patterns": [
 						{
 							"include": "#mathwordoperators"
@@ -599,8 +599,8 @@
 			"patterns": [
 				{
 					"name": "support.axis.v.gcode",
-					"begin": "(?<![A-Za-z])[Vv]\\[",
-					"end": "\\]",
+					"begin": "(?<![A-Za-z])[Vv][-+]?\\[",
+					"end": "\\]|$",
 					"patterns": [
 						{
 							"include": "#mathwordoperators"
@@ -616,8 +616,8 @@
 			"patterns": [
 				{
 					"name": "support.axis.w.gcode",
-					"begin": "(?<![A-Za-z])[Ww]\\[",
-					"end": "\\]",
+					"begin": "(?<![A-Za-z])[Ww][-+]?\\[",
+					"end": "\\]|$",
 					"patterns": [
 						{
 							"include": "#mathwordoperators"
@@ -633,8 +633,8 @@
 			"patterns": [
 				{
 					"name": "support.radius.r.gcode",
-					"begin": "(?<![A-Za-z])[Rr]\\[",
-					"end": "\\]",
+					"begin": "(?<![A-Za-z])[Rr][-+]?\\[",
+					"end": "\\]|$",
 					"patterns": [
 						{
 							"include": "#mathwordoperators"
@@ -650,8 +650,8 @@
 			"patterns": [
 				{
 					"name": "support.feed.f.gcode",
-					"begin": "(?<![A-Za-z])[Ff]\\[",
-					"end": "\\]",
+					"begin": "(?<![A-Za-z])[Ff][-+]?\\[",
+					"end": "\\]|$",
 					"patterns": [
 						{
 							"include": "#mathwordoperators"
@@ -667,8 +667,8 @@
 			"patterns": [
 				{
 					"name": "support.axis.a.gcode",
-					"begin": "(?<![A-Za-z])[Aa]\\[",
-					"end": "\\]",
+					"begin": "(?<![A-Za-z])[Aa][-+]?\\[",
+					"end": "\\]|$",
 					"patterns": [
 						{
 							"include": "#mathwordoperators"
@@ -684,8 +684,8 @@
 			"patterns": [
 				{
 					"name": "support.axis.b.gcode",
-					"begin": "(?<![A-Za-z])[Bb]\\[",
-					"end": "\\]",
+					"begin": "(?<![A-Za-z])[Bb][-+]?\\[",
+					"end": "\\]|$",
 					"patterns": [
 						{
 							"include": "#mathwordoperators"
@@ -701,8 +701,8 @@
 			"patterns": [
 				{
 					"name": "support.axis.c.gcode",
-					"begin": "(?<![A-Za-z])[Cc]\\[",
-					"end": "\\]",
+					"begin": "(?<![A-Za-z])[Cc][-+]?\\[",
+					"end": "\\]|$",
 					"patterns": [
 						{
 							"include": "#mathwordoperators"
@@ -718,8 +718,8 @@
 			"patterns": [
 				{
 					"name": "support.arc.i.gcode",
-					"begin": "(?<![A-Za-z])[Ii]\\[",
-					"end": "\\]",
+					"begin": "(?<![A-Za-z])[Ii][-+]?\\[",
+					"end": "\\]|$",
 					"patterns": [
 						{
 							"include": "#mathwordoperators"
@@ -735,8 +735,8 @@
 			"patterns": [
 				{
 					"name": "support.arc.j.gcode",
-					"begin": "(?<![A-Za-z])[Jj]\\[",
-					"end": "\\]",
+					"begin": "(?<![A-Za-z])[Jj][-+]?\\[",
+					"end": "\\]|$",
 					"patterns": [
 						{
 							"include": "#mathwordoperators"
@@ -752,8 +752,8 @@
 			"patterns": [
 				{
 					"name": "support.arc.k.gcode",
-					"begin": "(?<![A-Za-z])[Kk]\\[",
-					"end": "\\]",
+					"begin": "(?<![A-Za-z])[Kk][-+]?\\[",
+					"end": "\\]|$",
 					"patterns": [
 						{
 							"include": "#mathwordoperators"
@@ -769,7 +769,7 @@
 			"patterns": [
 				{
 					"begin": "\\[",
-					"end": "\\]",
+					"end": "\\]|$",
 					"patterns": [
 						{
 							"include": "#mathwordoperators"

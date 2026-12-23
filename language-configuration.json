@@ -1,10 +1,6 @@
 {
-    "comments": {
-        // symbol used for single line comment. Remove this entry if your language does not support line comments
-        "lineComment": "//",
-        // symbols used for start and end a block comment. Remove this entry if your language does not support block comments
-        "blockComment": [ "/*", "*/" ]
-    },
+    // No "comments" entry: a G-code comment can't span lines or hold another one, so
+    // VS Code's own toggles would leave code live. kaijuNC.toggleComment does it.
     // symbols used as brackets
     "brackets": [
         ["{", "}"],

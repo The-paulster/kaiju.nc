@@ -12,7 +12,7 @@ function inspectOrphanMacros(document, options = {}) {
 	const macroAliases = buildMacroAliasMap(document);
 	// A header default says the program will have a value in the macro.
 	const headerDefaults = buildInitialMacroDefaults(document);
-	const callArguments = findCallArguments(document);
+	const callArguments = findCallArguments(document, options.semicolonComments);
 	const ignoredMacros = options.ignoredMacros === undefined
 		? DEFAULT_IGNORED_MACROS
 		: options.ignoredMacros;
@@ -20,7 +20,7 @@ function inspectOrphanMacros(document, options = {}) {
 
 	forEachMacroUse(document, macroAliases, ({ macro, lineNumber, token, isAssignment }) => {
 		if (!isMacroInRanges(macro, ignoredMacroRanges)) addOccurrence(isAssignment ? definitions : references, macro, lineNumber, token);
-	});
+	}, { semicolonComments: options.semicolonComments });
 
 	return {
 		undefinedUses: [...references.keys()]
@@ -62,11 +62,11 @@ function forEachMacroUse(document, macroAliases, visit, { semicolonComments = fa
 }
 
 // Local macros that macro calls (G65) to programs in this file give a value.
-function findCallArguments(document) {
+function findCallArguments(document, semicolonComments) {
 	const found = new Set();
 	const lines = Array.from({ length: document.lineCount }, (_, lineNumber) => document.lineAt(lineNumber).text);
 	if (!lines.some(line => /G.*P\s*\d/i.test(line))) return found;
-	const masked = maskProgramLines(lines, false);
+	const masked = maskProgramLines(lines, semicolonComments);
 	const settings = getCallSettings(document);
 	const programs = new Set(findPrograms(masked).map(program => program.number));
 	for (const line of masked) {

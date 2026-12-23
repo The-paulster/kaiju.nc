@@ -21,6 +21,7 @@ function registerWithFakeEditor() {
 		onDidChangeActiveTextEditor: listen("activeEditor")
 	});
 	Object.assign(vscode.workspace, {
+		onDidOpenTextDocument: listen("open"),
 		onDidChangeTextDocument: listen("change"),
 		onDidChangeConfiguration: listen("configuration"),
 		onDidCloseTextDocument: listen("close")

@@ -200,14 +200,30 @@ function findPrograms(maskedLines) {
 	return programs;
 }
 
+const LABEL = /^(\s*(?:\/[1-9]?(?!\d)\s*)?)N(\d+)/i;
+const PARAMETER_INPUT = /(?<![A-Z_#])G\s*0*10(?![\d.]).*(?<![A-Z_#])L\s*0*5[02](?![\d.])/i;
+const PARAMETER_INPUT_END = /(?<![A-Z_#])G\s*0*11(?![\d.])/i;
+
+// Reads the N label at the start of each masked line in turn, as { number, text,
+// start, end } or undefined. A "/" or "/1" to "/9" can come before it. From G10 L50
+// or L52 to G11, N is a control's parameter number.
+function createLabelReader() {
+	let parameterInput = false;
+	return codeLine => {
+		if (parameterInput && (PARAMETER_INPUT_END.test(codeLine) || PROGRAM_NUMBER.test(codeLine))) parameterInput = false;
+		const match = parameterInput ? null : LABEL.exec(codeLine);
+		if (PARAMETER_INPUT.test(codeLine)) parameterInput = true;
+		return match ? { number: String(Number(match[2])), text: `N${match[2]}`, start: match[1].length, end: match[0].length } : undefined;
+	};
+}
+
 // N labels of one program: a file can hold several, each with its own numbers.
 function buildLabelMap(maskedLines, program) {
 	const labels = new Map();
+	const readLabel = createLabelReader();
 	for (let lineNumber = program.startLine; lineNumber <= program.endLine; lineNumber++) {
-		const match = maskedLines[lineNumber].match(/^\s*N(\d+)/i);
-		if (match && !labels.has(String(Number(match[1])))) {
-			labels.set(String(Number(match[1])), lineNumber);
-		}
+		const label = readLabel(maskedLines[lineNumber]);
+		if (label && !labels.has(label.number)) labels.set(label.number, lineNumber);
 	}
 	return labels;
 }
@@ -275,11 +291,15 @@ function removeProgramNumber(codeLine) {
 // lookup, so a trace can tell later whether a file it used, or missed, has changed.
 function createProgramFinder(document) {
 	const found = new Map();
+	const files = new Map();
 	const folders = getProgramFolders(document);
 	return {
 		found,
 		find(number) {
+			// A cycle kept in the control can be called hundreds of times.
+			if (found.has(number)) return files.get(number);
 			const file = findProgramFile(document, number, folders);
+			files.set(number, file);
 			found.set(number, file ? `${file.path}|${file.stamp}` : "");
 			return file;
 		},
@@ -318,6 +338,12 @@ function areProgramFilesCurrent(document, found) {
 		if ((file ? `${file.path}|${file.stamp}` : "") !== stamp) return false;
 	}
 	return true;
+}
+
+// Whether one of the lookups in `found` gave this document's file.
+function usesProgramFile(found, document) {
+	const filePath = document.uri && document.uri.fsPath;
+	return Boolean(filePath) && [...found.values()].some(stamp => isSamePath(stamp.slice(0, stamp.lastIndexOf("|")), filePath));
 }
 
 function findProgramFile(document, number, { own, extra }) {
@@ -379,9 +405,18 @@ function searchFolder(folder, names, number) {
 	let cached = folderCache.get(folder);
 	if (!cached || cached.modified !== modified) folderCache.set(folder, cached = { modified, numbers: new Map() });
 	return names.slice(0, MAX_SEARCHED_FILES).find(name => {
-		if (!cached.numbers.has(name)) cached.numbers.set(name, readNumbers(readStart(path.join(folder, name)).split(/\r?\n/)));
+		if (!cached.numbers.has(name)) cached.numbers.set(name, readNumbers(readStart(path.join(folder, name)).split(LINE_END)));
 		return cached.numbers.get(name).includes(number);
 	});
+}
+
+// The O numbers of a file are kept until its folder changes, which saving into the file
+// doesn't do.
+function forgetProgramNumbers({ uri }) {
+	const filePath = uri && uri.fsPath || "";
+	for (const [folder, { numbers }] of folderCache) {
+		for (const name of numbers.keys()) if (isSamePath(path.join(folder, name), filePath)) numbers.delete(name);
+	}
 }
 
 function readStart(filePath) {
@@ -410,18 +445,29 @@ function findOpenDocument(filePath) {
 	return (vscode.workspace.textDocuments || []).find(item => item.uri && item.uri.scheme === "file" && isSamePath(item.uri.fsPath, filePath));
 }
 
+// As the editor breaks lines. Files from a punched tape or an old control can have a CR alone.
+const LINE_END = /\r\n|\r|\n/;
 // By path, while the file is unchanged.
 const fileCache = new Map();
+
+// A document closed and opened again starts at version 1 again, maybe with other text.
+const openIds = new WeakMap();
+let lastOpenId = 0;
+
+function getOpenStamp(document) {
+	if (!openIds.has(document)) openIds.set(document, ++lastOpenId);
+	return `open${openIds.get(document)}.${document.version}`;
+}
 
 function readProgramFile(filePath) {
 	const open = findOpenDocument(filePath);
 	try {
 		const stats = open ? undefined : fs.statSync(filePath);
 		if (stats && stats.size > MAX_FILE_BYTES) return undefined;
-		const stamp = open ? `open${open.version}` : `${stats.mtimeMs}:${stats.size}`;
+		const stamp = open ? getOpenStamp(open) : `${stats.mtimeMs}:${stats.size}`;
 		const cached = fileCache.get(filePath);
 		if (cached && cached.stamp === stamp) return cached;
-		const lines = (open ? open.getText() : fs.readFileSync(filePath, "utf8")).split(/\r?\n/);
+		const lines = (open ? open.getText() : fs.readFileSync(filePath, "utf8")).split(LINE_END);
 		const file = { path: filePath, uri: vscode.Uri.file(filePath).toString(), name: path.basename(filePath), lines, numbers: readNumbers(lines), stamp };
 		if (fileCache.size >= MAX_SEARCHED_FILES * 2) fileCache.clear();
 		fileCache.set(filePath, file);
@@ -445,9 +491,13 @@ module.exports = {
 	splitLongNumber,
 	findPrograms,
 	removeProgramNumber,
+	forgetProgramNumbers,
 	maskProgramLines,
+	createLabelReader,
 	buildLabelMap,
 	findCallAt,
 	createProgramFinder,
-	areProgramFilesCurrent
+	isSamePath,
+	areProgramFilesCurrent,
+	usesProgramFile
 };

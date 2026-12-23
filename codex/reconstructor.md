@@ -19,10 +19,12 @@ VS Code's **Format Document** action also uses Reconstructor for G-code files. I
 | --- | --- |
 | Code words and spacing | Written G-code is uppercased and compact address words are separated; G and M codes receive consistent numeric presentation. |
 | Decimal values | Configured address letters use the selected number of decimal places. Missing decimal points can be added when that setting is enabled. |
-| H values | Incremental C moves such as `G01 H90` gain the selected decimals; an H after same-block `G43`/`G44` stays an offset number such as `H01`. |
+| H values | On a lathe, incremental C moves such as `G01 H90` gain the selected decimals; an H after same-block `G43`/`G44` stays an offset number such as `H01`, and the H of a call such as `M98 H21` stays an N number. On a mill every H outside a macro call is an offset number and stays as written. |
+| Whole-number cycle words | Repeats (`K3`) of a mill's or lathe's drilling cycles, also on the lines after the cycle's own (`X20. K2`), but not a `K` beside `I` or `J`, the smallest peck on a Haas lathe, the passes of a lathe `G73 … R3`, a whole-number allowance in the first `G76` block (`R200`), the thread angle of a one-block `G76` (`A60`) and the Haas tap retract (`G84 … J2`) stay as written. |
 | Macro expressions | Numeric values and operator spacing inside supported expressions are formatted. Named Alias macros such as `#finish_allowance` retain their spelling. |
 | Tool words | Numeric tool codes can be normalized without inventing an offset, for example `T9` to `T09` and `T606` to `T0606`. |
-| Comments | Existing comment text is preserved during code-word formatting. Nested comment parentheses are converted to square brackets inside the outer comment. |
+| Comments | Existing comment text is preserved during code-word formatting. Nested comment parentheses are converted to square brackets inside the outer comment, unless one of them is never closed. |
+| Data output | The text in `DPRNT[...]` and `BPRNT[...]` is left as written. |
 | Indentation | WHILE/END blocks are indented using the selected leading-whitespace policy and detected indent style. |
 
 For example, with three decimal places and tool-code normalization enabled:
@@ -62,13 +64,34 @@ The command picker changes **decimal places** and **Auto semicolon inserter** fo
 | `kaijuNC.format.enabled` | Enables the G-code Format Document provider. |
 | `kaijuNC.format.decimalPlaces` | Default number of digits after the decimal point, from 0 to 9. |
 | `kaijuNC.format.addMissingDecimal` | Adds decimal points to configured numeric address values when absent. |
-| `kaijuNC.format.decimalAddressLetters` | Chooses which address letters receive decimal formatting; the default is `XYZUVWABCHIJKRF`. H is skipped after same-block `G43`/`G44`. |
+| `kaijuNC.format.decimalAddressLetters` | Chooses which address letters receive decimal formatting; the default is `XYZUVWABCHIJKRF`. H is skipped after same-block `G43`/`G44`, on an `M98` call and wherever it is an offset number on a mill. |
 | `kaijuNC.format.autoSemicolon` | Sets the command picker's initial semicolon choice and applies to Format Document. |
 | `kaijuNC.format.normalizeToolCodes` | Enables numeric `T`-word normalization. |
 | `kaijuNC.format.leadingWhitespace` | Chooses whether leading whitespace is preserved, preserves tabs and full soft tabs while removing stray spaces, or is normalized by loop depth. |
 | `kaijuNC.format.softTabSize` | Sets how many leading spaces count as an intentional soft tab. |
 
 The default leading-whitespace mode is `preserveTabs`. The other values are `preserve` and `normalize`. Auto semicolons are off by default. A named macro remains named through formatting; [Alias](alias.md) controls conversion between named and numbered macros.
+
+## Commenting code out
+
+**Ctrl+/** (**Cmd+/** on macOS), or **KAIJU Toggle Comment** in the Command Palette, comments out the lines of the selection, or the line with the caret. Pressing it again restores them.
+
+```gcode
+G01 Z-5. F100. (DOWN)
+```
+
+becomes:
+
+```gcode
+(/ G01 Z-5. F100.) (DOWN)
+```
+
+- Every line gets its own parentheses, because a comment can't span lines or hold another comment. A comment inside the line moves behind it.
+- The `/` marks code that was commented out this way. Notes, and lines that were already commented out, stay comments when the lines around them are restored.
+- With only comments selected and none of them marked, a comment that holds just words, such as `(G01 X5.)`, becomes code again.
+- A line that starts with `//` is code to KAIJU: `/` is a block skip. Use the shortcut to comment it out.
+
+VS Code's own **Toggle Block Comment** does nothing in G-code files.
 
 ## Interpretation limits
 

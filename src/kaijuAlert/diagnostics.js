@@ -13,14 +13,15 @@ const {
 	getUndefinedAliasOccurrences
 } = require("../kaijuAlias");
 const { getAliasOptions } = require("../kaijuAlias/options");
-const { createMotionCheck, parseWords, getMotionCodeForGCode, getMotionCode, getCycleRepeatWordRanges, describeNotSimulatedBlock, findMachineCommandMotion } = require("../MetaMotionEngine");
-const { buildConditionalStructures, buildExecutionTrace, readProgramFlow, addTraceObserver, scheduleExecutionTrace } = require("../MetaExecutionTrace");
-const { G_CODE_OPERATIONS } = require("../MetaGCodeDialect");
+const { createMotionCheck, parseWords, getMotionCodeForGCode, getMotionCode, getWholeNumberWordRanges, createActiveCycleReader, describeNotSimulatedBlock, findMachineCommandMotion } = require("../MetaMotionEngine");
+const { buildConditionalStructures, findTopLevelKeyword, buildExecutionTrace, readProgramFlow, addTraceObserver, scheduleExecutionTrace } = require("../MetaExecutionTrace");
+const { G_CODE_OPERATIONS, isGCodeBound } = require("../MetaGCodeDialect");
 const { isMachineCommandWord } = require("../MetaMachineCommands");
 const { onDidChangeMachineMode } = require("../MetaMachineMode");
 const { getAlertOptions } = require("./options");
 const { inspectOrphanMacros, inspectUnlistedMacros } = require("../MetaMacroInspection");
-const { parseMacroRanges, isMacroInRanges, readMacroToken, readBracketToken } = require("../MetaMacroEngine");
+const { maskProgramLines, createLabelReader, buildLabelMap } = require("../MetaSubprograms");
+const { parseMacroRanges, isMacroInRanges, readMacroToken, readBracketToken, evaluateNumericExpression } = require("../MetaMacroEngine");
 const { getOrphanKillerOptions } = require("../kaijuOrphanKiller/options");
 const { initializeAlertState, onDidChangeOrphanAlerts } = require("./state");
 
@@ -61,6 +62,10 @@ function registerDiagnostics(context) {
 			if (editor) {
 				updateDiagnostics(editor.document, diagnostics);
 			}
+		}),
+		// Changing a file's language closes it and opens it again in the same editor.
+		vscode.workspace.onDidOpenTextDocument(document => {
+			if (vscode.window.visibleTextEditors.some(editor => editor.document === document)) updateDiagnostics(document, diagnostics);
 		}),
 		vscode.workspace.onDidChangeTextDocument(event => {
 			if (event.document.languageId !== "gcode" || !event.contentChanges.length) return;
@@ -119,8 +124,10 @@ function updateAlertDiagnostics(document, diagnostics, updateOptions = {}) {
 		options.warnRapidFeed = false;
 		options.warnMissingFeed = false;
 	}
+	const codeLines = getCodeLines(document, options);
 	// Each program in the file numbers its own lines.
 	let seenSequenceNumbers = new Map();
+	const readLabel = createLabelReader();
 	const programStarts = new Set(readProgramFlow(document).programs.slice(1).map(program => program.startLine));
 	const sequenceNumberOrder = { previous: null };
 	// Live, the trace checks ride on the passive trace and publish separately.
@@ -129,15 +136,12 @@ function updateAlertDiagnostics(document, diagnostics, updateOptions = {}) {
 		if (check.enabled) warnings.push(...check.finish(buildExecutionTrace(document, { visitLine: check.visitLine })));
 	}
 	const bindingMode = options.machineMode === "mill" ? "mill" : "lathe";
-	const boundGCodes = options.warnUnboundGCodes
-		? Object.values(options.gCodeDialect.bindings[bindingMode]).filter(binding => binding && (binding.letter || "G") === "G").map(binding => binding.code)
-		: [];
 
 	if (options.warnUnresolvedGotos) {
-		warnings.push(...makeUnresolvedGotoTargetWarnings(document));
+		warnings.push(...makeUnresolvedGotoTargetWarnings(document, codeLines));
 	}
 	if (options.warnOrphanMacros) {
-		warnings.push(...makeOrphanMacroWarnings(document));
+		warnings.push(...makeOrphanMacroWarnings(document, options));
 	}
 	if (options.warnUsableMacros && options.usableMacros) {
 		warnings.push(...makeUnlistedMacroWarnings(findUnlistedMacros(document, options), options));
@@ -149,10 +153,11 @@ function updateAlertDiagnostics(document, diagnostics, updateOptions = {}) {
 		warnings.push(...makeUndefinedAliasWarnings(document));
 	}
 	if (options.warnUnmatchedLoops) {
-		warnings.push(...makeUnmatchedLoopWarnings(document));
+		warnings.push(...makeUnmatchedLoopWarnings(codeLines, programStarts));
 		warnings.push(...makeUnmatchedConditionalWarnings(document));
 	}
 
+	const readActiveCycle = createActiveCycleReader(options);
 	for (let lineNumber = 0; lineNumber < document.lineCount; lineNumber++) {
 		// Where ";" starts a comment (LinuxCNC, Mach), nothing after it is code.
 		const rawLine = document.lineAt(lineNumber).text;
@@ -160,7 +165,8 @@ function updateAlertDiagnostics(document, diagnostics, updateOptions = {}) {
 		const ignoreRanges = [
 			...getCommentRanges(line),
 			...getAngleBracketRanges(line),
-			...getNamedMacroRanges(line)
+			...getNamedMacroRanges(line),
+			...getPrintTextRanges(codeLines[lineNumber])
 		];
 
 		warnings.push(...makeUnbalancedDelimiterWarnings(line, lineNumber));
@@ -172,11 +178,12 @@ function updateAlertDiagnostics(document, diagnostics, updateOptions = {}) {
 			seenSequenceNumbers = new Map();
 			sequenceNumberOrder.previous = null;
 		}
+		const sequenceNumbers = readSequenceNumbers(codeLines[lineNumber], readLabel);
 		if (options.warnDuplicateSequenceNumbers) {
-			warnings.push(...makeDuplicateSequenceNumberWarnings(line, lineNumber, ignoreRanges, seenSequenceNumbers));
+			warnings.push(...makeDuplicateSequenceNumberWarnings(sequenceNumbers, lineNumber, seenSequenceNumbers));
 		}
 		if (options.warnSequenceNumberOrder) {
-			warnings.push(...makeOutOfOrderSequenceNumberWarnings(line, lineNumber, ignoreRanges, sequenceNumberOrder));
+			warnings.push(...makeOutOfOrderSequenceNumberWarnings(sequenceNumbers, lineNumber, sequenceNumberOrder));
 		}
 		if (options.warnNonAscii) {
 			warnings.push(...makeNonAsciiWarnings(line, lineNumber));
@@ -185,7 +192,7 @@ function updateAlertDiagnostics(document, diagnostics, updateOptions = {}) {
 			warnings.push(...makeAdjacentOperatorWarnings(line, lineNumber, ignoreRanges));
 		}
 		if (options.warnUnboundGCodes) {
-			warnings.push(...makeUnboundGCodeWarnings(line, lineNumber, options, bindingMode, boundGCodes));
+			warnings.push(...makeUnboundGCodeWarnings(line, lineNumber, options, bindingMode));
 		}
 		if (options.warnRapidFeed) {
 			warnings.push(...makeRapidFeedWarnings(line, lineNumber, options));
@@ -197,16 +204,18 @@ function updateAlertDiagnostics(document, diagnostics, updateOptions = {}) {
 			warnings.push(...makeNotSimulatedNotes(line, lineNumber, options));
 		}
 
-		// Canned-cycle repeat counts (K) are whole numbers by design.
-		const decimalIgnoreRanges = [...ignoreRanges, ...getCycleRepeatWordRanges(line, options)];
-		const directAddressRegex = /\b([XYZUVWABCIJKRFxyzuvwabcijkrf])([-+]?\d+)(?![.\d])/g;
+		// Counts such as a cycle's repeats (K) are whole numbers by design.
+		const decimalIgnoreRanges = [...ignoreRanges, ...getWholeNumberWordRanges(line, options, readActiveCycle(line))];
+		// An address may follow the word before it without a space, as in G0X100Y20, but not another letter.
+		const directAddressRegex = /(?:(?<![A-Z_#])|(?<=THEN|ELSE))([XYZUVWABCIJKRF])\s*([-+]?\s*\d+)(?![.\d])/gi;
 
 		let match;
 		while ((match = directAddressRegex.exec(line)) !== null) {
 			const start = match.index;
 			const end = start + match[0].length;
 
-			if (isInsideRange(start, decimalIgnoreRanges)) {
+			// Zero is the same with a decimal point.
+			if (/^\D*0+$/.test(match[0]) || isInsideRange(start, decimalIgnoreRanges)) {
 				continue;
 			}
 
@@ -220,11 +229,11 @@ function updateAlertDiagnostics(document, diagnostics, updateOptions = {}) {
 			);
 		}
 
-		const bracketAddressStartRegex = /\b([XYZUVWABCIJKRFxyzuvwabcijkrf])\[/g;
+		const bracketAddressStartRegex = /(?:(?<![A-Z_#])|(?<=THEN|ELSE))([XYZUVWABCIJKRF])\s*\[/gi;
 
 		while ((match = bracketAddressStartRegex.exec(line)) !== null) {
 			const addressStart = match.index;
-			const openBracketIndex = addressStart + 1;
+			const openBracketIndex = addressStart + match[0].length - 1;
 
 			if (line[addressStart - 1] === "#" || isInsideRange(addressStart, decimalIgnoreRanges)) {
 				continue;
@@ -256,7 +265,7 @@ function updateAlertDiagnostics(document, diagnostics, updateOptions = {}) {
 				}
 				const numberEnd = numberStart + numberText.length;
 
-				if (isInsideRange(numberStart, decimalIgnoreRanges)) {
+				if (/^\D*0+$/.test(numberText) || isInsideRange(numberStart, decimalIgnoreRanges)) {
 					continue;
 				}
 
@@ -288,18 +297,19 @@ function createTraceDiagnosticsCheck(document, options) {
 			...(motion ? motion.finish() : []),
 			...(options.warnNotSimulated ? makeSkippedCallWarnings(document, trace) : []),
 			...(options.warnUsableMacros && options.usableMacros ? makeIndirectUnlistedMacroWarnings(document, trace, options) : []),
-			...(options.warnUnresolvedGotos ? makeBlockedWarnings(document, trace) : [])
+			...(options.warnUnresolvedGotos ? makeBlockedWarnings(document, trace, options) : []),
+			...makeOpenConditionWarnings(document, trace)
 		]
 	};
 }
 
 // A GOTO to a number the file lacks is already flagged as written, so this is
 // for a target only known when it runs, or an N block that block delete skips.
-function makeBlockedWarnings(document, trace) {
+function makeBlockedWarnings(document, trace, options) {
 	const problem = trace.problems.find(item => item.kind === "blockedGoto" || item.kind === "blockedCall");
 	if (!problem) return [];
 	const { lineNumber } = problem;
-	if (makeUnresolvedGotoTargetWarnings(document).some(warning => warning.range.start.line === lineNumber)) return [];
+	if (makeUnresolvedGotoTargetWarnings(document, getCodeLines(document, options)).some(warning => warning.range.start.line === lineNumber)) return [];
 	const isGoto = problem.kind === "blockedGoto";
 	const assumed = [...trace.assumptions].filter(([, lines]) => lines.has(lineNumber)).map(([macro]) => macro);
 	const [empty, zero] = [assumed.filter(macro => trace.assumedEmpty.has(macro)), assumed.filter(macro => !trace.assumedEmpty.has(macro))];
@@ -311,6 +321,16 @@ function makeBlockedWarnings(document, trace) {
 	diagnostic.source = DIAGNOSTIC_SOURCE;
 	diagnostic.code = problem.kind;
 	return [diagnostic];
+}
+
+// An IF without its ENDIF in a called file, on the call. One in this file is flagged as written.
+function makeOpenConditionWarnings(document, trace) {
+	return trace.problems.filter(problem => problem.kind === "openCondition").map(({ lineNumber, message }) => {
+		const diagnostic = new vscode.Diagnostic(getCodeRange(document, lineNumber, /[^\s;][^;]*/), message, vscode.DiagnosticSeverity.Error);
+		diagnostic.source = DIAGNOSTIC_SOURCE;
+		diagnostic.code = "openCondition";
+		return diagnostic;
+	});
 }
 
 // Once per missing macro program, where it is first called: a probing program
@@ -358,16 +378,25 @@ function createMotionDiagnosticsCheck(document, options) {
 	return {
 		visitLine: check.visitLine,
 		finish: () => {
-			const { arcs, missingFeeds, corners, lowToolChanges, safetyFindings } = check.finish();
+			const { arcs, missingFeeds, corners, unitSwitches, lowToolChanges, safetyFindings } = check.finish();
+			const make = (items, makeWarnings) => items.flatMap(item => [makeWarnings(item)].flat().map(warning => item.place ? putOnCall(document, warning, item) : warning));
 			return [
-				...missingFeeds.map(makeMissingFeedWarning),
-				...lowToolChanges.map(item => makeToolChangeZWarning(item, options)),
-				...safetyFindings.map(makeSafetyWarning),
-				...corners.map(corner => makeNotSimulatedNote(corner.lineNumber, corner.word, corner.message)),
-				...[...arcs].flatMap(([lineNumber, arc]) => makeIllegalArcWarnings(lineNumber, arc))
+				...make(missingFeeds, makeMissingFeedWarning),
+				...make(lowToolChanges, item => makeToolChangeZWarning(item, options)),
+				...make(safetyFindings, makeSafetyWarning),
+				...make(corners, corner => makeNotSimulatedNote(corner.lineNumber, corner.word || { start: 0, end: 1 }, corner.message)),
+				...make(unitSwitches, makeUnitSwitchWarning),
+				...make([...arcs.values()], arc => makeIllegalArcWarnings(arc.lineNumber, arc))
 			];
 		}
 	};
+}
+
+// A finding in a called file: on the call, and naming its own line.
+function putOnCall(document, warning, { place, lineNumber }) {
+	warning.message = `${place.name}, line ${place.lineNumber + 1}: ${warning.message}`;
+	warning.range = getCodeRange(document, lineNumber, /[^\s;][^;]*/);
+	return warning;
 }
 
 // Settings the trace checks depend on; other alert switches don't need a trace.
@@ -377,8 +406,8 @@ function getTraceCheckSignature(document) {
 		|| name === "warnIllegalArcs" || name === "warnMissingFeed" || name === "warnNotSimulated" || name === "warnUsableMacros" || name === "warnUnresolvedGotos"));
 }
 
-function makeOrphanMacroWarnings(document) {
-	return inspectOrphanMacros(document, getOrphanKillerOptions(document)).undefinedUses.map(item => {
+function makeOrphanMacroWarnings(document, options) {
+	return inspectOrphanMacros(document, { ...getOrphanKillerOptions(document), semicolonComments: options.semicolonMode === "comment" }).undefinedUses.map(item => {
 		const first = item.occurrences[0];
 		const diagnostic = new vscode.Diagnostic(
 			new vscode.Range(first.line, first.start, first.line, first.end),
@@ -424,12 +453,20 @@ function makeIndirectUnlistedMacroWarnings(document, trace, options) {
 	}
 	if (!linesByMacro.size) return [];
 	for (const { macro } of findUnlistedMacros(document, options)) linesByMacro.delete(macro);
+	const codeLines = getCodeLines(document, options);
 	return makeUnlistedMacroWarnings([...linesByMacro].map(([macro, found]) => {
 		const lines = found.sort((left, right) => left - right);
-		const code = maskProtectedRanges(document.lineAt(lines[0]).text);
-		const { start, end } = readMacroToken(code, code.indexOf("#[")) || { start: 0, end: code.length };
-		return { macro, name: "", lines, occurrences: [{ line: lines[0], start, end }] };
+		return { macro, name: "", lines, occurrences: [{ line: lines[0], ...findIndirectMacro(codeLines[lines[0]], macro) }] };
 	}), options);
+}
+
+// The #[...] that was `macro`: the only one whose number can be, or else the whole code.
+function findIndirectMacro(codeLine, macro) {
+	const tokens = [...codeLine.matchAll(/#(?=\[)/g)].map(match => readMacroToken(codeLine, match.index)).filter(token => {
+		const number = token && evaluateNumericExpression(token.text.slice(2, -1), new Map());
+		return token && (!Number.isFinite(number) || `#${number}` === macro);
+	});
+	return tokens.length === 1 ? tokens[0] : { start: codeLine.search(/\S/), end: codeLine.trimEnd().length };
 }
 
 const FOLLOWED_CALLS = new Set([G_CODE_OPERATIONS.SUBPROGRAM_CALL, G_CODE_OPERATIONS.MACRO_CALL,
@@ -464,8 +501,38 @@ function makeNotSimulatedNote(lineNumber, word, message) {
 	return diagnostic;
 }
 
+// The parts of a masked line whose words act together, as { text, offset }: each ";"
+// ends a block, and a one-line IF THEN ELSE runs only one of its branches.
+function splitBlocks(codeLine) {
+	const parts = [];
+	let offset = 0;
+	const add = text => {
+		parts.push({ text, offset });
+		offset += text.length;
+	};
+	for (const block of codeLine.split(";")) {
+		let rest = block;
+		if (/THEN|ELSE/i.test(block)) {
+			for (const keyword of ["THEN", "ELSE"]) {
+				const index = findTopLevelKeyword(rest, keyword);
+				if (index === -1) continue;
+				add(rest.slice(0, index));
+				offset += keyword.length;
+				rest = rest.slice(index + keyword.length);
+			}
+		}
+		add(rest);
+		offset++;
+	}
+	return parts;
+}
+
 function makeRapidFeedWarnings(line, lineNumber, options) {
-	const words = parseWords(maskProtectedRanges(line));
+	return splitBlocks(maskProtectedRanges(line)).flatMap(({ text, offset }) => makeBlockRapidFeedWarnings(text, offset, lineNumber, options));
+}
+
+function makeBlockRapidFeedWarnings(block, offset, lineNumber, options) {
+	const words = parseWords(block);
 	const motionWords = words.filter(word => word.letter === "G"
 		&& /^[-+]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(word.raw)
 		&& Number.isFinite(getMotionCodeForGCode(word.value, options)));
@@ -474,7 +541,7 @@ function makeRapidFeedWarnings(line, lineNumber, options) {
 	if (new Set(motionWords.map(word => getMotionCodeForGCode(word.value, options))).size > 1) {
 		const last = motionWords[motionWords.length - 1];
 		const diagnostic = new vscode.Diagnostic(
-			new vscode.Range(lineNumber, motionWords[0].start, lineNumber, last.end),
+			new vscode.Range(lineNumber, offset + motionWords[0].start, lineNumber, offset + last.end),
 			`This block has more than one motion code (${motionWords.map(word => `G${word.raw}`).join(", ")}). The control uses the last one, G${last.raw}.`,
 			vscode.DiagnosticSeverity.Warning
 		);
@@ -487,7 +554,7 @@ function makeRapidFeedWarnings(line, lineNumber, options) {
 
 	return warnings.concat(words.filter(word => word.letter === "F").map(word => {
 		const diagnostic = new vscode.Diagnostic(
-			new vscode.Range(lineNumber, word.start, lineNumber, word.end),
+			new vscode.Range(lineNumber, offset + word.start, lineNumber, offset + word.end),
 			"Feed rate on a rapid block. Check whether a feed move was intended.",
 			vscode.DiagnosticSeverity.Warning
 		);
@@ -504,12 +571,21 @@ function makeMissingFeedWarning(item) {
 		new vscode.Range(item.lineNumber, range.start, item.lineNumber, range.end),
 		item.zeroFeed
 			? "Feed move with a zero feed rate. The control alarms or doesn't move; set a positive F."
+			: item.inverseTime === "during" ? `Feed move without its own F. In inverse time (${item.inverseTimeWord}) an F is for one block only, so each feed move needs one.`
+			: item.inverseTime === "after" ? `Feed move before a feed rate is set after ${item.inverseTimeWord}. No F carries over from inverse time. Add F here or earlier.`
 			: "Feed move before any feed rate is set. No block run before it gives an F word, so the control has no feed for it (FANUC alarms). Add F here or earlier.",
 		vscode.DiagnosticSeverity.Warning
 	);
 	diagnostic.source = DIAGNOSTIC_SOURCE;
 	diagnostic.code = "missingFeed";
 	return diagnostic;
+}
+
+function makeUnitSwitchWarning(item) {
+	const warning = makeNotSimulatedNote(item.lineNumber, item.word, item.message);
+	warning.severity = vscode.DiagnosticSeverity.Warning;
+	warning.code = "unitSwitch";
+	return warning;
 }
 
 function makeToolChangeZWarning(item, options) {
@@ -578,18 +654,14 @@ function hasRepeatedAddressLetter(text) {
 }
 
 // The same axis, arc, feed or spindle address twice in one block, such as
-// G1 X10. X20.: KAIJU uses the last one and many controls alarm. Each ";"
-// ends a block. Macro calls are skipped: their argument specification II
+// G1 X10. X20.: KAIJU uses the last one and many controls alarm. Macro calls are skipped: their argument specification II
 // repeats I, J and K on purpose. Comma addresses (,R ,C) are separate words.
 function makeDuplicateAddressWarnings(line, lineNumber, options) {
 	if (!hasRepeatedAddressLetter(line)) return [];
 	const masked = maskProtectedRanges(line);
 	if (!hasRepeatedAddressLetter(masked)) return [];
 	const warnings = [];
-	let offset = 0;
-	for (const block of masked.split(";")) {
-		const blockOffset = offset;
-		offset += block.length + 1;
+	for (const { text: block, offset } of splitBlocks(masked)) {
 		const words = parseWords(block);
 		const firstByLetter = new Map();
 		const repeats = [];
@@ -605,7 +677,7 @@ function makeDuplicateAddressWarnings(line, lineNumber, options) {
 		if (call && call.kind === "call") continue;
 		for (const { first, word } of repeats) {
 			const diagnostic = new vscode.Diagnostic(
-				new vscode.Range(lineNumber, blockOffset + word.start, lineNumber, blockOffset + word.end),
+				new vscode.Range(lineNumber, offset + word.start, lineNumber, offset + word.end),
 				`${word.letter} appears twice in this block (${first.letter}${first.raw} and ${word.letter}${word.raw}). KAIJU uses the last one; many controls stop with an alarm.`,
 				vscode.DiagnosticSeverity.Warning
 			);
@@ -617,13 +689,13 @@ function makeDuplicateAddressWarnings(line, lineNumber, options) {
 	return warnings;
 }
 
-function makeUnboundGCodeWarnings(line, lineNumber, options, mode, boundGCodes) {
+function makeUnboundGCodeWarnings(line, lineNumber, options, mode) {
 	const warnings = [];
 	for (const word of parseWords(maskProtectedRanges(line))) {
 		// Static membership checks only: macro and expression G values need execution context.
 		if (word.letter !== "G" || !/^[-+]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(word.raw)) continue;
 		if (isMachineCommandWord(word, options)) continue;
-		if (boundGCodes.some(code => Math.abs(code - word.value) < 0.000000001)) continue;
+		if (isGCodeBound(word.value, options)) continue;
 		const diagnostic = new vscode.Diagnostic(
 			new vscode.Range(lineNumber, word.start, lineNumber, word.end),
 			`G${word.raw} is not listed in the ${mode === "mill" ? "Mill" : "Lathe"} bindings for G-code profile "${options.gCodeDialect.label}".`,
@@ -704,17 +776,32 @@ function getNamedMacroRanges(line) {
 	return ranges;
 }
 
-function makeUnresolvedGotoTargetWarnings(document) {
+// The program as written, without comments. Deleted blocks ("/") stay in.
+function getCodeLines(document, options) {
+	const lines = Array.from({ length: document.lineCount }, (_, lineNumber) => document.lineAt(lineNumber).text);
+	return maskProgramLines(lines, options.semicolonMode === "comment");
+}
+
+// DPRNT[...] and BPRNT[...] send text out: letters, "*" and [53] in it aren't code.
+function getPrintTextRanges(codeLine) {
+	const ranges = [];
+	for (const match of codeLine.matchAll(/(?<![A-Za-z_#])[BD]PRNT\s*(?=\[)/gi)) {
+		const text = readBracketToken(codeLine, match.index + match[0].length);
+		if (text) ranges.push({ start: match.index, end: text.end - 1 });
+	}
+	return ranges;
+}
+
+function makeUnresolvedGotoTargetWarnings(document, codeLines) {
 	const warnings = [];
 	const programs = readProgramFlow(document).programs;
 	let labels;
 
 	for (let lineNumber = 0; lineNumber < document.lineCount; lineNumber++) {
 		const program = programs.find(item => item.startLine === lineNumber);
-		if (program) labels = getSequenceLabels(document, program);
-		const line = document.lineAt(lineNumber).text;
-		const codeLine = maskProtectedRanges(line);
-		const gotoRegex = /\bGOTO\s*(N?)(\d+)(?![.\d])/gi;
+		if (program) labels = buildLabelMap(codeLines, program);
+		const codeLine = codeLines[lineNumber];
+		const gotoRegex = /(?<![A-Za-z_#])GOTO\s*(N?)(\d+)(?![.\d])/gi;
 		let match;
 
 		while ((match = gotoRegex.exec(codeLine)) !== null) {
@@ -741,40 +828,28 @@ function makeUnresolvedGotoTargetWarnings(document) {
 	return warnings;
 }
 
-function getSequenceLabels(document, program) {
-	const labels = new Set();
-
-	for (let lineNumber = program.startLine; lineNumber <= program.endLine; lineNumber++) {
-		const codeLine = maskProtectedRanges(document.lineAt(lineNumber).text);
-		const match = codeLine.match(/^\s*[Nn](\d+)(?![.\d])/);
-
-		if (match) {
-			labels.add(normalizeSequenceNumber(match[1]));
-		}
+// The sequence number of each block on a masked line. An N elsewhere, as in GOTO N20,
+// is a target.
+function readSequenceNumbers(codeLine, readLabel) {
+	const numbers = [];
+	let offset = 0;
+	for (const block of codeLine.split(";")) {
+		const label = readLabel(block);
+		if (label && block[label.end] !== ".") numbers.push({ ...label, start: offset + label.start, end: offset + label.end });
+		offset += block.length + 1;
 	}
-
-	return labels;
+	return numbers;
 }
 
 function normalizeSequenceNumber(text) {
 	return String(Number.parseInt(text, 10));
 }
 
-function makeDuplicateSequenceNumberWarnings(line, lineNumber, ignoreRanges, seenSequenceNumbers) {
+function makeDuplicateSequenceNumberWarnings(sequenceNumbers, lineNumber, seenSequenceNumbers) {
 	const warnings = [];
-	const sequenceNumberRegex = /\b[Nn](\d+)(?![.\d])/g;
-	let match;
 
-	while ((match = sequenceNumberRegex.exec(line)) !== null) {
-		const start = match.index;
-		const end = start + match[0].length;
-
-		if (isInsideRange(start, ignoreRanges)) {
-			continue;
-		}
-
-		const normalizedSequenceNumber = String(Number.parseInt(match[1], 10));
-		const previous = seenSequenceNumbers.get(normalizedSequenceNumber);
+	for (const { number, text, start, end } of sequenceNumbers) {
+		const previous = seenSequenceNumbers.get(number);
 
 		if (previous) {
 			warnings.push(
@@ -782,34 +857,24 @@ function makeDuplicateSequenceNumberWarnings(line, lineNumber, ignoreRanges, see
 					lineNumber,
 					start,
 					end,
-					match[0].toUpperCase(),
+					text,
 					previous.lineNumber
 				)
 			);
 			continue;
 		}
 
-		seenSequenceNumbers.set(normalizedSequenceNumber, { lineNumber });
+		seenSequenceNumbers.set(number, { lineNumber });
 	}
 
 	return warnings;
 }
 
-function makeOutOfOrderSequenceNumberWarnings(line, lineNumber, ignoreRanges, sequenceNumberOrder) {
+function makeOutOfOrderSequenceNumberWarnings(sequenceNumbers, lineNumber, sequenceNumberOrder) {
 	const warnings = [];
-	const sequenceNumberRegex = /\b[Nn](\d+)(?![.\d])/g;
-	let match;
 
-	while ((match = sequenceNumberRegex.exec(line)) !== null) {
-		const start = match.index;
-		const end = start + match[0].length;
-
-		if (isInsideRange(start, ignoreRanges)) {
-			continue;
-		}
-
-		const value = Number.parseInt(match[1], 10);
-		const text = match[0].toUpperCase();
+	for (const { number, text, start, end } of sequenceNumbers) {
+		const value = Number(number);
 		const previous = sequenceNumberOrder.previous;
 
 		if (previous && value < previous.value) {
@@ -896,12 +961,19 @@ function makeUndefinedAliasWarnings(document) {
 		.map(makeUndefinedAliasWarning);
 }
 
-function makeUnmatchedLoopWarnings(document) {
+function makeUnmatchedLoopWarnings(codeLines, programStarts) {
 	const warnings = [];
-	const openLoops = [];
+	let openLoops = [];
+	const reportOpenLoops = () => {
+		for (const loop of openLoops) {
+			warnings.push(makeUnmatchedWhileWarning(loop));
+		}
+		openLoops = [];
+	};
 
-	for (let lineNumber = 0; lineNumber < document.lineCount; lineNumber++) {
-		const codeLine = maskProtectedRanges(document.lineAt(lineNumber).text);
+	for (let lineNumber = 0; lineNumber < codeLines.length; lineNumber++) {
+		const codeLine = codeLines[lineNumber];
+		if (programStarts.has(lineNumber)) reportOpenLoops();
 		const whileStart = findWhileStart(codeLine);
 		const loopEnd = findLoopEnd(codeLine);
 
@@ -915,7 +987,11 @@ function makeUnmatchedLoopWarnings(document) {
 			if (openIndex === -1) {
 				warnings.push(makeUnmatchedLoopEndWarning(lineNumber, loopEnd.start, loopEnd.end, loopEnd.doNumber));
 			} else {
-				openLoops.splice(openIndex, 1);
+				const [loop] = openLoops.splice(openIndex, 1);
+				if (loop.crossedBy) warnings.push(loop.crossedBy);
+				// Reported when the loop inside is closed too: until then it may just lack its END.
+				const inner = openLoops[openIndex];
+				if (inner) inner.crossedBy ||= makeCrossedLoopWarning(lineNumber, loopEnd, inner.doNumber);
 			}
 		}
 
@@ -924,9 +1000,7 @@ function makeUnmatchedLoopWarnings(document) {
 		}
 	}
 
-	for (const loop of openLoops) {
-		warnings.push(makeUnmatchedWhileWarning(loop.lineNumber, loop.start, loop.end, loop.doNumber));
-	}
+	reportOpenLoops();
 
 	return warnings;
 }
@@ -946,12 +1020,19 @@ function makeUnmatchedConditionalWarnings(document) {
 
 // Letters-only boundaries: N5WHILE[...]DO1 and N6END1 are flow markers, but
 // macro aliases such as #STOPWHILE or #LEGEND1 are not.
+// A DO that starts its block has no WHILE: it repeats until something jumps out.
 function findWhileStart(codeLine) {
 	const match = codeLine.match(/(?<![A-Za-z_#])WHILE(?![A-Za-z_]).*?(?<![A-Za-z_#])DO\s*(\d+)(?!\d)/i);
+	const bare = match ? null : codeLine.match(/^(\s*(?:(?:N\d+|\/[1-9]?(?!\d))\s*)*)DO\s*(\d+)/i);
+
+	if (bare) {
+		return { doNumber: bare[2], name: "DO", start: bare[1].length, end: bare[0].length };
+	}
 
 	return match
 		? {
 			doNumber: match[1],
+			name: "WHILE DO",
 			start: match.index,
 			end: match.index + match[0].length
 		}
@@ -1198,12 +1279,25 @@ function makeUnmatchedLoopEndWarning(lineNumber, start, end, doNumber) {
 	return warning;
 }
 
-function makeUnmatchedWhileWarning(lineNumber, start, end, doNumber) {
+function makeCrossedLoopWarning(lineNumber, { start, end, doNumber }, innerDoNumber) {
 	const range = new vscode.Range(lineNumber, start, lineNumber, end);
 
 	const warning = new vscode.Diagnostic(
 		range,
-		`WHILE DO${doNumber} has no matching END${doNumber}.`,
+		`END${doNumber} comes before END${innerDoNumber}, but DO${innerDoNumber} starts inside DO${doNumber}. Loops can't overlap.`,
+		vscode.DiagnosticSeverity.Error
+	);
+
+	warning.source = DIAGNOSTIC_SOURCE;
+	return warning;
+}
+
+function makeUnmatchedWhileWarning({ lineNumber, start, end, doNumber, name }) {
+	const range = new vscode.Range(lineNumber, start, lineNumber, end);
+
+	const warning = new vscode.Diagnostic(
+		range,
+		`${name}${doNumber} has no matching END${doNumber}.`,
 		vscode.DiagnosticSeverity.Error
 	);
 

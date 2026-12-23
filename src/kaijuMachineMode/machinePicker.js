@@ -5,6 +5,7 @@
 const vscode = require("vscode");
 const {
 	getMachineProfiles,
+	getMachineProfileState,
 	getMachineModeForDocument,
 	inferMachineModeForDocument,
 	getCurrentMachineId,
@@ -13,9 +14,11 @@ const {
 	makeMachineFile,
 	parseMachineFile,
 	saveMachineFromFile,
+	saveMachineProfiles,
 	isBuiltInMachineId,
 	MACHINE_MODE_PROFILES
 } = require("../MetaMachineMode");
+const { isDeepStrictEqual } = require("util");
 const { getMachinePresets, MACHINE_FILE_EXTENSION } = require("../MetaMachinePresets");
 
 const SHOP_FOLDER_SETTING = "shopFolder";
@@ -60,7 +63,7 @@ function isLatheType(machineMode) {
 async function selectMachine() {
 	const document = getActiveDocument();
 	const currentId = getCurrentMachineId(document);
-	const machines = getMachineProfiles(document);
+	const { profiles: machines, errors } = getMachineProfileState(document);
 	const shopMachines = await findShopMachines();
 	// A program that looks like the other machine type puts matching machines first.
 	const inferred = document && document.languageId === "gcode" ? inferMachineModeForDocument(document) : undefined;
@@ -79,6 +82,7 @@ async function selectMachine() {
 			machineId: machine.id
 		});
 	}
+	for (const [id, message] of errors) items.push({ label: `$(error) ${id || "Machine without an ID"}`, description: "can't be used", detail: message, action: "edit" });
 	if (shopMachines.length) {
 		items.push({ label: `Shop machines (${getShopFolder()})`, kind: vscode.QuickPickItemKind.Separator });
 		for (const shop of shopMachines) {
@@ -171,14 +175,15 @@ async function addFromPreset(makeCurrent) {
 async function confirmAndSave(document, parsed, sourceLabel) {
 	const machine = parsed.machine;
 	const existing = getMachineProfiles(document).find(candidate => candidate.id === machine.id);
+	const sameMachine = existing && (machine.revision || 1) > (existing.revision || 1);
 	const details = [
 		`${describeType(machine)}${machine.control ? ` · ${machine.control}` : ""}`,
 		machine.source ? `Source: ${machine.source}` : undefined,
 		machine.bindings ? "Includes its own G-code bindings." : `Uses the built-in ${machine.gCodeDialectId === "dmgMori" ? "DMG MORI" : "FANUC / ISO"} bindings.`,
 		machine.workOffsets && Object.keys(machine.workOffsets).length ? "Includes work offsets and the toolsetter offset." : "No work offsets included.",
+		sameMachine ? `Updating ${parsed.missingOffsets.length ? "keeps" : "replaces"} the offsets on yours.` : undefined,
 		...parsed.warnings
 	].filter(Boolean);
-	const sameMachine = existing && (machine.revision || 1) > (existing.revision || 1);
 	const buttons = sameMachine
 		? [`Update ${existing.label} (rev ${existing.revision || 1} → ${machine.revision})`, "Add as a copy"]
 		: [existing ? "Add as a copy" : "Add machine", existing ? "Add as a copy and use it" : "Add and use it"];
@@ -204,8 +209,11 @@ async function importMachineFile() {
 		filters: { "KAIJU machine": ["json"] }
 	}) || [];
 	if (!uri) return undefined;
-	const bytes = await vscode.workspace.fs.readFile(uri);
-	return confirmAndSave(document, parseMachineFile(Buffer.from(bytes).toString("utf8")), "Import");
+	return confirmAndSave(document, await readMachineFile(uri), "Import");
+}
+
+async function readMachineFile(uri) {
+	return parseMachineFile(Buffer.from(await vscode.workspace.fs.readFile(uri)).toString("utf8"));
 }
 
 async function pasteMachine() {
@@ -216,7 +224,9 @@ async function pasteMachine() {
 }
 
 function getCurrentMachine(document) {
-	const machine = getMachineModeForDocument(document).machineProfile;
+	const { machineProfile: machine, profileError } = getMachineModeForDocument(document);
+	// A machine that can't be read is only a stand-in here, with none of its settings.
+	if (profileError && machine && !getMachineProfileState(document).profiles.some(profile => profile.id === machine.id)) throw new Error(profileError);
 	if (!machine || isBuiltInMachineId(machine.id)) {
 		throw new Error(`The current machine is ${!machine || machine.id === "generic" ? "Generic" : machine.label}. Add or choose your own machine first.`);
 	}
@@ -244,9 +254,36 @@ async function exportCurrentMachine() {
 		filters: { "KAIJU machine": ["json"] }
 	});
 	if (!uri) return;
-	const text = `${JSON.stringify(makeMachineFile(machine, { includeOffsets }), null, 2)}\n`;
+	const revision = await getExportRevision(machine, uri, includeOffsets);
+	const text = `${JSON.stringify(makeMachineFile({ ...machine, revision }, { includeOffsets }), null, 2)}\n`;
 	await vscode.workspace.fs.writeFile(uri, Buffer.from(text, "utf8"));
+	if (revision !== machine.revision) await rememberRevision(document, machine.id, revision);
 	vscode.window.showInformationMessage(`Exported ${machine.label}. Anyone can add it with KAIJU: Import a Machine, or drop it in ${getShopFolder()} to share it with your shop.`);
+}
+
+// Above the revision of every shared file of this machine that says something else,
+// so whoever uses that file gets the update. Revisions rise only on export: saving
+// your own changes, such as offsets, must not hide the shop's next file from you.
+async function getExportRevision(machine, uri, includeOffsets) {
+	const files = [await readMachineFile(uri).catch(() => undefined), ...(await findShopMachines()).map(shop => shop.parsed)]
+		.filter(parsed => parsed && parsed.machine.id === machine.id);
+	if (!files.length) return machine.revision;
+	return Math.max(machine.revision || 1, ...files.map(parsed => (parsed.machine.revision || 1) + (isSameContent(parsed, machine, includeOffsets) ? 0 : 1)));
+}
+
+// Whether a machine file holds what exporting this machine would write, whatever the revision.
+function isSameContent(parsed, machine, includeOffsets) {
+	const content = (source, offsets) => JSON.parse(JSON.stringify({ ...makeMachineFile(source, { includeOffsets: offsets }).machine, revision: undefined }));
+	return isDeepStrictEqual(content(parsed.machine, includeOffsets && !parsed.missingOffsets.length), content(machine, includeOffsets));
+}
+
+async function rememberRevision(document, id, revision) {
+	try {
+		const machines = getMachineProfiles(document).filter(machine => !isBuiltInMachineId(machine.id));
+		if (machines.some(machine => machine.id === id)) await saveMachineProfiles(document, machines.map(machine => machine.id === id ? { ...machine, revision } : machine));
+	} catch {
+		// The file is written; the next export reads its revision from there.
+	}
 }
 
 async function copyCurrentMachine() {
@@ -270,8 +307,7 @@ async function findShopMachines() {
 	const found = [];
 	for (const uri of uris) {
 		try {
-			const bytes = await vscode.workspace.fs.readFile(uri);
-			found.push({ uri, parsed: parseMachineFile(Buffer.from(bytes).toString("utf8")) });
+			found.push({ uri, parsed: await readMachineFile(uri) });
 		} catch {
 			// An unreadable shop file is skipped; importing it directly shows why.
 		}
@@ -281,12 +317,13 @@ async function findShopMachines() {
 
 async function useShopMachine(document, shop) {
 	const machine = shop.parsed.machine;
-	const existing = getMachineProfiles(document).find(candidate => candidate.id === machine.id);
-	let saved = existing;
+	const existing = getMachineProfileState(document).profiles.find(candidate => candidate.id === machine.id);
+	let saved = existing, from = "from the shop folder";
 	if (!existing) saved = await saveMachineFromFile(document, shop.parsed);
 	else if ((machine.revision || 1) > (existing.revision || 1)) saved = await saveMachineFromFile(document, shop.parsed, { replaceId: existing.id });
+	else if (!isSameContent(shop.parsed, existing, !shop.parsed.missingOffsets.length)) from = "your copy; the shop's file is different but not newer";
 	await setCurrentMachine(document, saved.id);
-	vscode.window.setStatusBarMessage(`KAIJU: now on ${saved.label} (from the shop folder)`, 4000);
+	vscode.window.setStatusBarMessage(`KAIJU: now on ${saved.label} (${from})`, 4000);
 }
 
 module.exports = { registerMachinePicker, describeType, TYPE_BADGES, isLatheType, findShopMachines, getShopFolder };

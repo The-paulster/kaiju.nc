@@ -93,6 +93,9 @@ test("a system variable KAIJU doesn't know is empty, and says so", () => {
 	assert.equal(trace("O1\n(#5041 [@3.000])\n#1=#5041\nM30").status, "ready");
 	// After an extended work offset, neither the offset nor the position is known.
 	assert.deepEqual(assigned("O1\nG90 G54 G0 X1.\nG54.1 P1\n#1=#4014\n#2=#5001\nG55 X2.\n#3=#4014\n#4=#5001\nM30"), { "#1": null, "#2": null, "#3": 55, "#4": 2 });
+	assert.deepEqual(assigned("O1\nG90 G0 X5.\nG54.1 P1 X1.\nG54\n#1=#5001\nM30"), { "#1": null });
+	// A step from a position that was never given.
+	assert.deepEqual(assigned("O1\nG91 G0 Z5.\n#1=#5003\nG90 Z3.\nG91 Z1.\n#2=#5003\nM30"), { "#1": null, "#2": 4 });
 	// Work offsets and other numbers are ordinary macros.
 	assert.deepEqual(assigned("O1\n#5221=10.\n#1=#5221\n#2=#4000\nM30"), { "#5221": 10, "#1": 10, "#2": 0 });
 });
@@ -100,6 +103,9 @@ test("a system variable KAIJU doesn't know is empty, and says so", () => {
 test("a lathe's axes and groups are its own", () => {
 	useMode("latheDiameter");
 	assert.deepEqual(assigned("O1\nG96 S200 G99\nG0 X50. Z5.\n#1=#5001\n#2=#5002\n#3=#4002\n#4=#4005\n#5=#5003\nM30"), { "#1": 50, "#2": 5, "#3": 96, "#4": 99, "#5": null });
+	const returned = trace("O1\nG0 X50. Z10.\nG28 U0. W0.\n#1=#5001\n#2=#5002\nM30");
+	assert.equal(returned.status, "assumed");
+	assert.deepEqual(getAssumedMacros(returned).empty, ["#5001", "#5002"]);
 });
 
 test("as written, and in Sense and Alert, they have the same values", () => {

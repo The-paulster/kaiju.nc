@@ -72,7 +72,7 @@ G00 Z5.000
 M30
 ```
 
-Here `N100` has one incoming reference from `GOTO 100`, while `N200` has one from the conditional `GOTO 200`. Sense resolves literal numbered targets; a missing target has no navigation destination. If duplicate `N` labels make a target ambiguous, navigation uses the first matching label. When an edit removes a duplicate target and leaves one destination, Sense can issue a `Fork eliminated` notice with the origin and target lines. [Alert](alerts.md) covers static label diagnostics, including missing and duplicate labels.
+Here `N100` has one incoming reference from `GOTO 100`, while `N200` has one from the conditional `GOTO 200`. Sense resolves literal numbered targets; a missing target has no navigation destination. In a file with several programs, a `GOTO` only goes to a label of its own program, as in Trace. If duplicate `N` labels in that program make a target ambiguous, navigation uses the first one. When an edit removes a duplicate target and leaves one destination, Sense can issue a `Fork eliminated` notice with the origin and target lines. [Alert](alerts.md) covers static label diagnostics, including missing and duplicate labels.
 
 ## Tool-range markers
 

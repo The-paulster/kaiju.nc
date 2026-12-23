@@ -15,12 +15,15 @@ keywords. It does not decide whether a particular controller can execute them.
 G-code scopes accept decimal numeric words such as `G12.1` as well as ordinary
 integer codes. The `support.code.q.gcode` scope covers the complete Q word,
 including decimal values such as `Q5.000`.
+Comment and bracket scopes end on their own line, and a comment at its first `)`, as
+`MetaTextRanges` reads them, so an unclosed bracket never colours the code after it.
 
 ## Connections
 
 - `package.json` contributes the G-code language, grammar, commands, settings,
   keybindings, and menus.
-- `language-configuration.json` provides editor language behavior.
+- `language-configuration.json` provides editor language behavior. It declares no comment
+  tokens: Reconstructor's Toggle Comment command replaces VS Code's comment toggles.
 - The grammar's scopes are styled by the extension's contributed color defaults
   and may be used by VS Code themes.
 - The existing `support.code.h.gcode` scope uses a lighter C purple by default.

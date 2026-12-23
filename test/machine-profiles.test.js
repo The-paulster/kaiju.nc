@@ -323,7 +323,8 @@ test("Timing tab supports add/remove entries and independent copies without expo
 
 test("generated page creates independent copies, selects their controller, and submits save and use actions", () => {
 	setup();
-	const source = profile("source", { label: 'Machine </script><script>bad()</script>', rapidRate: 2222 });
+	const source = profile("source", { label: 'Machine </script><script>bad()</script>', rapidRate: 2222,
+		shortName: "Lathe 3", checked: { onMachine: true }, revision: 4, control: "FANUC 0i" });
 	const page = runPage({ profiles: [machine.GENERIC_MACHINE_PROFILE, source], dialects: [{ id: "fanucIso", label: "FANUC / ISO" }, { id: "dmgMori", label: "DMG MORI" }],
 		currentId: "source", defaultId: "generic", program: "source.nc" });
 	assert.ok(!page.html.includes('<script>bad()'));
@@ -354,6 +355,7 @@ test("generated page creates independent copies, selects their controller, and s
 	assert.equal(page.messages[0].profiles.find(profile => profile.id === page.messages[0].selectedId).rapidRate, 3333);
 	const copied = page.messages[0].profiles.find(profile => profile.id === page.messages[0].selectedId);
 	assert.equal(copied.rapidRates.x, 600); assert.equal(copied.rapidRates.c, 360);
+	assert.deepEqual([copied.shortName, copied.checked, copied.revision, copied.control], [undefined, undefined, undefined, "FANUC 0i"], "a copy is another machine");
 	assert.equal(copied.rotaryFeedScale, 2); assert.equal(copied.turretStationCount, 12);
 	assert.equal(copied.startupPlane, "xz"); assert.equal(copied.cssSurfaceSpeedUnit, "sfm");
 	assert.equal(copied.workOffsets.G55.x, -100); assert.equal(copied.workOffsets.G55.c, 90);
@@ -475,6 +477,18 @@ test("the Safety tab validates its bounds and saves the configured checks", () =
 	assert.equal(saved.warnMillSpindleStopped, true);
 });
 
+test("the Safety tab offers the CSS limit check on a lathe with a code for constant surface speed", () => {
+	setup();
+	const hidden = options => runPage({ profiles: [machine.GENERIC_MACHINE_PROFILE, profile("shop", options)],
+		dialects: [{ id: "dmgMori", label: "DMG" }], currentId: "shop", defaultId: "shop" }).elements.get('requireCssLimitField').hidden;
+	for (const gCodeDialectId of ["fanucIso", "dmgMori"]) {
+		assert.equal(hidden({ machineMode: "latheDiameter", gCodeDialectId }), false);
+		assert.equal(hidden({ machineMode: "auto", gCodeDialectId }), false);
+		assert.equal(hidden({ machineMode: "mill", gCodeDialectId }), true);
+	}
+	assert.equal(hidden({ machineMode: "latheDiameter", bindings: { lathe: { "spindle.constantSurfaceSpeed": null } } }), true);
+});
+
 test("the Machine tab's usable macros are text, tidied when saved", () => {
 	setup();
 	for (const [typed, saved] of [["1-33,100-199 , 1001-", "1-33, 100-199, 1001-"], ["", ""]]) {
@@ -551,6 +565,128 @@ test("saving without the current machine makes Generic current instead of unavai
 	assert.equal(machine.getCurrentMachineId(document), "generic");
 	assert.equal(machine.getMachineModeForDocument(document).profileError, undefined);
 });
+
+// Registers the machine page on a fake host. open(document) gives its message handler
+// and the messages it was sent.
+async function withMachinePages(run) {
+	const context = setup();
+	const { registerCommand } = vscode.commands || {}, { createWebviewPanel, activeTextEditor, showWarningMessage, onDidChangeActiveTextEditor } = vscode.window;
+	const columns = vscode.ViewColumn, documents = vscode.workspace.textDocuments;
+	let manage, page, activate;
+	const warnings = [];
+	vscode.commands = { ...vscode.commands, registerCommand: (id, callback) => { manage = callback; return { dispose() {} }; } };
+	Object.assign(vscode.window, { activeTextEditor: undefined, showWarningMessage: text => warnings.push(text),
+		onDidChangeActiveTextEditor: listener => { activate = listener; return { dispose() {} }; },
+		createWebviewPanel: () => {
+			page = { posted: [], revealed: 0 };
+			const current = page;
+			return { webview: { html: "", onDidReceiveMessage: receive => { current.receive = receive; }, postMessage: async message => current.posted.push(message) }, onDidDispose() {}, reveal() { current.revealed++; } };
+		} });
+	vscode.ViewColumn = { Beside: 2 };
+	try {
+		registerMachineProfileEditor(context);
+		await run({ warnings, activate: document => activate({ document }), open(options) { page = undefined; manage(options); return page; } });
+	} finally {
+		vscode.commands.registerCommand = registerCommand;
+		Object.assign(vscode.window, { createWebviewPanel, activeTextEditor, showWarningMessage, onDidChangeActiveTextEditor });
+		vscode.ViewColumn = columns; vscode.workspace.textDocuments = documents;
+	}
+}
+
+test("saving a page writes what changed on it and keeps what changed elsewhere", () => withMachinePages(async ({ open }) => {
+	const [first, second] = ["first.nc", "second.nc"].map(uri => makeDocument("G0 X0", { uri }));
+	vscode.workspace.textDocuments = [first, second];
+	await machine.saveMachineProfiles(first, [profile("lathe"), profile("mill"), profile("old")]);
+	await machine.setCurrentMachine(first, "lathe");
+	const own = () => JSON.parse(JSON.stringify(machine.getMachineProfiles(first).filter(item => !machine.isBuiltInMachineId(item.id))));
+	const opened = own();
+	const change = (list, id, values) => list.map(item => item.id === id ? { ...item, ...values } : item);
+	const a = open({ document: first }), b = open({ document: second });
+
+	await a.receive({ type: "save", selectedId: "lathe", profiles: change(opened, "lathe", { workOffsets: { G54: { z: -220 } } }) });
+	assert.equal(a.posted.at(-1).notice, "Machines saved.");
+	assert.deepEqual(a.posted.map(message => message.type), ["saved"], "a page isn't told about its own save twice");
+	assert.equal(b.posted.at(-1).type, "machines");
+	assert.equal(b.posted.at(-1).profiles.find(item => item.id === "lathe").workOffsets.G54.z, -220, "an open page follows");
+
+	// The second page has unsaved edits, so it still works from the list it opened with.
+	await machine.saveMachineFromFile(first, { machine: profile("added") });
+	await b.receive({ type: "save", selectedId: "lathe", profiles: change(opened, "lathe", { rapidRate: 24000 }).filter(item => item.id !== "old") });
+	assert.match(b.posted.at(-1).notice, /^Machines saved\. Also changed somewhere else meanwhile: lathe\./);
+	const saved = own();
+	assert.deepEqual(saved.map(item => item.id), ["lathe", "mill", "added"], "a machine added elsewhere stays, one deleted here goes");
+	assert.deepEqual([saved[0].rapidRate, saved[0].workOffsets.G54.z], [24000, -220]);
+	assert.equal(machine.getCurrentMachineId(first), "lathe");
+
+	// Codes go with the built-in set they differ from.
+	const codes = code => ({ lathe: { "motion.dwell": { letter: "G", code, requiredWords: [] } } });
+	await a.receive({ type: "save", selectedId: "lathe", loaded: saved, profiles: change(saved, "lathe", { gCodeDialectId: "fanucIso", bindings: codes(104) }) });
+	await b.receive({ type: "save", selectedId: "lathe", loaded: saved, profiles: change(saved, "lathe", { bindings: codes(204) }) });
+	assert.deepEqual([own()[0].gCodeDialectId, own()[0].bindings.lathe["motion.dwell"].code], ["dmgMori", 204]);
+
+	// Choosing another current machine reaches both.
+	await machine.setCurrentMachine(first, "mill");
+	for (const page of [a, b]) assert.deepEqual([page.posted.at(-1).type, page.posted.at(-1).defaultId], ["machines", "mill"]);
+}));
+
+test("an open page takes over a changed list, and keeps unsaved edits beside machines added since", () => {
+	setup();
+	const list = [machine.GENERIC_MACHINE_PROFILE, profile("lathe"), profile("mill")];
+	const page = runPage({ profiles: list, dialects: [{ id: "dmgMori", label: "DMG" }], currentId: "lathe", defaultId: "lathe" });
+	const node = id => page.elements.get(id);
+	const names = () => node('profileList').children.map(child => child.textContent);
+	const rapid = value => { node('rapidRate').value = value; node('rapidRate').handlers.input(); };
+	const next = [list[0], profile("lathe", { rapidRate: 20000, customTimes: { M5: 2 }, bindings: { lathe: { "motion.dwell": { letter: "G", code: 104, requiredWords: [] } } } }), profile("added")];
+	page.listeners.message({ data: { type: "machines", profiles: next, defaultId: "added", currentId: "added" } });
+	assert.deepEqual(names(), ["Generic Machine", "lathe", "added"]);
+	assert.equal(node('rapidRate').value, 20000);
+	assert.equal(node('customTimes').children.length, 1);
+	assert.match(node('controlsBody').innerHTML, /data-operation="motion\.dwell"[^>]*value="G104"/);
+	assert.equal(node('use').disabled, false, "lathe is no longer the current machine");
+
+	rapid("30000");
+	page.listeners.message({ data: { type: "machines", profiles: [...next.slice(0, 2), profile("late")], defaultId: "added", currentId: "added" } });
+	assert.deepEqual(names(), ["Generic Machine", "lathe", "added", "late"]);
+	assert.equal(node('rapidRate').value, "30000");
+	node('save').onclick();
+	const sent = JSON.parse(JSON.stringify(page.messages.at(-1)));
+	assert.deepEqual(sent.loaded.map(item => item.id), ["generic", "lathe", "added", "late"]);
+	assert.deepEqual([sent.loaded[1].rapidRate, sent.profiles[0].rapidRate], [20000, 30000]);
+	page.listeners.message({ data: { type: "saved", notice: "Machines saved.", profiles: next, defaultId: "added", currentId: "added" } });
+	assert.deepEqual([names().length, node('rapidRate').value, node('save').disabled], [3, 20000, true], "after a save the page shows what is stored");
+	assert.equal(node('notice').textContent, "Machines saved.");
+	rapid("31000");
+	assert.equal(node('notice').textContent, "", "an edit clears the old notice");
+});
+
+test("a number that can't be read is shown on its own tab when saving", () => {
+	setup();
+	const page = runPage({ profiles: [machine.GENERIC_MACHINE_PROFILE, profile("vf2")], dialects: [{ id: "dmgMori", label: "DMG" }], currentId: "vf2", defaultId: "vf2" });
+	const node = id => page.elements.get(id);
+	node('control').value = "FANUC"; node('control').handlers.input();
+	node('fields').reportValidity = () => false;
+	node('fields').parts[':invalid'] = { closest: () => ({ id: "offsetsPane" }), getAttribute: () => "Reference position 2 Z", validationMessage: "Please enter a number." };
+	node('save').onclick();
+	assert.equal(page.messages.length, 0);
+	assert.equal(node('offsetsPane').hidden, false);
+	assert.equal(node('notice').textContent, "Reference position 2 Z: Please enter a number.");
+});
+
+test("the machine page opens while another page is active, for the program used last", () => withMachinePages(async ({ open, activate, warnings }) => {
+	const [first, second, closed] = ["one.nc", "two.nc", "closed.nc"].map(uri => makeDocument("G0 X0", { uri }));
+	vscode.workspace.textDocuments = [];
+	assert.equal(open({}), undefined);
+	assert.match(warnings[0], /Open a G-code document/);
+	vscode.workspace.textDocuments = [{ languageId: "json" }, first, second];
+	const opened = open({});
+	assert.ok(opened, "any open program will do");
+	activate(second);
+	assert.ok(open({}), "two.nc has a page of its own");
+	activate(closed);
+	assert.equal(open({}), undefined);
+	assert.equal(opened.revealed, 1, "a closed program isn't used");
+	assert.equal(warnings.length, 1);
+}));
 
 test("Browse fills in the subprogram folder of the machine it was asked for", async () => {
 	setup();

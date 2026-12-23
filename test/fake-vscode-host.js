@@ -215,6 +215,7 @@ function installFakeHost() {
 		onDidChangeTextDocument: event("changeDocument"),
 		onDidChangeConfiguration: event("configuration"),
 		onDidCloseTextDocument: event("closeDocument"),
+		onDidSaveTextDocument: event("saveDocument"),
 		onDidOpenTextDocument: event("openDocument")
 	});
 
@@ -234,8 +235,9 @@ function installFakeHost() {
 	host.editorFor = (document, line, character = 0) => {
 		const editor = {
 			document,
-			selection: new Selection(line, character),
 			selections: [new Selection(line, character)],
+			get selection() { return this.selections[0]; },
+			set selection(selection) { this.selections = [selection]; },
 			visibleRanges: [new vscode.Range(0, 0, document.lineCount - 1, 0)],
 			viewColumn: 1,
 			setDecorations(type, ranges) { host.decorations.set(type.key, { type, ranges }); },

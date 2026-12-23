@@ -21,13 +21,13 @@ Feeds to depth, dwells, then rapids out (spot drilling, counterboring).
 | Word | Meaning |
 | --- | --- |
 | X, Y, Z, R, F | As for G81 |
-| P | Dwell at the bottom in milliseconds (P500 is half a second) |
+| P | Dwell at the bottom in milliseconds (P500 is half a second). Haas reads a P with a decimal point as seconds (P0.5), and so does KAIJU |
 
 ## What KAIJU draws and times
 
 **Simulated (G17, G90).** Vision draws every move of the cycle from the hole's position, with each move linked to its source line and Trace occurrence. Chronoblade times feeds at F, rapids at the machine's rapid rate, and dwells at P. Modal holes repeat the cycle at each new X/Y until `G80`.
 
-Not simulated yet: incremental (`G91`) cycles, `K`/`L` repeats, and cycles in the G18/G19 planes. Those blocks show a depth marker with the reason, and their time is counted as unknown, never guessed.
+Not simulated yet: incremental (`G91`) cycles, `K`/`L` repeats, and cycles in the G18/G19 planes. Those blocks show a depth marker with the reason, and their time is counted as unknown, never guessed. `K0` or `L0` only stores the cycle: nothing is drawn or timed.
 
 ```gcode
 G17 G90 G94

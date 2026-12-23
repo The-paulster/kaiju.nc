@@ -121,3 +121,33 @@ test("the hover provider shows the count and selected occurrence", async () => {
 		vscode.Hover = Hover;
 	}
 });
+
+test("a macro is zero only from the line where Trace assumes it, as in Vision", async () => {
+	for (const later of ["#3=#2+1.", "IF[#2 LT 1.] GOTO 20\nN20"]) {
+		const document = await traced(`G90 G54 G0 X0. Y0. Z5.\nG1 X10. Z#2 F100.\n${later}\nG1 Z#2\nM30`, `assumed-${later}.nc`);
+		assert.equal(hover(document, 1).end.z, 5, later);
+		assert.match(hover(document, 1).warnings.join(), /Could not resolve Z#2/, later);
+		assert.equal(hover(document, document.lineCount - 2).end.z, 0, later);
+	}
+	const loop = await traced("G90 G0 X0. Y0. Z5.\n#1=0\nWHILE[#1 LT 2]DO1\nG1 Z#5 F100.\n#1=#1+1\n#6=#5+1\nEND1\nM30", "assumed-loop.nc");
+	assert.equal(hover(loop, 3).end.z, 5);
+	selectOccurrence(loop, 3, 1);
+	assert.equal(hover(loop, 3).end.z, 0);
+});
+
+test("a named macro has one value for each run of its line", async () => {
+	const numbered = "(#100 = CURRENT X)\n#100=0\nWHILE[#100 LT 12]DO1\n#100=#100+1\nG1 X[#100+#100] F100.\nEND1\nM30";
+	const named = numbered.replace(/(?<!\()#100/g, "#CURRENT_X").replace("+#CURRENT_X]", "+#100]");
+	const states = [];
+	for (const source of [numbered, named]) states.push(trace.getExecutionTrace(await traced(source, `named-${states.length}.nc`)));
+	assert.equal(trace.getMacroHistory(states[0], 3, "#100").count, 12);
+	assert.deepEqual([...states[1].lineMacroHistories], [...states[0].lineMacroHistories]);
+});
+
+test("the path keeps a modal macro call on from its G66 to its G67", async () => {
+	const called = "O1\nG90 G54 G0 X0.\nG66 P4 X1.\nG0 X5.\nG67\nG0 X7.\nM30\nO4\nG1 Z-1. F100.\nM99";
+	for (const source of [called, called.replace("P4", "P9011")]) {
+		const document = await traced(source, `modal-${source.length}.nc`);
+		assert.deepEqual([1, 2, 3, 4, 5].map(line => distanceCode(document, line).includes("G66")), [false, true, true, false, false], source);
+	}
+});

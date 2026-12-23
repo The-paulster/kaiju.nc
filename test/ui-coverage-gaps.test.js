@@ -81,6 +81,18 @@ test("Trace status bar shows every trace health state, Markdown tooltips, and lo
 		await waitReady(skippedDoc);
 		assert.equal(item.text, "KAIJU Trace: ready, calls skipped");
 
+		// A finished run says how many problems it went past, and the tooltip lists them.
+		const pastDoc = host.makeTextDocument("#1=5\nIF[BIN[#1] EQ 5]GOTO 20\nG0 X1.\nN20 M30", "sb-past.nc");
+		await host.showEditor(pastDoc, 0);
+		await waitReady(pastDoc);
+		assert.equal(item.text, "KAIJU Trace: ready, 1 problem");
+		assert.equal(item.color, "#DCDCAA");
+		assert.match(item.tooltip, /\nTrace problems:\nLine 2: Couldn't evaluate the condition/);
+		const mixedDoc = host.makeTextDocument("G65 P9999 A1.\nG67\nM30", "sb-mixed.nc");
+		await host.showEditor(mixedDoc, 0);
+		await waitReady(mixedDoc);
+		assert.equal(item.text, "KAIJU Trace: ready, 2 problems");
+
 		// 6. Problem stop (blocked GOTO) shows "problem" label.
 		const problemDoc = host.makeTextDocument("GOTO 999\nM30", "sb-problem.nc");
 		await host.showEditor(problemDoc, 0);

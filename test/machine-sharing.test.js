@@ -115,6 +115,17 @@ test("importing the same machine again adds a copy or updates it in place", asyn
 	const updated = await machine.saveMachineFromFile(document, newer, { replaceId: saved.id });
 	assert.equal(updated.id, saved.id);
 	assert.equal(updated.rapidRate, 30000);
+	// Offsets the file leaves out stay as they are here; those it has replace them.
+	const update = async values => {
+		const { workOffsets, workReferenceShift, ...rest } = updated;
+		const next = await machine.saveMachineFromFile(document, machine.parseMachineFile({ format: MACHINE_FILE_FORMAT, machine: { ...rest, ...values } }), { replaceId: saved.id });
+		return [next.workOffsets.G54?.z, next.workReferenceShift.z];
+	};
+	const shift = z => ({ x: 0, y: 0, z });
+	assert.deepEqual(await update({ workOffsets: { G54: { z: -220.5 } }, workReferenceShift: shift(320) }), [-220.5, 320]);
+	assert.deepEqual(await update({}), [-220.5, 320]);
+	assert.deepEqual(await update({ workReferenceShift: shift(100) }), [-220.5, 100]);
+	assert.deepEqual(await update({ workOffsets: {} }), [undefined, 100]);
 	assert.equal(machine.getMachineProfiles(document).filter(entry => entry.label === "VF-2").length, 2);
 });
 
@@ -131,6 +142,7 @@ test("bad machine files are refused with a plain reason", () => {
 		["x".repeat(1024 * 1024 + 1), /too large/]
 	];
 	for (const [input, reason] of cases) assert.throws(() => machine.parseMachineFile(input), reason);
+	assert.equal(machine.parseMachineFile("\uFEFF" + JSON.stringify({ format: "kaiju-machine/1", machine: { label: "PowerShell" } })).machine.label, "PowerShell", "a byte order mark is ignored");
 	const warned = machine.parseMachineFile({ format: "kaiju-machine/1", extra: 1, machine: { label: "Old", gCodeDialectId: "gone" } });
 	assert.match(warned.warnings.join(" "), /Ignored unknown fields: extra/);
 	assert.match(warned.warnings.join(" "), /isn't installed here, so it will use FANUC/);

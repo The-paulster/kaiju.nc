@@ -37,11 +37,12 @@ function getReturnWords(setting) {
 	].filter(Boolean);
 }
 
-// A circle, helix or spiral: { shape, turn, fields, given, arcIn, flat, even, feedAtWall,
+// A circle, helix or spiral: { shape, turn, fields, given, by, arcIn, flat, even, feedAtWall,
 // loop, loopDo, mark }. `given` is "radius" when the path's radius is given instead of the
-// hole; `mark` is the opening comment. Returns [{ text, part }].
+// hole, and `by` is "turns" when their number is instead of the depth of each; `mark` is
+// the opening comment. Returns [{ text, part }].
 function writeTurns(block, setting, evaluate) {
-	const { shape, turn, fields, arcIn, flat, even, feedAtWall, loop, loopDo = 1 } = block;
+	const { shape, turn, fields, arcIn, flat, feedAtWall, loop, loopDo = 1 } = block;
 	const { codes, places, incremental } = setting;
 	const axes = PLANES[setting.plane];
 	const arcCode = turn > 0 ? codes.ccw : codes.cw;
@@ -135,7 +136,10 @@ function writeTurns(block, setting, evaluate) {
 
 	function writeHelixTurns() {
 		const pitch = field("pitch");
-		const turns = getTurnCount(depth.value, pitch.value);
+		// Turns that were counted by the user are not counted again, and are all the same.
+		const typedTurns = block.by === "turns" ? field("turns") : undefined;
+		const even = block.even || Boolean(typedTurns);
+		const turns = typedTurns ? Math.max(1, Math.round(typedTurns.value)) : getTurnCount(depth.value, pitch.value);
 		const down = Math.sign(depth.value) || -1;
 		const height = (k, count) => even ? scale(depth, k / count) : k === count ? depth : scale(pitch, down * k);
 		const step = k => even ? scale(depth, 1 / turns) : k === turns ? subtract(depth, height(k - 1, turns)) : scale(pitch, down);
@@ -146,9 +150,9 @@ function writeTurns(block, setting, evaluate) {
 		const n = symbol(loop, 1);
 		// With macros in the depth, the control counts the turns. FUP of sizes, so a bad
 		// macro value can't make a loop that never ends.
-		const live = !(isNum(depth) && isNum(pitch));
+		const live = typedTurns ? !isNum(typedTurns) : !(isNum(depth) && isNum(pitch));
 		const size = term => isNum(term) ? num(Math.abs(term.value)) : symbol(`ABS[${show(term)}]`, Math.abs(term.value));
-		const count = live ? symbol(`FUP[${show(divide(size(depth), size(pitch)))}]`, turns) : num(turns);
+		const count = live ? symbol(`FUP[${show(typedTurns || divide(size(depth), size(pitch)))}]`, turns) : num(turns);
 		const whole = subtract(count, num(1));
 		const limit = show(even ? count : whole);
 		put("turns", `${loop}=0.`);
@@ -194,9 +198,9 @@ function writeArc({ shape, texts, useRadius, withLine }, setting, follow) {
 	const line = [];
 	if (withLine) {
 		for (const [name, index] of [["outU", 0], ["outV", 1]]) {
-			// An axis that doesn't move isn't written.
-			if (Math.abs(out[index] - end[index]) < 5e-4 && texts[name] === undefined) continue;
 			const letter = index ? "V" : "U";
+			// An axis that doesn't move isn't written, unless a macro can make it move.
+			if (Math.abs(out[index] - end[index]) < 5e-4 && texts[name] === undefined && !follow(`p${letter}`)) continue;
 			line.push(position(name, index, incremental ? `p${letter}` : `o${letter}`, out, end));
 		}
 	}

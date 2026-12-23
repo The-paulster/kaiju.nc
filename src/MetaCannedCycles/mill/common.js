@@ -1,17 +1,31 @@
 function last(words, letter) { return words.filter(word => word.letter === letter).at(-1); }
+// How often a K or L word repeats its cycle.
+function getRepeats(word) { return word.count ?? word.value; }
 function updateState(cycle, words, state) {
 	const next = { ...cycle, retractMode: state.cannedCycleRetractMode };
 	for (const key of ['z', 'r', 'q', 'p']) {
 		const word = last(words, key.toUpperCase());
 		if (!word) continue;
 		// Never silently reuse a previous value after an unresolved authored word.
-		next[key] = Number.isFinite(word.value) ? word.value : undefined;
+		next[key] = !Number.isFinite(word.value) ? undefined : key === 'p' ? readDwellMilliseconds(word) : word.value;
 	}
+	// In G91, R is measured from the initial plane and Z from R. Both are kept as
+	// positions, so they hold when the mode changes between holes.
+	const incremental = state.distanceMode === 'incremental';
+	if (incremental && last(words, 'R')) next.r += next.initialZ;
+	if (last(words, 'Z')) next.zFromR = incremental ? next.z : undefined;
+	if (next.zFromR !== undefined) next.z = next.r + next.zFromR;
 	return next;
+}
+// A dwell's P is in milliseconds, but Haas reads one written with a decimal point
+// (P1.5) as seconds. FANUC's P takes no decimal point. The value of a macro doesn't
+// show how it was written, so it stays in milliseconds.
+function readDwellMilliseconds(word) {
+	return /^[-+]?\s*(?:\d+\.\d*|\.\d+)$/.test(String(word.raw).trim()) ? word.value * 1000 : word.value;
 }
 function createState(entry, match, words, state) {
 	return updateState({ ...(state.cannedCycle || {}), id: entry.id, code: match.code,
-		coordinateSystem: state.cannedCycle?.coordinateSystem || state.coordinateSystem,
+		coordinateSystem: state.cannedCycle?.coordinateSystem || state.extendedWorkOffset || state.coordinateSystem,
 		initialZ: state.cannedCycle ? state.cannedCycle.initialZ : state.position.z }, words, state);
 }
 function depthMarker(entry) {
@@ -25,13 +39,22 @@ function depthMarker(entry) {
 // back to R as in boring and tapping). G98/G99 choose the final plane.
 const SIMULATED_SUPPORT = 'Simulated (G17, G90)';
 const MAX_PECKS = 1000;
+// Less than any control's smallest step: what is left over is only rounding.
+const PECK_TOLERANCE = 1e-6;
+
+// The Z each peck ends at, the last one exactly at the depth.
+function getPeckBottoms({ r, z, q }) {
+	const bottoms = [];
+	for (let bottom = r - q; bottom - z > PECK_TOLERANCE; bottom = r - (bottoms.length + 1) * q) bottoms.push(bottom);
+	return [...bottoms, z];
+}
 
 function checkCycle(cycle, words, state, noun) {
 	const warnings = [];
 	if (words.some(word => ['X', 'Y', 'Z', 'R', 'F', 'Q', 'P'].includes(word.letter) && !Number.isFinite(word.value))) warnings.push('Cycle contains an unresolved axis, depth, retract, peck, dwell or feed word.');
-	if (cycle.coordinateSystem !== state.coordinateSystem) warnings.push('Cancel and restart the cycle after changing work coordinates.');
+	if (cycle.coordinateSystem !== (state.extendedWorkOffset || state.coordinateSystem)) warnings.push('Cancel and restart the cycle after changing work coordinates.');
 	if (state.arcPlane !== 'xy' || state.distanceMode !== 'absolute') warnings.push(`${noun} expansion currently requires G17 and G90.`);
-	if (words.some(word => ['L', 'K', 'U', 'V', 'W', 'C', 'H'].includes(word.letter))) warnings.push('Cycle repetition, parallel axes and rotary words are not supported.');
+	if (words.some(word => ['L', 'K', 'U', 'V', 'W', 'H'].includes(word.letter))) warnings.push('Cycle repetition and parallel axes are not supported.');
 	const site = makeSite(state.position, words);
 	if (![site.x, site.y, state.position.z, cycle.initialZ, cycle.r, cycle.z].every(Number.isFinite)) warnings.push(`${noun} needs known X/Y/Z, an initial plane, R and Z depth.`);
 	if (cycle.z >= cycle.r) warnings.push(`${noun} expansion requires Z depth below R.`);
@@ -51,17 +74,17 @@ function expandDrillFamily(cycle, words, state, behaviour, options = {}) {
 	if (behaviour.peck === 'full') {
 		// G83: each peck returns to R, then rapids back to just above the last bottom.
 		const clearance = Number.isFinite(options.peckClearance) ? options.peckClearance : 1;
-		for (let bottom = cycle.r; bottom > cycle.z;) {
-			if (bottom !== cycle.r) steps.push({ motionCode: 0, end: { z: Math.min(cycle.r, bottom + clearance) } });
-			bottom = Math.max(cycle.z, bottom - cycle.q);
+		let previous = cycle.r;
+		for (const bottom of getPeckBottoms(cycle)) {
+			if (previous !== cycle.r && previous + clearance < cycle.r) steps.push({ motionCode: 0, end: { z: previous + clearance } });
 			steps.push({ motionCode: 1, end: { z: bottom } });
 			if (bottom > cycle.z) steps.push({ motionCode: 0, end: { z: cycle.r } });
+			previous = bottom;
 		}
 	} else if (behaviour.peck === 'chip') {
 		// G73: each peck backs off a little to break the chip.
 		const retract = Number.isFinite(options.chipBreakRetract) ? options.chipBreakRetract : 0.5;
-		for (let bottom = cycle.r; bottom > cycle.z;) {
-			bottom = Math.max(cycle.z, bottom - cycle.q);
+		for (const bottom of getPeckBottoms(cycle)) {
 			steps.push({ motionCode: 1, end: { z: bottom } });
 			if (bottom > cycle.z) steps.push({ motionCode: 0, end: { z: Math.min(cycle.r, bottom + retract) } });
 		}
@@ -106,7 +129,8 @@ function makeCycleSitePosition(position, words, distanceMode) {
 		const incrementalWord = last(words, axis.incremental);
 
 		if (positionWord && Number.isFinite(positionWord.value)) {
-			if (distanceMode === "incremental" && Number.isFinite(site[axis.key])) {
+			// NaN is an axis whose position was lost: a step from it is unknown too.
+			if (distanceMode === "incremental" && (Number.isFinite(site[axis.key]) || Number.isNaN(site[axis.key]))) {
 				site[axis.key] += positionWord.value;
 			} else {
 				site[axis.key] = positionWord.value;
@@ -124,12 +148,30 @@ function makeCycleSitePosition(position, words, distanceMode) {
 function applyCannedCyclePositionUpdate(words, state) {
 	const site = makeCycleSitePosition(state.position, words, state.distanceMode);
 	const cycle = state.cannedCycle || {};
+	const repeatWord = last(words, "L") || last(words, "K");
+	const count = repeatWord ? getRepeats(repeatWord) : 1;
+	if (count !== 1 && state.distanceMode === "incremental") {
+		// Each repeat takes the step again. K0 only stores the cycle, and whether the
+		// tool goes to the first position isn't known.
+		const repeats = Number.isInteger(count) && count > 0 ? count : NaN;
+		for (const axis of ["x", "y"]) {
+			if (site[axis] !== state.position[axis]) site[axis] = state.position[axis] + (site[axis] - state.position[axis]) * repeats;
+		}
+		if (Number.isNaN(repeats)) state.positionLostAt = `G${cycle.code} ${repeatWord.letter}${repeatWord.raw}`;
+	}
+	if (count === 0) {
+		state.position = site;
+		return;
+	}
 	const retractZ = cycle.retractMode === "r" && Number.isFinite(cycle.r)
 		? cycle.r
 		: Number.isFinite(cycle.initialZ) && Number.isFinite(cycle.r) ? Math.max(cycle.initialZ, cycle.r) : cycle.initialZ;
 
+	// Left at an R that isn't known.
+	const isLost = cycle.retractMode === "r" && !Number.isFinite(cycle.r) && Number.isFinite(site.z);
+	if (isLost) state.positionLostAt = `G${cycle.code}`;
 	state.position = Object.assign(site, {
-		z: Number.isFinite(retractZ) ? retractZ : site.z
+		z: isLost ? NaN : Number.isFinite(retractZ) ? retractZ : site.z
 	});
 }
 
@@ -141,4 +183,4 @@ function getCannedCycleTopZ(cycle, position) {
 	return position.z;
 }
 
-module.exports = { last, createState, updateState, depthMarker, simulatedCycle, expandDrillFamily, SIMULATED_SUPPORT, makeSite, makeCycleSitePosition, applyCannedCyclePositionUpdate, getCannedCycleTopZ };
+module.exports = { last, getRepeats, createState, updateState, readDwellMilliseconds, depthMarker, simulatedCycle, expandDrillFamily, SIMULATED_SUPPORT, makeSite, makeCycleSitePosition, applyCannedCyclePositionUpdate, getCannedCycleTopZ };

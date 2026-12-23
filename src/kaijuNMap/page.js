@@ -72,7 +72,7 @@ function renderNMapHtml(nonce = makeWebviewNonce()) {
 			return ["→ " + row.target + (row.missing ? " doesn't exist" : ""), row.condition ? "if " + row.condition : "always"];
 		}
 		if (row.kind === "call") return ["⇄ " + (row.names.join(", ") || row.target), "call"];
-		if (row.kind === "while") return ["↻ WHILE", row.condition];
+		if (row.kind === "while") return [row.condition ? "↻ WHILE" : "↻ DO", row.condition];
 		return [row.kind === "end" ? "↩ " + row.text : "⤵ " + row.text, ""];
 	}
 

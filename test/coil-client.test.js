@@ -177,6 +177,69 @@ function mountCoilClient() {
 	};
 }
 
+test("a box keeps what is typed in it while the arc's tangents change", () => {
+	const client = mountCoilClient();
+	try {
+		initializeMachineMode({ workspaceState: { get: (_, fallback) => fallback, async update() {} } });
+		configurationValues.set("kaijuNC.chronoblade.machineMode", "mill");
+		const doc = makeDocument("G90 G17 G21 G94\nG0 X-30. Y0. Z5.\nG1 X0. F500.\nG2 X10. Y-10. I0. J-10.\nG1 Y-40.\nM30", { uri: "coil-typing.nc" });
+		const session = createSession();
+		session.follow(readProgram(doc, 3, getMotionOptions(doc)));
+		client.deliver(session.view());
+		const findPill = () => client.byId.get("fields").querySelector("[data-id=\"tangentIn\"]");
+		const showsState = () => [findPill().getAttribute("aria-pressed"), findPill().classList.contains("is")];
+		assert.deepEqual(showsState(), ["true", true]);
+		const box = client.findById("f-startAngle");
+		box.focus();
+		box.dispatch("focus");
+		for (const text of ["1", "12", "12.", "12.5"]) {
+			box.value = text;
+			client.posted.length = 0;
+			box.dispatch("input");
+			assert.deepEqual(client.posted, [{ type: "input", name: "startAngle", text }]);
+			session.handle(client.posted[0]);
+			client.deliver(session.view());
+			assert.equal(client.findById("f-startAngle"), box, "the same box");
+			assert.equal(box.value, text);
+			assert.deepEqual(showsState(), ["false", false]);
+			assert.match(findPill().title, /Click to make it tangent/);
+		}
+	} finally {
+		configurationValues.clear();
+		client.teardown();
+	}
+});
+
+test("the arrow keys go by 1 mm or .05 inch", () => {
+	const client = mountCoilClient();
+	try {
+		initializeMachineMode({ workspaceState: { get: (_, fallback) => fallback, async update() {} } });
+		configurationValues.set("kaijuNC.chronoblade.machineMode", "mill");
+		for (const [unit, expected] of [
+			["G21", { centreU: "2.", hole: "31.", tool: "13.", bottom: "-9.", pitch: "2.1", startAngle: "1.", feed: "21." }],
+			["G20", { centreU: "1.05", hole: "1.05", tool: "0.55", bottom: "-0.45", pitch: "0.105", startAngle: "1.", feed: "21." }]
+		]) {
+			const doc = makeDocument(`${unit} G90 G17 G94\nG0 X1. Y1. Z.1\nG1 Z0. F20.\n\nM30`, { uri: `coil-${unit}.nc` });
+			const session = createSession();
+			session.follow(readProgram(doc, 3, getMotionOptions(doc)));
+			for (const [name, value] of Object.entries(expected)) {
+				client.deliver(session.view());
+				const box = client.findById("f-" + name);
+				const before = box.value;
+				box.dispatch("keydown", { key: "ArrowUp" });
+				assert.equal(box.value, value, `${unit} ${name}`);
+				box.dispatch("keydown", { key: "ArrowDown" });
+				assert.equal(Number(box.value), Number(before));
+				box.dispatch("keydown", { key: "ArrowUp", shiftKey: true });
+				assert.ok(Math.abs(Number(box.value) - Number(before) - 10 * (Number(value) - Number(before))) < 1e-9, "ten times as far with Shift");
+			}
+		}
+	} finally {
+		configurationValues.clear();
+		client.teardown();
+	}
+});
+
 test("Coil client renders circle, arc, helix, spiral, and unavailable models and handles interactions", () => {
 	const client = mountCoilClient();
 	try {

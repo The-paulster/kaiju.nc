@@ -7,10 +7,11 @@
 // other G-codes to leave out.
 function replaceWords(text, words, { letters, codes, code, addCode, newWords, modes = [], dropCodes = [] }) {
 	const isMotion = word => word.letter === "G" && codes.includes(word.value);
+	const isDropped = word => word.letter === "G" && dropCodes.includes(word.value);
 	const motion = words.find(isMotion);
-	// New modes come before the line's own motion code, so it is written again too.
-	const own = code || modes.length && motion && text.slice(motion.start, motion.end);
-	const removed = words.filter(word => letters.includes(word.letter) || own && isMotion(word) || word.letter === "G" && dropCodes.includes(word.value));
+	// Modes come before the line's own motion code, so it is written again with them.
+	const own = code || (modes.length || words.some(isDropped)) && motion && text.slice(motion.start, motion.end);
+	const removed = words.filter(word => letters.includes(word.letter) || own && isMotion(word) || isDropped(word));
 	const written = [...modes, own || !motion && addCode, ...newWords].filter(Boolean);
 	const touching = words.slice(1).filter((word, index) => word.start === words[index].end).length;
 	const compact = words.length > 1 && touching * 2 > words.length - 1;

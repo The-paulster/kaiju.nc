@@ -17,7 +17,8 @@ and timing values you provide for operations the code cannot measure.
 1. Open a file recognized by VS Code as G-code. Choose the correct machine
    mode and G-code profile for that program.
 2. Clear the editor selection to analyse the whole document, or select lines
-   before opening Chronoblade to analyse that section.
+   before opening Chronoblade to analyse that section. In Trace, a selected call
+   includes the moves of its subprogram.
 3. Run **KAIJU Chronoblade** from the editor context menu or Command Palette.
    The shortcut is **Ctrl+Alt+C** on Windows/Linux or **Cmd+Alt+C** on macOS.
 4. Check the **Motion** selector, machine timings, summary cards, and report rows.
@@ -71,6 +72,10 @@ whose time is known; a row with unknown time cannot be included in it. The card
 then reads **Known time**; hover it for the number untimed, and section times show `+ ?`. The
 table identifies those incomplete contributions to the Total.
 
+On a mill, a move that turns a rotary axis (A, B or C) has its own *rotary move* row with
+unknown time, because KAIJU doesn't time those axes yet. An angle repeated without a change
+adds nothing. In inverse time (`G93`) the block's `F` gives its time.
+
 Each report row shows its code, start and end position, distance, feed,
 spindle state, RPM used, its own time, and accumulated total. This lets you
 trace a large number back to a specific move or event. The **Line** selector
@@ -97,12 +102,19 @@ shorten with an ellipsis, and hovering shows the full sequence.
 The active machine profile supplies timing assumptions that the program text
 does not specify. The report shows three base values read-only:
 
-- **G0 rate** is the rapid-traverse rate in program units per minute. It is
-  used to estimate G0 motion time.
-- **Tool swap** is the base number of seconds charged when the selected tool
-  changes.
+- **G0 rate** is the rapid-traverse rate, in mm/min or in/min if the machine profile says so,
+  otherwise in program units per minute. It is used to estimate G0 motion time.
+- **Tool swap** is the base number of seconds charged when the tool changes: at
+  `M6` on a mill whose program uses it, otherwise at the `T` word.
 - **Extra station** adds seconds for each turret station beyond an adjacent
   tool change. It matters when tool numbers move across multiple stations.
+
+On a lathe, `T0` and another offset of the same tool, such as `T0102` or `T0100` after
+`T0101`, only change the offset: the turret stays where it is and no time is added.
+
+A dwell takes `X` or `U` in seconds, or `P` in milliseconds. A `P` written with a decimal
+point, such as `G4 P2.`, is in seconds, as on Haas. A `P` from a macro is always read in
+milliseconds.
 
 For example, with Tool swap set to 4 seconds and Extra station to 0.5 seconds,
 `T01` contributes 4 seconds as the first tool and a later change to `T03`
@@ -133,8 +145,10 @@ result.
 
 **Live** refreshes an open report after a successful update to the source
 program's execution Trace. If the newest Trace is unusable, Chronoblade shows
-a warning rather than treating it as a fresh result. Rerunning Chronoblade
-after an edit also regenerates the report.
+a warning rather than treating it as a fresh result. **Motion: As written** doesn't
+use Trace, so it refreshes after every edit. Rerunning Chronoblade after an edit also
+regenerates the report. The toggles, collapsed labels and scroll position stay as you
+left them.
 
 ## Guided example
 

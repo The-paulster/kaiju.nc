@@ -1,17 +1,63 @@
-// Role: own KAIJU Reconstructor command-palette formatting flow. Keep the
-// formatting engine and default options in formatter.js/options.js.
+// Role: own KAIJU Reconstructor command-palette formatting flow and the Toggle
+// Comment command. Keep the formatting engine and default options in
+// formatter.js/options.js, and what a toggled line becomes in commentToggle.js.
 const vscode = require("vscode");
 const {
-	formatDocumentText
+	formatDocumentText,
+	makeFormatEdits
 } = require("./formatter");
 const { getFormattingOptions } = require("./options");
+const { toggleLineComments } = require("./commentToggle");
 
 function registerFormatCommand(context) {
 	context.subscriptions.push(
 		vscode.commands.registerCommand("kaijuNC.formatDocument", async () => {
 			await runFormatCommand();
+		}),
+		vscode.commands.registerCommand("kaijuNC.toggleComment", async () => {
+			await runToggleCommentCommand();
 		})
 	);
+}
+
+async function runToggleCommentCommand() {
+	const editor = vscode.window.activeTextEditor;
+
+	if (!editor || editor.document.languageId !== "gcode") {
+		vscode.window.showWarningMessage("Open a G-code document before toggling a comment.");
+		return;
+	}
+
+	const { document, selections } = editor;
+	const lineNumbers = new Set();
+	for (const { start, end } of selections) {
+		// A selection that ends before a line's first character leaves that line out.
+		const last = end.line > start.line && end.character === 0 ? end.line - 1 : end.line;
+		for (let line = start.line; line <= last; line++) lineNumbers.add(line);
+	}
+
+	const lines = [...lineNumbers];
+	const before = lines.map(line => document.lineAt(line).text);
+	const after = toggleLineComments(before, getFormattingOptions(document));
+	// How far the code on each changed line moves, to keep the caret on it.
+	const shifts = new Map();
+	const isDone = await editor.edit(editBuilder => {
+		lines.forEach((line, index) => {
+			if (after[index] === before[index]) return;
+			shifts.set(line, { by: after[index].length > before[index].length ? 3 : -3, max: after[index].length });
+			editBuilder.replace(new vscode.Range(line, 0, line, before[index].length), after[index]);
+		});
+	});
+
+	if (!isDone || !shifts.size) {
+		return;
+	}
+
+	const move = position => {
+		const shift = shifts.get(position.line);
+		return shift ? new vscode.Position(position.line, Math.max(0, Math.min(shift.max, position.character + shift.by))) : position;
+	};
+	editor.selections = selections.map(({ anchor, active }) => new vscode.Selection(move(anchor), move(active)));
 }
 
 async function runFormatCommand() {
@@ -37,13 +83,10 @@ async function runFormatCommand() {
 		return;
 	}
 
-	const fullRange = new vscode.Range(
-		editor.document.positionAt(0),
-		editor.document.positionAt(originalText.length)
-	);
+	const edits = makeFormatEdits(editor.document, formattedText);
 
 	await editor.edit(editBuilder => {
-		editBuilder.replace(fullRange, formattedText);
+		for (const { range, text } of edits) editBuilder.replace(range, text);
 	});
 }
 

@@ -99,6 +99,7 @@ test("orphan toggle persists per file, refreshes diagnostics immediately and fol
 	vscode.window.showInformationMessage = () => assert.fail("Orphan toggle must not show a popup");
 	vscode.workspace.onDidChangeConfiguration = handler => { configListeners.push(handler); return disposable(); };
 	vscode.workspace.onDidChangeTextDocument = disposable;
+	vscode.workspace.onDidOpenTextDocument = disposable;
 	vscode.workspace.onDidCloseTextDocument = disposable;
 	registerDiagnostics(context);
 	registerKaijuQuickToggles(context);

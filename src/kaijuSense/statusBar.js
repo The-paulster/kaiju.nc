@@ -62,6 +62,8 @@ function registerKaijuSenseStatusBar(context) {
 				update();
 			}
 		}),
+		// Also a new language mode.
+		vscode.workspace.onDidOpenTextDocument(updateFor),
 		onDidChangeMachineMode(updateFor),
 		onDidChangeSelectedOccurrence(updateFor),
 		onDidChangeExecutionTrace(document => {
@@ -89,8 +91,10 @@ function updateKaijuSenseStatusBar(statusBar, context, retry) {
 
 	const line = editor.selection.active.line;
 	const { execution, occurrence, count, note } = getSenseExecution(editor.document, line);
-	// A line reached only after a long loop: keep the last text until it's ready.
+	// A line reached only after a long loop: keep the last text until it's ready,
+	// unless it is another program's.
 	if (!advancePathWalk(editor.document, options, "status", execution, WALK_SLICE_MS)) {
+		if (statusBar.shownDocument !== editor.document) hideKaijuSenseStatusBar(statusBar);
 		statusBar.pendingWalk = setTimeout(retry, 0);
 		return;
 	}
@@ -109,6 +113,7 @@ function updateKaijuSenseStatusBar(statusBar, context, retry) {
 		count
 	});
 	statusBar.plainItem.tooltip = statusBar.tooltip;
+	statusBar.shownDocument = editor.document;
 
 	// Left-side cursor indicator: this follows program modal state at the caret,
 	// not the configured KAIJU machine profile shown on the right.
@@ -157,6 +162,7 @@ function applyModalNames(state, options) {
 }
 
 function hideKaijuSenseStatusBar(statusBar) {
+	statusBar.shownDocument = undefined;
 	statusBar.plainItem.hide();
 	hideColoredKaijuSenseStatusBar(statusBar);
 }

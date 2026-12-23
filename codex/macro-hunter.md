@@ -102,8 +102,8 @@ Occurrence selection and macro histories remain available. **Unpin** resumes
 following the active caret. The pin refers to a source line, not a machine
 position or a single loop pass.
 
-If you edit the pinned document, Hunter rebuilds its values from the updated
-program. Closing that document clears the pin.
+If you edit the pinned document, the pin moves with its line, and Hunter
+rebuilds its values from the updated program. Closing that document clears the pin.
 
 ## Trace assumptions and limits
 

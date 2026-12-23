@@ -11,6 +11,8 @@ const source = createReportSource();
 let panel;
 let pageReady = false;
 let shownVersion;
+// The run on the map now. Drawing it again would take away the block being clicked.
+let shownTrace;
 
 function registerKaijuNMap(context) {
 	context.subscriptions.push(
@@ -35,7 +37,7 @@ function openNMap() {
 		return;
 	}
 	source.capture(editor);
-	shownVersion = undefined;
+	shownVersion = shownTrace = undefined;
 	if (!panel) {
 		pageReady = false;
 		panel = vscode.window.createWebviewPanel("kaijuNMap", "KAIJU N Map", { viewColumn: vscode.ViewColumn.Beside, preserveFocus: true }, { enableScripts: true, retainContextWhenHidden: true });
@@ -70,12 +72,16 @@ function sendMap() {
 	const { document } = current;
 	const trace = getExecutionTrace(document);
 	const finished = trace && trace.status !== "running" && trace.executionPath ? trace : undefined;
+	// A setting that changed while a panel had the focus leaves none to wait for.
+	if (!trace && shownVersion !== undefined && !document.isClosed) scheduleExecutionTrace(document);
 	if (!finished && shownVersion !== undefined) {
+		shownTrace = undefined;
 		post({ type: "updating" });
 		return;
 	}
-	if (!pageReady) return;
+	if (!pageReady || (finished && finished === shownTrace)) return;
 	shownVersion = document.version;
+	shownTrace = finished;
 	post({ type: "map", version: document.version, file: getFileName(document), map: buildNMap(document, finished) });
 }
 
@@ -87,6 +93,7 @@ async function handleMessage(message) {
 	if (!message) return;
 	if (message.type === "ready") {
 		pageReady = true;
+		shownTrace = undefined;
 		sendMap();
 		const current = source.get();
 		const editor = current && vscode.window.visibleTextEditors.find(candidate => candidate.document === current.document);

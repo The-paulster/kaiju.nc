@@ -1,8 +1,10 @@
 // Role: implement KAIJU Alias commands and editor toggling. Keep shared macro
 // alias parsing and expression evaluation in MetaMacroEngine.js.
 const vscode = require("vscode");
-const { buildAliasEntries, makeMacroRegex } = require("../MetaMacroEngine");
+const { buildAliasEntries, findNamingComments, makeMacroRegex } = require("../MetaMacroEngine");
+const { getSemicolonMode } = require("../MetaMachineMode");
 const {
+	findBlockSemicolon,
 	getCommentRanges,
 	getAngleBracketRanges,
 	isInsideRange
@@ -79,7 +81,10 @@ async function toggleAliases(editor, entries, options = {}) {
 			? { from: aliasMacro, to: entry.macro }
 			: { from: entry.macro, to: aliasMacro };
 	});
-	const changed = await replaceAliases(editor, replacements, entries, aliasOptions);
+	// Names and copied defaults are read from the numbers in these comments. Turning
+	// names back into numbers still includes them.
+	const keptComments = shouldConvertToNumbers ? new Map() : findNamingComments(editor.document);
+	const changed = await replaceAliases(editor, replacements, entries, keptComments, aliasOptions);
 
 	if (!changed) {
 		const direction = shouldConvertToNumbers ? "aliases" : "numeric macros";
@@ -90,8 +95,16 @@ async function toggleAliases(editor, entries, options = {}) {
 	vscode.window.showInformationMessage(
 		shouldConvertToNumbers
 			? "KAIJU.NC: Toggled aliases back to numbers."
-			: "KAIJU.NC: Toggled numbers to aliases."
+			: `KAIJU.NC: Toggled numbers to aliases.${describeKeptNumbers(editor.document, entries, aliasOptions)}`
 	);
+}
+
+// A name can't be written against the next word, so those numbers stay.
+function describeKeptNumbers(document, entries, options) {
+	const { numericOccurrences } = findAliasModeOccurrences(document, entries, options);
+	if (!numericOccurrences.length) return "";
+	const lines = [...new Set(numericOccurrences.map(occurrence => occurrence.lineNumber + 1))];
+	return ` ${numericOccurrences.length} kept ${numericOccurrences.length === 1 ? "its number" : "their numbers"}, with no space before the next letter: line ${lines.slice(0, 5).join(", ")}${lines.length > 5 ? " …" : ""}. Reconstructor adds the spaces.`;
 }
 
 function documentHasAliases(document, entries, options) {
@@ -121,11 +134,13 @@ function getUndefinedAliasOccurrences(document, options = {}) {
 	const entries = buildAliasEntries(document).filter(entry => entry.alias);
 	const definedAliases = new Set(entries.map(entry => normalizeAliasToken(`#${entry.alias}`, options)));
 	const occurrences = [];
+	const semicolonComments = getSemicolonMode(document) === "comment";
 	const namedMacroRegex = /#[A-Za-z_][A-Za-z0-9_]*/g;
 
 	for (let lineNumber = 0; lineNumber < document.lineCount; lineNumber++) {
 		const line = document.lineAt(lineNumber).text;
-		const protectedRanges = getProtectedRanges(line);
+		if (!line.includes("#")) continue;
+		const protectedRanges = getProtectedRanges(line, semicolonComments);
 		let match;
 
 		while ((match = namedMacroRegex.exec(line)) !== null) {
@@ -152,54 +167,49 @@ function getUndefinedAliasOccurrences(document, options = {}) {
 function findAliasModeOccurrences(document, entries, options) {
 	const aliasOccurrences = [];
 	const numericOccurrences = [];
+	const targets = new Map();
 
 	for (const entry of entries) {
-		const aliasRegex = makeMacroRegex(`#${entry.alias}`, options);
-		const numericRegex = makeMacroRegex(entry.macro, options);
+		targets.set(normalizeAliasToken(`#${entry.alias}`, options), { entry, occurrences: aliasOccurrences });
+		targets.set(entry.macro, { entry, occurrences: numericOccurrences });
+	}
 
-		for (let lineNumber = 0; lineNumber < document.lineCount; lineNumber++) {
-			if (lineNumber === entry.sourceLine) {
-				continue;
-			}
+	if (!targets.size) return { aliasOccurrences, numericOccurrences };
+	const semicolonComments = getSemicolonMode(document) === "comment";
 
-			const line = document.lineAt(lineNumber).text;
-			const protectedRanges = getProtectedRanges(line);
-			aliasOccurrences.push(...collectMacroOccurrences(line, lineNumber, aliasRegex, entry, protectedRanges));
-			numericOccurrences.push(...collectMacroOccurrences(line, lineNumber, numericRegex, entry, protectedRanges));
+	// Runs on every edit: each line is read once, however many names there are.
+	for (let lineNumber = 0; lineNumber < document.lineCount; lineNumber++) {
+		const line = document.lineAt(lineNumber).text;
+		if (!line.includes("#")) continue;
+		let protectedRanges;
+
+		// A number ends at the next letter: #100Y#101 has two.
+		for (const match of line.matchAll(/#(?:\d+|[A-Za-z_][A-Za-z0-9_]*)/g)) {
+			const target = targets.get(normalizeAliasToken(match[0], options));
+			if (!target || target.entry.sourceLine === lineNumber) continue;
+			protectedRanges = protectedRanges || getProtectedRanges(line, semicolonComments);
+			if (isInsideRange(match.index, protectedRanges)) continue;
+
+			target.occurrences.push({
+				lineNumber,
+				start: match.index,
+				end: match.index + match[0].length,
+				text: match[0],
+				macro: target.entry.macro,
+				alias: `#${target.entry.alias}`
+			});
 		}
 	}
 
 	return { aliasOccurrences, numericOccurrences };
 }
 
-function collectMacroOccurrences(line, lineNumber, regex, entry, protectedRanges = []) {
-	const occurrences = [];
-	let match;
-
-	regex.lastIndex = 0;
-
-	while ((match = regex.exec(line)) !== null) {
-		if (isInsideRange(match.index, protectedRanges)) {
-			continue;
-		}
-
-		occurrences.push({
-			lineNumber,
-			start: match.index,
-			end: match.index + match[0].length,
-			text: match[0],
-			macro: entry.macro,
-			alias: `#${entry.alias}`
-		});
-	}
-
-	return occurrences;
-}
-
-function getProtectedRanges(line) {
+function getProtectedRanges(line, semicolonComments) {
+	const semicolon = semicolonComments ? findBlockSemicolon(line) : -1;
 	return [
 		...getCommentRanges(line),
-		...getAngleBracketRanges(line)
+		...getAngleBracketRanges(line),
+		...(semicolon === -1 ? [] : [{ start: semicolon, end: line.length }])
 	];
 }
 
@@ -207,7 +217,7 @@ function normalizeAliasToken(alias, options = {}) {
 	return options.caseSensitive ? String(alias) : String(alias).toUpperCase();
 }
 
-async function replaceAliases(editor, replacements, entries, options) {
+async function replaceAliases(editor, replacements, entries, keptComments, options) {
 	const document = editor.document;
 	const sourceMacrosByLine = buildSourceMacrosByLine(entries);
 	const nextLines = [];
@@ -215,7 +225,7 @@ async function replaceAliases(editor, replacements, entries, options) {
 
 	for (let lineNumber = 0; lineNumber < document.lineCount; lineNumber++) {
 		let line = document.lineAt(lineNumber).text;
-		const protectedLine = protectSourceMacros(line, sourceMacrosByLine.get(lineNumber) || [], options);
+		const protectedLine = protectSourceText(line, keptComments.get(lineNumber) || [], sourceMacrosByLine.get(lineNumber) || [], options);
 
 		for (const replacement of replacements) {
 			const replaceRegex = makeMacroRegex(replacement.from, options);
@@ -227,7 +237,7 @@ async function replaceAliases(editor, replacements, entries, options) {
 			}
 		}
 
-		nextLines.push(restoreSourceMacros(protectedLine.text, protectedLine.tokens));
+		nextLines.push(restoreSourceText(protectedLine.text, protectedLine.tokens));
 	}
 
 	if (!changed) {
@@ -264,16 +274,22 @@ function buildSourceMacrosByLine(entries) {
 	return sourceMacrosByLine;
 }
 
-function protectSourceMacros(line, macros, options) {
+function protectSourceText(line, comments, macros, options) {
 	const tokens = [];
 	let text = line;
+
+	for (const range of [...comments].reverse()) {
+		const token = `__KAIJU_ALIAS_SOURCE_${tokens.length}__`;
+		tokens.push({ token, source: line.slice(range.start, range.end + 1) });
+		text = text.slice(0, range.start) + token + text.slice(range.end + 1);
+	}
 
 	for (const macro of macros) {
 		const token = `__KAIJU_ALIAS_SOURCE_${tokens.length}__`;
 		const protectedText = text.replace(makeMacroRegex(macro, options), token);
 
 		if (protectedText !== text) {
-			tokens.push({ token, macro });
+			tokens.push({ token, source: macro });
 			text = protectedText;
 		}
 	}
@@ -281,9 +297,9 @@ function protectSourceMacros(line, macros, options) {
 	return { text, tokens };
 }
 
-function restoreSourceMacros(text, tokens) {
+function restoreSourceText(text, tokens) {
 	return tokens.reduce((result, item) => {
-		return result.replace(item.token, item.macro);
+		return result.split(item.token).join(item.source);
 	}, text);
 }
 

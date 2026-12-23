@@ -44,6 +44,18 @@ test("canned cycles, full circles and F0 are feed moves too", () => {
 	assert.match(zero[0].message, /zero feed rate/);
 });
 
+test("a feed missing because of G93 says so", () => {
+	configurationValues.set("kaijuNC.chronoblade.machineMode", "mill");
+	try {
+		const messages = diagnosticsFor("G90 G0 X0. Y0.\nG93 G1 X10. F2.\nX20.\nG94 X30.\nM30", "missingFeed").map(warning => [warning.range.start.line, warning.message]);
+		assert.deepEqual(messages.map(([line]) => line), [2, 3]);
+		assert.match(messages[0][1], /without its own F\. In inverse time \(G93\)/);
+		assert.match(messages[1][1], /after G93\. No F carries over/);
+	} finally {
+		configurationValues.delete("kaijuNC.chronoblade.machineMode");
+	}
+});
+
 test("subprograms that return with M99 inherit their feed and aren't flagged", () => {
 	assert.equal(diagnosticsFor("O9001\nG1 X1.\nM99", "missingFeed").length, 0);
 	const mainAndSub = diagnosticsFor("O1000\nG1 X1.\nM30\nO2000\nG1 X2.\nM99", "missingFeed");
@@ -77,6 +89,49 @@ test("the arc check follows the executed path, not the order of the text", () =>
 	} finally {
 		configurationValues.delete("kaijuNC.chronoblade.machineMode");
 	}
+});
+
+// Lines (from 1) with an illegal arc, each program in one mode.
+const illegalArcs = (source, options = MILL) => [...motion.analyzeArcsInDocument(makeDocument(source), options)]
+	.filter(([, arc]) => arc.validation.valid === false).map(([line]) => line + 1);
+
+test("an arc from or to a place only a macro knows isn't called illegal", () => {
+	const start = "G17 G90 G0 X0. Y0. Z0.\n";
+	for (const block of ["G0 X#24\nG2 X30. Y0. R5. F100.", "G0 X#24 Y#25\nG3 X[#24+10.] Y#25 R5. F100.", "G2 X#24 Y0. R5. F100.", "G2 X#24 Y0. I50. F100.",
+		"G18 G0 Z#26\nG2 X30. Z0. R5. F100.", "G91 G0 X#24\nX5.\nG90 G2 X30. Y0. R5. F100.", "G81 X#24 Z-5. R1. F100.\nG80\nG2 X30. Y0. R5. F100."]) {
+		assert.deepEqual(illegalArcs(start + block), [], block);
+	}
+	// Known again, or never in doubt: X50. is too far for R5.
+	for (const [block, line] of [["G0 X#24\nG0 X0.\nG2 X50. Y0. R5.", 4], ["G0 X#24\nG28 X0.\nG2 X50. Y0. R5.", 4], ["G0 X#24\nG2 X0. Y0. R5.\nX50. R5.", 4],
+		["G0 X#24\nG53 X0.\nG2 X50. Y0. R5.", 4], ["G0 Z#26\nG2 X50. Y0. R5.", 3], ["G81 X0. Z#26 R1. F100.\nG80\nG2 X50. Y0. R5.", 4], ["G4 X#1\nG2 X50. Y0. R5.", 3], ["G28 X#24\nG2 X50. Y0. R5.", 3]]) {
+		assert.deepEqual(illegalArcs(start + block), [line], block);
+	}
+	assert.deepEqual(illegalArcs(`${start}G0 X#24\nG2 X30. Y0. F100.`), [3], "neither R nor a centre is wrong wherever it starts");
+	const lathe = { ...MILL, machineMode: "latheDiameter", xAxisMode: "diameter", gCodeDialectId: "dmgMori" };
+	assert.deepEqual(illegalArcs("G18 G0 X20. Z0.\nU#1\nG2 X40. Z-1. R1. F0.1\nX60. Z-1. R1.", lathe), [4], "U");
+	assert.deepEqual(illegalArcs("G0 X40. Z0. C0.\nG12.1\nG1 C#3 F100.\nG2 X10. C5. R1.\nX10. C50. R1.", lathe), [5], "C in polar interpolation");
+	assert.deepEqual(illegalArcs("G0 X40. Z0. C0.\nG18\nG7.1 C20.\nG1 C#3 F100.\nG2 Z-1. C90. R1.\nG2 Z-1. C190. R1.", lathe), [6], "C on a cylinder");
+	const command = { ...lathe, nonMotionCodes: "G325", positionAfterCode: { code: "G325", axes: [{ axis: "X", number: null, letter: "A" }] } };
+	assert.deepEqual(illegalArcs("G18 G0 X20. Z0.\nG325 A#1\nG2 X40. Z-1. R1. F0.1\nG325 A0.\nG2 X40. Z-1. R1.", command), [5], "a machine's own command");
+	assert.equal(diagnosticsFor("O9000\nG17 G90 G0 X0. Y0.\nG0 X#24\nG2 X30. Y0. R5. F100.\nM99").some(warning => /Illegal arc/.test(warning.message)), false);
+});
+
+test("a G2 or G3 on its own is no arc: the next block's is", () => {
+	assert.deepEqual(illegalArcs("G17 G90 G0 X0. Y0.\nG2\nX10. Y0. R5. F100."), []);
+	assert.deepEqual(illegalArcs("G17 G90 G0 X0. Y0.\nG3 F200.\nX10. Y0. R5."), []);
+	assert.deepEqual(illegalArcs("G17 G90 G0 X0. Y0.\nG2\nX10. Y0."), [3], "no R or centre where it moves");
+	assert.deepEqual(illegalArcs("G17 G90 G0 X0. Y0.\nG2 R5."), [2], "a circle can't be given by R");
+});
+
+test("under G16 only an arc's definition can be illegal", () => {
+	const polar = block => illegalArcs(`G17 G90 G16\nG0 X10. Y0.\n${block} F100.`);
+	assert.deepEqual(polar("G3 X10. Y90. R10."), [], "a quarter circle: Y is an angle");
+	assert.deepEqual(polar("G3 X10. Y90. R10. I5."), [3]);
+	assert.deepEqual(polar("G3 X10. Y90."), [3]);
+	assert.deepEqual(illegalArcs("G17 G90 G16\nG0 X10. Y0.\nG15\nG3 X10. Y90. R10. F100."), [4], "after G15 Y is a length");
+	const row = motion.analyzeVisionRange(makeDocument("G17 G90 G16\nG0 X10. Y0.\nG3 X10. Y90. R10. F100."), undefined, MILL).rows.findLast(item => item.type === "motion");
+	assert.doesNotMatch(row.warnings.join(), /would alarm/);
+	assert.match(row.warnings.join(), /start or end isn't known/);
 });
 
 test("live, motion findings come from the one passive trace", async () => {

@@ -21,8 +21,9 @@ does not read the machine's actual position or simulate its safety systems.
 3. Set **Motion data** to **Trace** for the executed path. Choose **Plane** to
    match the operation: X-Y for a mill face, Z-X for a typical lathe profile,
    or X-Z when that orientation reads more naturally to you.
-4. Press **Fit View**. Use **Zoom +**, **Zoom -**, the mouse wheel, and drag to
-   investigate a smaller area. Fit View restores the whole visible path.
+4. Use the mouse wheel, or **−** and **+** beside the zoom percentage, and drag to
+   investigate a smaller area. **Fit** restores the whole visible path; a small part
+   fills the view as a large one does.
 
 The summary above the drawing reports move count and total distance. Rapid
 and cutting paths have separate styles in the adjacent legend. The table
@@ -58,11 +59,31 @@ moves, ending at Z-1, Z-2, and Z-3. The X move is likewise executed on each
 pass. X-Z displays the different depths; X-Y projects them onto the same
 face path. **Motion data: As written** reads each authored line once, so it
 cannot show all three loop occurrences. It is useful when you want to inspect
-the source as written or compare it with the resolved Trace path.
+the source as written or compare it with the resolved Trace path. After a jump, loop or
+call it doesn't know where the next arc really starts, so it says that instead of calling
+the arc illegal.
 
-If Trace cannot produce a usable execution path, Vision warns and shows
-as-written motion. An assumed-zero macro can also change the apparent path.
+If Trace cannot produce a usable execution path, Vision shows as-written motion.
+Its warning says where Trace stopped, why, and which macros were assumed. An assumed-zero macro can also change the apparent path.
 The **Macro** control supplies known starting values for input macros.
+
+## Read a move without clicking
+
+Point at a move to see its line, tool, speed, length, time and where it ends. When
+moves lie on top of each other, it also says how many more are under it.
+
+Where points crowd together, Vision leaves out dots, labels and arrows that would
+cover the path or each other. Zoom in to see them.
+
+## Measure a distance
+
+Click **Measure**, then the ends of two moves. Vision shows the distance between
+them and how much of it lies along each axis. In 3D, and from one pane of Dual View
+to the other, that is X, Y and Z. On a lathe that programs diameters, X is
+the distance across the radius, with the diameter beside it.
+
+A third click starts a new measurement. Esc clears the points, and pressing it again
+ends measuring. The values come from the programmed path, not from a finished part.
 
 ## Go between a move and its line
 
@@ -99,49 +120,52 @@ Hovering an endpoint or event marker reveals its instruction, line, and position
 The table below the viewer is useful when a path overlaps itself; its
 **Start**, **End**, **Distance**, and **Notes** columns provide the corresponding
 motion details. A node
-that collects several nearby endpoints shows a count such as `[3]`; hovering
-reveals the combined entries. Clicking a merged node pins a scrollable list.
+that collects several nearby endpoints shows how many more there are, such as
+`L63 +3`; hovering reveals the combined entries. Clicking a merged node pins a scrollable list.
 A second click or a click elsewhere in the viewer closes it. Zooming in may
 separate nearby points.
 
 ## Tool colours and visibility
 
-The **View** panel controls what appears in the drawing. **Tool colors** is off
-by default: rapid paths are orange and cutting paths are yellow, so motion
-type is easy to distinguish. When enabled, path strokes and direction arrows
-use their assigned tool colours instead. The same tool keeps its colour when
-it appears again later in the program. **Endpoints** controls the point
-markers separately, and the table's coloured strip identifies the tool on
-each row even when **Tool colors** is off.
+The **View** panel controls what appears in the drawing. Unless you choose one of
+the **Color by** buttons, rapid paths are orange and cutting paths are yellow, so
+motion type is easy to distinguish.
+
+- **Tool** gives path strokes and direction arrows their tool's colour. The same
+  tool keeps its colour when it appears again later in the program.
+- **Depth** colours each cut by its lowest Z, or by its lowest X on a lathe. The key
+  in the drawing shows which colour is how deep. Rapids stay orange.
+
+**Endpoints** controls the point markers separately, and the table's coloured strip
+identifies the tool on each row whichever you choose.
 
 The [Vision and Chronoblade](../examples/04-vision-and-chronoblade.nc) example's
 rounded rectangle uses `T01`, while the central circle uses `T02`. With
-**Tool colors** on, the two operations separate by colour. With it off, rapid
-and cutting motion styles remain distinct. Neither display choice changes
-the toolpath analysis.
+**Tool**, the two operations separate by colour. With **Depth**, the
+rectangle's three passes do. Neither display choice changes the toolpath analysis.
 
 The other View controls are:
 
 | Control | What it changes |
 | --- | --- |
 | **Labels** | Shows or hides line and coordinate text beside points. |
-| **WCS numbers** | Shows 1-6 above nodes, or M for the machine frame. Off by default, saved per program, and independent of Labels. |
+| **WCS numbers** | Shows 1-6 on a small plate above nodes, or M for the machine frame. Off by default, saved per program, and independent of Labels. |
 | **Endpoints** | Shows or hides endpoint, tool-change, and other point markers. |
 | **Zero lines** | Shows axes for frames checked under **Offsets > Show axes**. It is the master switch for those axes. |
 | **Legend** | Keeps the event-marker colour key visible. When off, marker hover shows its relevant key. |
 | **Grid** and **Size** | Draws a background grid; Size sets the spacing in program units. |
-| **Tools** | Checks individual tools to include in the drawing and motion table. **No tool** covers rows before any tool is active. |
-| **WCS** | Checks individual work-coordinate frames to include in the drawing and motion table. **No WCS** covers rows with no identified frame. |
+| **Tools** | Click a tool to hide or show its moves in the drawing and motion table. Double-click it to show only that tool. **No tool** covers rows before any tool is active. |
+| **WCS** | The same for individual work-coordinate frames. **No WCS** covers rows with no identified frame. |
 
 Node tooltips show the full frame label, such as `WCS1 (G54)`, using the active
 profile binding. Overlapping nodes combine their numbers, such as `1/2`, and
 retain each node's full frame label in the tooltip.
 
 The **Tools** and **WCS** lists are visibility filters. For example, with
-`T01` unchecked, only the `T02` operation remains visible. A WCS can be
-isolated in the same way. Both filters apply together; a row must pass both
-to appear. N-label section rows may remain in the table as headings.
-Restoring all checkboxes restores the full view. Filtering changes what is
+`T01` hidden, only the `T02` operation remains visible. Both filters apply
+together; a row must pass both to appear. N-label section rows may remain in the
+table as headings.
+**All** and **None** switch a whole list. Filtering changes what is
 drawn and listed, not the program's execution or saved offsets. During
 playback, ordinary labels, WCS numbers, and endpoint markers are hidden so the current
 position and completed path remain clear.
@@ -169,8 +193,8 @@ The small legend beside the zoom readout identifies the ordinary rapid and
 cutting path colours. The **View > Legend** option opens the larger marker
 key in the viewer. It covers fixed-meaning event markers and the moving dot
 used during playback. These colours describe *what happened at a point*;
-**Tool colors** assigns colours to path strokes by tool. Turning Tool colors
-on does not change the meanings of the marker or playback-dot colours.
+**Color by** colours the path strokes, and does not change the meanings of the
+marker or playback-dot colours.
 
 Vision draws the **programmed** path. While cutter compensation (`G41`/`G42`)
 or lathe nose radius compensation is on, the control moves the tool centre
@@ -182,7 +206,7 @@ Outside playback, event markers use these colours:
 
 | Colour | Meaning |
 | --- | --- |
-| Dark red `#7f1d1d` | Program end. |
+| Dark red `#7f1d1d` | Program end, `M30` or `M02`. |
 | Pale yellow `#dcdc6b` | `M00` or `M01` stop. |
 | Lime `#88ff00` | Tool change. |
 | Red `#ff2b2b` | Spindle speed change. |
@@ -221,8 +245,8 @@ and vertical choices.
 
 Both panes use the same tool and WCS filters, labels, offsets, playback
 position, and real-world zoom scale. Dragging a shared world axis in one pane
-also moves that axis in the other. **Fit View** resets both panes together.
-**Single View** returns to the previously selected Plane.
+also moves that axis in the other. **Fit** resets both panes together.
+Pressing **Dual View** again returns to the previously selected Plane.
 
 For [Vision and Chronoblade](../examples/04-vision-and-chronoblade.nc),
 **X horizontal** shows the rounded plate in X-Y and its three Z depths in X-Z.
@@ -232,10 +256,14 @@ For [Vision and Chronoblade](../examples/04-vision-and-chronoblade.nc),
 The small **Play** button opens a frozen Trace-backed inspection session. The
 back and forward buttons and scrubber navigate execution events; the code
 panel shows the active line among its surrounding lines. Clicking a context
-line reveals that source line in the G-code editor. The current
+line reveals that source line in the G-code editor. The bar beside each line has
+its tool's colour, and the active line names the tool. The current
 position dot and axis-coloured position readout advance with the event. A
 fading trail marks completed moves, and the dot's colour indicates the kind
 of event; **View > Legend** displays the colour key.
+
+The strip above the scrubber shows which tool runs when, in the tools' colours.
+Point at a part for the tool's name and time, and click it to go to its start.
 
 **Macros** docks the playback macro table. It shows each macro's number,
 Alias name when available, and current value. Sorting is available by number
@@ -289,8 +317,9 @@ in parentheses follows the active profile binding, for example **WCS2 (G155)**.
 An unbound selector shows **WCS2 (unbound)**. These labels also appear in the
 assumed-start selector, WCS visibility filters, and motion table.
 
-The **Offsets** panel contains the machine frame G53 and those six work frames. Entered X/Y/Z values place
-paths from different work frames relative to one another. **Ref.** selects
+The **Offsets** panel contains the machine frame G53 and those six work frames.
+Frames that the program doesn't use and that have no values wait behind a link below
+the table. Entered X/Y/Z values place paths from different work frames relative to one another. **Ref.** selects
 the frame used as display zero; its fields remain at zero. Selecting a new
 reference rebases the other frames. **Show axes** chooses which frame origins
 to draw when **View > Zero lines** is enabled.
@@ -298,9 +327,9 @@ to draw when **View > Zero lines** is enabled.
 **Assumed start** gives Vision a physical starting position before the first
 programmed move. Its frame selector tells Vision how to interpret those
 entered X/Y/Z coordinates; it does not set the program's modal work frame.
-Changing an axis or reference previews the new placement. **Apply** saves
-the values for this program, and **Reset to defaults** restores G53 as the
-reference and assumed start.
+Changing an axis or reference previews the new placement, and Tab goes on to the
+next field. **Apply** saves the values for this program, and **Reset to machine defaults** restores the machine's
+offsets, with G53 as the reference and assumed start.
 
 Offsets change the rendered placement of motion. The table, endpoint labels,
 hover details, and playback readout continue to show each move's authored

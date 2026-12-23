@@ -1,10 +1,12 @@
 // Role: parse and model tool ranges/colors for Sense, Vision, and Rangefinder features.
 // Keep editor decorations in kaijuWarpaint/index.js.
-const { maskProtectedRanges } = require("./MetaTextRanges");
+const { maskDeletedBlock, maskProtectedRanges, maskSemicolonComment } = require("./MetaTextRanges");
 const {
 	buildMacroAliasMap,
 	evaluateNumericExpression,
 	applyMachineMacroRules,
+	readBracketToken,
+	readMacroToken,
 	readNumericValueToken,
 	findMacroAssignments,
 	setMacroValue
@@ -38,12 +40,14 @@ function getToolRanges(document, options) {
 	const toolColorIndexes = new Map();
 	const macroValues = applyMachineMacroRules(new Map(), { signedAngles: options && options.signedAngles });
 	const macroAliases = buildMacroAliasMap(document);
+	const readTool = createToolReader(changesToolOnM6(document, options), options);
 
 	for (let lineNumber = 0; lineNumber < document.lineCount; lineNumber++) {
-		const codeLine = maskProtectedRanges(document.lineAt(lineNumber).text);
-		const tool = findToolCall(codeLine, macroValues, macroAliases, options);
+		const codeLine = maskComments(document.lineAt(lineNumber).text, options);
+		const change = readTool(codeLine, macroValues, macroAliases, lineNumber);
 
-		if (tool) {
+		if (change) {
+			const { tool, calledAt } = change;
 			if (!toolColorIndexes.has(tool)) {
 				toolColorIndexes.set(tool, toolColorIndexes.size % TOOL_COLORS.length);
 			}
@@ -51,7 +55,8 @@ function getToolRanges(document, options) {
 			toolCalls.push({
 				tool,
 				colorIndex: toolColorIndexes.get(tool),
-				lineNumber
+				lineNumber,
+				calledAt
 			});
 		}
 
@@ -65,22 +70,81 @@ function getToolRanges(document, options) {
 			tool: toolCall.tool,
 			colorIndex: toolCall.colorIndex,
 			startLine: toolCall.lineNumber,
-			endLine: nextToolCall ? nextToolCall.lineNumber - 1 : document.lineCount - 1
+			endLine: nextToolCall ? nextToolCall.lineNumber - 1 : document.lineCount - 1,
+			// The line of a T word that M6 followed later.
+			...(toolCall.calledAt !== toolCall.lineNumber && { calledAt: toolCall.calledAt })
 		};
 	});
 }
 
-const MACRO_CALL = /G\s*0*6(?:5|6(?:\.1)?)(?![\d.])/i;
+function maskComments(line, options) {
+	const text = maskProtectedRanges(line);
+	const code = options && options.semicolonMode === "comment" ? maskSemicolonComment(text) : text;
+	return options && options.blockDelete ? maskDeletedBlock(code) : code;
+}
+
+const LETTERS = /[A-Z]+\s*/iy;
+const MACRO_CALL = /G\s*0*6(?:5|6(?:\.1)?)(?![\d.])/iy;
+
+// The value of the block's first T word (`token`), and whether it has M6. Words may be
+// packed (N10T1M6); a letter inside a macro name, brackets or a longer word is no word,
+// and after a macro call T and M are arguments.
+function readToolWords(codeLine) {
+	const found = { token: undefined, hasM6: false };
+	if (!/T\s*[-+.\d#[]|M\s*0*6/i.test(codeLine)) return found;
+	for (let index = 0; index < codeLine.length;) {
+		const skipped = readMacroToken(codeLine, index) || readBracketToken(codeLine, index);
+		if (skipped) { index = skipped.end; continue; }
+		LETTERS.lastIndex = MACRO_CALL.lastIndex = index;
+		const letters = LETTERS.exec(codeLine);
+		if (!letters) { index++; continue; }
+		if (MACRO_CALL.test(codeLine)) return found;
+		index += letters[0].length;
+		const word = /^(?:THEN|ELSE)?([MT])$/i.exec(letters[0].trimEnd());
+		const token = word && readNumericValueToken(codeLine, index);
+		if (!token) continue;
+		if (/M/i.test(word[1])) found.hasM6 = found.hasM6 || Number(token.text) === 6;
+		else found.token = found.token || token;
+	}
+	return found;
+}
+
+function hasToolChangeCode(codeLine) {
+	return readToolWords(codeLine).hasM6;
+}
+
+// Whether T only selects the next tool and M6 changes to it: on a mill, in a program
+// with an M6, in the document or in a file its trace ran. Elsewhere T is the change.
+function changesToolOnM6(document, options, executionEntries = []) {
+	if (!options || options.machineMode !== "mill") return false;
+	for (let lineNumber = 0; lineNumber < document.lineCount; lineNumber++) {
+		if (hasToolChangeCode(maskComments(document.lineAt(lineNumber).text, options))) return true;
+	}
+	return executionEntries.some(entry => entry.external && hasToolChangeCode(maskComments(entry.sourceLine, options)));
+}
+
+// Reads blocks in the order they run. The result is the tool a block changes to and
+// the line of its T word, { tool, calledAt }, or undefined.
+function createToolReader(onM6, options) {
+	let selected;
+	return (codeLine, macroValues, macroAliases, lineNumber) => {
+		const tool = findToolCall(codeLine, macroValues, macroAliases, options);
+		if (tool) selected = { tool, calledAt: lineNumber };
+		if (!selected || (onM6 && !hasToolChangeCode(codeLine))) return undefined;
+		const change = selected;
+		selected = undefined;
+		return change;
+	};
+}
 
 function findToolCall(codeLine, macroValues, macroAliases, options) {
-	const match = /\bT\s*/i.exec(codeLine);
-	// T in a macro call is an argument.
-	if (!match || MACRO_CALL.test(codeLine.slice(0, match.index))) return "";
-	const token = readNumericValueToken(codeLine, match.index + match[0].length);
+	const { token } = readToolWords(codeLine);
 	if (!token || lineHasMachineCommandGCode(codeLine, options, macroValues, macroAliases)) return "";
 	// Preserve the existing four-digit literal tool convention.
 	const toolText = /^\d/.test(token.text) ? token.text.match(/^\d{1,4}/)[0] : token.text;
 	const toolCode = resolveToolCode(toolText, macroValues, macroAliases);
+	// On a lathe T0 cancels the offset and the turret stays. On a mill T0 M6 empties the spindle.
+	if (options && options.machineMode && options.machineMode !== "mill" && /^0+$/.test(toolCode)) return "";
 
 	return toolCode ? `T${toolCode}` : "";
 }
@@ -121,6 +185,9 @@ function trackMacroAssignments(codeLine, macroValues, macroAliases) {
 
 module.exports = {
 	TOOL_COLORS,
+	changesToolOnM6,
+	createToolReader,
 	findToolCall,
+	hasToolChangeCode,
 	getToolRanges
 };

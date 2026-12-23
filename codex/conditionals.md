@@ -24,11 +24,12 @@ ENDIF
 
 When `#100` is `1`, KAIJU follows the first body. Otherwise it follows the
 `ELSE` body. The `IF`, `ELSE`, and `ENDIF` lines organise the branch; the
-selected executable lines supply the resulting macro values and motion.
+selected executable lines supply the resulting macro values and motion. A `;` at
+the end of these lines only ends the block.
 
 ## Inline branches
 
-An action can follow `THEN`, with an optional alternative after `ELSE`:
+An action, also a `GOTO`, can follow `THEN`, with an optional alternative after `ELSE`:
 
 ```gcode
 IF [#100 EQ 1] THEN #101=500
@@ -79,6 +80,9 @@ N10WHILE[#1LT3]DO1
 `#2 EQ 2`). Add brackets whenever the intent could be read two ways. Two
 comparisons with nothing between them, such as `[#1 EQ 1 EQ 1]`, are reported.
 
+`DO1` without `WHILE` starts a loop that repeats until a `GOTO`, an alarm or the end of
+the program leaves it, as on FANUC.
+
 **When a condition can't be evaluated** (it divides by zero, uses a function
 KAIJU doesn't evaluate, or has a typo), KAIJU treats it as false and lists the
 reason under Trace problems, so a silently wrong branch never goes unnoticed.
@@ -97,10 +101,33 @@ bit by bit on whole numbers.
 | `ACOS` | Degrees, 0 to 180. The argument must be between -1 and 1 |
 | `ATAN[a]/[b]` or `ATAN[a,b]` | The angle of the point (b, a), 0 to 360, so `ATAN[1]/[-1]` is 135. `ATAN[0]/[0]` is an error, as on the control |
 | `ATAN[a]` | Degrees, -90 to 90. FANUC's manual describes only the two-value form, so check this one on your control |
-| `SQRT`, `ABS`, `LN`, `EXP`, `POW[a,b]` | As named; `SQRT` and `LN` need a valid argument |
+| `SQRT`, `ABS`, `LN`, `EXP`, `POW[a,b]` | As named; `SQRT` and `LN` need a valid argument. `SQRT` reads up to a millionth below zero, left by adding steps such as 0.1, as zero |
 | `FIX` | Drops the fraction: `FIX[1.7]` is 1, `FIX[-1.2]` is -1 |
 | `FUP` | Rounds away from zero: `FUP[1.2]` is 2, `FUP[-1.2]` is -2 |
-| `ROUND` | Nearest whole number, halves away from zero: `ROUND[-1.5]` is -2 |
+| `ROUND` | Nearest whole number, halves away from zero: `ROUND[-1.5]` is -2. [In a position](#round-in-a-position) it depends on the control |
+
+### ROUND in a position
+
+Controls agree on `#2=ROUND[#1]`: a whole number. They don't agree on `ROUND` right inside
+a position, such as `X[ROUND[#1]]`. With `#1=12.3456`:
+
+| Control | `X[ROUND[#1]]` |
+| --- | --- |
+| FANUC, Haas | X12.346, the smallest input step: 0.001 mm or degree, 0.0001 inch |
+| Mitsubishi, LinuxCNC | X12, a whole number |
+
+Set **ROUND in a position** on the [machine page](machine-mode.md#round-and-g53) (**Machine**
+tab). The FANUC and Haas answer is the default. To get the same position on every control, do the
+rounding in macro maths first: `#2=ROUND[#1*1000]/1000`, then `X#2`.
+
+The FANUC rule covers lengths and angles: X, Y, Z, U, V, W, I, J, K, R, Q, A, B, C, and H
+on a lathe. In `F`, `S` and other words, and in the arguments of `G65`, KAIJU gives a whole
+number on every machine: the manuals we have don't say what a control does there.
+
+**How sure we are:** Haas's mill operator's manual (2022, page 278) states its rule, and a
+book on FANUC macros states the same for FANUC. LinuxCNC's documentation gives a whole
+number. Mitsubishi's M800/M80 manuals show only whole numbers but don't mention `ROUND`
+inside a word. **Not yet checked on a machine.**
 
 `#0` is always empty, and `#100=#0` empties `#100`. An empty macro reads as zero
 in arithmetic, but it isn't zero:

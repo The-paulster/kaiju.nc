@@ -19,6 +19,9 @@ validity. Comments and macro/expression G values are skipped. Turn this check
 off or on through right-click [**KAIJU Quick Toggles**](quick-toggles.md) **> Unbound G-code Alerts**,
 or `kaijuNC.alerts.unboundGCodes.enabled` in Settings.
 
+In Vision, Chronoblade and Sense, a move whose block has such a code says so with or without this
+check: its other words are drawn as a plain move.
+
 Open [Diagnostics and Orphan Killer](../examples/02-diagnostics-and-orphan-killer.nc)
 as a G-code document. Its deliberately flawed blocks show Alert diagnostics
 in the editor; hovering a marked range shows the finding. Each case below
@@ -49,6 +52,8 @@ G01 Z-1.
 block that runs before it gives an `F` word, so the control has no feed for the move (a
 FANUC control alarms), and Chronoblade can't time it. Only the first such move
 is marked. Canned cycles count as feed moves, and `F0` gets its own message.
+Under `G93` (inverse time) an `F` is for its own block only, so a feed move without one
+is marked, and so is the first feed move after `G93` that has no new `F`.
 
 The check follows the program as it runs: jumps, loops, the `IF` branch taken,
 subprogram calls and the end at `M30`. Lines that don't run aren't checked.
@@ -71,7 +76,8 @@ this block (X10. and X20.)". KAIJU uses the last one; many controls stop with an
 alarm instead. Axis, arc, feed and spindle letters are checked
 (X Y Z U V W A B C I J K R F S). G and M codes can repeat (`G0 G90 G54`,
 `M3 M8`), macro-call argument lists are skipped, and text after `;` is a new
-block. Turn it off with `kaijuNC.alerts.duplicateAddresses.enabled`.
+block. The two branches of a one-line `IF [...] THEN ... ELSE ...` are checked apart. Turn it
+off with `kaijuNC.alerts.duplicateAddresses.enabled`.
 
 ## Corner rounding and chamfer (`,R` and `,C`)
 
@@ -159,7 +165,8 @@ comment are not checked.
 
 ### Address word inside an expression
 
-The `F` address belongs before the brackets, not inside the calculation.
+The `F` address belongs before the brackets, not inside the calculation. Text printed
+with `DPRNT[...]` or `BPRNT[...]` isn't checked.
 
 > **Bad — flagged**
 >
@@ -240,6 +247,11 @@ doesn't set, KAIJU uses 0 and shows a warning instead of an error.
 In a file with several programs, each `O` number has its own N numbers, so a
 `GOTO` can't reach into another program and they can repeat N numbers.
 
+A block that starts with `/`, such as `/N200 G01 X10.`, is a target too. With block
+delete on it isn't, and Alert says so if Trace reaches the `GOTO`. Between `G10 L50` or
+`G10 L52` and `G11`, N is a parameter number: it isn't a target, and the two checks
+below skip it.
+
 ### Blocked call
 
 An `M98` whose program or N number can't be found stops Trace in the same way. A
@@ -287,7 +299,8 @@ or sets is missing from Vision and Chronoblade. Turn it off with
 
 ### Unmatched control-flow marker
 
-`WHILE DO1` needs `END1`. Alert also checks unmatched structured
+`WHILE DO1` needs `END1`, and so does a `DO1` without `WHILE`. Loops can't overlap: when
+`DO2` starts inside `DO1`, `END2` must come before `END1`. Alert also checks unmatched structured
 `IF` / `ELSE` / `ENDIF` markers.
 Optional-block prefixes such as `/IF ... THEN`, `/ELSE`, and `/ENDIF` are
 recognized, including numbered prefixes `/1` through `/9`. Trace inspects
@@ -391,6 +404,11 @@ The first comment uses an en dash, which some controls may not read.
 ### Suspicious motion values without decimal points
 
 Whether a decimal point is required depends on the controller and shop style.
+Packed words such as `G0X100Y20` are checked too. A zero (`X0`) isn't flagged: it's the
+same with or without a point.
+Words that are whole numbers by design aren't flagged: cycle repeats (`K3`) on mills and
+lathes, the passes of a lathe `G73 … R3`, a whole-number `R` in the first `G76` block, the `A` of a
+one-block `G76`, and `J` on a tapping cycle.
 
 > **Bad — flagged by the decimal-point check**
 >
@@ -409,6 +427,10 @@ Whether a decimal point is required depends on the controller and shop style.
 Arc checks use the active machine mode and G-code profile, and follow the
 program as it runs, so a line that never runs isn't checked. These examples use
 Mill mode in the `G17` X-Y plane.
+
+An arc whose start or end is set by a macro KAIJU can't work out, such as `X#24`
+from a calling program, isn't flagged for its size. Nor is one under `G16` polar
+coordinates, where Y is an angle.
 
 ### R radius too small for the endpoints
 
@@ -455,7 +477,9 @@ from that centre. With `I5. J0.`, both distances are 5 mm.
 ### Arc lines that continue a G02 or G03
 
 `G02` and `G03` are modal: after a `G02` block, every following block with axis
-words is also a clockwise arc until another motion code. Those continuation
+words is also a clockwise arc until another motion code. A `G02` on a line of its
+own moves nothing: the next line is the arc. A block with only its
+centre, such as `I-10. J0.`, is the full circle again. Those continuation
 lines are checked too, and the whole block is underlined.
 
 > **Bad — the second line is still a G02, and R4. can't reach**

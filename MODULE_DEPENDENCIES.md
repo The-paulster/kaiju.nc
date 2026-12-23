@@ -18,6 +18,7 @@ flowchart TD
 	extension --> decomposition[kaijuDecomposition/index.js]
 	extension --> machineFeature[kaijuMachineMode/index.js]
 	extension --> traceFeature[kaijuTrace/index.js]
+	extension --> trace
 	extension --> nMap[kaijuNMap/index.js]
 	nMap --> trace
 	nMap --> reportSource[MetaReportSource.js]
@@ -100,9 +101,14 @@ flowchart TD
 
 	reconCommand --> reconFormatter
 	reconCommand --> reconOptions[kaijuReconstructor/options.js]
+	reconCommand --> reconComments[kaijuReconstructor/commentToggle.js]
+	reconComments --> text
 	reconOptions --> reconFormatter
 	reconFormatter --> text[MetaTextRanges.js]
 	reconFormatter --> machine[MetaMachineMode.js]
+	reconFormatter --> motion
+	reconFormatter --> dialect
+	reconFormatter --> subprograms
 
 	sense --> senseMacro[kaijuSense/macro.js]
 	sense --> senseLabels[kaijuSense/nLabels.js]
@@ -121,8 +127,12 @@ flowchart TD
 	programSections --> text
 	senseMacro --> text[MetaTextRanges.js]
 	senseMacro --> macro[MetaMacroEngine.js]
-	senseLabels --> text
-	senseHover --> text
+	senseMacro --> machine
+	senseMacro --> subprograms
+	senseLabels --> subprograms
+	senseLabels --> machine
+	senseFork --> senseLabels
+	senseFork --> text
 	senseHover --> motion[MetaMotionEngine.js]
 	senseHover --> dialect
 	senseStatus --> motion
@@ -132,6 +142,7 @@ flowchart TD
 	senseStatus --> senseOccurrence[kaijuSense/occurrence.js]
 	senseHover --> senseOccurrence
 	senseMacroHistory --> senseOccurrence
+	senseMacroHistory --> trace
 	senseOccurrence --> trace
 	senseStatus --> senseOptions[kaijuSense/options.js]
 	senseOptions --> machine
@@ -157,32 +168,38 @@ flowchart TD
 	alert --> dialect
 	alert --> alertOptions[kaijuAlert/options.js]
 	alert --> macroInspection[MetaMacroInspection.js]
+	alert --> subprograms
 	alert --> macro
 	alert --> orphanOptions[kaijuOrphanKiller/options.js]
 	alert --> alertState[kaijuAlert/state.js]
+	alert --> alias
+	alert --> aliasOptions
 	alertOptions --> alertState
 	alertOptions --> motion
+	alertOptions --> machine
 	quickToggles --> alertOptions
 	quickToggles --> alertState
 
 	alias --> text
+	alias --> macro
 	alias --> aliasOptions[kaijuAlias/options.js]
+	alias --> machine
 
 	orphan --> macroInspection
 	orphan --> orphanOptions[kaijuOrphanKiller/options.js]
+	orphan --> machine
 	orphanOptions --> macroInspection
 	macroInspection --> macro
 	macroInspection --> text
 	macroInspection --> subprograms
 
 	rangefinder --> tool[MetaToolModel.js]
-	rangefinder --> text
+	rangefinder --> subprograms
 	warpaint --> tool
 	warpaint --> warpaintOptions[kaijuWarpaint/options.js]
 
 	chronoblade --> motion
 	chronoblade --> trace[MetaExecutionTrace.js]
-	chronoblade --> decomposition
 	chronoblade --> chronobladeOptions[kaijuChronoblade/options.js]
 	chronoblade --> machine
 	chronobladeOptions --> machine
@@ -198,12 +215,14 @@ flowchart TD
 	visionLink --> senseOccurrence
 	visionLink --> programSections
 	vision --> visionPlayback[kaijuVision/playback.js]
+	visionPlayback --> visionOptions
 	visionPlayback --> visionLink
 	visionPlayback --> machine
 	visionPlayback --> motion
 	vision --> machine
 	vision --> macro
 	vision --> text
+	vision --> subprograms
 	visionOptions --> machine
 
 	decomposition --> text
@@ -227,6 +246,7 @@ flowchart TD
 	machine --> presets
 	machineProfileEditor --> machine
 	machineProfileEditor --> dialect
+	machineProfileEditor --> canned
 	machineFeature --> alias
 	machineFeature --> aliasOptions[kaijuAlias/options.js]
 
@@ -259,6 +279,9 @@ flowchart TD
 	tool --> machineCommands[MetaMachineCommands.js]
 	motion --> machineCommands
 	machine --> machineCommands
+	motion --> machineUnits[MetaMachineUnits.js]
+	machine --> machineUnits
+	chronoblade --> machineUnits
 	machine --> macro
 	machineProfileEditor --> machineCommands
 	alert --> machineCommands
@@ -285,6 +308,7 @@ flowchart TD
 	canned --> backBoring[MetaCannedCycles/mill/backBoring.js]
 	canned --> manualBoring[MetaCannedCycles/mill/manualBoring.js]
 	canned --> dwellBoring[MetaCannedCycles/mill/dwellBoring.js]
+	canned --> millRecognised[MetaCannedCycles/mill/recognised.js]
 	canned --> latheCatalog[MetaCannedCycles/lathe/catalog.js]
 	spotDrilling --> cycleCommon
 	peckDrilling --> cycleCommon
@@ -356,7 +380,7 @@ flowchart LR
   unbound operation slots. `kaijuMachineMode/bindingTable.js` edits a machine's
   own codes; `MetaMachineMode.js` stores them in the machine and Meta validates
   and exposes the compiled tables to all consumers.
-- `MetaExecutionTrace.js` owns execution-order data and shared Trace-output mapping for Vision and Chronoblade.
+- `MetaExecutionTrace.js` owns execution-order data and shared Trace-output mapping for Vision.
 - `kaijuDecomposition` formats `MetaExecutionTrace` occurrences; it does not
   execute a second control-flow pass.
 - `MetaHumanFormat.js` formats raw numbers for human-facing UI only; it must not be used as a calculation step.

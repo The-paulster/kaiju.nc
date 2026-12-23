@@ -47,6 +47,22 @@ test("automatic machine mode reads packed words with no spaces between them", ()
 	assert.equal(machineMode.getMachineModeForDocument(makeDocument("G8.1\nG1X1Z1")).machineModeSource, "fallback");
 });
 
+test("M6 makes a program a mill when nothing points to a lathe, without a warning on a lathe", () => {
+	const mode = source => machineMode.getMachineModeForDocument(makeDocument(source));
+	const pallet = "O0001 (PALLET)\nG21 G90 G54 G0 Z50.\nT1 M6\nS1000 M3\nM98 P2000\nG0 Z50.\nM30";
+	assert.equal(mode(pallet).profile.id, "mill");
+	assert.equal(mode(pallet).machineModeSource, "fallback", "not sure enough to doubt the chosen machine");
+	assert.equal(mode("T1 M6\nG0 X50. Z5.\nU-1.").profile.id, "latheDiameter", "U points to a lathe");
+	assert.equal(mode("M98 P2000\nG0 Z50.\nM30").profile.id, "latheDiameter");
+});
+
+test("G08 with a P word is look-ahead control, not radius programming", () => {
+	const mode = source => machineMode.getMachineModeForDocument(makeDocument(source));
+	assert.equal(mode("T1 M6\nS8000 M3\nG08 P1\nG0 X0 Y0\nG1 X10. Y5. F500.\nG08P0\nM30").profile.id, "mill");
+	assert.equal(mode("N10G8P1\nG0 X0 Y0\nM99").machineModeSource, "fallback");
+	assert.equal(mode("G08 (PART P1)\nG1 X20 Z-5").profile.id, "latheRadius", "a comment isn't a P word");
+});
+
 test("Generic Mill and Generic Lathe are built-in machines with a fixed type", () => {
 	assert.deepEqual(machineMode.getMachineProfiles(makeDocument("G1 X1")).slice(0, 3).map(item => item.id), ["generic", "genericMill", "genericLathe"]);
 	for (const [id, programText, expected] of [["genericMill", "G96 S180\nT0101\nG1 X50 Z-20", "mill"], ["genericLathe", "M6 T1\nG43 H1\nG1 X1 Y1", "latheDiameter"]]) {

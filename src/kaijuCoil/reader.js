@@ -3,9 +3,9 @@
 // file only picks out what Coil needs.
 const { buildExecutionTrace, getPathStep, readProgramFlow } = require("../MetaExecutionTrace");
 const { analyzeVisionRange, estimateMotionAtLine, getProgramStateAtLine, maskCodeLine, parseWords, getMotionCode } = require("../MetaMotionEngine");
-const { G_CODE_OPERATIONS, getGCodeWordForOperation } = require("../MetaGCodeDialect");
+const { G_CODE_OPERATIONS, getGCodeWordForOperation, hasGCodeOperation } = require("../MetaGCodeDialect");
 const { getSemicolonMode } = require("../MetaMachineMode");
-const { evaluateNumericExpression, normalizeMacro, resolveMacroAlias } = require("../MetaMacroEngine");
+const { evaluateWordValue, normalizeMacro, resolveMacroAlias } = require("../MetaMacroEngine");
 const { inspectUnlistedMacros } = require("../MetaMacroInspection");
 const { addSemicolonToLine, getFormattingOptions } = require("../kaijuReconstructor/formatter");
 const { getSenseExecution } = require("../kaijuSense/occurrence");
@@ -40,25 +40,23 @@ function readProgram(document, lineNumber, options, { asNew = false, usableMacro
 		const start = findExecution(document, block.start);
 		return finish({ ...program, kind: "block", block }, getProgramStateAtLine(document, block.start, options, start), block.start);
 	}
-	const arc = asNew ? undefined : readArc(program, before, lineNumber);
-	if (arc) {
-		const after = getProgramStateAtLine(document, lineNumber, options, execution, { after: true });
-		// The line may set its own plane and distance mode.
-		return finish({ ...program, kind: "arc", arc }, { ...before, arcPlane: after.arcPlane, distanceMode: after.distanceMode }, lineNumber);
-	}
-	const state = getProgramStateAtLine(document, lineNumber, options, execution, { after: true });
+	const after = getProgramStateAtLine(document, lineNumber, options, execution, { after: true });
+	// The line may set its own plane and distance mode.
+	const arc = asNew ? undefined : readArc(program, before, after.distanceMode, lineNumber);
+	if (arc) return finish({ ...program, kind: "arc", arc }, { ...before, arcPlane: after.arcPlane, distanceMode: after.distanceMode }, lineNumber);
 	const blank = !document.lineAt(lineNumber).text.trim();
-	return finish({ ...program, kind: "new", insertLine: blank ? lineNumber : lineNumber + 1, replaceBlank: blank }, state, lineNumber, true);
+	return finish({ ...program, kind: "new", insertLine: blank ? lineNumber : lineNumber + 1, replaceBlank: blank }, after, lineNumber, true);
 }
 
 // state: before a line, or after it.
 function finish(program, state, lineNumber, after = false) {
 	const aliases = state.macroAliases;
-	const evaluate = (text, values = state.macroValues) => {
+	// By the rule for a position; a feed names its own word.
+	const evaluate = (text, values = state.macroValues, letter = "X") => {
 		const source = String(text).trim();
 		if (!source) return NaN;
 		if (!/[#[]/.test(source)) return /^[-+]?(?:\d+\.?\d*|\.\d+)$/.test(source) ? Number(source) : NaN;
-		const value = evaluateNumericExpression(`[${source}]`, values, aliases);
+		const value = evaluateWordValue(letter, `[${source}]`, values, aliases);
 		return Number.isFinite(value) ? value : NaN;
 	};
 	const { polarCoordinates } = state.activeTransforms;
@@ -105,7 +103,8 @@ function readCodes(document, options) {
 		rapid: code(G_CODE_OPERATIONS.MOTION_RAPID), linear: code(G_CODE_OPERATIONS.MOTION_LINEAR),
 		cw: code(G_CODE_OPERATIONS.MOTION_ARC_CW), ccw: code(G_CODE_OPERATIONS.MOTION_ARC_CCW),
 		xy: code(G_CODE_OPERATIONS.PLANE_XY), xz: code(G_CODE_OPERATIONS.PLANE_XZ), yz: code(G_CODE_OPERATIONS.PLANE_YZ),
-		absolute: code(G_CODE_OPERATIONS.DISTANCE_ABSOLUTE), incremental: code(G_CODE_OPERATIONS.DISTANCE_INCREMENTAL)
+		absolute: code(G_CODE_OPERATIONS.DISTANCE_ABSOLUTE), incremental: code(G_CODE_OPERATIONS.DISTANCE_INCREMENTAL),
+		inch: code(G_CODE_OPERATIONS.UNITS_INCH), mm: code(G_CODE_OPERATIONS.UNITS_METRIC)
 	};
 }
 
@@ -132,7 +131,10 @@ function findBlock(document, lineNumber) {
 			for (let end = line + 1; end < Math.min(document.lineCount, line + LONGEST_BLOCK); end++) {
 				const endText = document.lineAt(end).text;
 				if (BLOCK_START.test(endText)) return undefined;
-				if (BLOCK_END.test(endText)) return { start: line, end, shape: start[1].toLowerCase(), turn: start[2].toUpperCase() === "CW" ? -1 : 1, mark: start[3].trim() };
+				if (BLOCK_END.test(endText)) return {
+					start: line, end, shape: start[1].toLowerCase(), turn: start[2].toUpperCase() === "CW" ? -1 : 1, mark: start[3].trim(),
+					lines: Array.from({ length: end - line + 1 }, (_, index) => document.lineAt(line + index).text)
+				};
 			}
 			return undefined;
 		}
@@ -149,8 +151,9 @@ function makeSample(program, state, lines) {
 	const used = new Set(plain.join("\n").match(/#\d+/g) || []);
 	const head = [
 		...[...used].filter(macro => Number.isFinite(state.macroValues.get(macro))).map(macro => `${macro}=${Number(state.macroValues.get(macro).toFixed(9))}`),
-		// A start-up plane of XY is XZ on a lathe, so the plane is written out.
-		[program.codes[state.arcPlane], getMotionWord(program, state.motionCode), Number.isFinite(state.feed) && `F${state.feed}`, Number.isFinite(state.rpm) && `S${state.rpm}`].filter(Boolean).join(" ")
+		// A start-up plane of XY is XZ on a lathe, so the plane is written out. The units say
+		// how closely an arc has to fit.
+		[program.codes[state.programUnits], program.codes[state.arcPlane], getMotionWord(program, state.motionCode), Number.isFinite(state.feed) && `F${state.feed}`, Number.isFinite(state.rpm) && `S${state.rpm}`].filter(Boolean).join(" ")
 	].filter(Boolean);
 	const text = [...head, ...plain];
 	return {
@@ -207,7 +210,8 @@ function readText(program, state, text) {
 	return { code, words: parseWords(code, new Map(state.macroValues), state.macroAliases) };
 }
 
-function readArc(program, state, lineNumber) {
+// state: before the line. mode: the distance mode the line itself runs in.
+function readArc(program, state, mode, lineNumber) {
 	const { document, options } = program;
 	const text = document.lineAt(lineNumber).text;
 	const { code, words } = readText(program, state, text);
@@ -222,23 +226,21 @@ function readArc(program, state, lineNumber) {
 	const end = toPlane(program, plane, move.end);
 	const centre = toPlane(program, plane, move.geometry.center);
 	const turn = motionCode === 3 ? 1 : -1;
-	const lineOut = findLineOut(program, plane, state, lineNumber);
+	const incremental = isIncremental(program, words, plane, mode);
+	const lineOut = findLineOut(program, plane, state, lineNumber, { mode, travels: incremental && mode !== "incremental" });
 	return {
-		lineNumber, text, words, plane, turn, start, lineOut,
+		lineNumber, text, words, plane, turn, start, end, lineOut, incremental,
+		problems: move.warnings.filter(warning => warning.startsWith("Illegal arc")),
 		shape: readShape({ start, end, centre, turn, out: lineOut && lineOut.end }),
 		fullCircle: move.geometry.sweepDegrees > 359.9,
-		lineIn: findLineIn(program, plane, lineNumber, start),
-		incremental: isIncremental(program, words, plane, state)
+		lineIn: findLineIn(program, plane, lineNumber, start)
 	};
 }
 
-function isIncremental(program, words, plane, state) {
+function isIncremental(program, words, plane, mode) {
 	const axes = PLANES[plane];
-	if (program.lathe) {
-		const has = letters => words.some(word => letters.includes(word.letter));
-		return state.distanceMode === "incremental" || has([INCREMENTAL_LETTERS[axes.u], INCREMENTAL_LETTERS[axes.v]]) && !has([axes.u, axes.v]);
-	}
-	return words.some(word => word.letter === "G" && word.value === 91) || state.distanceMode === "incremental" && !words.some(word => word.letter === "G" && word.value === 90);
+	const has = letters => words.some(word => letters.includes(word.letter));
+	return mode === "incremental" || program.lathe && has([INCREMENTAL_LETTERS[axes.u], INCREMENTAL_LETTERS[axes.v]]) && !has([axes.u, axes.v]);
 }
 
 // The feed move before the arc, and the direction it arrives in.
@@ -281,8 +283,10 @@ function findLineIn(program, plane, lineNumber, start) {
 }
 
 // The straight feed move right after the arc, in its plane. With `isNew` the arc isn't
-// there yet, and the move may be a modal one.
-function findLineOut(program, plane, state, lineNumber, isNew = false) {
+// there yet, and the move may be a modal one. mode: the arc's distance mode; travels: it
+// is written with U and W. A line whose words are read another way isn't taken: it keeps
+// its own end.
+function findLineOut(program, plane, state, lineNumber, { isNew = false, mode = state.distanceMode, travels = false } = {}) {
 	const { document, options } = program;
 	const axes = PLANES[plane];
 	for (let line = lineNumber + 1; line < Math.min(document.lineCount, lineNumber + LINES_AROUND); line++) {
@@ -297,6 +301,8 @@ function findLineOut(program, plane, state, lineNumber, isNew = false) {
 		const own = getMotionCode(words, options);
 		const isLine = own === 1 || own === undefined && isNew && state.motionCode === 1;
 		if (!isLine || !words.some(word => letters.includes(word.letter)) || words.some(word => word.letter.startsWith(","))) return undefined;
+		if (hasGCodeOperation(words, mode === "incremental" ? G_CODE_OPERATIONS.DISTANCE_ABSOLUTE : G_CODE_OPERATIONS.DISTANCE_INCREMENTAL, options)) return undefined;
+		if (travels && words.some(word => word.letter === axes.u || word.letter === axes.v)) return undefined;
 		const move = measureMove(program, state, isNew ? [withMotionCode(program, state, text)] : [withMotionCode(program, state, document.lineAt(lineNumber).text), text]);
 		if (!move || move.motionCode !== 1) return undefined;
 		const end = toPlane(program, plane, move.end);
@@ -315,12 +321,12 @@ function readNewArc(program, plane) {
 	return {
 		start, plane,
 		lineIn: findLineIn(program, plane, insertLine, start),
-		lineOut: findLineOut(program, plane, state, insertLine - 1, true)
+		lineOut: findLineOut(program, plane, state, insertLine - 1, { isNew: true })
 	};
 }
 
 function findFreeDoNumber(document, lineNumber, range) {
-	const around = readProgramFlow(document).loops.filter(loop => loop.lineNumber < lineNumber && loop.endLine > lineNumber && !(range && loop.lineNumber >= range.start && loop.lineNumber <= range.end));
+	const around = readProgramFlow(document).loops.filter(loop => loop.lineNumber <= lineNumber && loop.endLine > lineNumber && !(range && loop.lineNumber >= range.start && loop.lineNumber <= range.end));
 	const taken = new Set(around.map(loop => Number(loop.doNumber)));
 	return [1, 2, 3].find(number => !taken.has(number));
 }

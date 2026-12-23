@@ -27,7 +27,8 @@ Every field takes a number, a macro or an expression: `30`, `#501`, `#501/2.`,
 - Values in *italics* are worked out. Type in one to set it; Coil then lets go of
   another to make it fit, and says which.
 - Click an arc value's name to set it or let go of it.
-- The arrow keys change a number. Hold **Shift** for bigger steps.
+- The arrow keys change a number: a length by 1 mm or .05 inch. Hold **Shift** for bigger
+  steps.
 - **G2**/**G3** turns the other way, **Abs**/**Inc** changes how it is written, and the
   plane is chosen beside them. On a lathe, Inc writes `U` and `W`, and X is a
   diameter or radius as the machine is set up.
@@ -48,7 +49,7 @@ of the line out.
 
 Other shapes that fit the same values are drawn faintly; click one to use it. Only
 the arc's and line's own words are written again: N numbers, feeds, M codes and
-comments stay.
+comments stay. A line that switches between `G90` and `G91` isn't taken as the line out.
 
 Angles are measured anticlockwise from the first axis of the plane, as on the control:
 0° is X+ and 90° is Y+ in X-Y.
@@ -78,7 +79,7 @@ the number of turns, or a ramp angle.
 | **Even turns** | All turns the same, none deeper than asked. Off, the last turn takes what is left. |
 | **Flat pass** | A full circle at the bottom |
 | **Feed at the wall** | The feed you type is the cutter's edge at the wall; the tool centre's feed is worked out |
-| **Loop** | A macro of your own. The turns become a `WHILE` loop that counts with it, so macros in the depth can change how many turns there are. Blank writes each turn. |
+| **Loop** | A macro of your own. The turns become a `WHILE` loop that counts with it, so macros in the depth can change how many turns there are. A spiral keeps today's number of passes. Blank writes each turn. |
 
 Coil doesn't add macros of its own. It tells you if the Loop macro is used
 elsewhere or isn't in your machine's usable macros.

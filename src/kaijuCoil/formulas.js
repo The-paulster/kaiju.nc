@@ -7,27 +7,39 @@ const DEGREES = Math.PI / 180;
 // A slope is measured over a small step, and checked over larger ones that show a curve.
 const STEP = 0.01;
 const getReach = value => Math.max(0.05, Math.abs(value) * 0.02);
+// A sine is as good as straight over less than a few degrees.
+const ANGLE_REACH = 5;
 
 // shape: the answer on show. known: the given quantities as terms, named as in RULES.
-// macros: [[text, value]] for the macros typed. solveWith(values) gives the shape for
-// other macro values, or undefined. evaluate(text, values) gives a formula's value.
+// macros: [[text, value, isAngle]] for the macros typed. solveWith(values) gives the shape
+// for other macro values, or undefined. evaluate(text, values) gives a formula's value.
 // unsure: whether a typed value reads a macro that can't be told, as #[..] does.
 // startTerms: where the arc starts. Returns follow(quantity, by, from): the quantity
 // times `by`, counted from zero instead of from the start when `from` is the index of
 // its axis, as undefined (it doesn't depend on a macro), { term } or { fixed: true }.
 function followMacros({ shape, known, macros, startTerms, unsure, solveWith, evaluate }) {
-	if (unsure) return () => ({ fixed: true });
+	// What was given as a number follows no macro.
+	const isGiven = (quantity, from) => known[quantity] && isNum(known[quantity]) && (from === undefined || isNum(startTerms[from]));
+	if (unsure) return (quantity, by, from) => isGiven(quantity, from) ? undefined : { fixed: true };
 	if (!macros.length) return () => undefined;
-	const shifts = [
-		...macros.flatMap(([, value], index) => [STEP, -getReach(value), getReach(value)].map(by => macros.map((item, other) => other === index ? by : 0))),
-		macros.map(([, value], index) => (index % 2 ? -1 : 1) * getReach(value) / 2)
-	];
-	const trials = shifts.map(shift => {
+	const solve = shift => {
 		const values = new Map(macros.map(([name, value], index) => [name, value + shift[index]]));
 		return { shift, values, shape: solveWith(values) };
-	});
+	};
+	const solveOne = (index, by) => solve(macros.map((macro, other) => other === index ? by : 0));
+	const reach = (index, sign) => {
+		const [, value, isAngle] = macros[index];
+		const wide = isAngle && solveOne(index, sign * Math.max(ANGLE_REACH, getReach(value)));
+		// There may be no arc that far on, as when a small sweep would turn negative.
+		return wide && wide.shape ? wide : solveOne(index, sign * getReach(value));
+	};
+	const trials = [
+		...macros.flatMap((macro, index) => [solveOne(index, STEP), reach(index, -1), reach(index, 1)]),
+		solve(macros.map(([, value], index) => (index % 2 ? -1 : 1) * getReach(value) / 2))
+	];
 	let quantities;
 	return (quantity, by = 1, from = undefined) => {
+		if (isGiven(quantity, from)) return undefined;
 		const read = item => ((from === undefined ? 0 : item.start[from]) + MEASURES[quantity](item)) * by;
 		const now = read(shape);
 		if (trials.some(trial => !trial.shape)) return { fixed: true };

@@ -2,7 +2,7 @@
   "format": "kaiju-machine/1",
   "preset": {
     "id": "haas-ngc-mill",
-    "version": 1,
+    "version": 2,
     "confidence": "Seen",
     "sources": [
       "Haas mill G-codes (official): https://haascnc.com/service/online-operator-s-manuals/mill-operator-s-manual/mill---g-codes.html"
@@ -15,14 +15,35 @@
     "machineMode": "mill",
     "gCodeDialectId": "fanucIso",
     "m97LocalCall": true,
-    "description": "Haas VF/UMC mills: G77 is back boring (FANUC G87) and G88 isn't used. Haas's variable-peck I/J/K words on G73/G83 aren't simulated yet.",
+    "description": "Haas VF/UMC mills: G77 is back boring (FANUC G87) and G88 isn't used. G12/G13, G47, G70-G72 and G150 are recognised, not simulated, and neither are Haas's variable-peck I/J/K words on G73/G83.",
     "source": "Haas mill G-codes (official)",
     "bindings": {
       "mill": {
         "cycle.mill.fanuc.backBoring": {
           "code": 77
         },
-        "cycle.mill.fanuc.manualBoring": null
+        "cycle.mill.fanuc.manualBoring": null,
+        "cycle.mill.haas.circularPocketCw": {
+          "code": 12
+        },
+        "cycle.mill.haas.circularPocketCcw": {
+          "code": 13
+        },
+        "cycle.mill.haas.engraving": {
+          "code": 47
+        },
+        "cycle.mill.haas.boltCircle": {
+          "code": 70
+        },
+        "cycle.mill.haas.boltArc": {
+          "code": 71
+        },
+        "cycle.mill.haas.boltLine": {
+          "code": 72
+        },
+        "cycle.mill.haas.pocket": {
+          "code": 150
+        }
       }
     }
   }

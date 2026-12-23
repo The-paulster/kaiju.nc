@@ -50,6 +50,17 @@ test("Trace seeds bracket-at defaults, preserves override precedence and later a
 	assert.equal(overridden.initialMacroValues["#100"], 80);
 });
 
+test("the header ends at the first G or M code, with or without spaces around it", () => {
+	const drawn = source => {
+		const trace = buildExecutionTrace(makeDocument(source), { includePlaybackData: true, initialMacroOverrides: { "#1": 9 } });
+		return trace.executionEntries.filter(entry => /X#/.test(entry.sourceLine)).map(entry => entry.macroValues["#1"]);
+	};
+	const spaced = "(#1 = M6 DEPTH)\n#1=3.\nN10 G21 G90\nN20 G1 X#1 F100.\n#1=20.\nN40 G1 X#1\nM30";
+	for (const source of [spaced, spaced.replace("G21 G90", "G21G90"), spaced.replace(/(N\d+) (\w+) /g, "$1$2"), spaced.replace("#1=3.", "#m6_depth=3.")]) {
+		assert.deepEqual(drawn(source), [9, 20], source);
+	}
+});
+
 test("Decomposition resolves bracket-at defaults like braces without requesting an input", async () => {
 	const document = makeDocument("(#100 = Diameter [mm][@150.000])\nG0 X#100\nM30");
 	const result = await decomposeDocument(document, { promptForUnknownMacros: false });
@@ -74,4 +85,12 @@ test("a header default can copy another macro's header default", () => {
 	}
 	// A header assignment is not a default to copy.
 	assert.equal(buildInitialMacroDefaults(makeDocument("#101 = 3. (depth)\n(#100 [@#101])\nG0 X#100")).has("#100"), false);
+});
+
+test("the header ends at a G or M code, not at a macro name that looks like one", () => {
+	const names = source => [...buildMacroAliasMap(makeDocument(source)).keys()];
+	assert.ok(names("(#100 = M6 TAP DEPTH)\n#m6_tap_depth=12.\n#1=#g54_shift\n(#101 = DRILL DIA [@5.])\nG0 X#101").includes("#DRILL_DIA"));
+	for (const block of ["G0 X#100", "N10G90G0X0.", "#100=1. M5", "g0"]) {
+		assert.equal(names(`(#100 = DEPTH)\n${block}\n(#101 = DRILL DIA)`).includes("#DRILL_DIA"), false, block);
+	}
 });

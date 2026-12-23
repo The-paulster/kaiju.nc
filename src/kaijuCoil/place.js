@@ -53,8 +53,9 @@ function needsMotion(program, following, from, to) {
 }
 
 // Notes on the lines after. before and after: their moves with the program as it is and
-// as it would be, each with `line` counted from the first line after.
-function getFollowingNotes(following, before, after) {
+// as it would be, each with `line` counted from the first line after. isArcLine: an arc
+// that is already in the program is changed.
+function getFollowingNotes(following, before, after, isArcLine = false) {
 	const notes = [];
 	const [was, now] = [groupByLine(before), groupByLine(after)];
 	const once = new Set();
@@ -78,6 +79,10 @@ function getFollowingNotes(following, before, after) {
 		}
 		const axes = ["x", "y", "z"];
 		if (axes.some(axis => Math.abs(old.end[axis] - old.start[axis]) > 1e-6 && Math.abs(old.end[axis] - next.end[axis]) > 1e-3)) put("warning", "shift", `From ${name} on, the program would be somewhere else: it is incremental from here.`);
+		// The line right after an arc, when it can't be kept as its line out.
+		const held = isArcLine && !once.size && old.motionCode > 0 && index === Math.min(...was.keys())
+			&& axes.find(axis => Math.abs(old.end[axis] - old.start[axis]) <= 1e-6 && Math.abs(old.end[axis] - next.end[axis]) > 1e-3);
+		if (held) put("warning", "held", `L${name.slice(1)} would cut at ${held.toUpperCase()}${formatNumber(next.end[held], 3)} and not at ${held.toUpperCase()}${formatNumber(old.end[held], 3)} as it does now.`);
 		const sameStart = axes.every(axis => Math.abs(old.start[axis] - next.start[axis]) < 1e-4);
 		const rate = move => move.distance / move.timeSeconds;
 		if (old.motionCode > 0 && sameStart && Math.abs(rate(old) / rate(next) - 1) > 0.005) put("warning", "feed", `L${name.slice(1)} would cut at another feed.`);

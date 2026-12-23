@@ -83,6 +83,24 @@ test("machine saves with codes use each Settings scope and reject shadowed succe
  }finally{vscode.workspace.getConfiguration=original;vscode.ConfigurationTarget=targets;setup();}
 });
 
+test("a machine saved in a workspace becomes current there, not in User settings", async()=>{
+ const original=vscode.workspace.getConfiguration, targets=vscode.ConfigurationTarget;
+ vscode.ConfigurationTarget={Global:1,Workspace:2,WorkspaceFolder:3};
+ try {
+  for (const [scope,own,id,expected] of [[1,{},"shop",1],[2,{},"shop",2],[3,{},"shop",3],[2,{},"generic",1],[1,{2:"generic"},"shop",2],[3,{2:"generic"},"shop",3]]) {
+   setup(); const layers={customProfiles:{[scope]:[profile()]},defaultProfile:{...own}}; let written;
+   vscode.workspace.getConfiguration=section=> section!=="kaijuNC.machineProfiles" ? original(section) : {
+    get(key,fallback){const values=layers[key]||{};return values[3]??values[2]??values[1]??fallback;},
+    inspect(key){const values=layers[key]||{};return {globalValue:values[1],workspaceValue:values[2],workspaceFolderValue:values[3]};},
+    async update(key,value,target){written=[key,target];layers[key][target]=value;}
+   };
+   await machine.setCurrentMachine(makeDocument("G0 X1."),id);
+   assert.deepEqual(written,["defaultProfile",expected]);
+   assert.equal(machine.getCurrentMachineId(makeDocument("G0 X1.")),id);
+  }
+ }finally{vscode.workspace.getConfiguration=original;vscode.ConfigurationTarget=targets;setup();}
+});
+
 test("Vision retains draft offsets across profile refresh and labels their source",async()=>{
  const context=setup();const document=makeDocument("G0 X10.");
  configurationValues.set("kaijuNC.machineProfiles.customProfiles",[profile()]);await machine.setMachineProfile(document,"shop");

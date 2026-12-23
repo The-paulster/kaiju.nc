@@ -2,8 +2,9 @@
 // label/GOTO hovers, Ctrl+Click target navigation, and related highlights.
 // Keep fork-resolution alerts in fork.js.
 const vscode = require("vscode");
+const { getSemicolonMode, onDidChangeMachineMode } = require("../MetaMachineMode");
 const { getSettingDefault } = require("../MetaSettingDefaults");
-const { maskProtectedRanges } = require("../MetaTextRanges");
+const { createLabelReader, findPrograms, maskProgramLines } = require("../MetaSubprograms");
 const { createHoverCard, escapeHtml, getHoverStyle, makeCodeFence } = require("./hoverCard");
 const { areHoverValuesColored } = require("./options");
 
@@ -48,6 +49,7 @@ function registerKaijuSenseNLabels(context) {
 	context.subscriptions.push(hoverIncomingReferenceDecorationType);
 	context.subscriptions.push(hoverTargetLabelDecorationType);
 	let pendingHoverClear;
+	let hoveredDocument;
 	context.subscriptions.push(
 		vscode.languages.registerHoverProvider({ language: "gcode", scheme: "*" }, {
 			provideHover(document, position) {
@@ -70,6 +72,13 @@ function registerKaijuSenseNLabels(context) {
 					return undefined;
 				}
 
+				if (hoveredDocument && hoveredDocument !== document) {
+					clearHoverHighlightDecorations(hoveredDocument, {
+						incomingReference: hoverIncomingReferenceDecorationType,
+						targetLabel: hoverTargetLabelDecorationType
+					});
+				}
+				hoveredDocument = document;
 				updateHoverHighlightDecorations(document, position, {
 					incomingReference: hoverIncomingReferenceDecorationType,
 					targetLabel: hoverTargetLabelDecorationType
@@ -106,6 +115,7 @@ function registerKaijuSenseNLabels(context) {
 	const scheduleUpdate = () => {
 		clearTimeout(pendingUpdate);
 		pendingUpdate = setTimeout(() => {
+			pendingUpdate = undefined;
 			updateVisibleLabelReferenceDecorations({
 				labelReference: decorationType,
 				incomingReference: incomingReferenceDecorationType,
@@ -123,6 +133,8 @@ function registerKaijuSenseNLabels(context) {
 					incomingReference: hoverIncomingReferenceDecorationType,
 					targetLabel: hoverTargetLabelDecorationType
 				});
+				// While typing, the pending update draws the highlights too.
+				if (pendingUpdate) return;
 				// Moving the caret doesn't change the labels, only the highlights.
 				updateSelectionHighlights(event.textEditor, {
 					incomingReference: incomingReferenceDecorationType,
@@ -135,6 +147,14 @@ function registerKaijuSenseNLabels(context) {
 				scheduleUpdate();
 			}
 		}),
+		// A new language mode closes and opens the document in the same editor.
+		vscode.workspace.onDidOpenTextDocument(document => {
+			if (vscode.window.visibleTextEditors.some(editor => editor.document === document)) {
+				scheduleUpdate();
+			}
+		}),
+		// The machine says whether ";" starts a comment.
+		onDidChangeMachineMode(scheduleUpdate),
 		vscode.workspace.onDidChangeConfiguration(event => {
 			if (event.affectsConfiguration("kaijuNC.sense.labelReferences.enabled")) {
 				scheduleUpdate();
@@ -185,37 +205,37 @@ function areLabelReferenceDecorationsEnabled(document) {
 }
 
 function buildLabelReferenceDecorations(document) {
-	const { labels, references } = getLabelIndex(document);
 	const decorations = [];
 
-	for (const [label, labelInfo] of labels) {
-		const labelReferences = references.get(label);
-
-		if (!labelReferences || labelReferences.length === 0) {
-			continue;
-		}
-
-		decorations.push({
-			range: makeLabelRange(labelInfo),
-			renderOptions: {
-				after: {
-					contentText: ` ${LABEL_REFERENCE_MARKER} ${formatReferenceCount(labelReferences.length)}`
-				}
+	for (const { labels, references } of getLabelIndex(document).programs) {
+		for (const [label, labelReferences] of references) {
+			if (!labels.has(label)) {
+				continue;
 			}
-		});
+
+			decorations.push({
+				range: makeLabelRange(labels.get(label)[0]),
+				renderOptions: {
+					after: {
+						contentText: ` ${LABEL_REFERENCE_MARKER} ${formatReferenceCount(labelReferences.length)}`
+					}
+				}
+			});
+		}
 	}
 
 	return decorations;
 }
 
 function getLabelReferenceAtPosition(document, position) {
-	const labelInfo = getLabelAtLine(document, position.line);
+	const index = getLabelIndex(document);
+	const labelInfo = index.labelsByLine.get(position.line);
 
 	if (!labelInfo || position.character < labelInfo.start || position.character > labelInfo.end) {
 		return undefined;
 	}
 
-	const references = getLabelIndex(document).references.get(labelInfo.label);
+	const references = getProgramAt(index, position.line).references.get(labelInfo.label);
 
 	if (!references || references.length === 0) {
 		return undefined;
@@ -228,14 +248,15 @@ function getLabelReferenceAtPosition(document, position) {
 }
 
 function getGotoReferenceAtPosition(document, position) {
-	const reference = getReferenceAtPosition(document, position);
+	const index = getLabelIndex(document);
+	const reference = getReferencesAtLine(document, position.line, index)
+		.find(({ start, end }) => position.character >= start && position.character <= end);
 
 	if (!reference) {
 		return undefined;
 	}
 
-	const { labels } = getLabelIndex(document);
-	const target = labels.get(reference.label);
+	const target = getTargetLabel(index, reference);
 
 	if (!target) {
 		return undefined;
@@ -249,17 +270,17 @@ function getGotoReferenceAtPosition(document, position) {
 }
 
 function buildSelectionHighlightDecorations(document, selections, options = {}) {
-	const { labels, references } = getLabelIndex(document);
+	const index = getLabelIndex(document);
 	const incomingReferenceLines = new Map();
 	const targetLabelLines = new Map();
 	const includeHoverMessages = options.includeHoverMessages !== false;
 	const style = includeHoverMessages ? getHoverStyle(areHoverValuesColored(document)) : undefined;
 
 	for (const lineNumber of getSelectedLineNumbers(document, selections)) {
-		const labelInfo = getLabelAtLine(document, lineNumber);
+		const labelInfo = index.labelsByLine.get(lineNumber);
 
 		if (labelInfo) {
-			const labelReferences = references.get(labelInfo.label) || [];
+			const labelReferences = getProgramAt(index, lineNumber).references.get(labelInfo.label) || [];
 
 			for (const reference of labelReferences) {
 				incomingReferenceLines.set(reference.lineNumber, {
@@ -269,8 +290,8 @@ function buildSelectionHighlightDecorations(document, selections, options = {}) 
 			}
 		}
 
-		for (const reference of getReferencesAtLine(document, lineNumber)) {
-			const target = labels.get(reference.label);
+		for (const reference of getReferencesAtLine(document, lineNumber, index)) {
+			const target = getTargetLabel(index, reference);
 
 			if (target) {
 				targetLabelLines.set(target.lineNumber, {
@@ -290,38 +311,31 @@ function buildSelectionHighlightDecorations(document, selections, options = {}) 
 }
 
 function updateHoverHighlightDecorations(document, position, decorationTypes) {
-	const editor = getVisibleEditorForDocument(document);
-
-	if (!editor) {
-		return;
-	}
-
 	const highlightDecorations = buildSelectionHighlightDecorations(document, [{
 		start: position,
 		end: position
 	}], { includeHoverMessages: false });
 
-	editor.setDecorations(decorationTypes.incomingReference, highlightDecorations.incomingReferences);
-	editor.setDecorations(decorationTypes.targetLabel, highlightDecorations.targetLabels);
+	for (const editor of getVisibleEditorsForDocument(document)) {
+		editor.setDecorations(decorationTypes.incomingReference, highlightDecorations.incomingReferences);
+		editor.setDecorations(decorationTypes.targetLabel, highlightDecorations.targetLabels);
+	}
 }
 
 function clearHoverHighlightDecorations(document, decorationTypes) {
-	const editor = getVisibleEditorForDocument(document);
-
-	if (!editor) {
-		return;
+	for (const editor of getVisibleEditorsForDocument(document)) {
+		editor.setDecorations(decorationTypes.incomingReference, []);
+		editor.setDecorations(decorationTypes.targetLabel, []);
 	}
-
-	editor.setDecorations(decorationTypes.incomingReference, []);
-	editor.setDecorations(decorationTypes.targetLabel, []);
 }
 
-function getVisibleEditorForDocument(document) {
+// VS Code doesn't say in which of them a hover is.
+function getVisibleEditorsForDocument(document) {
 	const documentKey = document && document.uri && document.uri.toString
 		? document.uri.toString()
 		: undefined;
 
-	return vscode.window.visibleTextEditors.find(editor => {
+	return vscode.window.visibleTextEditors.filter(editor => {
 		if (editor.document === document) {
 			return true;
 		}
@@ -331,137 +345,99 @@ function getVisibleEditorForDocument(document) {
 }
 
 // One label and reference index per document version, so caret moves and
-// hovers don't re-read the program.
+// hovers don't re-read the program. Each program of the file has its own N
+// numbers: { number, startLine, labels, references }, both by normalized number.
+// A GOTO goes to the first of its label's lines.
 const labelIndexes = new WeakMap();
 
 function getLabelIndex(document) {
+	const semicolonComments = getSemicolonMode(document) === "comment";
 	let index = labelIndexes.get(document);
 
-	if (!index || index.version !== document.version) {
-		index = {
-			version: document.version,
-			labels: buildLabelMap(document),
-			references: buildReferenceMap(document)
-		};
+	if (!index || index.version !== document.version || index.semicolonComments !== semicolonComments) {
+		index = buildLabelIndex(document, semicolonComments);
 		labelIndexes.set(document, index);
 	}
 
 	return index;
 }
 
-function buildLabelMap(document) {
-	const labels = new Map();
+function buildLabelIndex(document, semicolonComments) {
+	const lines = Array.from({ length: document.lineCount }, (_, lineNumber) => document.lineAt(lineNumber).text);
+	const codeLines = maskProgramLines(lines, semicolonComments);
+	const labelsByLine = new Map();
+	const programs = findPrograms(codeLines).map(({ number, startLine, endLine }) => {
+		const labels = new Map();
+		const references = new Map();
+		const readLabel = createLabelReader();
 
-	for (let lineNumber = 0; lineNumber < document.lineCount; lineNumber++) {
-		const labelInfo = getLabelAtLine(document, lineNumber);
+		for (let lineNumber = startLine; lineNumber <= endLine; lineNumber++) {
+			const label = readLabel(codeLines[lineNumber]);
+			const labelInfo = label && { ...label, label: label.number, lineNumber };
 
-		if (!labelInfo) {
-			continue;
+			if (labelInfo) {
+				addByLabel(labels, labelInfo);
+				labelsByLine.set(lineNumber, labelInfo);
+			}
+
+			for (const reference of readReferences(lines[lineNumber], codeLines[lineNumber], lineNumber)) {
+				addByLabel(references, { ...reference, originLabelText: labelInfo && labelInfo.text });
+			}
 		}
 
-		const label = labelInfo.label;
+		return { number, startLine, labels, references };
+	});
 
-		if (labels.has(label)) {
-			continue;
-		}
-
-		labels.set(label, labelInfo);
-	}
-
-	return labels;
+	return { version: document.version, semicolonComments, programs, labelsByLine };
 }
 
-function getLabelAtLine(document, lineNumber) {
+function getProgramAt(index, lineNumber) {
+	return index.programs.findLast(program => program.startLine <= lineNumber);
+}
+
+function getTargetLabel(index, reference) {
+	const targets = getProgramAt(index, reference.lineNumber).labels.get(reference.label);
+
+	return targets && targets[0];
+}
+
+function getReferencesAtLine(document, lineNumber, { semicolonComments }) {
 	const line = document.lineAt(lineNumber).text;
-	const codeLine = maskProtectedRanges(line);
-	const match = codeLine.match(/^(\s*)[Nn](\d+)(?![.\d])/);
 
-	if (!match) {
-		return undefined;
-	}
-
-	const start = match[1].length;
-	const text = line.slice(start, start + match[0].length - match[1].length).toUpperCase();
-
-	return {
-		label: normalizeSequenceNumber(match[2]),
-		lineNumber,
-		start,
-		end: start + text.length,
-		text
-	};
+	return readReferences(line, maskProgramLines([line], semicolonComments)[0], lineNumber);
 }
 
-function buildReferenceMap(document) {
-	const references = new Map();
-
-	for (let lineNumber = 0; lineNumber < document.lineCount; lineNumber++) {
-		for (const reference of getReferencesAtLine(document, lineNumber)) {
-			addReference(references, reference.label, {
-				kind: reference.kind,
-				lineNumber,
-				text: reference.text
-			});
-		}
-	}
-
-	return references;
-}
-
-function getReferencesAtLine(document, lineNumber) {
-	const line = document.lineAt(lineNumber).text;
-	const codeLine = maskProtectedRanges(line);
+// Letters-only boundaries, as Trace reads them: N20GOTO40 and N10IF[...] count.
+function readReferences(line, codeLine, lineNumber) {
 	const references = [];
-	const gotoRegex = /\bGOTO\s*N?(\d+)(?![.\d])/gi;
+	const gotoRegex = /(?<![A-Za-z_#])GOTO\s*(N?(\d+))(?![.\d])/gi;
 	let match;
 
 	while ((match = gotoRegex.exec(codeLine)) !== null) {
 		const prefix = codeLine.slice(0, match.index);
 
 		references.push({
-			label: normalizeSequenceNumber(match[1]),
-			kind: /\bIF\b/i.test(prefix) ? "IF GOTO" : "GOTO",
-			text: line
+			label: normalizeSequenceNumber(match[2]),
+			kind: /(?<![A-Za-z_#])IF(?![A-Za-z_])/i.test(prefix) ? "IF GOTO" : "GOTO",
+			lineNumber,
+			text: line,
+			targetText: match[1],
+			start: match.index,
+			end: match.index + match[0].length
 		});
 	}
 
 	return references;
 }
 
-function getReferenceAtPosition(document, position) {
-	const line = document.lineAt(position.line).text;
-	const codeLine = maskProtectedRanges(line);
-	const gotoRegex = /\bGOTO\s*N?(\d+)(?![.\d])/gi;
-	let match;
+function addByLabel(map, item) {
+	const items = map.get(item.label);
 
-	while ((match = gotoRegex.exec(codeLine)) !== null) {
-		const start = match.index;
-		const end = match.index + match[0].length;
-
-		if (position.character < start || position.character > end) {
-			continue;
-		}
-
-		const prefix = codeLine.slice(0, match.index);
-
-		return {
-			label: normalizeSequenceNumber(match[1]),
-			kind: /\bIF\b/i.test(prefix) ? "IF GOTO" : "GOTO",
-			text: line,
-			start,
-			end
-		};
+	if (items) {
+		items.push(item);
+	} else {
+		map.set(item.label, [item]);
 	}
-
-	return undefined;
-}
-
-function addReference(references, label, reference) {
-	if (!references.has(label)) {
-		references.set(label, []);
-	}
-
-	references.get(label).push(reference);
 }
 
 function formatReferenceDetail(document, labelInfo, references) {
@@ -545,6 +521,7 @@ function normalizeSequenceNumber(text) {
 module.exports = {
 	registerKaijuSenseNLabels,
 	buildLabelReferenceDecorations,
+	getLabelIndex,
 	getLabelReferenceAtPosition,
 	buildSelectionHighlightDecorations
 };

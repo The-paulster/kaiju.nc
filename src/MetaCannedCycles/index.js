@@ -7,6 +7,7 @@ const entries = [
 	require('./mill/fineBoring'), require('./mill/feedBoring'),
 	require('./mill/stopBoring'), require('./mill/backBoring'),
 	require('./mill/manualBoring'), require('./mill/dwellBoring'),
+	...require('./mill/recognised'),
 	...require('./lathe/catalog')
 ];
 const CANNED_CYCLES = Object.freeze(entries.map(entry => Object.freeze(entry)));
@@ -19,12 +20,17 @@ function getCannedCycles(mode) { return CANNED_CYCLES.filter(entry => !mode || e
 function isBindableCycle(entry) { return Boolean(entry.createState || entry.recognised); }
 function getCycleOperationDefinitions() {
 	return Object.fromEntries(CANNED_CYCLES.filter(isBindableCycle).map(entry => [entry.id, Object.freeze({
-		label: entry.label, statusGroup: entry.createState ? 'cycle' : undefined, cycleId: entry.id,
+		label: entry.label, shortLabel: entry.shortLabel, statusGroup: getStatusGroup(entry), cycleId: entry.id,
 		mode: entry.mode, commonCode: entry.commonCode, support: entry.support, codexTopic: entry.id,
-		...(entry.createState ? {} : { nonMotion: true, notSimulated: 'cycle' })
+		...(entry.createState ? {} : { nonMotion: true, notSimulated: 'cycle', modalCycle: entry.modal, leaves: entry.leaves })
 	})]));
 }
+// A single turning pass (G90) shares the motion codes' group, a drilling cycle has its own.
+function getStatusGroup(entry) {
+	if (entry.modal === 'turning') return 'motion';
+	return entry.createState || entry.modal ? 'cycle' : undefined;
+}
 function getDefaultCycleBindings(mode) {
-	return Object.fromEntries(getCannedCycles(mode).filter(isBindableCycle).map(entry => [entry.id, { code: entry.commonCode }]));
+	return Object.fromEntries(getCannedCycles(mode).filter(entry => isBindableCycle(entry) && entry.shared !== false).map(entry => [entry.id, { code: entry.commonCode }]));
 }
 module.exports = { CANNED_CYCLES, getCannedCycle, getCannedCycles, getCycleOperationDefinitions, getDefaultCycleBindings };

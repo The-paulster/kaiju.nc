@@ -26,7 +26,7 @@ Set the codes that start and stop the live tool on the machine page's **Controls
 The DMG MORI codes have `M13` and `M14`; the FANUC / ISO codes have none.
 
 - While the live tool is on, `S` is its RPM, also after `G96`. Feed per revolution is per
-  turn of the live tool.
+  turn of the live tool. `G50 S` and the machine's maximum RPM limit only the main spindle.
 - `M03` or `M04` goes back to the spindle.
 - `M05` stops the live tool too, unless a live tool stop has a code of its own.
 

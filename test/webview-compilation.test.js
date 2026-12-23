@@ -44,6 +44,34 @@ test("G-code grammar accepts decimal G words", () => {
 	assert.doesNotMatch("G1.2", cutting);
 });
 
+test("G-code grammar ends every comment and bracket on its own line", () => {
+	const { comments } = syntax.repository;
+	const endsAt = (rule, text) => text.search(new RegExp(rule.end));
+	for (const rule of comments.patterns) {
+		assert.equal(endsAt(rule, "+0.01 -0.0) G1 X10. ]}"), 10, `${rule.name} ends before the comment does`);
+	}
+	const rules = [comments, ...comments.patterns, ...Object.values(syntax.repository).flatMap(entry => entry.patterns)].filter(rule => rule.end);
+	assert.ok(rules.length > 20);
+	for (const rule of rules) assert.equal(endsAt(rule, "LEFT OPEN"), 9, rule.begin);
+});
+
+test("G-code grammar colours signed brackets, P decimals and every math function", () => {
+	const words = syntax.repository;
+	for (const letter of "XYZUVWRFABCIJKSTHQ") {
+		const begin = new RegExp(words[`${letter.toLowerCase()}bracketvalues`].patterns[0].begin);
+		for (const text of [`${letter}[`, `${letter}-[`, `${letter}+[`]) assert.equal(begin.exec(`${text}#1+2.]`)?.[0], text);
+		assert.doesNotMatch(`A${letter}-[#1]`, begin);
+	}
+	const p = new RegExp(words.pcodes.patterns[0].match);
+	for (const text of ["P1.5", "P.5", "P9010", "P#1"]) assert.equal(p.exec(`G4 ${text} F1.`)[0], text);
+	for (const { patterns } of [words.mathoperators, words.mathwordoperators]) {
+		const math = new RegExp(patterns.at(-1).match);
+		for (const name of ["SIN", "COS", "TAN", "ASIN", "ACOS", "ATAN", "SQRT", "ABS", "ROUND", "FIX", "FUP", "LN", "EXP", "POW"]) {
+			assert.equal(math.exec(`#1=${name}[#2]`)?.[0], name);
+		}
+	}
+});
+
 test("Chronoblade generated webview scripts compile", () => {
 	const render = loadPrivateRenderer("src/kaijuChronoblade/webview.js", "renderChronobladeHtml");
 	const zeroSummary = {
@@ -56,7 +84,11 @@ test("Chronoblade generated webview scripts compile", () => {
 	assert.match(html, /<span class="machine-name" title="Shop &lt;lathe&gt;">Shop &lt;lathe&gt;<\/span>/);
 	assert.match(html, /<button id="editMachineTiming"/);
 	assert.match(html, /type: "editMachineTiming"/);
-	assert.match(html, /<output[^>]*>1234<\/output>/);
+	assert.match(html, /<output title="Base rapid rate in program units per minute\.[^>]*>1234<\/output>/);
+	for (const [rapidRateUnits, shown] of [["mm", "1234 mm/min"], ["inch", "1234 in/min"]]) {
+		const rate = render({ rapidRate: 1234, rapidRateUnits, humanFormat: {} }, { rows: [], summary: zeroSummary });
+		assert.ok(rate.includes(`>${shown}</output>`) && !rate.includes("in program units per minute"), "the rate keeps its own unit");
+	}
 	assert.doesNotMatch(html, /timingProfile|setChronobladeTiming|collectTimingOptions|hasTimingOverrides|<input id="(?:rapidRate|toolChangeSeconds|extraStationSeconds)"/);
 	assert.match(html, /renderVirtualSectionTime\(row\.labelTotalTimeSeconds, row\.labelUnknownTimeRows\)/);
 	assert.match(html, /formatVirtualAccumulatedTime\(entry\.accumulatedLabelTimeSeconds\)/);
@@ -85,8 +117,8 @@ test("Vision generated webview scripts compile", () => {
 	assert.match(html, /savedWebviewState = vscode\.getState\(\) \|\| \{\}/);
 	assert.match(html, /viewport: \{ plane: getPrimaryPlaneKey\(\), zoom, pan: getProjectedPan\(planes\[getPrimaryPlaneKey\(\)\] \|\| planes\.xz\) \}/);
 	assert.match(html, /function getDisplayedVisionLineNumber\(row\)/);
-	assert.match(html, /"L" \+ getDisplayedVisionLineNumber\(row\)/);
-	assert.match(html, /"L" \+ getDisplayedVisionLineNumber\(cycle\) \+ " " \+ cycle\.instruction/);
+	assert.match(html, /getVisionLineLabel\(row\)/);
+	assert.match(html, /getVisionLineLabel\(cycle\) \+ " " \+ cycle\.instruction/);
 	assert.match(html, /G\(\?:41\|42\|43\|44\|46\)/);
 	assert.match(html, /G\(\?:40\|49\)/);
 	assert.match(html, /id="grid" type="checkbox"/);
@@ -111,6 +143,8 @@ test("Vision generated webview scripts compile", () => {
 	assert.match(html, /state && state\.canvasId \? state\.canvasId : "vision-canvas"/);
 	assert.match(html, /function drawWebglLayer\(canvas, state\)/);
 	assert.match(html, /function previewWebglPan\(state, projectedPan\)/);
+	assert.match(html, /\.viewer \{[^}]*cursor: default;/, "the arrow, not a hand, for picking nodes");
+	assert.doesNotMatch(html, /cursor: grab/);
 	const embeddedScript = [...html.matchAll(/<script([^>]*)>([\s\S]*?)<\/script>/gi)]
 		.filter(match => !/type=["']application\/json["']/i.test(match[1]))[0][2];
 	const webglColorStart = embeddedScript.indexOf("function webglColor(");
@@ -138,7 +172,7 @@ test("Vision work-frame labels follow mode-specific bindings without changing fr
 			compileEmbeddedScripts(html);
 			assert.ok(html.includes(`<tr data-offset-code="G55">\n\t\t\t<td><code>WCS2 (${word})</code></td>`));
 			assert.ok(html.includes(`<option value="G55" selected>WCS2 (${word})</option>`));
-			assert.ok(html.includes(`value="G55" checked> WCS2 (${word})</label>`));
+			assert.ok(html.includes(`value="G55" checked><span>WCS2 (${word})</span></label>`));
 			assert.ok(html.includes("<code>WCS3 (unbound)</code>"));
 			assert.ok(html.includes("<code>WCS1 (G54)</code>"));
 			assert.ok(html.includes("<code>WCS6 (G59)</code>"));

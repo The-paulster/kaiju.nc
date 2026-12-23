@@ -20,7 +20,8 @@ and stopped-spindle switches start off.
 
 ## Tool change Z
 
-Enter **Minimum Z**, **Maximum Z**, or both in program units. Both bounds are
+Enter **Minimum Z**, **Maximum Z**, or both in program units
+([inch programs](machine-mode.md#inch-programs) convert them from mm). Both bounds are
 inclusive. A minimum of `100` flags changes below Z100. A minimum of `150`
 and a maximum of `200` flags changes outside that range.
 
@@ -51,7 +52,8 @@ offsets such as `G54.1 P1` are never known.
 ## Maximum cutting feed
 
 Set one limit in **mm/min** or **in/min**. KAIJU uses the active feed mode and
-converts the result to the units selected for the limit.
+converts the result to the units selected for the limit. A program without `G20` or `G21`
+is read in the limit's units.
 
 | Feed mode | What KAIJU checks |
 | --- | --- |
@@ -85,6 +87,8 @@ or **Live tool**, as supported by the profile. Alert flags the first qualifying
 cutting move after a spindle stop. In a complete program, it can also flag a
 cut before the first spindle start. A standalone subprogram can inherit spindle
 state from its caller. On a mill-turn, a live tool cut uses the live tool's
-state, so the main spindle may be stationary. The check skips rapids and probing.
+state, so the main spindle may be stationary. Once the live tool is stopped and
+the C axis is off, a cut is the main spindle's again. The check skips rapids and probing, and
+`G84`/`G74` tapping after `M29` (rigid tapping), which starts the spindle itself.
 
 [Your machine](machine-mode.md) · [Quick Toggles](quick-toggles.md) · [Alerts](alerts.md)

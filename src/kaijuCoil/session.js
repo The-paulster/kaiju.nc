@@ -2,7 +2,7 @@
 // change there does, and the lines it would write. It never touches the editor or the
 // page; reader.js reads the program and the shared engine draws the result.
 const { getFreedoms, makeShape, solveArc, give } = require("./arc");
-const { PLANES, getAxisScale, getTurnCount, writeTurns, writeArc } = require("./code");
+const { PLANES, INCREMENTAL_LETTERS, getAxisScale, getTurnCount, writeTurns, writeArc } = require("./code");
 const { followMacros } = require("./formulas");
 const { MOST_TURNS, MOST_HALVES, readMark, writeMark, matches } = require("./block");
 const { num, isNum, typed, formatNumber, formatFeed, formatTypedFeed, scale, add, subtract, word } = require("./terms");
@@ -15,6 +15,7 @@ const DEGREES = Math.PI / 180;
 const JOINS = ["tangentIn", "tangentOut"];
 const ARC_FIELDS = ["startAngle", "endAngle", "radius", "sweep", "endU", "endV", "centreU", "centreV"];
 const LINE_FIELDS = ["outAngle", "outLength", "outU", "outV"];
+const ANGLE_FIELDS = ["startAngle", "endAngle", "sweep", "outAngle"];
 const TURN_FIELDS = {
 	circle: ["centreU", "centreV", "hole", "tool", "radius", "startAngle", "bottom", "feed"],
 	helix: ["centreU", "centreV", "hole", "tool", "radius", "startAngle", "top", "bottom", "pitch", "turns", "ramp", "feed", "loop"],
@@ -54,12 +55,13 @@ function createSession() {
 	let written;
 	let following;
 
-	const places = () => program.state.programUnits === "inch" ? 4 : 3;
+	const isInch = () => program.state?.programUnits === "inch";
+	const places = () => isInch() ? 4 : 3;
 	const fmt = value => formatNumber(value, places());
 	const getProgramFeed = () => program.getSources().f || formatFeed(program.state.feed, places());
 	const evaluate = (text, values) => program.evaluate(text, values);
 	const axes = () => PLANES[S.plane];
-	const settings = () => remembered[program.state.programUnits === "inch" ? "inch" : "mm"];
+	const settings = () => remembered[isInch() ? "inch" : "mm"];
 	const getTarget = () => program.kind === "block" ? { start: program.block.start, end: program.block.end }
 		: program.kind === "arc" ? { start: program.lineNumber, end: program.lineNumber } : undefined;
 
@@ -105,8 +107,7 @@ function createSession() {
 		const base = settings();
 		const read = readMark(block, base);
 		Object.assign(S, read, { shape: block.shape, turn: block.turn });
-		const lines = Array.from({ length: block.end - block.start + 1 }, (_, index) => program.document.lineAt(block.start + index).text);
-		S.changed = !read.complete || !isWritable() || !matches(writeBlock().map(line => line.text), lines, program.options);
+		S.changed = !read.complete || !isWritable() || !matches(writeBlock().map(line => line.text), block.lines, program.options);
 	}
 
 	function loadArc(arc) {
@@ -115,20 +116,18 @@ function createSession() {
 		S.incremental = arc.incremental;
 		S.arc = { start: arc.start, shape: arc.shape, lineIn: arc.lineIn, sources: readArcSources(arc.lineIn), hasLine: Boolean(arc.lineOut), given: {}, others: [], useRadius: false };
 		if (arc.fullCircle) return;
-		const letters = getLetters();
 		const find = (words, letter) => words.filter(word => word.letter === letter).pop();
 		const { given } = S.arc;
-		// An axis that isn't written stays where it is, with the macros that put it there.
-		const stays = (text, name) => !S.incremental && text && isMacro(text) ? text : fmt(arcValue(name));
+		// As programmed: the end of an arc that doesn't fit isn't on its circle.
+		const showEnd = (index, to, from) => fmt((to[index] - (S.incremental ? from[index] : 0)) * getAxisScale(setting(), index ? axes().v : axes().u));
 		for (const [index, name] of ["endU", "endV"].entries()) {
-			const item = find(arc.words, index ? letters.v : letters.u);
-			given[name] = item ? item.raw : stays(axisSources(S.arc.sources.start)[index], name);
+			given[name] = readEnd(arc.words, index, axisSources(S.arc.sources.start)[index] || showEnd(index, arc.start, [0, 0]), showEnd(index, arc.end, arc.start));
 		}
 		const radius = find(arc.words, "R");
 		const centre = [["centreU", axes().i], ["centreV", axes().j]].map(([name, letter]) => [name, find(arc.words, letter)]);
 		// I and J are measured from the start; the field shows the centre when absolute.
 		// With macros about, the value that was written is the one to keep.
-		const isLive = [find(arc.words, letters.u), find(arc.words, letters.v)].some(item => item && isMacro(item.raw)) || !S.incremental && axisSources(S.arc.sources.start).some(Boolean);
+		const isLive = [given.endU, given.endV].some(isMacro) || !S.incremental && axisSources(S.arc.sources.start).some(Boolean);
 		const [chordU, chordV] = [0, 1].map(index => Math.abs(arc.shape.end[index] - arc.start[index]));
 		const byCentre = centre.filter(([name, item]) => item && (S.incremental || scaleOf(name) === 1));
 		const typedCentre = byCentre.find(([, item]) => isMacro(item.raw)) || isLive && byCentre.find(([name]) => name === (chordV >= chordU ? "centreU" : "centreV"));
@@ -142,11 +141,22 @@ function createSession() {
 		else if (tangent) given.tangentIn = "";
 		else given.radius = fmt(arc.shape.radius);
 		if (arc.lineOut) {
-			for (const [name, end, letter] of [["outU", "endU", letters.u], ["outV", "endV", letters.v]]) {
-				const item = find(arc.lineOut.words, letter);
-				given[name] = item ? item.raw : stays(given[end], name);
-			}
+			for (const [index, name] of ["outU", "outV"].entries()) given[name] = readEnd(arc.lineOut.words, index, given[index ? "endV" : "endU"], showEnd(index, arc.lineOut.end, arc.end));
 		}
+	}
+
+	// Where a line's words put an axis of the plane, in the mode that is shown: as written,
+	// or, with macros, from where the axis was (`from`) when the word is a travel or there
+	// is none. `number` is the place itself.
+	function readEnd(words, index, from, number) {
+		const axis = index ? axes().v : axes().u;
+		const find = letter => words.filter(word => word.letter === letter).pop();
+		const own = find(axis);
+		const travel = program.lathe && find(INCREMENTAL_LETTERS[axis]) || program.state.distanceMode === "incremental" && own;
+		const item = S.incremental ? travel : own !== travel && own;
+		if (item) return item.raw;
+		if (S.incremental || !isMacro(from) && !(travel && isMacro(travel.raw))) return number;
+		return travel ? word("", add(typed(from, evaluate), typed(travel.raw, evaluate)), places()) : from;
 	}
 
 	function loadNewArc(plane) {
@@ -158,7 +168,7 @@ function createSession() {
 			S.arc = undefined;
 			return;
 		}
-		const size = program.state.programUnits === "inch" ? 0.4 : 10;
+		const size = isInch() ? 0.4 : 10;
 		const angle = found.lineIn ? found.lineIn.angle : 0;
 		const shape = makeShape([angle, Math.PI / 2, size, angle + base.arcTurn * Math.PI / 2, size * 2], base.arcTurn, found.start);
 		S.arc = { start: found.start, shape, lineIn: found.lineIn, sources: readArcSources(found.lineIn), hasLine: false, given: {}, others: [], useRadius: false, lineOut: found.lineOut };
@@ -182,14 +192,9 @@ function createSession() {
 		const start = arc.shape.startAngle;
 		const side = Math.sign(Math.cos(start) * along[1] - Math.sin(start) * along[0]) || 1;
 		arc.shape = makeShape([start, Math.PI / 3, Math.min(size, Math.hypot(...along) / 4 || size), start + side * Math.PI / 3, Math.hypot(...along) / 2 || size], side, arc.start);
-		for (const [name, index] of [["outU", 0], ["outV", 1]]) {
-			const by = getAxisScale(setting(), index ? axes().v : axes().u);
-			const item = lineOut.words.filter(({ letter }) => letter === (index ? axes().v : axes().u)).pop();
-			arc.given[name] = S.incremental ? undefined : item && isMacro(item.raw) ? item.raw : fmt(lineOut.end[index] * by);
-		}
-		if (S.incremental) {
-			delete arc.given.outU;
-			delete arc.given.outV;
+		if (!S.incremental) for (const [index, name] of ["outU", "outV"].entries()) {
+			const axis = index ? axes().v : axes().u;
+			arc.given[name] = readEnd(lineOut.words, index, here(axis), fmt(lineOut.end[index] * getAxisScale(setting(), axis)));
 		}
 		arc.given.radius = fmt(arc.shape.radius);
 	}
@@ -227,12 +232,6 @@ function createSession() {
 		return following && following.term || num(shape.end[index]);
 	}
 
-	// The letters positions are written with.
-	function getLetters() {
-		const incremental = S.incremental && program.uvw;
-		const letter = axis => incremental ? { X: "U", Y: "V", Z: "W" }[axis] : axis;
-		return { u: letter(axes().u), v: letter(axes().v) };
-	}
 
 	// ---- Arc values, as shown: X as programmed, ends absolute or from the start.
 
@@ -274,7 +273,7 @@ function createSession() {
 		const start = values ? pointAt(arc.sources.start, arc.start, values) : arc.start;
 		const givens = {};
 		for (const name of Object.keys(given)) givens[solverName(name)] = JOINS.includes(name) ? true : toSolver(name, evaluate(given[name], values), start);
-		return { start, lineInAngle: lineInAngle(values), turn: arc.shape.turn, hasLine: arc.hasLine, givens };
+		return { start, lineInAngle: lineInAngle(values), turn: arc.shape.turn, hasLine: arc.hasLine, givens, shortest: isInch() ? 0.0002 : 0.005 };
 	}
 
 	function resolve() {
@@ -292,16 +291,17 @@ function createSession() {
 	// Gives a value. Typing gives it again at each key, from where typing began.
 	function giveValue(name, text) {
 		const { arc } = S;
-		const from = typing && typing.name === name ? typing : { given: arc.given, shape: arc.shape };
+		const from = typing && typing.name === name ? typing : { given: arc.given, shape: arc.shape, others: arc.others };
+		const putBack = () => Object.assign(arc, { given: from.given, shape: from.shape, others: from.others });
 		const value = JOINS.includes(name) ? true : toSolver(name, evaluate(text));
 		if (Number.isNaN(value)) {
+			putBack();
 			S.message = { kind: "error", text: isMacro(text) ? `${text} has no value here.` : `${getLabels()[name]} needs a number, a macro or an expression.` };
 			return false;
 		}
 		const result = give({ ...makeProblem(from.given), turn: from.shape.turn }, from.shape, solverName(name), value);
 		if (result.result.failed) {
-			arc.given = from.given;
-			arc.shape = from.shape;
+			putBack();
 			S.message = { kind: "error", text: "No arc fits that with the other values." };
 			return false;
 		}
@@ -343,13 +343,15 @@ function createSession() {
 			else if (arc.rawCentre && arc.rawCentre.name === name && arc.rawCentre.text === given[name]) texts[name] = typed(arc.rawCentre.raw, evaluate);
 			else texts[name] = name.startsWith("centre") ? fromStart : term;
 		}
+		for (const axis of ["U", "V"]) if (known[`o${axis}`] && known[`d${axis}`]) known[`p${axis}`] = subtract(known[`o${axis}`], known[`d${axis}`]);
 		const used = new Map();
 		const starts = [...(!S.incremental || isTangent ? axisSources(sources.start) : []), ...(isTangent && sources.lineIn ? axisSources(sources.lineIn) : [])];
 		for (const text of [...Object.values(given), ...starts]) for (const name of text && text.match(MACROS) || []) {
 			const key = program.resolveMacro(name);
 			if (!used.has(key)) used.set(key, { name, value: evaluate(name) });
 		}
-		const macros = [...used.values()].map(({ name, value }) => [name, value]);
+		const turned = new Set(ANGLE_FIELDS.flatMap(name => (given[name] || "").match(MACROS) || []).map(program.resolveMacro));
+		const macros = [...used].map(([key, { name, value }]) => [name, value, turned.has(key)]);
 		const withValues = changed => new Map([...program.state.macroValues, ...[...changed].map(([name, value]) => [program.resolveMacro(name), value])]);
 		const isSteady = macros.every(([name, value]) => bend(lineInAngle(withValues(new Map([[name, value + 0.37]]))), arc.lineIn && arc.lineIn.angle) < 1e-6);
 		if (isTangent && isSteady) known.startAngle = num(degrees(arc.lineIn.angle));
@@ -382,13 +384,15 @@ function createSession() {
 		const bottom = evaluate(fields.bottom);
 		const depth = S.incremental ? bottom : bottom - top;
 		const size = Math.abs(depth);
+		// Depths are as programmed, and an X that is a diameter goes in by half of it.
+		const by = getAxisScale(setting(), axes().w);
 		let pitch;
 		if (S.by === "turns") pitch = size / Math.max(1, Math.round(evaluate(fields.turns)));
-		else if (S.by === "ramp") pitch = Math.tan(evaluate(fields.ramp) * DEGREES) * 2 * Math.PI * radius;
+		else if (S.by === "ramp") pitch = Math.tan(evaluate(fields.ramp) * DEGREES) * 2 * Math.PI * radius * by;
 		else pitch = evaluate(fields.pitch);
 		const turns = pitch > 0 ? getTurnCount(size, pitch) : NaN;
 		const each = S.even ? size / turns : Math.min(pitch, size);
-		return { tool, radius, hole, top, bottom, depth, pitch, turns, each, last: S.even ? each : size - pitch * (turns - 1), ramp: Math.atan(each / (2 * Math.PI * radius)) / DEGREES, step: evaluate(fields.step) };
+		return { tool, radius, hole, top, bottom, depth, pitch, turns, each, last: S.even ? each : size - pitch * (turns - 1), ramp: Math.atan(each / by / (2 * Math.PI * radius)) / DEGREES, step: evaluate(fields.step) };
 	}
 
 	function isWritable() {
@@ -407,7 +411,7 @@ function createSession() {
 	function writeBlock() {
 		const fields = { ...S.fields };
 		if (S.by !== "pitch") fields.pitch = fmt(measure().pitch);
-		const block = { shape: S.shape, turn: S.turn, fields, given: S.given, arcIn: S.arcIn, flat: S.flat, even: S.even, feedAtWall: S.feedAtWall, loop: S.shape === "circle" ? "" : getLoopMacro(), loopDo: getDoNumber() || 1 };
+		const block = { shape: S.shape, turn: S.turn, fields, given: S.given, by: S.by, arcIn: S.arcIn, flat: S.flat, even: S.even, feedAtWall: S.feedAtWall, loop: S.shape === "circle" ? "" : getLoopMacro(), loopDo: getDoNumber() || 1 };
 		const { feed, motionCode } = program.state;
 		const returns = {
 			motion: motionCode < 2 ? getMotionWord(program, motionCode) : undefined,
@@ -445,7 +449,11 @@ function createSession() {
 		edits.push(existing ? { line: existing.lineNumber, count: 1, texts: [arcText] } : { line: getInsertLine(), count: program.replaceBlank ? 1 : 0, texts: [arcText] });
 		if (S.arc.hasLine) {
 			const lineText = lineOut
-				? replaceWords(lineOut.text, lineOut.words, { letters, codes: [1], addCode: program.codes.linear, newWords: code.line })
+				? replaceWords(lineOut.text, lineOut.words, {
+					letters, codes: [1], addCode: program.codes.linear, newWords: code.line,
+					// Its own G90 or G91 said what the arc's line says now.
+					dropCodes: code.modes.some(mode => /^G9[01]$/.test(mode)) ? [90, 91] : []
+				})
 				: program.endLine(join(program.codes.linear, code.line));
 			lines.push({ text: lineText, part: "line" });
 			if (lineOut) edits.push({ line: lineOut.lineNumber, count: 1, texts: [lineText] });
@@ -501,31 +509,43 @@ function createSession() {
 	const isPinned = () => Boolean(S && S.touched && (S.shape === "arc" || program.kind === "block"));
 
 	// The caret went somewhere else. A changed arc or block stays until it is written or
-	// let go; a new block comes along with the caret, its values kept.
+	// let go; a new block comes along with the caret, its values kept. In a program in the
+	// other units it waits for the caret to come back.
 	function follow(next) {
-		if (S && S.touched && S.shape !== "arc" && program.kind === "new") draft = S;
+		if (S && S.touched && S.shape !== "arc" && program.kind === "new") settings().draft = S;
 		load(next);
-		if (draft && program.kind === "new" && !program.unavailable && S.shape !== "arc") {
-			const kept = draft;
-			const { centreU, centreV, feed } = S.fields;
-			S = { ...kept, message: undefined };
-			if (kept.plane === program.state.arcPlane && !kept.userFields.has("centreU")) S.fields = { ...S.fields, centreU };
-			if (kept.plane === program.state.arcPlane && !kept.userFields.has("centreV")) S.fields = { ...S.fields, centreV };
+		const kept = program.kind === "new" && !program.unavailable && S.shape !== "arc" && settings().draft;
+		if (kept) {
+			const { feed } = S.fields;
+			// What Abs or Inc would give back was worked out from the last place.
+			S = { ...kept, message: undefined, alternatives: {} };
+			centreHere();
 			if (!kept.userFields.has("feed")) S.fields = { ...S.fields, feed };
 		}
 	}
 
 	// The program changed around a pinned place: keep the changes only if it starts from
-	// the same point and modes.
+	// the same point and modes, and the lines to be written over still say the same.
 	function rebase(next) {
-		const sameStart = JSON.stringify([next.kind, next.unavailable, next.state && [next.state.position, next.state.arcPlane, next.state.distanceMode], next.arc && [next.arc.start, next.arc.lineIn && next.arc.lineIn.angle, next.arc.text]])
-			=== JSON.stringify([program.kind, program.unavailable, program.state && [program.state.position, program.state.arcPlane, program.state.distanceMode], program.arc && [program.arc.start, program.arc.lineIn && program.arc.lineIn.angle, program.arc.text]]);
-		if (!sameStart) {
+		const isNewArc = S.shape === "arc" && S.arc && !program.arc;
+		const found = isNewArc && next.kind === "new" && !next.unavailable ? readNewArc(next, S.plane) : next.arc;
+		// A line out that isn't used yet may change.
+		const usesLine = !isNewArc || S.arc.hasLine && S.arc.lineOut;
+		const describe = ({ kind, unavailable, state, block }, arc) => JSON.stringify([
+			kind, unavailable, state && [state.position, state.arcPlane, state.distanceMode], block && block.lines,
+			arc && [arc.start, arc.lineIn && arc.lineIn.angle, arc.text, usesLine && arc.lineOut && arc.lineOut.text]
+		]);
+		if (describe(next, found) !== describe(program, isNewArc ? S.arc : program.arc)) {
 			load(next);
 			S.message = { kind: "", text: "The program changed here, so this starts again." };
 			return;
 		}
 		program = next;
+		if (found) {
+			Object.assign(S.arc, { lineIn: found.lineIn, sources: readArcSources(found.lineIn) });
+			// One added by hand since is not taken for the one asked for.
+			if (isNewArc && (usesLine || !S.arc.hasLine)) S.arc.lineOut = found.lineOut;
+		}
 		if (S.shape === "arc" && S.arc && !resolve()) S.message = { kind: "error", text: "No arc fits with the macros' values now." };
 	}
 
@@ -599,13 +619,19 @@ function createSession() {
 
 	function setPlane(plane) {
 		if (program.kind === "arc" && S.shape === "arc" || !PLANES[plane]) return;
+		S.alternatives = {};
 		if (S.shape === "arc") return loadNewArc(plane);
 		S.plane = plane;
 		S.message = undefined;
+		centreHere();
+		if (program.kind === "block") touch();
+	}
+
+	// A centre that wasn't typed is where the tool is.
+	function centreHere() {
 		for (const [name, axis] of [["centreU", axes().u], ["centreV", axes().v]]) {
 			if (!S.userFields || !S.userFields.has(name)) S.fields = { ...S.fields, [name]: S.incremental ? "0." : here(axis) };
 		}
-		if (program.kind === "block") touch();
 	}
 
 	// Absolute to incremental or back. Numbers are worked out again; a macro keeps its
@@ -615,12 +641,13 @@ function createSession() {
 		S.message = undefined;
 		touch();
 		const convert = (name, text, from, origin, to) => {
+			const term = scale(add(scale(typed(text, evaluate), 1 / from), scale(origin, incremental ? -1 : 1)), to);
 			const kept = S.alternatives[name];
-			if (kept && kept.now === text) {
+			// Only while it still says the same place: a line out moves with the arc's end.
+			if (kept && kept.now === text && Math.abs(evaluate(kept.was) - term.value) < 2 * 10 ** -places()) {
 				S.alternatives[name] = { now: kept.was, was: text };
 				return kept.was;
 			}
-			const term = scale(add(scale(typed(text, evaluate), 1 / from), scale(origin, incremental ? -1 : 1)), to);
 			const now = word("", term, places());
 			S.alternatives[name] = { now, was: text };
 			return now;
@@ -682,7 +709,7 @@ function createSession() {
 
 	// A handle dragged in the drawing: u and v are in the plane, w is down from the top.
 	function drag({ handle, u, v, w, fine }) {
-		const step = (program.state.programUnits === "inch" ? 0.05 : 1) * (fine ? 0.1 : 1);
+		const step = (isInch() ? 0.05 : 1) * (fine ? 0.1 : 1);
 		const snap = (value, by = step) => Math.round(value / by) * by;
 		touch();
 		typing = undefined;
@@ -725,6 +752,8 @@ function createSession() {
 
 	function handle(event) {
 		if (!S || program.unavailable) return;
+		// A full circle has no other end to solve for: only a new shape can go there.
+		if (S.shape === "arc" && program.kind === "arc" && program.arc.fullCircle && !["shape", "reset"].includes(event.type)) return;
 		const { name } = event;
 		switch (event.type) {
 			case "shape": return setShape(event.value);
@@ -738,7 +767,7 @@ function createSession() {
 				else if (["arcIn", "flat", "even", "feedAtWall"].includes(name)) S[name] = event.value === true;
 				return touch();
 			case "focus":
-				typing = S.shape === "arc" && S.arc ? { name, given: { ...S.arc.given }, shape: S.arc.shape } : undefined;
+				typing = S.shape === "arc" && S.arc ? { name, given: { ...S.arc.given }, shape: S.arc.shape, others: S.arc.others } : undefined;
 				return;
 			case "input":
 				if (!getFields().includes(name) || typeof event.text !== "string") return;
@@ -775,7 +804,7 @@ function createSession() {
 				return fix();
 			}
 			case "reset":
-				draft = undefined;
+				settings().draft = undefined;
 				return load(readProgram(program.document, program.lineNumber, program.options, { usableMacros: program.usableMacros }));
 		}
 	}
@@ -788,8 +817,7 @@ function createSession() {
 		}
 		const base = settings();
 		const { centreU, centreV, ...fields } = S.fields;
-		Object.assign(base, { shape: S.shape, turn: S.turn, given: S.given, by: S.by, arcIn: S.arcIn, flat: S.flat, even: S.even, feedAtWall: S.feedAtWall, loop: S.loop, fields });
-		draft = undefined;
+		Object.assign(base, { shape: S.shape, turn: S.turn, given: S.given, by: S.by, arcIn: S.arcIn, flat: S.flat, even: S.even, feedAtWall: S.feedAtWall, loop: S.loop, fields, draft: undefined });
 	}
 
 	function getFields() {
@@ -826,7 +854,6 @@ function createSession() {
 		});
 	}
 
-	let draft;
 	let fixes = [];
 	function view() {
 		const result = makeView({

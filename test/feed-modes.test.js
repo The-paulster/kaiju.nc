@@ -43,6 +43,23 @@ test("G93 needs an F in each block, and no F crosses into or out of it", () => {
 	assert.deepEqual(times(["G90 G0 X0. Y0. Z5.", "G95 S100 G1 X10. F2."], MILL).map(row => row.timeSeconds), [3]);
 });
 
+test("Alert marks the moves G93 leaves without a feed, as Chronoblade does", () => {
+	const missing = (...lines) => {
+		const document = program(...lines);
+		const check = motion.createMotionCheck(document, MILL, { feed: true });
+		lines.forEach((line, index) => check.visitLine(index, line));
+		const untimed = motion.analyzeChronobladeRange(document, undefined, MILL).rows.filter(row => /^Feed is unknown/.test(row.warnings.join())).map(row => row.lineNumber);
+		return [check.finish().missingFeeds.map(item => [item.lineNumber + 1, item.inverseTime]), untimed];
+	};
+	const start = "G90 G0 X0. Y0. Z0.";
+	assert.deepEqual(missing(start, "G93 G1 X10. F2.", "X20.", "X30. F3.", "G94 X40.", "X50. F100."), [[[3, "during"], [5, "after"]], [3, 5]]);
+	assert.deepEqual(missing(start, "F100.", "G1 X5.", "G93 X10.", "X20."), [[[4, "during"]], [4, 5]], "marked once until an F");
+	assert.deepEqual(missing(start, "G93 G1 X10. F2.", "G94", "F100.", "X20."), [[], []]);
+	assert.deepEqual(missing(start, "G93 G1 X10. F2.", "G0 X20.", "G94 G1 X30. F100."), [[], []], "a rapid needs none");
+	assert.deepEqual(missing(start, "G1 X10."), [[[2, undefined]], [2]], "no G93, no mention of it");
+	assert.deepEqual(missing(start, "G93 G1 X10. F2.", "X20. F0."), [[[3, undefined]], [3]], "F0 is its own finding");
+});
+
 test("the bar and #4005 read G93 as the machine writes it", () => {
 	assert.deepEqual([modal(["G93"], MILL, "feedMode").code, modal(["G93"], MILL, "feedMode").label], ["G93", "Inverse time feed"]);
 	assert.equal(modal(["G93", "G94"], MILL, "feedMode").code, "G94");

@@ -375,7 +375,7 @@ test('Vision lazy tooltips retain all merged entries and START details', () => {
 });
 
 test('Vision WCS numbers remain independent of labels and preserve merged frame identities', () => {
-  const api = helpers(['getRowWcsKey', 'getNodeWcsKey', 'makePointLabelTarget', 'makeLabelTargetsForCache', 'makeCollapsedLabelTargets', 'renderPointLabel'], {
+  const api = helpers(['getRowWcsKey', 'getNodeWcsKey', 'makePointLabelTarget', 'makeLabelTargetsForCache', 'makeCollapsedLabelTargets', 'getWcsNumberBox', 'renderPointLabel'], {
     data: { coordinateFrameNumbers: { G54: '1', G55: '2', G53: 'M' }, options: {} },
     getDisplayedVisionLineNumber: row => row.lineNumber,
     chooseRepresentativeTarget: group => group[0], makeMergedMarkerSlices: () => [],
@@ -403,7 +403,7 @@ test('Vision WCS numbers remain independent of labels and preserve merged frame 
 });
 
 test('Vision node tooltips show the bound WCS for each endpoint and the prior frame at START', () => {
-  const api = helpers(['getRowWcsKey', 'getNodeWcsKey', 'getNodeWcsLabel', 'makePointHoverHtml', 'getCachedTooltipItems'], {
+  const api = helpers(['getRowWcsKey', 'getNodeWcsKey', 'getNodeWcsLabel', 'isTraceLineShown', 'getVisionLineLabel', 'makePointHoverHtml', 'getCachedTooltipItems'], {
     data: { coordinateFrameLabels: { G54: 'WCS1 (G154)', G55: 'WCS2 (G155)', G53: 'G53' }, options: { humanFormat: {} } },
     analysisModeSelect: { value: 'asWritten' }, lineDataSelect: { value: 'source' },
     getDisplayedVisionLineNumber: row => row.lineNumber,
@@ -515,4 +515,74 @@ test('Vision embedded renderer retains canvases, shares scale and handles playba
   assert.equal(get('planeControl').hidden, false);
   assert.ok(Math.abs(getRenderedOverlayTextPixels() - dualOverlayTextPixels) < 0.01,
     'Dual View to Single View retains the configured screen-pixel overlay text size');
+});
+
+test('Vision draws plain endpoints on the GPU and finds them under the mouse', () => {
+  const api = helpers(['isPlainEndpoint', 'isPlainDot', 'makeLabelDots', 'findLabelDot']);
+  const dot = { pointClass: 'endpoint', kind: 'endpoint', labelLine: '', coordinateLine: '', wcsNumbers: [] };
+  assert.equal(api.isPlainDot(dot), true);
+  for (const meaning of [{ labelLine: 'L1' }, { coordinateLine: 'X1' }, { wcsNumbers: ['1'] }, { markerSlices: [{ key: 'tool' }] },
+    { kind: 'start', pointClass: 'start-point' }, { pointClass: 'endpoint endpoint-program-end', kind: 'programEnd' }]) {
+    assert.equal(api.isPlainDot({ ...dot, ...meaning }), false, JSON.stringify(meaning));
+  }
+  const dots = api.makeLabelDots([[0, 0], [1, 0], [-250.5, 40], [1, 0.2]].map(([x, y], i) => ({ point: { x, y }, hoverId: 'h' + i })));
+  assert.equal(api.findLabelDot(dots, { x: 0.1, y: 0.1 }, 0.5), 'h0');
+  assert.equal(api.findLabelDot(dots, { x: 1, y: 0.1 }, 0.5), 'h3', 'the last drawn of overlapping dots');
+  assert.equal(api.findLabelDot(dots, { x: -250.4, y: 40.3 }, 0.5), 'h2');
+  assert.equal(api.findLabelDot(dots, { x: 5, y: 5 }, 0.5), undefined);
+  assert.equal(api.findLabelDot(dots, { x: 3, y: 0 }, 2.5), 'h3', 'zooming out widens the search');
+});
+
+test('Vision hovers show the first entries of a large merged node and how many there are', () => {
+  let rendered = 0;
+  const api = helpers(['getCachedTooltipHtml', 'getCachedTooltipItems'], {
+    TOOLTIP_ENTRIES: 24, labelCache: new Map(),
+    makePointHoverHtml: position => { rendered++; return `<i>${position.x}</i>`; }, makeToolChangeHoverHtml: () => ''
+  });
+  const entry = count => ({ hoverHtmlById: new Map(), hoverItemsById: new Map([['1', Array.from({ length: count }, (_, x) => ({ row: {}, position: { x } }))]]) });
+  const html = api.getCachedTooltipHtml(entry(11827), '1');
+  assert.equal(rendered, 24, 'only what fits is rendered');
+  assert.match(html, /11827 entries/);
+  assert.match(html, /<i>0<\/i>.*<i>23<\/i>/);
+  assert.doesNotMatch(api.getCachedTooltipHtml(entry(24), '1'), /entries/);
+  assert.deepEqual(Array.from(api.getCachedTooltipItems(entry(500), '1', 200, 203)), ['<i>200</i>', '<i>201</i>', '<i>202</i>'], 'the pinned list adds later parts');
+});
+
+test('Vision packs the same arrows for straight moves as for any other path', () => {
+  const uploads = [];
+  const gl = { bindBuffer() {}, bufferData: (_target, values) => uploads.push(Array.from(values)) };
+  const api = helpers(['uploadWebglArrows', 'calculateDirectionArrowSegment', 'getPointBeforePolylineEnd', 'interpolateSegmentPoint', 'getPolylineLength'], {
+    webglColor: () => [1, 1, 0, 1], getMotionStrokeColor: () => '#ff0', getWebglMotionIndex: () => 7
+  });
+  const state = { endpointSize: 0.3, arrowSize: 0.8, unitsPerPixel: 0.1 };
+  const line = [{ x: 3, y: 4 }, { x: 11, y: -2 }];
+  const draw = points => { const renderer = { gl, origin: { x: 1, y: 2 } }; api.uploadWebglArrows(renderer, { ...state, sceneRows: [{ projectedPoints: points }] }); return renderer.arrowCount; };
+  assert.equal(draw(line), 3);
+  assert.equal(draw([line[0], { x: 7, y: 1 }, line[1]]), 3);
+  uploads[0].forEach((value, index) => assert.ok(Math.abs(value - uploads[1][index]) < 1e-5));
+  assert.equal(draw([{ x: 0, y: 0 }, { x: 0.5, y: 0 }]), 0, 'too short for an arrow');
+});
+
+test('Vision keeps the last labels while a large program builds the next zoom level', () => {
+  const timers = [], cached = new Map();
+  let renders = 0;
+  const api = helpers(['getLabelEntry', 'getBackgroundLabelEntry', 'keepShownLabels', 'makeShownLabelsKey', 'makeEmptyLabelEntry'], {
+    largeProgram: true, labelCacheLimitBytes: 1, labelCache: cached, labelCacheRunId: 0, labelJobs: new Map(), shownLabels: new Map(), dragState: undefined, performance,
+    window: { setTimeout: callback => timers.push(callback) }, render: () => renders++,
+    makeLabelCacheKey: context => `${context.planeKey}:${context.visibilityKey}:${context.zoomBucket}`, getLabelCacheEntry: context => cached.get(`${context.planeKey}:${context.visibilityKey}:${context.zoomBucket}`),
+    cacheLabelEntry: entry => cached.set(entry.key, entry),
+    buildLabelCacheEntrySteps: function* (context, key) { yield; return { key, targets: [context.zoomBucket] }; }
+  });
+  const at = (zoomBucket, more) => ({ planeKey: 'xy', plane: {}, visibilityKey: 'all', showLabels: true, zoomBucket, ...more });
+  assert.deepEqual(Array.from(api.getLabelEntry(at(0)).targets), [], 'the path is drawn first');
+  timers.shift()();
+  assert.equal(renders, 1);
+  const first = api.getLabelEntry(at(0));
+  assert.deepEqual(Array.from(first.targets), [0]);
+  assert.equal(api.getLabelEntry(at(1)), first, 'the last labels stay while zooming');
+  assert.deepEqual(Array.from(api.getLabelEntry(at(1, { visibilityKey: 'T1' })).targets), [], 'but not across a filter change');
+  api.getLabelEntry(at(2));
+  while (timers.length) timers.shift()();
+  assert.equal(api.getLabelEntry(at(2)).key, 'xy:all:2');
+  assert.equal(cached.has('xy:all:1'), false, 'a zoom level passed by is not finished');
 });

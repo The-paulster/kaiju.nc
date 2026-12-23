@@ -18,17 +18,22 @@ const {
 	splitLongNumber,
 	findPrograms,
 	removeProgramNumber,
+	forgetProgramNumbers,
 	maskProgramLines,
+	createLabelReader,
 	buildLabelMap,
 	createProgramFinder,
-	areProgramFilesCurrent
+	areProgramFilesCurrent,
+	usesProgramFile
 } = require("./MetaSubprograms");
 const { getBlockDeleteEnabled, getSemicolonMode, getEmptyMacros, getMotionOptions, onDidChangeMachineMode } = require("./MetaMachineMode");
-const { isMoveBlock, maskCodeLine, createSystemMacroReader, refreshSystemMacros } = require("./MetaMotionEngine");
+const { isMoveBlock, maskCodeLine, parseWords, createSystemMacroReader, refreshSystemMacros } = require("./MetaMotionEngine");
 const {
+	MACRO_REGEX,
 	buildMacroAliasMap,
 	buildInitialMacroDefaults,
 	evaluateNumericExpression,
+	evaluateWordValue,
 	explainNumericExpression,
 	describeNumericExpressionError,
 	forEachMacroRead,
@@ -43,10 +48,11 @@ const {
 	setMacroValue,
 	isVacantMacro,
 	applyMachineMacroRules,
-	SIGNED_ANGLES_KEY,
+	isMachineMacroRule,
 	getEmptyMacroValue,
 	namesSystemMacro,
 	isLocalMacro,
+	isSystemMacro,
 	getLocalMacros,
 	replaceLocalMacros,
 	memoizeByText
@@ -81,24 +87,30 @@ function registerExecutionTrace(context) {
 	scheduleActive();
 	context.subscriptions.push(
 		vscode.window.onDidChangeActiveTextEditor(scheduleActive),
+		// Changing a file's language closes it and opens it again in the same editor.
+		vscode.workspace.onDidOpenTextDocument(document => {
+			if (vscode.window.activeTextEditor?.document === document) scheduleExecutionTrace(document);
+		}),
 		vscode.workspace.onDidChangeTextDocument(event => {
-			if (event.document.languageId === "gcode") {
-				scheduleExecutionTrace(event.document);
-				// Programs on screen that call this one.
-				for (const editor of vscode.window.visibleTextEditors || []) {
-					const trace = editor.document !== event.document && traceCache.get(editor.document.uri.toString());
-					if (trace && trace.programFiles && trace.programFiles.size) scheduleExecutionTrace(editor.document);
-				}
+			scheduleExecutionTrace(event.document);
+			for (const { document, programFiles } of [...traceCache.values()]) {
+				if (document === event.document || !programFiles || !programFiles.size) continue;
+				// Programs that ran this file, also behind its tab, and those on screen that
+				// may now find it.
+				if (usesProgramFile(programFiles, event.document) || event.document.languageId === "gcode" && isShown(document)) scheduleExecutionTrace(document);
 			}
 		}),
 		vscode.workspace.onDidCloseTextDocument(document => clearExecutionTrace(document)),
+		vscode.workspace.onDidSaveTextDocument(forgetProgramNumbers),
 		vscode.workspace.onDidChangeConfiguration(event => {
 			if (event.affectsConfiguration("kaijuNC.trace")) {
 				scheduleActive({ force: true });
 			}
 			if (event.affectsConfiguration("kaijuNC.machineProfiles.blockDelete")) {
 				// Every cached trace may now be wrong, not only the active one.
-				for (const trace of [...traceCache.values()]) clearExecutionTrace(trace.document);
+				const documents = [...traceCache.values()].map(trace => trace.document);
+				documents.forEach(clearExecutionTrace);
+				documents.filter(isShown).forEach(document => scheduleExecutionTrace(document));
 				scheduleActive({ force: true });
 			}
 		}),
@@ -108,7 +120,7 @@ function registerExecutionTrace(context) {
 }
 
 // A machine change can change what ";" means, so a trace from other settings
-// is dropped. Other documents are retraced when they become active.
+// is dropped. Documents that aren't on screen are retraced when they become active.
 function retraceIfSettingsChanged(document) {
 	const key = document.uri.toString();
 	const current = traceCache.get(key);
@@ -117,8 +129,12 @@ function retraceIfSettingsChanged(document) {
 	// A run that hasn't started will read the current settings.
 	if (signature === undefined || signature === getRunSignature(document)) return;
 	clearExecutionTrace(document);
-	const editor = vscode.window.activeTextEditor;
-	if (editor && editor.document === document) scheduleExecutionTrace(document);
+	if (isShown(document)) scheduleExecutionTrace(document);
+}
+
+// No editor is active while a panel, such as the settings, has the focus.
+function isShown(document) {
+	return [vscode.window.activeTextEditor, ...(vscode.window.visibleTextEditors || [])].some(editor => editor && editor.document === document);
 }
 
 function scheduleExecutionTrace(document, { force = false } = {}) {
@@ -164,6 +180,11 @@ function cancelPendingRun(key) {
 }
 
 function startPassiveRun(document, key, pending) {
+	// Its language changed while the run was waiting.
+	if (document.languageId !== "gcode") {
+		clearExecutionTrace(document);
+		return;
+	}
 	const version = document.version;
 	pending.signature = getRunSignature(document);
 	const inputs = readTraceInputs(document);
@@ -177,7 +198,9 @@ function startPassiveRun(document, key, pending) {
 	const previous = pending.previous;
 	const previousDetails = previous && previous.document === document ? runDetails.get(previous) : undefined;
 	if (previousDetails && previousDetails.signature === details.signature && sameTraceInputs(previousDetails.inputs, inputs)
-		&& areProgramFilesCurrent(document, previous.programFiles)) {
+		&& areProgramFilesCurrent(document, previous.programFiles)
+		// An alarm's message is a comment.
+		&& previous.stopReason !== "terminal") {
 		// Only comments or trailing blanks changed: every result, and every
 		// observer's findings, still hold.
 		publish({ ...previous, version });
@@ -198,8 +221,15 @@ function startPassiveRun(document, key, pending) {
 			pending.immediate = setImmediate(continueRun);
 			return;
 		}
-		publish(run.finish());
-		observers.finish(traceCache.get(key));
+		const trace = run.finish();
+		// A called file was edited while this ran.
+		if (!areProgramFilesCurrent(document, trace.programFiles)) {
+			pendingRuns.delete(key);
+			scheduleExecutionTrace(document);
+			return;
+		}
+		publish(trace);
+		observers.finish(trace);
 	};
 	continueRun();
 }
@@ -242,7 +272,7 @@ function sameTraceInputs(left, right) {
 
 // Let a consumer follow the passive trace's executed lines instead of running
 // its own trace. `factory(document)` is called per run and returns
-// { visitLine(lineNumber, effectiveCodeLine, localChange), finish(trace) }, or
+// { visitLine(lineNumber, effectiveCodeLine, localChange, place), finish(trace) }, or
 // undefined. `localChange` is set on the first line after the local macros change
 // with a macro call: { kind: "enter" | "repeat" | "leave", values, args }. A modal
 // call (G66) sets its arguments once, with kind "modal", and keeps them between
@@ -272,8 +302,8 @@ function startTraceObservers(document) {
 		if (observer) active.add(observer);
 	}
 	return {
-		visitLine: active.size ? (lineNumber, codeLine, localChange) => {
-			for (const observer of active) guard(observer, () => observer.visitLine(lineNumber, codeLine, localChange));
+		visitLine: active.size ? (...line) => {
+			for (const observer of active) guard(observer, () => observer.visitLine(...line));
 		} : undefined,
 		finish: trace => {
 			for (const observer of active) guard(observer, () => observer.finish(trace));
@@ -344,7 +374,7 @@ function getDetailedExecutionTrace(document, options = {}) {
 	const key = JSON.stringify([
 		Object.entries(inputs.initialMacroValues || {}),
 		Object.entries(inputs.initialMacroOverrides || {}),
-		inputs.comparisonTolerance ?? DEFAULT_COMPARISON_TOLERANCE,
+		inputs.comparisonTolerance ?? getExecutionTraceOptions(document).comparisonTolerance,
 		inputs.maxExecutionSteps ?? getExecutionTraceOptions(document).maxExecutionSteps,
 		getBlockDeleteEnabled(document),
 		getSemicolonMode(document),
@@ -372,10 +402,10 @@ function getDetailedExecutionTrace(document, options = {}) {
 const RECENT_JUMPS = 4;
 
 function startExecutionTrace(document, options = {}) {
-	const configuredMaxExecutionSteps = getExecutionTraceOptions(document).maxExecutionSteps;
+	const configured = getExecutionTraceOptions(document);
 	const traceOptions = {
-		maxExecutionSteps: clampInteger(options.maxExecutionSteps, configuredMaxExecutionSteps, 1, MAX_EXECUTION_STEPS_LIMIT),
-		comparisonTolerance: clampNumber(options.comparisonTolerance, DEFAULT_COMPARISON_TOLERANCE, 0),
+		maxExecutionSteps: clampInteger(options.maxExecutionSteps, configured.maxExecutionSteps, 1, MAX_EXECUTION_STEPS_LIMIT),
+		comparisonTolerance: clampNumber(options.comparisonTolerance, configured.comparisonTolerance, 0),
 		includePlaybackData: options.includePlaybackData === true,
 		includeDecompositionData: options.includeDecompositionData === true,
 		// The passive file-open trace only feeds health and Sense macro history.
@@ -404,18 +434,20 @@ function startExecutionTrace(document, options = {}) {
 		programFinder: createProgramFinder(document),
 		calls: [],
 		callCounts: new Map(),
+		callsFromFiles: new Map(),
 		// The modal macro calls in effect; the last is the one a block makes.
 		modalCalls: [],
 		motionOptions: getMotionOptions(document),
 		// System variables the run has set, by what it has done so far.
 		systemMacros: new Set(),
 		assumedEmpty: new Set(),
+		assumptionPlaces: new Map(),
 		// Macros read as zero because the program hasn't set them, so far.
 		assumedMacros: new Set(),
 		semicolonComments: getSemicolonMode(document) === "comment",
 		lineSyntax: new Array(document.lineCount),
 		historyPlans: new Map(),
-		stateKeyNames: [],
+		macroDigests: new Map(),
 		macroAliases,
 		macroValues: applyMachineMacroRules(new Map(inputs.macroDefaults), getMotionOptions(document)),
 		initialOverrides: new Set(),
@@ -425,6 +457,7 @@ function startExecutionTrace(document, options = {}) {
 		loopStack: [],
 		whileConditionInputs: new Map(),
 		whileBodyExits: new Map(),
+		whileBodyTargets: new Map(),
 		lineStates: new Map(),
 		lineMacroHistories: new Map(),
 		executionEntries: [],
@@ -449,11 +482,13 @@ function startExecutionTrace(document, options = {}) {
 	}
 	if (readsSystemMacros(context)) context.systemReader = createSystemMacroReader(context.motionOptions);
 	const path = options.recordPath === true ? makeExecutionPath(applyMachineMacroRules(new Map(inputs.macroDefaults), context.motionOptions), document.lineCount) : undefined;
-	const initialMacroValues = traceOptions.includePlaybackData ? Object.fromEntries([...context.macroValues].filter(([macro]) => macro !== "#0" && macro !== SIGNED_ANGLES_KEY)) : undefined;
+	context.path = path;
+	const initialMacroValues = traceOptions.includePlaybackData ? Object.fromEntries([...context.macroValues].filter(([macro]) => macro !== "#0" && !isMachineMacroRule(macro))) : undefined;
 	let lineNumber = 0;
 	let steps = 0;
 	let stopReason = "complete";
 	let stopMessage;
+	let stopProblem;
 	// The last jump taken in the main program, the last one back up it, and
 	// the transitions taken between landing lines, to say how a stop was
 	// reached and which loop it was in.
@@ -467,10 +502,20 @@ function startExecutionTrace(document, options = {}) {
 	const recentJumps = [];
 	let olderJumps = false;
 	let arrivedByJump = false;
+	// It stopped on a line it jumped to, before running it.
+	let stoppedOnArrival = false;
 	let pausedAtStep = -1;
 	const jumps = new Map();
+	const returns = new Map();
 	let program = getProgramAt(0, context);
 	let localChange;
+
+	function keepRecentJump(jump) {
+		recentJumps.push(jump);
+		if (recentJumps.length <= RECENT_JUMPS) return;
+		recentJumps.shift();
+		olderJumps = true;
+	}
 
 	// Runs until done (true), or until the time budget is used (false).
 	function advance(budgetMs = Infinity) {
@@ -484,6 +529,7 @@ function startExecutionTrace(document, options = {}) {
 				if (++steps > traceOptions.maxExecutionSteps) {
 					addProblem(context, lineNumber, `Stopped after ${traceOptions.maxExecutionSteps} execution steps.`);
 					stopReason = "capped";
+					stoppedOnArrival = arrivedByJump;
 					break;
 				}
 
@@ -496,6 +542,7 @@ function startExecutionTrace(document, options = {}) {
 						repeatFirstSeq = previousStates.get(stateKey);
 						addProblem(context, lineNumber, "Stopped after reaching this line again with the same macro values.");
 						stopReason = "repeating";
+						stoppedOnArrival = true;
 						break;
 					}
 					previousStates.set(stateKey, jumpSeq);
@@ -506,16 +553,19 @@ function startExecutionTrace(document, options = {}) {
 				const macroValuesBeforeLine = traceOptions.includePlaybackData
 					? new Map(context.macroValues)
 					: undefined;
+				// What the line's assignments read.
+				let valuesRead = macroValuesBeforeLine;
 				if (context.systemReader) {
 					const changes = setSystemMacros(codeLine, lineNumber, context);
-					if (path && changes.length) path.systemMacros.set(path.steps.length, changes);
+					addStepMacros(path, changes);
+					if (valuesRead && changes.length) valuesRead = new Map([...valuesRead, ...changes]);
 				}
 				const control = executeControlLine(codeLine, lineNumber, context);
 				const assignments = control.handled
 					? control.assignments || []
 					: applyAssignments(codeLine, lineNumber, context);
 				let effectiveCodeLine = control.effectiveCodeLine === undefined ? codeLine : control.effectiveCodeLine;
-				if (context.calls.length && lineNumber === program.startLine) effectiveCodeLine = removeProgramNumber(effectiveCodeLine);
+				if (context.calls.length) effectiveCodeLine = removeProgramNumber(effectiveCodeLine);
 				const wholeCodeLine = effectiveCodeLine;
 				const modal = context.modalCalls.at(-1);
 				const call = (modal && modal.eachBlock && readArgumentBlock(effectiveCodeLine, context.callSettings))
@@ -539,9 +589,11 @@ function startExecutionTrace(document, options = {}) {
 				if (move && move.skipped) effectiveCodeLine = wholeCodeLine;
 
 				recordLineMacroValues(codeLine, lineNumber, context, assignments);
-				if (path) recordPathStep(path, lineNumber, codeLine, effectiveCodeLine);
+				// With its G66 or G67, which is a mode for whoever reads the path.
+				const isModalCall = call && (call.kind === "modal" || call.kind === "cancel");
+				if (path) recordPathStep(path, lineNumber, codeLine, isModalCall ? wholeCodeLine : effectiveCodeLine);
 				// Streams executed lines to a consumer that needs no stored entries.
-				if (options.visitLine) options.visitLine(mainLine, effectiveCodeLine, localChange);
+				if (options.visitLine) options.visitLine(mainLine, effectiveCodeLine, localChange, lineNumber < context.mainLineCount ? undefined : getExternalPlace(lineNumber, context));
 				localChange = move && move.localChange;
 				const deletedBlock = codeLine !== context.sourceMaskedLines[lineNumber] && !codeLine.replace(/;/g, "").trim();
 				if (traceOptions.includeExecutionEntries && !deletedBlock) {
@@ -556,7 +608,9 @@ function startExecutionTrace(document, options = {}) {
 						assignments,
 						alarmReason ? { macroAlarm, programEnd, alarmReason } : { macroAlarm, programEnd },
 						move && move.detail,
-						mainLine
+						mainLine,
+						valuesRead,
+						Boolean(call && call.args)
 					);
 				}
 				if (context.systemReader) context.systemReader.advance(effectiveCodeLine, context.macroValues, macroAliases);
@@ -574,7 +628,10 @@ function startExecutionTrace(document, options = {}) {
 				if (move && move.ends) break;
 				if (control.flowError || (move && move.invalid) || macroAlarm || programEnd) {
 					stopReason = control.flowError || (move && move.invalid) ? "error" : macroAlarm ? "terminal" : "complete";
-					if (macroAlarm) stopMessage = alarmReason || describeMacroAlarm(readSourceLine(lineNumber, context));
+					if (alarmReason) {
+						stopProblem = context.problems.findLast(problem => problem.lineNumber === mainLine && problem.message.endsWith(alarmReason));
+						stopMessage = stopProblem.message;
+					} else if (macroAlarm) stopMessage = nameLine(describeMacroAlarm(readSourceLine(lineNumber, context)), lineNumber, context);
 					break;
 				}
 
@@ -582,18 +639,19 @@ function startExecutionTrace(document, options = {}) {
 				// Calls and returns are counted apart, in `calls`.
 				if (arrivedByJump && !(move && move.detail) && lineNumber < context.mainLineCount) {
 					recordJump(jumps, lineNumber, nextLine);
+					lastJump = { from: lineNumber, to: nextLine };
 					if (!context.calls.length) {
 						jumpSeq++;
 						recordTransition(jumpTransitions, prevTarget, lineNumber, nextLine, jumpSeq);
 						prevTarget = nextLine;
-					}
-					lastJump = { from: lineNumber, to: nextLine };
-					recentJumps.push(lastJump);
-					if (recentJumps.length > RECENT_JUMPS) {
-						recentJumps.shift();
-						olderJumps = true;
+						keepRecentJump(lastJump);
 					}
 					if (nextLine <= lineNumber) lastBackJump = lastJump;
+				}
+				// M99 P goes on at another line than the one after the call.
+				if (move && move.returnedFrom !== undefined && nextLine < context.mainLineCount) {
+					recordJump(returns, move.returnedFrom, nextLine);
+					if (!context.calls.length) keepRecentJump({ from: move.returnedFrom, to: nextLine });
 				}
 				const following = arrivedByJump ? nextLine : lineNumber + 1;
 				if (move && move.program) program = move.program;
@@ -615,23 +673,25 @@ function startExecutionTrace(document, options = {}) {
 	}
 
 	function finish() {
-		// Trace reads an unknown macro as zero; whoever replays the path must too.
-		if (path) for (const macro of context.assumptions.keys()) if (!path.initialMacroValues.has(macro) && !context.assumedEmpty.has(macro)) path.initialMacroValues.set(macro, 0);
 		return {
 			document,
 			...(path ? { executionPath: path } : {}),
 			version: document.version,
 			blockDelete,
-			// The machine's signed-angle rule, for consumers that rebuild values from entries.
+			// The machine's rules for angles and ROUND, for consumers that rebuild values from entries.
 			signedAngles: context.motionOptions.signedAngles === true,
+			wordRounding: context.motionOptions.wordRounding,
 			steps,
 			stopReason,
 			stopLine: Math.min(getMainLine(lineNumber, context), document.lineCount - 1),
 			stop: describeStop(),
+			stoppedOnArrival,
 			jumps,
+			returns,
 			// The calls the run was in when it stopped, as lines of the document.
 			stopCallLines: context.calls.map(call => call.lineNumber).filter(line => line < document.lineCount),
 			calls: context.callCounts,
+			callsFromFiles: context.callsFromFiles,
 			programFiles: context.programFinder.found,
 			status: stopReason === "complete" ? (context.assumptions.size ? "assumed" : "ready") : stopReason,
 			lineMacroHistories: context.lineMacroHistories,
@@ -639,6 +699,7 @@ function startExecutionTrace(document, options = {}) {
 			executionEntries: context.executionEntries,
 			assumptions: context.assumptions,
 			assumedEmpty: context.assumedEmpty,
+			assumptionPlaces: context.assumptionPlaces,
 			problems: context.problems
 		};
 	}
@@ -650,12 +711,12 @@ function startExecutionTrace(document, options = {}) {
 	function describeStop() {
 		if (stopReason === "complete") return undefined;
 		const line = Math.min(getMainLine(lineNumber, context), document.lineCount - 1);
-		const problem = stopReason === "terminal" ? undefined
+		const problem = stopReason === "terminal" ? stopProblem
 			: context.problems.findLast(item => item.lineNumber === lineNumber) || context.problems.at(-1);
 		const message = stopMessage || (problem ? problem.message : "Trace stopped here.");
 		const inMain = lineNumber < context.mainLineCount;
 		const loop = describeStopLoop(inMain);
-		const arrival = !inMain || loop || stopReason === "capped" ? undefined
+		const arrival = context.calls.length || loop || stopReason === "capped" ? undefined
 			: { jumps: recentJumps.slice(), olderJumps };
 		return { line, message, problem, arrival, ...(loop ? { loop } : {}) };
 	}
@@ -770,6 +831,14 @@ function makeExecutionPath(initialMacroValues, mainLineCount) {
 	return { mainLineCount, steps: [], localChanges: new Map(), systemMacros: new Map(), variants: new Map(), straightSteps: 0, initialMacroValues, index: undefined };
 }
 
+// What the step about to be recorded reads that no assignment gave: system variables,
+// and macros assumed zero from here on.
+function addStepMacros(path, values) {
+	if (!path || !values.length) return;
+	const step = path.steps.length;
+	path.systemMacros.set(step, [...(path.systemMacros.get(step) || []), ...values]);
+}
+
 function recordPathStep(path, lineNumber, codeLine, effectiveCodeLine) {
 	let variant = 0;
 	// A line of another file keeps its text: the document hasn't got it.
@@ -813,7 +882,7 @@ function getLineOccurrence(trace, lineNumber, occurrence = 0) {
 	return { step, occurrence: wanted, count: entry.count };
 }
 
-function recordExecutionEntry(sourceLine, codeLine, effectiveCodeLine, lineNumber, context, macroValuesBeforeLine, control, assignments, termination, call, mainLine) {
+function recordExecutionEntry(sourceLine, codeLine, effectiveCodeLine, lineNumber, context, macroValuesBeforeLine, control, assignments, termination, call, mainLine, valuesRead, hasArguments) {
 	const values = {};
 	for (const macro of new Set([
 		...getExpressionMacroReferences(codeLine, context.macroValues, context.macroAliases),
@@ -831,8 +900,9 @@ function recordExecutionEntry(sourceLine, codeLine, effectiveCodeLine, lineNumbe
 		lineNumber: mainLine,
 		...(lineNumber >= context.mainLineCount ? { external: getExternalPlace(lineNumber, context) } : {}),
 		...(call ? { call } : {}),
+		...(hasArguments ? { hasArguments } : {}),
 		sourceLine,
-		traceLine: renderTraceLine(effectiveCodeLine.includes("[@") ? renderTouch(sourceLine, context) : sourceLine, context),
+		traceLine: renderTraceLine(effectiveCodeLine.includes("[@") ? renderTouch(sourceLine, context) : sourceLine, context, valuesRead, hasArguments),
 		macroValues: values
 	};
 	if (context.options.includePlaybackData) {
@@ -897,31 +967,53 @@ function renderTouch(line, context) {
 	return Number.isFinite(value) ? line.slice(0, found.start) + appendTraceNumber(match[1], value) + line.slice(found.end) : line;
 }
 
-function renderTraceLine(line, context) {
+// With `valuesRead`, an assignment keeps the macro it sets and shows what it read:
+// #1=4+1. With `hasArguments`, the words after a macro call aren't the machine's.
+function renderTraceLine(line, context, valuesRead, hasArguments = false) {
 	const source = String(line || "");
 	const semicolon = context.semicolonComments ? findBlockSemicolon(source) : -1;
 	const text = semicolon === -1 ? source : source.slice(0, semicolon);
 	const commentRanges = getCommentRanges(text).sort((left, right) => left.start - right.start);
 	const parts = [];
+	const assignment = { valuesRead, target: undefined, setBefore: new Set(), hasArguments };
 	let cursor = 0;
 
 	for (const range of commentRanges) {
-		parts.push(renderTraceCodeSegment(text.slice(cursor, range.start), context));
+		parts.push(renderTraceCodeSegment(text.slice(cursor, range.start), context, assignment));
 		parts.push(text.slice(range.start, range.end + 1));
 		cursor = range.end + 1;
 	}
 
-	parts.push(renderTraceCodeSegment(text.slice(cursor), context));
+	parts.push(renderTraceCodeSegment(text.slice(cursor), context, assignment));
 	if (semicolon !== -1) parts.push(source.slice(semicolon));
 	return parts.join("");
 }
 
-function renderTraceCodeSegment(segment, context) {
+function renderTraceCodeSegment(segment, context, assignment) {
+	const { macroAliases } = context;
 	let result = "";
 	let cursor = 0;
 
 	while (cursor < segment.length) {
 		const macro = readMacroToken(segment, cursor);
+		if (macro && assignment.valuesRead && /^\s*=/.test(segment.slice(macro.end))) {
+			if (assignment.target) assignment.setBefore.add(assignment.target);
+			assignment.target = resolveMacroReference(macro.text, assignment.valuesRead, macroAliases);
+			result += macro.text;
+			cursor = macro.end;
+			continue;
+		}
+		if (assignment.target) {
+			if (segment[cursor] === ";") {
+				assignment.setBefore.add(assignment.target);
+				assignment.target = undefined;
+			}
+			const token = macro || (segment[cursor] === "[" ? readBracketToken(segment, cursor) : undefined);
+			const text = token ? token.text : segment[cursor];
+			result += token ? renderAssignedValue(text, context, assignment) : text;
+			cursor += text.length;
+			continue;
+		}
 		if (macro && isVacantMacro(macro.text, context.macroValues, context.macroAliases) && /[A-Za-z]\s*[-+]?$/.test(result)) {
 			// An address with an empty macro is ignored.
 			result = result.replace(/[A-Za-z]\s*[-+]?$/, "");
@@ -937,7 +1029,8 @@ function renderTraceCodeSegment(segment, context) {
 		if (segment[cursor] === "[") {
 			const token = readBracketToken(segment, cursor);
 			if (token) {
-				const value = evaluateNumericExpression(token.text, context.macroValues, context.macroAliases);
+				const letter = !assignment.hasArguments && /(?<![A-Za-z])(,?\s*[A-Za-z])\s*[-+]?$/.exec(result)?.[1].replace(/\s/g, "").toUpperCase();
+				const value = evaluateWordValue(letter, token.text, context.macroValues, context.macroAliases);
 				result = Number.isFinite(value) ? appendTraceNumber(result, value) : result + token.text;
 				cursor = token.end;
 				continue;
@@ -948,6 +1041,13 @@ function renderTraceCodeSegment(segment, context) {
 	}
 
 	return result;
+}
+
+// A macro set earlier in the line, or an empty one, stays as written.
+function renderAssignedValue(text, { macroAliases }, { valuesRead, setBefore }) {
+	const isSet = setBefore.size && getExpressionMacroReferences(text, valuesRead, macroAliases).some(macro => setBefore.has(resolveMacroAlias(macro, macroAliases)));
+	const value = isSet || isVacantMacro(text, valuesRead, macroAliases) ? NaN : evaluateNumericExpression(text, valuesRead, macroAliases);
+	return Number.isFinite(value) ? formatTraceNumber(value) : text;
 }
 
 // The sign before a macro becomes part of its value: X-#1 is X10 when #1 is -10.
@@ -966,7 +1066,7 @@ const EMPTY_LINE_SYNTAX = Object.freeze({});
 function getLineSyntax(context, lineNumber, codeLine) {
 	let syntax = context.lineSyntax && context.lineSyntax[lineNumber];
 	if (syntax) return syntax;
-	if (!/IF|WHILE|GOTO|ELSE|END/i.test(codeLine)) {
+	if (!/IF|DO|GOTO|ELSE|END/i.test(codeLine)) {
 		syntax = EMPTY_LINE_SYNTAX;
 	} else {
 		const ifGoto = findIfGoto(codeLine);
@@ -1016,6 +1116,8 @@ function executeControlLine(codeLine, lineNumber, context) {
 					detail: { kind: "ifBlock", condition, body: "", taken: condition.value, invalid: true }
 				};
 			}
+			// A GOTO out of the branch leaves it open; coming back starts it again.
+			context.conditionalStack = context.conditionalStack.filter(frame => frame.startLine !== lineNumber);
 			if (condition.value) {
 				context.conditionalStack.push({ startLine: lineNumber, endLine: structure.endLine });
 			}
@@ -1027,6 +1129,8 @@ function executeControlLine(codeLine, lineNumber, context) {
 			};
 		}
 		const body = condition.value ? ifThen.thenBody : ifThen.elseBody;
+		const jump = body && readGotoTarget(body) !== undefined ? resolveGoto(readGotoTarget(body), lineNumber, context) : undefined;
+		if (jump) return makeJump(jump, { kind: "ifThen", condition, body: `GOTO ${jump.target ?? readGotoTarget(body)}`, taken: condition.value });
 		const assignments = body ? applyAssignments(body, lineNumber, context) : [];
 		return {
 			handled: true,
@@ -1053,6 +1157,11 @@ function executeControlLine(codeLine, lineNumber, context) {
 				detail: { kind: "else", body: blockElse.body, endLine: structure.endLine, skipped: true }
 			};
 		}
+		const elseTarget = readGotoTarget(blockElse.body);
+		if (elseTarget !== undefined) {
+			const jump = resolveGoto(elseTarget, lineNumber, context);
+			return makeJump(jump, { kind: "goto", target: jump.target, targetLine: jump.targetLine });
+		}
 		const assignments = blockElse.body ? applyAssignments(blockElse.body, lineNumber, context) : [];
 		return {
 			handled: true,
@@ -1072,10 +1181,12 @@ function executeControlLine(codeLine, lineNumber, context) {
 
 	const whileStart = syntax.whileStart;
 	if (whileStart) {
-		const condition = evaluateConditionDetails(whileStart.condition, lineNumber, context);
+		const condition = whileStart.condition === undefined ? ALWAYS : evaluateConditionDetails(whileStart.condition, lineNumber, context);
 		if (condition.value && isRunawayWhile(lineNumber, whileStart, condition, context)) {
 			const inputs = [...new Set(Object.keys(condition.macroValues).map(macro => resolveMacroAlias(macro, context.macroAliases)))].join(", ");
-			addProblem(context, lineNumber, `This WHILE loop can never end: its condition reads ${inputs}, which the loop doesn't change, and nothing inside the loop jumps out.`);
+			addProblem(context, lineNumber, condition === ALWAYS
+				? `This DO${whileStart.doNumber} loop can never end: it has no WHILE, and nothing inside the loop jumps out.`
+				: `This WHILE loop can never end: its condition reads ${inputs}, which the loop doesn't change, and nothing inside the loop jumps out.`);
 			return {
 				handled: true,
 				repeating: true,
@@ -1084,6 +1195,8 @@ function executeControlLine(codeLine, lineNumber, context) {
 			};
 		}
 		if (!condition.value) context.whileConditionInputs.delete(lineNumber);
+		// As for an IF: a GOTO out of the loop leaves it open.
+		context.loopStack = context.loopStack.filter(loop => loop.startLine !== lineNumber);
 		if (condition.value) {
 			context.loopStack.push({ doNumber: whileStart.doNumber, startLine: lineNumber });
 			return {
@@ -1120,11 +1233,16 @@ function executeControlLine(codeLine, lineNumber, context) {
 			handled: true,
 			nextLine: loop.startLine,
 			effectiveCodeLine: "",
-			detail: { kind: "loopEnd", doNumber: loopEnd.doNumber, targetLine: loop.startLine }
+			detail: { kind: "loopEnd", doNumber: loopEnd.doNumber, targetLine: getFileLine(loop.startLine, context) }
 		};
 	}
 
 	return { handled: false, detail: undefined };
+}
+
+// A GOTO after THEN or ELSE.
+function makeJump({ targetLine, invalid }, detail) {
+	return { handled: true, nextLine: targetLine, flowError: invalid, effectiveCodeLine: "", detail };
 }
 
 function applyAssignments(codeLine, lineNumber, context) {
@@ -1142,8 +1260,11 @@ function applyAssignments(codeLine, lineNumber, context) {
 			continue;
 		}
 		const value = evaluateExpression(assignment.value, lineNumber, context);
+		// A copy of a macro that may be empty may be empty too.
+		const isAssumed = isAssumedMacro(assignment.value, context);
 		setMacroValue(context.macroValues, assignment.macro.startsWith("#[") ? resolved : assignment.macro, value, context.macroAliases);
-		context.assumedMacros.delete(resolved);
+		if (isAssumed) context.assumedMacros.add(resolved);
+		else context.assumedMacros.delete(resolved);
 		assignments.push({ macro: assignment.macro, value: assignment.value, resolvedValue: value, resolvedMacro: resolved });
 	}
 	return assignments;
@@ -1164,9 +1285,11 @@ function maskTraceLines(lines, document) {
 	return lines.map(line => maskCodeLine(line, options));
 }
 
+// Where the header ends. A code can follow another word directly (N10G90), and a macro
+// name such as #m6_depth is none.
 function findFirstExecutableGMLine(document, maskedLines = getMaskedLines(document)) {
 	for (let lineNumber = 0; lineNumber < maskedLines.length; lineNumber++) {
-		if (/(^|[^A-Za-z0-9_])[GgMm]\d+/.test(maskedLines[lineNumber])) {
+		if (/(?<![A-Za-z_])[GM]\d/i.test(maskedLines[lineNumber].replace(MACRO_REGEX, " "))) {
 			return lineNumber;
 		}
 	}
@@ -1364,10 +1487,29 @@ function setSystemMacros(codeLine, lineNumber, context) {
 
 function addAssumption(macro, lineNumber, context) {
 	if (!context.assumptions.has(macro)) context.assumptions.set(macro, new Set());
-	context.assumptions.get(macro).add(getMainLine(lineNumber, context));
+	const lines = context.assumptions.get(macro), mainLine = getMainLine(lineNumber, context);
+	if (lineNumber >= context.mainLineCount && !lines.has(mainLine)) context.assumptionPlaces.set(`${mainLine}:${macro}`, getExternalPlace(lineNumber, context));
+	lines.add(mainLine);
+}
+
+// Where a trace first read an assumed macro on one of its lines, as in an entry:
+// { lineNumber, external }, with `external` for a line of a file called there.
+function getAssumptionPlace(trace, macro, lineNumber) {
+	return { lineNumber, external: trace.assumptionPlaces.get(`${lineNumber}:${macro}`) };
 }
 
 // The macros a trace had to assume a value for: { zero, empty }.
+// Why a trace gave no full run, for the reports that then show the program as written:
+// lines such as "Trace stopped at line 9: ...".
+function describeTraceStop(trace) {
+	const { zero, empty } = getAssumedMacros(trace);
+	return [
+		trace.stop ? `Trace stopped at line ${trace.stop.line + 1}: ${trace.stop.message}` : `Trace is ${trace.status}.`,
+		...(zero.length ? [`Assumed zero: ${zero.join(", ")}.`] : []),
+		...(empty.length ? [`Unknown system variables, read as empty: ${empty.join(", ")}.`] : [])
+	];
+}
+
 function getAssumedMacros(trace) {
 	const names = [...trace.assumptions.keys()];
 	return { zero: names.filter(macro => !trace.assumedEmpty.has(macro)), empty: names.filter(macro => trace.assumedEmpty.has(macro)) };
@@ -1381,6 +1523,7 @@ function assumeUnknownMacros(expression, lineNumber, context) {
 		const value = context.macroValues.has(resolved) ? context.macroValues.get(resolved) : context.macroValues.get(macro);
 		if (value === null || Number.isFinite(value)) return;
 		setMacroValue(context.macroValues, macro, 0, context.macroAliases);
+		addStepMacros(context.path, [[resolved, 0]]);
 		context.assumedMacros.add(resolved);
 		addAssumption(resolved, lineNumber, context);
 	});
@@ -1411,11 +1554,11 @@ function recordLineMacroValues(codeLine, lineNumber, context, assignments = []) 
 			history.values.push(value);
 		} else if (history.count === 11) {
 			history.first = history.values.slice(0, 5);
-			history.last = history.values.slice(-4);
+			[history.beforeLast, ...history.last] = history.values.slice(-5);
 			history.last.push(value);
 			delete history.values;
 		} else {
-			history.last.shift();
+			history.beforeLast = history.last.shift();
 			history.last.push(value);
 		}
 		context.lineMacroHistories.set(key, history);
@@ -1431,8 +1574,9 @@ function getLineHistoryTargets(codeLine, lineNumber, context, assignments) {
 	if (!plan) {
 		if (!assignments.length && !codeLine.includes("#")) return NO_HISTORY_TARGETS;
 		const reads = getDirectMacroReads(codeLine);
-		plan = reads
-			? { names: new Set(reads), targets: makeHistoryTargets(new Set(reads), lineNumber, context) }
+		const names = reads && new Set(reads.map(macro => resolveMacroAlias(macro, context.macroAliases)));
+		plan = names
+			? { names, targets: makeHistoryTargets(names, lineNumber, context) }
 			: { names: undefined };
 		context.historyPlans.set(lineNumber, plan);
 	}
@@ -1443,11 +1587,10 @@ function getLineHistoryTargets(codeLine, lineNumber, context, assignments) {
 	]), lineNumber, context);
 }
 
+// Once for a macro written both as a name and as its number.
 function makeHistoryTargets(macros, lineNumber, context) {
-	return [...macros].map(macro => {
-		const resolved = resolveMacroAlias(macro, context.macroAliases);
-		return { resolved, key: `${lineNumber}:${resolved}` };
-	});
+	const names = new Set([...macros].map(macro => resolveMacroAlias(macro, context.macroAliases)));
+	return [...names].map(resolved => ({ resolved, key: `${lineNumber}:${resolved}` }));
 }
 
 function getMacroHistory(trace, lineNumber, macro, macroAliases = new Map()) {
@@ -1466,7 +1609,7 @@ function findIfGoto(codeLine) {
 
 function findIfThen(codeLine) {
 	const statement = readConditionalStatement(codeLine, "IF");
-	const match = statement && statement.rest.match(/^\s*THEN\b([\s\S]*)$/i);
+	const match = statement && statement.rest.match(/^\s*THEN([\s\S]*)$/i);
 	if (!match) return undefined;
 	const branches = splitInlineElse(match[1]);
 	return {
@@ -1479,11 +1622,16 @@ function findIfThen(codeLine) {
 
 function splitInlineElse(body) {
 	const elseIndex = findTopLevelKeyword(body, "ELSE");
-	if (elseIndex === -1) return { thenBody: String(body || "").trim(), elseBody: undefined };
+	if (elseIndex === -1) return { thenBody: trimBranch(body), elseBody: undefined };
 	return {
-		thenBody: body.slice(0, elseIndex).trim(),
-		elseBody: body.slice(elseIndex + 4).trim()
+		thenBody: trimBranch(body.slice(0, elseIndex)),
+		elseBody: trimBranch(body.slice(elseIndex + 4))
 	};
+}
+
+// A ";" alone only ends the block: THEN; has no body.
+function trimBranch(text) {
+	return /[^;\s]/.test(text) ? text.trim() : "";
 }
 
 function findTopLevelKeyword(text, keyword) {
@@ -1492,17 +1640,15 @@ function findTopLevelKeyword(text, keyword) {
 		if (text[index] === "[") depth++;
 		else if (text[index] === "]") depth = Math.max(0, depth - 1);
 		if (depth !== 0 || text.slice(index, index + keyword.length).toUpperCase() !== keyword) continue;
-		// Letters-only boundaries so compact text such as THEN#2=5ELSE#2=6 works.
-		const before = text[index - 1];
-		const after = text[index + keyword.length];
-		if ((!before || !/[A-Za-z_#]/.test(before)) && (!after || !/[A-Za-z_]/.test(after))) return index;
+		// Compact text such as THEN#2=5ELSE#2=6 or ELSEG0 works. ELSEIF isn't read.
+		if (!/[A-Za-z_#]/.test(text[index - 1] || "") && !(keyword === "ELSE" ? /^(?:IF|_)/i : /^_/).test(text.slice(index + keyword.length))) return index;
 	}
 	return -1;
 }
 
 function findBlockElse(codeLine) {
-	const match = maskBlockSkipPrefix(codeLine).match(/^\s*(?:N\d+\s*)?ELSE\b([\s\S]*)$/i);
-	return match ? { body: match[1].trim(), start: match.index, end: match.index + 4 } : undefined;
+	const match = maskBlockSkipPrefix(codeLine).match(/^\s*(?:N\d+\s*)?ELSE(?!IF|_)([\s\S]*)$/i);
+	return match ? { body: trimBranch(match[1]), start: match.index, end: match.index + 4 } : undefined;
 }
 
 function findBlockEnd(codeLine) {
@@ -1562,10 +1708,16 @@ function readGotoTarget(codeLine) {
 	return target.match(/^N?(\d+)/i)?.[1];
 }
 
+// The condition of a DO without WHILE: it repeats until something jumps out.
+const ALWAYS = Object.freeze({ text: "", value: true, macroValues: Object.freeze({}) });
+
 function findWhileStart(codeLine) {
+	if (!/DO/i.test(codeLine)) return undefined;
 	const statement = readConditionalStatement(codeLine, "WHILE");
-	const match = statement && statement.rest.match(/^\s*DO\s*(\d+)/i);
-	return match ? { condition: statement.condition, doNumber: match[1] } : undefined;
+	const match = statement
+		? statement.rest.match(/^\s*DO\s*(\d+)/i)
+		: maskBlockSkipPrefix(codeLine).match(/^\s*(?:N\d+\s*)?DO\s*(\d+)/i);
+	return match ? { condition: statement && statement.condition, doNumber: match[1] } : undefined;
 }
 
 function findLoopEnd(codeLine) {
@@ -1620,17 +1772,39 @@ function findMatchingEnd(document, startLine, doNumber, maskedLines) {
 }
 
 // A WHILE whose condition inputs are unchanged since its previous pass, and
-// whose body has no way out (GOTO, alarm, program end), repeats forever. Catch
-// that on the second pass instead of running to the step limit, which is the
-// usual state of a loop that is still being written.
+// whose body never sets one and has no way out (GOTO, alarm, program end),
+// repeats forever. Catch that on the second pass instead of running to the step
+// limit, which is the usual state of a loop that is still being written.
 function isRunawayWhile(lineNumber, whileStart, condition, context) {
 	const inputs = Object.entries(condition.macroValues);
+	if (inputs.length && canInputsChange(inputs, lineNumber, whileStart.doNumber, context)) return false;
 	if (inputs.length > 1) inputs.sort(([left], [right]) => left < right ? -1 : left > right ? 1 : 0);
 	const key = JSON.stringify(inputs);
 	const previous = context.whileConditionInputs.get(lineNumber);
 	context.whileConditionInputs.set(lineNumber, key);
-	if (!inputs.length || previous !== key) return false;
+	if ((!inputs.length && condition !== ALWAYS) || previous !== key) return false;
 	return !whileBodyCanExit(lineNumber, whileStart.doNumber, context);
+}
+
+// Whether a later pass could change what the condition reads. What a modal call
+// runs can, and a move changes a system variable.
+function canInputsChange(inputs, lineNumber, doNumber, context) {
+	if (context.modalCalls.length) return true;
+	const targets = getWhileBodyTargets(lineNumber, doNumber, context);
+	return targets.has(ANY_MACRO) || inputs.some(([macro]) => targets.has(macro) || isSystemMacro(macro));
+}
+
+const ANY_MACRO = "#[";
+
+// The macros a loop's body sets; ANY_MACRO for an indirect one (#[#1]=).
+function getWhileBodyTargets(lineNumber, doNumber, context) {
+	let targets = context.whileBodyTargets.get(lineNumber);
+	if (targets) return targets;
+	const endLine = findMatchingEnd(context.document, lineNumber, doNumber, context.maskedLines);
+	targets = new Set(context.maskedLines.slice(lineNumber + 1, endLine).flatMap(line => findMacroAssignments(line)
+		.map(({ macro }) => macro.startsWith(ANY_MACRO) ? ANY_MACRO : resolveMacroAlias(macro, context.macroAliases))));
+	context.whileBodyTargets.set(lineNumber, targets);
+	return targets;
 }
 
 function whileBodyCanExit(lineNumber, doNumber, context) {
@@ -1647,7 +1821,7 @@ function whileBodyCanExit(lineNumber, doNumber, context) {
 }
 
 function findOpenLoop(loopStack, doNumber) {
-	return [...loopStack].reverse().find(loop => loop.doNumber === doNumber);
+	return loopStack.findLast(loop => loop.doNumber === doNumber);
 }
 
 // The N labels, GOTOs, WHILE loops, calls and end/alarm lines as written, read the way an
@@ -1671,22 +1845,25 @@ function readProgramFlow(document) {
 	const calls = [];
 	const loops = [];
 	const ends = [];
+	// The conditions of the IF blocks a line is in.
+	const openBlocks = [];
+	const readLabel = createLabelReader();
 	for (let lineNumber = 0; lineNumber < maskedLines.length; lineNumber++) {
 		const codeLine = maskedLines[lineNumber];
-		const label = codeLine.match(/^\s*N(\d+)/i);
-		if (label) labels.push({ lineNumber, number: String(Number(label[1])), text: `N${label[1]}` });
+		const label = readLabel(codeLine);
+		if (label) labels.push({ lineNumber, number: label.number, text: label.text });
 		if (isMacroAlarmLine(codeLine)) ends.push({ lineNumber, kind: "alarm" });
 		else if (isProgramEndLine(codeLine)) ends.push({ lineNumber, kind: "programEnd" });
-		const { ifGoto, gotoTarget, whileStart } = getLineSyntax({}, lineNumber, codeLine);
-		if (gotoTarget !== undefined) {
-			const computed = !/^\d+$/.test(gotoTarget);
-			gotos.push({
-				lineNumber,
-				target: computed ? gotoTarget : String(Number(gotoTarget)),
-				computed,
-				condition: ifGoto && ifGoto.condition,
-				targetLine: computed ? undefined : getTarget(gotoTarget, lineNumber)
-			});
+		const { ifGoto, gotoTarget, ifThen, blockElse, blockEnd, whileStart } = getLineSyntax({}, lineNumber, codeLine);
+		if (gotoTarget !== undefined) addGoto(gotoTarget, ifGoto && ifGoto.condition, lineNumber);
+		else if (ifThen) {
+			if (ifThen.isBlock) openBlocks.push(ifThen.condition);
+			addGoto(readGotoTarget(ifThen.thenBody), ifThen.condition, lineNumber);
+			addGoto(readGotoTarget(ifThen.elseBody || ""), `NOT ${ifThen.condition}`, lineNumber);
+		} else if (blockElse) {
+			addGoto(readGotoTarget(blockElse.body), openBlocks.length ? `NOT ${openBlocks.at(-1)}` : undefined, lineNumber);
+		} else if (blockEnd) {
+			openBlocks.pop();
 		} else if (whileStart) {
 			loops.push({
 				lineNumber,
@@ -1699,6 +1876,18 @@ function readProgramFlow(document) {
 		if (call && (call.kind === "call" || call.kind === "modal")) calls.push(readCallTarget(call, lineNumber));
 	}
 	return { codeLines: maskedLines, labels, gotos, loops, calls, ends, programs };
+
+	function addGoto(target, condition, lineNumber) {
+		if (target === undefined) return;
+		const computed = !/^\d+$/.test(target);
+		gotos.push({
+			lineNumber,
+			target: computed ? target : String(Number(target)),
+			computed,
+			condition,
+			targetLine: computed ? undefined : getTarget(target, lineNumber)
+		});
+	}
 
 	function readCallTarget(call, lineNumber) {
 		const { program, sequence } = call;
@@ -1736,10 +1925,15 @@ function getOtherFile(lineNumber, context) {
 	return context.otherFiles.findLast(file => file.startLine <= lineNumber);
 }
 
-// Where a line of another file is: { name, uri, lineNumber }.
+// Where a line of another file is: { name, uri, lineNumber }, the same object each time.
 function getExternalPlace(lineNumber, context) {
-	const { startLine, file } = getOtherFile(lineNumber, context);
-	return { name: file.name, uri: file.uri, lineNumber: lineNumber - startLine };
+	const { startLine, file, places } = getOtherFile(lineNumber, context);
+	return places[lineNumber - startLine] ||= { name: file.name, uri: file.uri, lineNumber: lineNumber - startLine };
+}
+
+// A line's number in its own file.
+function getFileLine(lineNumber, context) {
+	return lineNumber < context.mainLineCount ? lineNumber : getExternalPlace(lineNumber, context).lineNumber;
 }
 
 function readSourceLine(lineNumber, context) {
@@ -1748,26 +1942,39 @@ function readSourceLine(lineNumber, context) {
 	return file.lines[lineNumber - startLine];
 }
 
+// A file's own names for its macros, as the numbers they stand for. A name only the main
+// program declares is left for its own table.
+function useMacroNumbers(maskedLines, file, document) {
+	const names = buildMacroAliasMap({ uri: document.uri, languageId: document.languageId, lineCount: file.lines.length, lineAt: line => ({ text: file.lines[line] }) });
+	if (!names.size) return maskedLines;
+	return maskedLines.map(line => line.replace(/#[A-Za-z_]\w*/g, name => (names.get(name.toUpperCase()) || name).padEnd(name.length)));
+}
+
 // Adds another file's lines after those the trace already has.
 function addProgramFile(file, context) {
 	const startLine = context.maskedLines.length;
-	const source = maskTraceLines(file.lines, context.document);
+	const source = useMacroNumbers(maskTraceLines(file.lines, context.document), file, context.document);
 	const masked = getBlockDeleteEnabled(context.document) ? source.map(maskDeletedBlock) : source;
 	context.sourceMaskedLines = [...context.sourceMaskedLines, ...source];
 	context.maskedLines = [...context.maskedLines, ...masked];
-	context.otherFiles.push({ startLine, file });
+	context.otherFiles.push({ startLine, file, places: [] });
+	const { blocks, elses, problems } = buildConditionalStructures(undefined, masked);
 	for (const program of findPrograms(masked)) {
-		context.programs.push({ ...program, startLine: program.startLine + startLine, endLine: program.endLine + startLine, file });
+		context.programs.push({
+			...program, startLine: program.startLine + startLine, endLine: program.endLine + startLine, file,
+			problems: problems.filter(({ lineNumber }) => lineNumber >= program.startLine && lineNumber <= program.endLine)
+		});
 	}
-	const { blocks, elses } = buildConditionalStructures(undefined, masked);
 	const move = structure => ({ startLine: structure.startLine + startLine, elseLine: structure.elseLine === undefined ? undefined : structure.elseLine + startLine, endLine: structure.endLine + startLine });
 	for (const [line, structure] of blocks) context.conditionalStructures.blocks.set(line + startLine, move(structure));
 	for (const [line, structure] of elses) context.conditionalStructures.elses.set(line + startLine, move(structure));
 }
 
-// Programs in this file come first, then those already read, then the folders.
-function findCalledProgram(number, context) {
-	const known = context.programs.find(program => program.number === number);
+// Programs in the file of the call come first, then the document's, then the folders.
+function findCalledProgram(number, lineNumber, context) {
+	const ownFile = lineNumber < context.mainLineCount ? undefined : getOtherFile(lineNumber, context).file;
+	const known = ownFile && context.programs.find(program => program.number === number && program.file === ownFile)
+		|| context.programs.find(program => program.number === number && !program.file);
 	if (known) return known;
 	const file = context.programFinder.find(number);
 	if (!file) return undefined;
@@ -1787,8 +1994,14 @@ function findLabel(number, program, context) {
 function readCallNumber(text, lineNumber, context) {
 	if (/^\d+$/.test(text)) return Number(text);
 	assumeUnknownMacros(text, lineNumber, context);
-	const value = evaluateNumericExpression(text, context.macroValues, context.macroAliases);
-	return Number.isSafeInteger(value) && value >= 0 ? value : undefined;
+	return toWholeNumber(evaluateNumericExpression(text, context.macroValues, context.macroAliases));
+}
+
+// A program or sequence number that was worked out, without the noise of JavaScript's
+// numbers: 1.1*100 is 110.00000000000001. Undefined for a real fraction.
+function toWholeNumber(value) {
+	const whole = Math.round(value);
+	return Math.abs(value - whole) <= 1e-7 && Number.isSafeInteger(whole) && whole >= 0 ? whole : undefined;
 }
 
 function runCall(call, modal, lineNumber, program, context) {
@@ -1815,7 +2028,7 @@ function callSubprogram(call, lineNumber, program, context) {
 
 	const long = values.program === undefined || call.repeats !== undefined ? { number: values.program } : splitLongNumber(values.program, context.callSettings);
 	const repeats = values.repeats ?? long.repeats ?? 1;
-	const called = long.number === undefined ? program : findCalledProgram(long.number, context);
+	const called = long.number === undefined ? program : findCalledProgram(long.number, lineNumber, context);
 	if (!called) {
 		const hint = values.program >= 10000 && context.callSettings.longNumbers === "program"
 			? ` If this machine reads it as O${values.program % 10000}, ${Math.floor(values.program / 10000)} times, change Subprogram numbers on its machine page.` : "";
@@ -1846,7 +2059,7 @@ function readMacroTarget(call, lineNumber, context) {
 	if (number === undefined) return skipped(`its P (${call.program}) must be a whole number.`);
 	const repeats = call.repeats === undefined ? 1 : readCallNumber(call.repeats, lineNumber, context);
 	if (repeats === undefined) return skipped(`its L (${call.repeats}) must be a whole number.`);
-	const called = findCalledProgram(number, context);
+	const called = findCalledProgram(number, lineNumber, context);
 	return called ? { number, repeats, called } : skipped(`could not find program O${number} ${context.programFinder.describeSearch()}`);
 }
 
@@ -1923,10 +2136,15 @@ function enterProgram(called, startLine, call, context) {
 		loopStack: context.loopStack, conditionalStack: context.conditionalStack
 	});
 	countCall(context);
+	// Told on the call, so not before it is made.
+	if (called.problems) {
+		const { startLine: fileStart } = getOtherFile(called.startLine, context);
+		for (const { lineNumber, message } of called.problems.splice(0)) addProblem(context, lineNumber + fileStart, message, "openCondition");
+	}
 	// Loops and branches open in the caller are its own.
 	context.loopStack = [];
 	context.conditionalStack = [];
-	return { nextLine: startLine, program: called, detail: { kind: "call", name, repeats } };
+	return { nextLine: startLine, program: called, detail: { kind: "call", name, repeats, ...(call.locals ? { ownLocals: true } : {}) } };
 }
 
 // Gives the called macro program its arguments, or the caller its own back.
@@ -1942,7 +2160,11 @@ function changeLocalMacros({ kind, values, assumed }, context) {
 function countCall(context) {
 	const { lineNumber: fromLine, callLine, target } = context.calls.at(-1);
 	const lineNumber = callLine ?? fromLine;
-	if (lineNumber >= context.mainLineCount) return;
+	if (lineNumber >= context.mainLineCount) {
+		// Into the document from another file: a Map of target line to count.
+		if (Number.isInteger(target)) context.callsFromFiles.set(target, (context.callsFromFiles.get(target) || 0) + 1);
+		return;
+	}
 	let targets = context.callCounts.get(lineNumber);
 	if (!targets) context.callCounts.set(lineNumber, targets = new Map());
 	targets.set(target, (targets.get(target) || 0) + 1);
@@ -1982,6 +2204,7 @@ function returnFromSubprogram(call, lineNumber, program, context) {
 	if (modal) modal.values = getLocalMacros(context.macroValues);
 	return {
 		nextLine: targetLine ?? frame.lineNumber + 1, program: destination, detail: { kind: "return", name: frame.name },
+		...(targetLine === undefined ? {} : { returnedFrom: frame.lineNumber }),
 		localChange: frame.locals && { kind: "leave", values: frame.locals.callerLocals, assumed: frame.locals.callerAssumed, ...(modal ? { modal } : {}) }
 	};
 }
@@ -1995,9 +2218,9 @@ function resolveGoto(target, lineNumber, context) {
 	let value;
 	if (token?.end === target.length) {
 		assumeUnknownMacros(target, lineNumber, context);
-		value = evaluateNumericExpression(target, context.macroValues, context.macroAliases);
+		value = toWholeNumber(evaluateNumericExpression(target, context.macroValues, context.macroAliases));
 	}
-	if (!Number.isSafeInteger(value) || value < 0) {
+	if (value === undefined) {
 		addProblem(context, lineNumber, `GOTO ${target} must resolve to a non-negative whole sequence number.`, "blockedGoto");
 		return { invalid: true };
 	}
@@ -2028,8 +2251,11 @@ function isMacroAlarmLine(codeLine) {
 	return /#\s*3000\s*=/.test(codeLine);
 }
 
+// Read as words: M follows the word before it directly in N40M30, and is part of a
+// name in #m30_depth.
 function isProgramEndLine(codeLine) {
-	return /\bM\s*(?:0?2|30)(?![.\d])/i.test(codeLine);
+	return /M\s*0*(?:2|30)(?!\d)/i.test(codeLine)
+		&& parseWords(codeLine).some(({ letter, value }) => letter === "M" && (value === 2 || value === 30));
 }
 
 function readBracketToken(text, start) {
@@ -2046,17 +2272,56 @@ function skipWhitespace(text, index) {
 	return index;
 }
 
-// Macro names rarely change between jumps, so their sorted order is kept.
+// A 128-bit digest, since a run keeps one for every jump it takes. Few macros change
+// between jumps, so each one's own digest is kept and they are combined with XOR.
 function makeExecutionStateKey(context) {
-	const { macroValues } = context;
-	let names = context.stateKeyNames;
-	if (names.length !== macroValues.size || !names.every(name => macroValues.has(name))) {
-		names = context.stateKeyNames = [...macroValues.keys()].sort();
-	}
-	let key = context.calls.map(call => `${call.lineNumber}:${call.pass}/${call.locals ? call.locals.key : ""}`).join("");
+	const { macroValues, macroDigests } = context;
+	// A macro read as zero because nothing set it also matches an empty one.
+	let key = `${context.assumedMacros.size}:` + makeOpenBlocksKey(context) + context.calls.map(call => `${call.lineNumber}:${call.pass}/${call.locals ? call.locals.key : ""}${makeOpenBlocksKey(call)}`).join("");
 	for (const modal of context.modalCalls) key += `${modal.lineNumber}~${modal.values ? makeMacroKey(modal.values) : ""}`;
-	for (const name of names) key += formatMacroKey(name, macroValues.get(name));
-	return key;
+	let [a, b, c, d] = digestText(key);
+	macroValues.forEach((value, name) => {
+		let known = macroDigests.get(name);
+		if (!known || !Object.is(known.value, value)) {
+			const text = formatMacroKey(name, value);
+			macroDigests.set(name, known = { value, digest: text ? digestText(text) : NO_DIGEST });
+		}
+		const { digest } = known;
+		a ^= digest[0];
+		b ^= digest[1];
+		c ^= digest[2];
+		d ^= digest[3];
+	});
+	return String.fromCharCode(a & 0xffff, a >>> 16, b & 0xffff, b >>> 16, c & 0xffff, c >>> 16, d & 0xffff, d >>> 16);
+}
+
+const NO_DIGEST = Object.freeze([0, 0, 0, 0]);
+
+function digestText(text) {
+	let a = 0x243f6a88, b = 0x85a308d3, c = 0x13198a2e, d = 0x03707344;
+	for (let index = 0; index < text.length; index++) {
+		const code = text.charCodeAt(index);
+		a = b ^ Math.imul(a ^ code, 0x239b961b);
+		b = c ^ Math.imul(b ^ code, 0xab0e9789);
+		c = d ^ Math.imul(c ^ code, 0x38b34ae5);
+		d = a ^ Math.imul(d ^ code, 0xa1e38b93);
+	}
+	a = scrambleBits(a + b);
+	b = scrambleBits(b + a);
+	c = scrambleBits(c + b);
+	d = scrambleBits(d + c);
+	return [scrambleBits(a + d), b, c, d];
+}
+
+function scrambleBits(value) {
+	value = Math.imul(value ^ (value >>> 16), 0x85ebca6b);
+	value = Math.imul(value ^ (value >>> 13), 0xc2b2ae35);
+	return value ^ (value >>> 16);
+}
+
+// What ELSE, ENDIF and END do next: the branches and loops still open.
+function makeOpenBlocksKey({ conditionalStack, loopStack }) {
+	return conditionalStack.length || loopStack.length ? `${conditionalStack.map(frame => frame.startLine)};${loopStack.map(loop => loop.startLine)};` : "";
 }
 
 function makeMacroKey(macroValues) {
@@ -2071,31 +2336,30 @@ function formatMacroKey(name, value) {
 
 function attachTraceOutputLines(trace, decompositionLines) {
 	if (!trace || !Array.isArray(trace.executionEntries)) return trace;
-	const linesBySource = new Map();
-	for (const line of decompositionLines || []) {
-		const queue = linesBySource.get(line.sourceLineNumber) || [];
-		queue.push(line);
-		linesBySource.set(line.sourceLineNumber, queue);
-	}
+	// By executed block: several have the same source line (a loop, a called file), and
+	// some give no output, so they keep the trace's own text.
+	const lines = new Map((decompositionLines || []).map(line => [line.executionIndex, line]));
 	for (const entry of trace.executionEntries) {
-		const queue = linesBySource.get(entry.lineNumber);
-		if (!queue || !queue.length) continue;
-		const line = queue.shift();
-		entry.decompositionLineNumber = line.lineNumber;
-		entry.traceLine = line.line;
+		const line = lines.get(entry.executionIndex);
+		entry.decompositionLineNumber = line && line.lineNumber;
+		if (line) entry.traceLine = line.line;
 	}
 	return trace;
+}
+
+// Says which line of another file a message is about.
+function nameLine(message, lineNumber, context) {
+	if (lineNumber < context.mainLineCount) return message;
+	const place = getExternalPlace(lineNumber, context);
+	return `${place.name}, line ${place.lineNumber + 1}: ${message}`;
 }
 
 // A "blockedGoto" or "blockedCall" problem is the jump that stopped the run; a
 // "skippedCall" one is a macro call it went past. One in another file is reported
 // on the call that led there.
 function addProblem(context, lineNumber, message, kind) {
-	if (lineNumber >= context.mainLineCount) {
-		const place = getExternalPlace(lineNumber, context);
-		message = `${place.name}, line ${place.lineNumber + 1}: ${message}`;
-		lineNumber = getMainLine(lineNumber, context);
-	}
+	message = nameLine(message, lineNumber, context);
+	lineNumber = getMainLine(lineNumber, context);
 	const entry = { lineNumber: Math.max(0, lineNumber), message, ...(kind ? { kind } : {}) };
 	if (!context.problems.some(problem => problem.lineNumber === entry.lineNumber && problem.message === entry.message)) context.problems.push(entry);
 }
@@ -2122,7 +2386,10 @@ module.exports = {
 	buildExecutionTrace,
 	getDetailedExecutionTrace,
 	buildConditionalStructures,
+	findTopLevelKeyword,
 	getMacroHistory,
 	getAssumedMacros,
+	getAssumptionPlace,
+	describeTraceStop,
 	attachTraceOutputLines
 };

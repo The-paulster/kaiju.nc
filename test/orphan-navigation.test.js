@@ -23,7 +23,7 @@ test("orphan locations retain exact authored tokens, aliases, and same-line occu
 
 test("report navigation wraps, synchronizes exact source highlights, and rejects stale locations", async () => {
 	let command, onEdit, onVisible, onMessage, onDispose;
-	const messages = [];
+	const messages = [], layoutReads = [];
 	let source = makeDocument("#190   = 9\nG1 X#199 Y#199 Z#missing", { uri: "navigation.nc" });
 	let ranges = [];
 	let revealed;
@@ -41,7 +41,7 @@ test("report navigation wraps, synchronizes exact source highlights, and rejects
 	vscode.Uri = { parse: value => ({ toString: () => value }) };
 	vscode.commands = {
 		registerCommand(_name, listener) { command = listener; return { dispose() {} }; },
-		async executeCommand() { return undefined; }
+		async executeCommand(id) { if (id === "vscode.getEditorLayout") layoutReads.push(id); }
 	};
 	vscode.window.activeTextEditor = editor;
 	vscode.window.visibleTextEditors = [editor];
@@ -91,6 +91,7 @@ test("report navigation wraps, synchronizes exact source highlights, and rejects
 	await onMessage({ type: "refresh" });
 	reportId++;
 	assert.match(webview.html, /"index":1,"total":4,"macro":"#199"/);
+	assert.equal(layoutReads.length, 1, "the split is only set on opening");
 	const count = messages.length;
 	await onMessage({ type: "navigate", reportId: 1, direction: 1 });
 	assert.equal(messages.length, count);

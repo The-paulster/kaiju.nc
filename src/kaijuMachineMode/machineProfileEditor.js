@@ -3,26 +3,42 @@
 const vscode = require("vscode");
 const path = require("path");
 const { randomBytes } = require("crypto");
-const { getBuiltInGCodeDialectProfiles } = require("../MetaGCodeDialect");
+const { isDeepStrictEqual } = require("util");
+const { G_CODE_OPERATIONS, getBuiltInGCodeDialectProfiles } = require("../MetaGCodeDialect");
 const { AFTER_DEFAULTS, AFTER_NUMBER_KEYS } = require("../MetaMachineCommands");
 const { getCannedCycle } = require("../MetaCannedCycles");
 const { getBindingTableData, BINDING_TABLE_STYLES, renderBindingTablePanes, bindingTableClient } = require("./bindingTable");
 const {
-	getMachineProfiles, getDefaultMachineProfileId, getMachineModeForDocument,
-	saveMachineProfiles, setCurrentMachine, BUILT_IN_MACHINE_IDS, isBuiltInMachineId
+	getMachineProfiles, getDefaultMachineProfileId, getMachineModeForDocument, normalizeMachineProfiles,
+	saveMachineProfiles, setCurrentMachine, BUILT_IN_MACHINE_IDS, isBuiltInMachineId, onDidChangeMachineMode
 } = require("../MetaMachineMode");
 
 function registerMachineProfileEditor(context) {
 	const panels = new Map();
+	const isProgram = document => Boolean(document) && document.languageId === "gcode";
+	let lastProgram;
+	const noteProgram = editor => { if (isProgram(editor?.document)) lastProgram = editor.document; };
+	noteProgram(vscode.window.activeTextEditor);
+	// No program is active while another page is, such as KAIJU Settings.
+	const findProgram = () => {
+		noteProgram(vscode.window.activeTextEditor);
+		const open = (vscode.workspace.textDocuments || []).filter(isProgram);
+		return isProgram(vscode.window.activeTextEditor?.document) || open.includes(lastProgram) ? lastProgram : open[0];
+	};
+	context.subscriptions.push(
+		vscode.window.onDidChangeActiveTextEditor(noteProgram),
+		onDidChangeMachineMode(() => { for (const { refresh } of panels.values()) refresh(); })
+	);
 	context.subscriptions.push(vscode.commands.registerCommand("kaijuNC.machineProfiles.manage", (options = {}) => {
-		const document = options.document || vscode.window.activeTextEditor && vscode.window.activeTextEditor.document;
-		if (!document || document.languageId !== "gcode") {
+		const document = options.document || findProgram();
+		if (!isProgram(document)) {
 			vscode.window.showWarningMessage("Open a G-code document before editing machine profiles.");
 			return;
 		}
 		const key = document.uri.toString();
 		if (panels.has(key)) {
-			const panel = panels.get(key); panel.reveal(vscode.ViewColumn.Beside);
+			const { panel, refresh } = panels.get(key); panel.reveal(vscode.ViewColumn.Beside);
+			refresh();
 			if (["safety", "timing", "controls"].includes(options.tab)) void panel.webview.postMessage({ type: "showTab", tab: options.tab });
 			return;
 		}
@@ -38,17 +54,29 @@ function registerMachineProfileEditor(context) {
 		// A packaged example's own machine isn't one of the user's to edit.
 		const currentMachineId = () => getMachineModeForDocument(document).exampleMachine
 			? getDefaultMachineProfileId(document) : getMachineModeForDocument(document).machineProfile.id;
-		const inspected = vscode.workspace.getConfiguration("kaijuNC.machineProfiles", document.uri).inspect?.("customProfiles");
-		const scope = inspected?.workspaceFolderValue !== undefined ? "Workspace Folder" : inspected?.workspaceValue !== undefined ? "Workspace" : "User";
+		const getScope = key => {
+			const inspected = vscode.workspace.getConfiguration("kaijuNC.machineProfiles", document.uri).inspect?.(key);
+			return inspected?.workspaceFolderValue !== undefined ? "Workspace Folder" : inspected?.workspaceValue !== undefined ? "Workspace" : "User";
+		};
 		const panel = vscode.window.createWebviewPanel("kaijuMachineProfiles", "KAIJU Machines", vscode.ViewColumn.Beside, { enableScripts: true, retainContextWhenHidden: true });
-		panels.set(key, panel);
+		const getMachines = () => ({ profiles: getMachineProfiles(document), defaultId: getDefaultMachineProfileId(document), currentId: currentMachineId() });
+		let busy = false, shown = JSON.stringify(getMachines());
+		// Machines also change elsewhere: another page, the picker, an import or Settings.
+		const refresh = () => {
+			if (busy) return;
+			let machines;
+			try { machines = getMachines(); } catch { return; } // Saving says which machine can't be read.
+			if (JSON.stringify(machines) === shown) return;
+			shown = JSON.stringify(machines);
+			void panel.webview.postMessage({ type: "machines", ...machines });
+		};
+		panels.set(key, { panel, refresh });
 		context.subscriptions.push(panel);
 		panel.onDidDispose(() => panels.delete(key));
 		panel.webview.html = renderMachineProfilesHtml({ profiles, dialects: getBuiltInGCodeDialectProfiles().map(({ id, label }) => ({ id, label })),
-			defaultId: getDefaultMachineProfileId(document), currentId: currentMachineId(), tab: options.tab, scope,
+			defaultId: getDefaultMachineProfileId(document), currentId: currentMachineId(), tab: options.tab, scope: getScope("customProfiles"),
 			notice: mode.exampleMachine ? `This KAIJU example brings its own machine, ${mode.machineProfile.label}. Changes here are to your machines, not the example's.` : undefined,
 			bindings: getBindingTableData() });
-		let busy = false;
 		panel.webview.onDidReceiveMessage(async message => {
 			if (message && message.type === "openCodex") {
 				// Allowlisted topics only, never arbitrary paths.
@@ -65,9 +93,13 @@ function registerMachineProfileEditor(context) {
 			try {
 				if (![...BUILT_IN_MACHINE_IDS, ...(Array.isArray(message.profiles) ? message.profiles.map(profile => profile && profile.id) : [])].includes(message.selectedId)) throw new Error("Select an existing machine profile.");
 				const currentId = getDefaultMachineProfileId(document);
-				const deletedCurrent = getMachineProfiles(document).some(profile => profile.id === currentId)
-					&& !isBuiltInMachineId(currentId) && !message.profiles.some(profile => profile && profile.id === currentId);
-				await saveMachineProfiles(document, message.profiles);
+				const own = list => list.filter(profile => profile && !isBuiltInMachineId(profile.id));
+				const read = list => normalizeMachineProfiles(own(list), { validateGCodeProfiles: false });
+				const stored = own(getMachineProfiles(document));
+				// The page says which list it started from once that isn't the one it opened with.
+				const { machines, changedTwice } = mergeMachines(stored, read(message.loaded || profiles), read(message.profiles));
+				const deletedCurrent = stored.some(profile => profile.id === currentId) && !machines.some(profile => profile.id === currentId);
+				await saveMachineProfiles(document, machines);
 				let notice = "Machines saved.";
 				if (deletedCurrent && message.type === "save") {
 					await setCurrentMachine(document, "generic");
@@ -76,14 +108,44 @@ function registerMachineProfileEditor(context) {
 				// One current machine for every program ("I'm on this machine").
 				if (message.type === "use" || message.type === "default") {
 					const selected = await setCurrentMachine(document, message.selectedId);
-					notice = `${selected ? selected.label : "This machine"} is now the current machine for every program.`;
+					notice = `${selected ? selected.label : "This machine"} is now the current machine for every program${getScope("defaultProfile") === "User" ? "" : " in this workspace"}.`;
 				}
-				await panel.webview.postMessage({ type: "saved", notice, defaultId: getDefaultMachineProfileId(document), currentId: currentMachineId() });
+				if (changedTwice.length) notice += ` Also changed somewhere else meanwhile: ${changedTwice.join(", ")}. Check that both changes fit together.`;
+				const saved = getMachines();
+				shown = JSON.stringify(saved);
+				await panel.webview.postMessage({ type: "saved", notice, ...saved });
 			} catch (error) {
 				await panel.webview.postMessage({ type: "error", notice: error instanceof Error ? error.message : String(error) });
-			} finally { busy = false; }
+			} finally {
+				busy = false;
+				refresh();
+			}
 		});
 	}));
+}
+
+// Puts what the page changed into the machines as they are stored now, which can differ
+// from the list the page started from. A field the page didn't change keeps its stored
+// value. changedTwice names the machines changed both here and elsewhere.
+function mergeMachines(stored, started, page) {
+	const find = (list, id) => list.find(machine => machine.id === id);
+	const differences = (left, right) => [...new Set([...Object.keys(left), ...Object.keys(right)])].filter(key => !isDeepStrictEqual(left[key], right[key]));
+	const machines = [], changedTwice = [];
+	for (const machine of stored) {
+		const before = find(started, machine.id), after = find(page, machine.id);
+		if (!before) machines.push(after || machine);
+		if (!before || !after) continue;
+		const changed = differences(before, after);
+		// Exporting raises the revision without changing a setting.
+		if (changed.length && differences(before, machine).some(key => key !== "revision")) changedTwice.push(after.label);
+		// Bindings are differences from the built-in codes, so the two go together.
+		if (changed.includes("gCodeDialectId") || changed.includes("bindings")) changed.push("gCodeDialectId", "bindings");
+		machines.push({ ...machine, ...Object.fromEntries(changed.map(key => [key, after[key]])) });
+	}
+	for (const machine of page) {
+		if (!find(stored, machine.id) && !isDeepStrictEqual(find(started, machine.id), machine)) machines.push(machine);
+	}
+	return { machines, changedTwice };
 }
 
 // The chosen folder's path, or undefined.
@@ -165,12 +227,14 @@ ${BINDING_TABLE_STYLES}
 <div class="field"><label for="requiresPercentDelimiters">Requires % delimiters</label><div><input id="requiresPercentDelimiters" type="checkbox"> <label for="requiresPercentDelimiters">Add % at the start and end when formatting</label></div></div>
 <div class="field"><label for="emptyMacros">Empty macros</label><select id="emptyMacros" title="An empty macro: #100=#0, or an argument left out of a G65 call. The usual rule is that EQ and NE tell it from 0, and X#100 is ignored."><option value="empty">Not the same as 0 (usual)</option><option value="zero">Same as 0</option></select></div>
 <div class="field"><label for="signedAngles">Signed angles</label><div><input id="signedAngles" type="checkbox" title="FANUC parameter 6004 bit 0 (NAT). Off, the FANUC default: ASIN[-0.5] is 330 and ATAN[-1]/[-1] is 225. On: -30 and -135."> <label for="signedAngles">ASIN gives -90 to 90 and ATAN -180 to 180 (FANUC NAT)</label></div></div>
+<div class="field"><label for="roundInWords">ROUND in a position</label><select id="roundInWords" title="Only for ROUND right inside a word, such as X[ROUND[#1]]. #2=ROUND[#1] is a whole number on every control."><option value="inputStep">X[ROUND[12.3456]] is X12.346 (FANUC, Haas)</option><option value="wholeNumber">X[ROUND[12.3456]] is X12 (Mitsubishi, LinuxCNC)</option></select></div>
 <div class="field"><label for="usableMacros">Usable macros</label><input id="usableMacros" maxlength="1000" placeholder="Not checked" aria-describedby="usableMacrosHelp"></div>
 <p id="usableMacrosHelp" class="help">The macros programs on this machine can use, such as 1-33, 100-199, 500-999, 1001-. Alert warns about any other. Include the system variables you use; 1001- is 1001 and up. Leave it empty for no check.</p>
 <div class="field"><label for="subprogramNumbers">Subprogram numbers</label><select id="subprogramNumbers" title="Only matters for M98 P numbers of five digits or more, without an L."><option value="program">M98 P31000 runs O31000</option><option value="repeatsFirst">M98 P31000 runs O1000 three times (older FANUC)</option></select></div>
 <div class="field"><label for="m97LocalCall">M97</label><div><input id="m97LocalCall" type="checkbox"> <label for="m97LocalCall">M97 P21 calls N21 in this program (Haas)</label></div></div>
 <div class="field"><label for="subprogramFolder">Subprogram folder</label><div class="folder"><input id="subprogramFolder" maxlength="500" placeholder="None" aria-describedby="subprogramFolderHelp"><button id="browseFolder" type="button">Browse…</button></div></div>
 <p id="subprogramFolderHelp" class="help">Searched when a called program isn't in the program's file or folder: for example, stand-ins for probing macros that are in the control. Keep them apart from your programs, so one isn't loaded over the real macro. A relative path is from the workspace folder.</p>
+<div class="field"><label for="g53Motion">G53 without G0 or G1</label><select id="g53Motion" title="How fast G53 Z0. moves after a G1, with no G0 on its own line. A Mitsubishi can also be set up to always move it at rapid."><option value="rapid">Always moves at rapid (FANUC)</option><option value="modal">Uses the G0 or G1 that is on (Mitsubishi, LinuxCNC)</option></select></div>
 <div class="field"><label for="cssSurfaceSpeedUnit">CSS surface-speed units</label><select id="cssSurfaceSpeedUnit" title="The unit of G96 S. By G20/G21: ft/min in an inch program, otherwise m/min."><option value="program">By G20/G21</option><option value="mPerMin">m/min</option><option value="sfm">ft/min</option></select></div>
 <div class="field"><label for="maxSpindleRpm">Maximum spindle RPM</label><input id="maxSpindleRpm" type="number" min="0" step="any" required></div>
 <p class="help">Zero leaves the machine limit unspecified. Estimates use the lower of this limit and the program's maximum spindle speed clamp (G50 S on a lathe).</p>
@@ -229,12 +293,12 @@ ${BINDING_TABLE_STYLES}
 <h2>Motion &amp; tool timing</h2>
 <div class="field"><label for="rapidRate">G0 rapid rate</label><input id="rapidRate" type="number" min="0" step="any" required></div>
 <div class="field"><label for="rapidRateUnits">Rapid rate units</label><select id="rapidRateUnits" title="The unit you entered the rapid rates in. mm/min or in/min are converted for G20 (inch) and G21 (mm) programs."><option value="program">Program units per minute (as the program)</option><option value="mm">mm/min</option><option value="inch">in/min</option></select></div>
-<p class="help">Rapid rate is in machine units per minute. Zero leaves rapid time unknown.</p>
+<p class="help">Rapid rates are in the units chosen here. Zero leaves rapid time unknown.</p>
 <div class="field"><label for="rapidX">X rapid rate</label><input id="rapidX" type="number" min="0" step="any" placeholder="Use G0 rapid rate"></div>
 <div class="field"><label for="rapidY">Y rapid rate</label><input id="rapidY" type="number" min="0" step="any" placeholder="Use G0 rapid rate"></div>
 <div class="field"><label for="rapidZ">Z rapid rate</label><input id="rapidZ" type="number" min="0" step="any" placeholder="Use G0 rapid rate"></div>
 <div class="field"><label for="rapidC">C rapid rate (degrees/min)</label><input id="rapidC" type="number" min="0" step="any" placeholder="Unknown"></div>
-<p class="help">X/Y/Z rates use physical axis travel in machine units/minute. With axis rates, the longest moving-axis time sets the rapid estimate. Acceleration is not included.</p>
+<p class="help">X/Y/Z rates are for physical axis travel, in the same units. With axis rates, the longest moving-axis time sets the rapid estimate. Acceleration is not included.</p>
 <div class="field"><label for="toolChangeSeconds">Tool change (seconds)</label><input id="toolChangeSeconds" type="number" min="0" step="any" aria-describedby="toolChangeHelp" required></div>
 <p id="toolChangeHelp" class="help">Base time for a tool change, including a move to an adjacent turret station.</p>
 <div class="field"><label for="extraStationSeconds">Extra station (seconds)</label><input id="extraStationSeconds" type="number" min="0" step="any" aria-describedby="extraStationHelp" required></div>
@@ -274,7 +338,9 @@ const byId = id => document.getElementById(id);
 const copy = value => JSON.parse(JSON.stringify(value));
 let profiles = copy(initial.profiles), selectedId = initial.currentId, defaultId = initial.defaultId, currentId = initial.currentId;
 let dirty = false, busy = false;
-const keys = ['label','shortName','control','source','description','peckClearance','chipBreakRetract','toolChangeZ','toolChangeMaxZ','toolChangeZFrame','maxCuttingFeed','cuttingFeedUnits','spindleWarningRpm','requireCssLimit','warnMillSpindleStopped','warnLatheSpindleStopped','warnLiveToolStopped',${Object.keys(AFTER_DEFAULTS).map(key => `'${key}'`).join(",")},'semicolonMode','emptyMacros','signedAngles','usableMacros','subprogramNumbers','m97LocalCall','subprogramFolder','rapidRateUnits','machineMode','gCodeDialectId','rapidRate','toolChangeSeconds','extraStationSeconds','cAxisCoordinates','cAxisResetOnDisable','requiresSemicolons','requiresPercentDelimiters','cssSurfaceSpeedUnit','maxSpindleRpm','cAxisTravel','rotaryFeedRule','rotaryFeedScale','startupFeedMode','startupPlane','startupDistanceMode','startupSpindleMode','turretStationCount','turretIndexing','rapidX','rapidY','rapidZ','rapidC'];
+// The list the page started from, once it isn't the one it opened with.
+let loaded;
+const keys = ['label','shortName','control','source','description','peckClearance','chipBreakRetract','toolChangeZ','toolChangeMaxZ','toolChangeZFrame','maxCuttingFeed','cuttingFeedUnits','spindleWarningRpm','requireCssLimit','warnMillSpindleStopped','warnLatheSpindleStopped','warnLiveToolStopped',${Object.keys(AFTER_DEFAULTS).map(key => `'${key}'`).join(",")},'semicolonMode','emptyMacros','signedAngles','roundInWords','g53Motion','usableMacros','subprogramNumbers','m97LocalCall','subprogramFolder','rapidRateUnits','machineMode','gCodeDialectId','rapidRate','toolChangeSeconds','extraStationSeconds','cAxisCoordinates','cAxisResetOnDisable','requiresSemicolons','requiresPercentDelimiters','cssSurfaceSpeedUnit','maxSpindleRpm','cAxisTravel','rotaryFeedRule','rotaryFeedScale','startupFeedMode','startupPlane','startupDistanceMode','startupSpindleMode','turretStationCount','turretIndexing','rapidX','rapidY','rapidZ','rapidC'];
 const axisKeys = { rapidX: 'x', rapidY: 'y', rapidZ: 'z', rapidC: 'c' };
 const shiftKeys = { workShiftX: 'x', workShiftY: 'y', workShiftZ: 'z' };
 keys.push(...Object.keys(shiftKeys));
@@ -333,7 +399,7 @@ function safetyFields() {
  const lathe = getCodes(profile).bindings?.lathe;
  byId('warnMillSpindleStoppedField').hidden = profile.machineMode.startsWith('lathe');
  byId('warnLatheSpindleStoppedField').hidden = profile.machineMode === 'mill';
- byId('requireCssLimitField').hidden = profile.machineMode === 'mill' || !lathe?.['spindle.css'];
+ byId('requireCssLimitField').hidden = profile.machineMode === 'mill' || !lathe?.['${G_CODE_OPERATIONS.SPINDLE_CSS}'];
  byId('warnLiveToolStoppedField').hidden = profile.machineMode === 'mill' || !(lathe?.['liveTool.clockwise'] || lathe?.['liveTool.counterclockwise']);
 }
 function feedHelp() {
@@ -364,7 +430,11 @@ byId('cyclesTab').onclick = () => setTab('cycles');
 const ownCodes = new Map();
 const codesKey = machine => machine.id + '|' + machine.gCodeDialectId;
 const builtInCodes = machine => initial.bindings.builtIns.find(codes => codes.id === machine.gCodeDialectId);
-for (const machine of profiles) if (machine.bindings && builtInCodes(machine)) addOwnCodes(machine, machine.bindings);
+profiles.forEach(readOwnCodes);
+function readOwnCodes(machine) {
+ ownCodes.delete(codesKey(machine));
+ if (machine.bindings && builtInCodes(machine)) addOwnCodes(machine, machine.bindings);
+}
 function addOwnCodes(machine, changes) {
  const base = builtInCodes(machine), bindings = copy(base.bindings);
  for (const mode of ['mill','lathe']) Object.assign(bindings[mode], copy(changes?.[mode] || {}));
@@ -391,7 +461,9 @@ function draftTimes(profile) {
  if (!timingDrafts.has(profile.id)) timingDrafts.set(profile.id, Object.entries(profile.customTimes || {}).map(([code, seconds]) => ({ code, seconds })));
  return timingDrafts.get(profile.id);
 }
-function markDirty() { dirty = true; controls(); }
+function markDirty() { clearSaved(); dirty = true; controls(); }
+// The first edit after a save: "Machines saved." is no longer the whole story.
+function clearSaved() { if (!dirty) notice(''); }
 function renderTimes() {
  byId('customTimes').replaceChildren();
  draftTimes(selected()).forEach((entry, index) => {
@@ -495,13 +567,17 @@ byId('cancelCreate').onclick = () => { byId('createForm').hidden = true; };
 byId('createProfile').onclick = () => {
  const label = byId('newName').value.trim(); if (!label || label.length > 80) { notice('Enter a name of up to 80 characters.', true); return; }
  const source = profiles.find(profile => profile.id === byId('copyFrom').value); if (!source) return;
- const profile = copy(source); profile.id = 'machine-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2,8); profile.label = label;
+ const profile = copy(source);
+ // These say which machine the source is, not how it is set up.
+ for (const key of ['shortName','checked','revision']) delete profile[key];
+ profile.id = 'machine-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2,8); profile.label = label;
  timingDrafts.set(profile.id, copy(draftTimes(source)));
  const sourceCodes = ownCodes.get(codesKey(source)); if (sourceCodes) ownCodes.set(codesKey(profile), copy(sourceCodes));
  profiles.push(profile); selectedId = profile.id; dirty = true; byId('createForm').hidden = true; notice(''); render();
 };
 for (const key of keys) byId(key).addEventListener('input', () => {
  if (builtIn(selected().id) || busy) return;
+ clearSaved();
  if (offsetKeys[key]) { const {code, axis} = offsetKeys[key]; selected().workOffsets = { ...selected().workOffsets, [code]: { ...selected().workOffsets?.[code], [axis]: byId(key).value === '' ? null : Number(byId(key).value) } }; }
  else if (shiftKeys[key]) selected().workReferenceShift = { ...selected().workReferenceShift, [shiftKeys[key]]: byId(key).value === '' ? null : Number(byId(key).value) };
  else if (referenceKeys[key]) { const {number, axis} = referenceKeys[key]; selected().referencePositions = { ...selected().referencePositions, [number]: { ...selected().referencePositions?.[number], [axis]: byId(key).value === '' ? null : Number(byId(key).value) } }; }
@@ -540,9 +616,31 @@ function send(type) {
   notice('Minimum Z must be at or below maximum Z. Feed and RPM limits must be positive or blank.', true);
   return;
  }
- if (!byId('fields').reportValidity()) return;
+ if (!byId('fields').reportValidity()) {
+  // The browser can't point at a field on a tab that isn't open.
+  const field = byId('fields').querySelector(':invalid'), pane = field.closest('[role=tabpanel]');
+  if (pane) setTab(pane.id.replace('Pane', ''));
+  notice((field.getAttribute('aria-label') || field.labels?.[0]?.textContent || 'A field') + ': ' + field.validationMessage, true);
+  byId('fields').reportValidity();
+  return;
+ }
  busy = true; notice('Saving…'); controls(); list();
- api.postMessage({ type, profiles: output, selectedId });
+ api.postMessage({ type, profiles: output, loaded, selectedId });
+}
+// Shows the machines as they are now. Unsaved edits stay, beside machines added since.
+function takeOver(message) {
+ defaultId = message.defaultId; currentId = message.currentId;
+ const started = loaded || initial.profiles;
+ const added = (message.profiles || []).filter(machine => !started.some(known => known.id === machine.id));
+ if (dirty) {
+  loaded = [...started, ...added];
+  for (const machine of copy(added)) if (!profiles.some(known => known.id === machine.id)) { profiles.push(machine); readOwnCodes(machine); }
+ } else if (message.profiles) {
+  loaded = message.profiles;
+  profiles = copy(loaded); profiles.forEach(readOwnCodes);
+  timingDrafts.clear(); commandDrafts.clear();
+ }
+ offerUnavailableCodes();
 }
 byId('save').onclick = () => send('save'); byId('use').onclick = () => send('use');
 byId('fields').onsubmit = event => event.preventDefault();
@@ -555,14 +653,21 @@ window.addEventListener('message', event => {
   machine.subprogramFolder = message.folder; markDirty(); render();
   return;
  }
+ if (message && message.type === 'machines') {
+  takeOver(message);
+  if (dirty) { controls(); list(); } else { bindingTable.clearNotices(); render(); }
+  return;
+ }
  if (!message || !['saved','error'].includes(message.type)) return;
- busy = false; if (message.type === 'saved') { dirty = false; defaultId = message.defaultId; currentId = message.currentId; }
+ busy = false; if (message.type === 'saved') { dirty = false; takeOver(message); render(); }
  notice(message.notice, message.type === 'error'); controls(); list();
 });
 for (const dialect of initial.dialects) option(byId('gCodeDialectId'), dialect.id, dialect.label);
-for (const id of new Set(profiles.map(profile => profile.gCodeDialectId))) {
- if (!initial.dialects.some(dialect => dialect.id === id)) option(byId('gCodeDialectId'), id, 'Unavailable: ' + id);
+const offeredCodes = new Set(initial.dialects.map(dialect => dialect.id));
+function offerUnavailableCodes() {
+ for (const { gCodeDialectId: id } of profiles) if (!offeredCodes.has(id)) { offeredCodes.add(id); option(byId('gCodeDialectId'), id, 'Unavailable: ' + id); }
 }
+offerUnavailableCodes();
 render();
 setTab(['safety','timing','offsets','controls','cycles'].includes(initial.tab) ? initial.tab : 'machine');
 if (initial.notice) notice(initial.notice);

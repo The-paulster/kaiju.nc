@@ -583,7 +583,7 @@
           "kaijuNC.format.decimalAddressLetters": {
             "type": "string",
             "default": "XYZUVWABCHIJKRF",
-            "description": "Address letters whose numeric values should be formatted with decimal places. H follows this setting for motion; an H after same-block G43/G44 retains its tool-length offset spelling.",
+            "description": "Address letters whose numeric values should be formatted with decimal places. H follows this setting for lathe C moves; offset numbers (every H on a mill) and whole-number cycle words keep their spelling.",
             "scope": "resource"
           },
           "kaijuNC.format.autoSemicolon": {
@@ -776,7 +776,7 @@
               "radius"
             ],
             "default": "diameter",
-            "description": "How KAIJU Sense interprets X-axis values. Diameter mode uses X for CSS diameter and half-X for physical X travel.",
+            "description": "Legacy compatibility setting. KAIJU Machine Mode now determines X-axis interpretation: Mill and Lathe Radius use radius X; Lathe Diameter halves X for physical travel.",
             "scope": "resource"
           },
           "kaijuNC.sense.cssSurfaceSpeedUnit": {
@@ -874,7 +874,7 @@
               "radius"
             ],
             "default": "diameter",
-            "description": "How KAIJU Vision interprets X-axis values. Diameter mode uses half-X for physical X arc and distance calculations.",
+            "description": "Legacy compatibility setting. KAIJU Machine Mode now determines X-axis interpretation: Mill and Lathe Radius use radius X; Lathe Diameter halves X for physical travel.",
             "scope": "resource"
           },
           "kaijuNC.vision.xyOrientation": {
@@ -1200,6 +1200,24 @@
                   ],
                   "default": "empty",
                   "description": "Empty macros (#100=#0, or an argument left out of a G65 call). \"empty\", the usual rule: EQ and NE tell them from 0 and X#100 is ignored. \"zero\": they count as 0."
+                },
+                "roundInWords": {
+                  "type": "string",
+                  "enum": [
+                    "inputStep",
+                    "wholeNumber"
+                  ],
+                  "default": "inputStep",
+                  "description": "ROUND right inside a word, such as X[ROUND[#1]]. \"inputStep\" (FANUC, Haas): 12.3456 gives X12.346. \"wholeNumber\" (Mitsubishi, LinuxCNC): X12."
+                },
+                "g53Motion": {
+                  "type": "string",
+                  "enum": [
+                    "rapid",
+                    "modal"
+                  ],
+                  "default": "rapid",
+                  "description": "How a G53 without its own G0 or G1 moves. \"rapid\" (FANUC): always a rapid. \"modal\" (Mitsubishi, LinuxCNC): at the G0 or G1 that is on."
                 },
                 "signedAngles": {
                   "type": "boolean",
@@ -1670,6 +1688,10 @@
         "title": "KAIJU Reconstructor"
       },
       {
+        "command": "kaijuNC.toggleComment",
+        "title": "KAIJU Toggle Comment"
+      },
+      {
         "command": "kaijuNC.aliasMacros",
         "title": "KAIJU Alias"
       },
@@ -1790,6 +1812,12 @@
         "key": "ctrl+alt+r",
         "mac": "cmd+alt+r",
         "when": "editorTextFocus && editorLangId == gcode"
+      },
+      {
+        "command": "kaijuNC.toggleComment",
+        "key": "ctrl+/",
+        "mac": "cmd+/",
+        "when": "editorTextFocus && !editorReadonly && editorLangId == gcode"
       },
       {
         "command": "kaijuNC.aliasMacros",

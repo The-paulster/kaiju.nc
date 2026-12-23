@@ -4,10 +4,12 @@ const vm = require("node:vm");
 const { makeDocument, vscode } = require("./helpers");
 const { installFakeHost } = require("./fake-vscode-host");
 const { selectOccurrence } = require("../src/kaijuSense/occurrence");
+const { getExecutionTrace, registerExecutionTrace } = require("../src/MetaExecutionTrace");
 
 const host = installFakeHost();
 const {
 	registerKaijuSenseMacroHistory,
+	applyMacroChanges,
 	buildMacroHistoryPayload,
 	makeMacroStateCheckpoints,
 	restoreMacroState,
@@ -61,6 +63,58 @@ test("Macro History webview exposes pinning and all-occurrence values", () => {
 
 const LOOP = "#1=0\nWHILE [#1 LT 3] DO1\n#1=[#1+1]\nEND1\nM30";
 
+test("a macro with a name has one row, with its number's value", () => {
+	const document = makeDocument("(#100 = CURRENT X)\nG90 G0 X0. Y0.\n#current_x=5.\n#count=1\n#100=7.\nG1 X#current_x F100.\nM30", { uri: "names.nc" });
+	const values = new Map();
+	const { entries, initialMacroValues } = buildMacroHistoryPayload(document, 5);
+	for (const [macro, value] of Object.entries(initialMacroValues)) values.set(macro, value);
+	for (const { macroChanges } of entries) applyMacroChanges(values, macroChanges);
+	assert.deepEqual([...values], [["#100", 7], ["#COUNT", 1]]);
+});
+
+test("Macro Hunter follows a changed setting, and its pinned line when lines are added or removed", async () => {
+	const subscriptions = [];
+	let provider;
+	vscode.window.registerWebviewViewProvider = (id, value) => { provider = value; return { dispose() {} }; };
+	registerExecutionTrace({ subscriptions });
+	registerKaijuSenseMacroHistory({ subscriptions });
+	const posted = [];
+	let receive;
+	provider.resolveWebviewView({ visible: true, onDidChangeVisibility() {}, webview: { postMessage: message => posted.push(message), onDidReceiveMessage: handler => { receive = handler; } } });
+	const shown = async (condition, description) => {
+		await host.waitFor(() => posted.length && condition(posted.at(-1)), description);
+		return posted.at(-1);
+	};
+	const last = ({ entries }) => entries.flatMap(entry => entry.macroChanges).at(-1).current;
+
+	const document = host.makeTextDocument("G0 X0\n#1=5\n/#1=10\nG1 X#1 F100.\nM30", "settings.nc");
+	await host.showEditor(document, 3);
+	await shown(state => last(state) === 10, "the slashed value");
+	await host.waitFor(() => getExecutionTrace(document)?.status === "ready", "trace");
+	const settings = vscode.workspace.getConfiguration("kaijuNC.machineProfiles");
+	await settings.update("blockDelete", true);
+	await shown(state => last(state) === 5, "the value with block delete on");
+	await host.waitFor(() => getExecutionTrace(document)?.status === "ready", "trace");
+	const count = posted.length;
+	await new Promise(resolve => setTimeout(resolve, 150));
+	assert.equal(posted.length, count, "a Trace that changes nothing doesn't draw it again");
+	await settings.update("blockDelete", false);
+
+	receive({ type: "setPinned", pinned: true });
+	const edit = async (startLine, startCharacter, endLine, endCharacter, text) => {
+		document.version++;
+		await host.fire("changeDocument", { document, contentChanges: [{ range: new vscode.Range(startLine, startCharacter, endLine, endCharacter), text }] });
+		return (await shown(state => state.version === document.version, "the edit")).lineNumber;
+	};
+	document.lineCount = 7;
+	document.lineAt = line => ({ text: ["", "", "G0 X0", "#1=5", "/#1=10", "G1 X#1 F100.", "M30"][line] || "" });
+	assert.equal(await edit(0, 0, 0, 0, "\n\n"), 5, "added above");
+	assert.equal(await edit(5, 0, 5, 3, "G01"), 5, "changed in place");
+	assert.equal(await edit(6, 0, 6, 0, "\n"), 5, "added below");
+	assert.equal(await edit(0, 0, 1, 0, ""), 4, "removed above");
+	for (const item of subscriptions) item?.dispose?.();
+});
+
 test("Macro Hunter follows an occurrence chosen in a tooltip, but not its own again", async () => {
 	let provider;
 	vscode.window.registerWebviewViewProvider = (id, value) => { provider = value; return { dispose() {} }; };
@@ -110,6 +164,55 @@ test("the Macro Hunter page shows a chosen occurrence of its line, keeping the o
 	for (const other of [{ lineNumber: 1 }, { version: 2 }, { documentUri: "other.nc" }]) receive({ ...choice, occurrence: 2, ...other });
 	assert.equal(shown(), 1);
 	assert.deepEqual(posted, [], "nothing is sent back");
+});
+
+// The page, with elements that remember what was drawn in them.
+function openPage() {
+	const script = /<script[^>]*>([\s\S]*?)<\/script>/.exec(renderMacroHistoryHtml())[1];
+	const found = new Map();
+	const element = () => ({ innerHTML: "", textContent: "", addEventListener(type, listener) { this[type] = listener; }, querySelectorAll: () => [], style: {},
+		querySelector(name) { return found.get(name) || found.set(name, element()).get(name); } });
+	const elements = { toolbar: element(), content: element(), history: element() };
+	const posted = [];
+	let receive;
+	vm.runInNewContext(script, {
+		document: { getElementById: id => elements[id] },
+		window: { addEventListener: (type, listener) => { receive = data => listener({ data }); } },
+		requestAnimationFrame() {},
+		acquireVsCodeApi: () => ({ postMessage: message => posted.push({ ...message }) })
+	});
+	return { elements, find: name => found.get(name), posted, receive };
+}
+
+test("a line Trace didn't reach has a Pin button but no occurrences", () => {
+	const { elements, find, posted, receive } = openPage();
+	const document = makeDocument("#1=0\nWHILE [#1 LT 3] DO1\n#1=#1+1\nEND1\nGOTO 10\nG1 X#1\nN10 M30", { uri: "page.nc" });
+	const show = (lineNumber, pinned) => receive({ type: "state", pinned, documentUri: "page.nc", version: 1, selectedOccurrence: 0, ...buildMacroHistoryPayload(document, lineNumber) });
+	show(2, false);
+	assert.match(elements.toolbar.innerHTML, /3 \/ 3/);
+	show(5, true);
+	assert.match(elements.content.textContent, /not reached/);
+	assert.doesNotMatch(elements.toolbar.innerHTML, /<select|horizontalScroll/);
+	assert.match(elements.toolbar.innerHTML, />Unpin<[\s\S]*Pinned to L6/);
+	find("#pin").click();
+	assert.deepEqual(posted, [{ type: "setPinned", pinned: false }]);
+});
+
+test("a macro's history on a line of a long loop is read in one go", () => {
+	const { elements, receive } = openPage();
+	const payload = buildMacroHistoryPayload(makeDocument(LOOP.replace("LT 3", "LT 1500"), { uri: "page.nc" }), 2);
+	let reads = 0;
+	for (const entry of payload.entries) {
+		const { macroChanges } = entry;
+		Object.defineProperty(entry, "macroChanges", { get() { reads++; return macroChanges; } });
+	}
+	const cell = { dataset: { macro: "#1" }, addEventListener(type, listener) { this[type] = listener; } };
+	elements.content.querySelectorAll = () => [cell];
+	receive({ type: "state", documentUri: "page.nc", version: 1, selectedOccurrence: 0, ...payload });
+	cell.click();
+	assert.equal((elements.history.innerHTML.match(/<tr><td>/g) || []).length, 1500);
+	assert.match(elements.history.innerHTML, /<td>1500<\/td><td><code>1500<\/code>/);
+	assert.ok(reads < payload.entries.length * 6, `${reads} reads of ${payload.entries.length} lines`);
 });
 
 test("the Change column compares with the line executed just before", () => {
