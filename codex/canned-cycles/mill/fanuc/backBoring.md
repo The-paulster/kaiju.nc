@@ -7,6 +7,10 @@
 **Entry ID:** `cycle.mill.fanuc.backBoring`  
 **KAIJU support:** Depth marker only
 
+![With the spindle stopped, the bar shifts by Q and rapids down through the hole to R below the part. It shifts back, starts, and feeds up to Z, then stops, shifts by Q and leaves the way it came.](backBoring.svg)
+
+**Steps and makers:** [Back boring](../../library/holes/backBoring.md)
+
 ## Controller purpose
 
 Orients and shifts the tool to bore a back face.

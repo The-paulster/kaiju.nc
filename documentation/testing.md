@@ -94,6 +94,8 @@ Some suites deserve a note:
   Trace's status bar states, `MetaHumanFormat`, KAIJU Codex, KAIJU Alias's
   command flows, and Coil's webview client script (circle, arc, helix, spiral,
   dragging, playback and escaping).
+- `cycle-files.test.js` runs the example of every library cycle and compares the macros of KAIJU's own
+  cycles with their scripts; `cycle-folder.test.js` loads, changes and makes a user's cycle files.
 - `codex-examples.test.js` runs the `gcode` example on every canned-cycle
   Codex page and checks it behaves as the page's support label says: every
   hole of a *Simulated* cycle is drawn and timed, a *Depth marker* shows its

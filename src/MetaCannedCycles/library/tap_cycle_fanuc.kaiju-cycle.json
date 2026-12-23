@@ -1,0 +1,17 @@
+{
+  "format": "kaiju-cycle/1",
+  "id": "cycle.mill.fanuc.tapping",
+  "builtIn": true,
+  "label": "Tapping - FANUC",
+  "code": "G84",
+  "runs": "hole",
+  "words": {
+    "Z": "depth of the hole",
+    "R": "where drilling starts",
+    "P": "wait at the bottom, in milliseconds",
+    "F": "feed, one pitch per turn"
+  },
+  "makers": {
+    "FANUC": "G84"
+  }
+}

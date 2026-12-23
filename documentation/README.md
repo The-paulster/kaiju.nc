@@ -17,7 +17,7 @@ flowchart TB
 | --- | --- | --- |
 | [Extension host](extension-host.md) | Activation and registration | Every registered module |
 | [Meta](meta.md) | Shared non-UI interpretation, models, and helpers | Used by feature modules |
-| [Canned cycles](canned-cycles.md) | Shared cycle catalog, variant behavior, and generated cycle moves | Dialect bindings, Motion Engine, Machine Mode, Codex |
+| [Canned cycles](canned-cycles.md) | Shared cycle catalog, variant behavior, generated cycle moves, cycles made of files, and the cycle pictures | Dialect bindings, Motion Engine, Machine Mode, Codex |
 | [Data access contracts](data-access.md) | Which shared API to call and which returned fields to present | Every feature consumer |
 | [Machine Mode](kaiju-machine-mode.md) | The current machine, its bottom-bar identity and picker, the machine profile (including Controls and Safety), presets and machine sharing, the machines packaged examples bring, work-offset defaults and program overrides | Machine state, dialects, Alias state |
 | [File Settings](kaiju-file-settings.md) | Read-only per-file settings inspection | Machine state, feature-owned settings snapshots, VS Code configuration |

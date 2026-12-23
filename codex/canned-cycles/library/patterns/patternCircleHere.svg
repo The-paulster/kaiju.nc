@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 604" width="960" height="604" role="img" aria-labelledby="t d" font-family="Consolas, 'Cascadia Mono', Menlo, monospace"><title id="t">Holes on a circle around the tool</title><desc id="d">The circle's center is wherever the tool is when the block runs.</desc><defs><linearGradient id="steel" x1="0" x2="1" y1="0" y2="0"><stop offset="0" stop-color="#434951"/><stop offset=".32" stop-color="#a9b1bc"/><stop offset=".6" stop-color="#757d88"/><stop offset="1" stop-color="#353a41"/></linearGradient><linearGradient id="part" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#36434f"/><stop offset="1" stop-color="#232b33"/></linearGradient><linearGradient id="fade" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".45" stop-color="#fff"/></linearGradient></defs><rect width="960" height="604" rx="10" fill="#111214"/><path d="M40 0V604M80 0V604M120 0V604M160 0V604M200 0V604M240 0V604M280 0V604M320 0V604M360 0V604M400 0V604M440 0V604M480 0V604M520 0V604M560 0V604M600 0V604M640 0V604M680 0V604M720 0V604M760 0V604M800 0V604M840 0V604M880 0V604M920 0V604M0 40H960M0 80H960M0 120H960M0 160H960M0 200H960M0 240H960M0 280H960M0 320H960M0 360H960M0 400H960M0 440H960M0 480H960M0 520H960M0 560H960M0 600H960" stroke="#969696" stroke-opacity=".09" fill="none"/>
+<text x="122" y="50" font-size="18" xml:space="preserve"><tspan fill="#d4d4d4">G70</tspan> <tspan fill="#35cfc0" font-weight="700">I38.</tspan> <tspan fill="#8fd3f4" font-weight="700">J20.</tspan> <tspan fill="#b9d36c" font-weight="700">L6</tspan></text>
+<line x1="44" y1="74" x2="74" y2="74" stroke="#d4d4d4" stroke-width="1" />
+<line x1="44" y1="74" x2="44" y2="44" stroke="#d4d4d4" stroke-width="1" />
+<text x="79" y="78" font-size="14" fill="#d4d4d4" text-anchor="start" font-weight="600" stroke="#111214" stroke-width="3.5" stroke-linejoin="round" paint-order="stroke">+X</text>
+<text x="44" y="39" font-size="14" fill="#d4d4d4" text-anchor="middle" font-weight="600" stroke="#111214" stroke-width="3.5" stroke-linejoin="round" paint-order="stroke">+Y</text>
+<g id="part-1" >
+<path d="M785.2 320L785.2 90L214.8 90L214.8 550L785.2 550L785.2 320Z" fill="url(#part)" stroke="#7d8d9c" stroke-width="1.5" />
+</g>
+<g id="guides-2" >
+<path d="M674.8 320L674.13 304.77L672.14 289.65L668.84 274.76L664.26 260.21L658.42 246.13L651.38 232.6L643.19 219.74L633.9 207.64L623.6 196.4L612.36 186.1L600.26 176.81L587.4 168.62L573.87 161.58L559.79 155.74L545.24 151.16L530.35 147.86L515.23 145.87L500 145.2L484.77 145.87L469.65 147.86L454.76 151.16L440.21 155.74L426.13 161.58L412.6 168.62L399.74 176.81L387.64 186.1L376.4 196.4L366.1 207.64L356.81 219.74L348.62 232.6L341.58 246.13L335.74 260.21L331.16 274.76L327.86 289.65L325.87 304.77L325.2 320L325.87 335.23L327.86 350.35L331.16 365.24L335.74 379.79L341.58 393.87L348.62 407.4L356.81 420.26L366.1 432.36L376.4 443.6L387.64 453.9L399.74 463.19L412.6 471.38L426.13 478.42L440.21 484.26L454.76 488.84L469.65 492.14L484.77 494.13L500 494.8L515.23 494.13L530.35 492.14L545.24 488.84L559.79 484.26L573.87 478.42L587.4 471.38L600.26 463.19L612.36 453.9L623.6 443.6L633.9 432.36L643.19 420.26L651.38 407.4L658.42 393.87L664.26 379.79L668.84 365.24L672.14 350.35L674.13 335.23L674.8 320Z" fill="none" stroke="#7d8d9c" stroke-width="1.5" stroke-dasharray="4 5" />
+<line x1="500" y1="320" x2="642.6" y2="320" stroke="#9a9a9a" stroke-width="1" />
+</g>
+<g id="holes-3" >
+<circle cx="664.26" cy="260.21" r="23" fill="#111214" stroke="#7d8d9c" stroke-width="1.5"/>
+<circle cx="664.26" cy="260.21" r="23" fill="#ffd500" opacity=".3"/>
+<circle cx="530.35" cy="147.86" r="23" fill="#111214" stroke="#7d8d9c" stroke-width="1.5"/>
+<circle cx="530.35" cy="147.86" r="23" fill="#ffd500" opacity=".3"/>
+<circle cx="366.1" cy="207.64" r="23" fill="#111214" stroke="#7d8d9c" stroke-width="1.5"/>
+<circle cx="366.1" cy="207.64" r="23" fill="#ffd500" opacity=".3"/>
+<circle cx="335.74" cy="379.79" r="23" fill="#111214" stroke="#7d8d9c" stroke-width="1.5"/>
+<circle cx="335.74" cy="379.79" r="23" fill="#ffd500" opacity=".3"/>
+<circle cx="469.65" cy="492.14" r="23" fill="#111214" stroke="#7d8d9c" stroke-width="1.5"/>
+<circle cx="469.65" cy="492.14" r="23" fill="#ffd500" opacity=".3"/>
+<circle cx="633.9" cy="432.36" r="23" fill="#111214" stroke="#7d8d9c" stroke-width="1.5"/>
+<circle cx="633.9" cy="432.36" r="23" fill="#ffd500" opacity=".3"/>
+</g>
+<g id="moves-4" >
+<polyline points="500,320 652.79,264.39" fill="none" stroke="#ff8800" stroke-width="2.25" stroke-linejoin="round" stroke-linecap="butt" stroke-dasharray="8 6"/>
+<path d="M659.56 261.92L652.52 268.89L649.69 261.11Z" fill="#ff8800"/>
+<circle cx="575.29" cy="271.31" r="10.5" fill="#111214" stroke="#ff8800" stroke-width="1.5"/>
+<text x="575.29" y="276.01" font-size="14" fill="#d4d4d4" text-anchor="middle" font-weight="700">1</text>
+<polyline points="664.26,260.21 539.7,155.7" fill="none" stroke="#ff8800" stroke-width="2.25" stroke-linejoin="round" stroke-linecap="butt" stroke-dasharray="8 6"/>
+<path d="M534.18 151.07L543.74 153.68L538.42 160.03Z" fill="#ff8800"/>
+<circle cx="585.74" cy="217.82" r="10.5" fill="#111214" stroke="#ff8800" stroke-width="1.5"/>
+<text x="585.74" y="222.52" font-size="14" fill="#d4d4d4" text-anchor="middle" font-weight="700">2</text>
+<polyline points="530.35,147.86 377.56,203.47" fill="none" stroke="#ff8800" stroke-width="2.25" stroke-linejoin="round" stroke-linecap="butt" stroke-dasharray="8 6"/>
+<path d="M370.79 205.93L377.84 198.96L380.67 206.74Z" fill="#ff8800"/>
+<polyline points="366.1,207.64 337.86,367.77" fill="none" stroke="#ff8800" stroke-width="2.25" stroke-linejoin="round" stroke-linecap="butt" stroke-dasharray="8 6"/>
+<path d="M336.61 374.86L334.1 365.28L342.25 366.72Z" fill="#ff8800"/>
+<polyline points="335.74,379.79 460.3,484.3" fill="none" stroke="#ff8800" stroke-width="2.25" stroke-linejoin="round" stroke-linecap="butt" stroke-dasharray="8 6"/>
+<path d="M465.82 488.93L456.26 486.32L461.58 479.97Z" fill="#ff8800"/>
+<polyline points="469.65,492.14 622.44,436.53" fill="none" stroke="#ff8800" stroke-width="2.25" stroke-linejoin="round" stroke-linecap="butt" stroke-dasharray="8 6"/>
+<path d="M629.21 434.07L622.16 441.04L619.33 433.26Z" fill="#ff8800"/>
+<circle cx="500" cy="320" r="5.5" fill="#86c46f" stroke="#111214" stroke-width="1.5"/>
+<circle cx="664.26" cy="260.21" r="4.5" fill="#d4d4d4" stroke="#111214" stroke-width="1.5"/>
+<circle cx="530.35" cy="147.86" r="4.5" fill="#d4d4d4" stroke="#111214" stroke-width="1.5"/>
+<circle cx="366.1" cy="207.64" r="4.5" fill="#d4d4d4" stroke="#111214" stroke-width="1.5"/>
+<circle cx="335.74" cy="379.79" r="4.5" fill="#d4d4d4" stroke="#111214" stroke-width="1.5"/>
+<circle cx="469.65" cy="492.14" r="4.5" fill="#d4d4d4" stroke="#111214" stroke-width="1.5"/>
+<circle cx="633.9" cy="432.36" r="4.5" fill="#d4d4d4" stroke="#111214" stroke-width="1.5"/>
+</g>
+<g id="labels-5" >
+<line x1="500" y1="320" x2="366.1" y2="207.64" stroke="#35cfc0" stroke-width="1.5" />
+<text x="438.35" y="255.2" font-size="16" fill="#35cfc0" text-anchor="middle" font-weight="700" stroke="#111214" stroke-width="3.5" stroke-linejoin="round" paint-order="stroke">I</text>
+<path d="M564.4 320L564.15 314.39L563.42 308.82L562.21 303.33L560.52 297.97" fill="none" stroke="#8fd3f4" stroke-width="1.5" />
+<path d="M560.52 297.97L566.26 304.55L559.58 306.66Z" fill="#8fd3f4" stroke="none" stroke-width="1.5" />
+<text x="579.96" y="316.6" font-size="16" fill="#8fd3f4" text-anchor="middle" font-weight="700" stroke="#111214" stroke-width="3.5" stroke-linejoin="round" paint-order="stroke">J</text>
+<text x="500" y="349" font-size="14" fill="#d4d4d4" text-anchor="middle" font-weight="400" stroke="#111214" stroke-width="3.5" stroke-linejoin="round" paint-order="stroke">tool starts here</text>
+<text x="500" y="536.6" font-size="15" fill="#b9d36c" text-anchor="middle" font-weight="700" stroke="#111214" stroke-width="3.5" stroke-linejoin="round" paint-order="stroke">L holes</text>
+</g>
+<line x1="122" y1="583" x2="152" y2="583" stroke="#ff8800" stroke-width="2.25" stroke-dasharray="8 6"/>
+<text x="160" y="588" font-size="14" fill="#d4d4d4" text-anchor="start" font-weight="400">rapid, above the part</text>
+<rect x="349.79999999999995" y="576" width="16" height="13" fill="#ffd500" opacity=".34"/>
+<text x="373.8" y="588" font-size="14" fill="#d4d4d4" text-anchor="start" font-weight="400">hole made here</text>
+</svg>

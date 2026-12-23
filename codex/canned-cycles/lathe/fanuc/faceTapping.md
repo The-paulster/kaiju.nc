@@ -7,6 +7,10 @@
 **Entry ID:** `cycle.lathe.fanuc.faceTapping`  
 **KAIJU support:** Recognised
 
+![A driven tool drills, taps or bores along Z at a distance from the center, while the spindle holds the part still.](liveToolFace.svg)
+
+**Steps and makers:** [Holes in the face, off center](../../library/turning/liveToolFace.md), [Tapping, right hand](../../library/holes/tapping.md)
+
 ## Controller purpose
 
 Taps a hole on the end face, along Z.

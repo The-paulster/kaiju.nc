@@ -55,7 +55,9 @@ function getBindingTableData() {
 			cycleId: definition.cycleId,
 			mode: definition.mode,
 			support: definition.support,
-			sharesCodeWith: definition.sharesCodeWith
+			sharesCodeWith: definition.sharesCodeWith,
+			ownFile: definition.ownFile,
+			missing: Boolean(definition.missingReason)
 		}])),
 		codeNameLength: CODE_NAME_LENGTH,
 		cycles: getCannedCycles().map(({ id, label, mode, commonCode, support }) => ({ id, label, mode, commonCode, support })),
@@ -107,11 +109,11 @@ ${before}<h2>${title}</h2>
 	return pane("controls", "Controls",
 		"Like a game's controls menu: each row is something KAIJU understands, and you type the code your machine uses for it. Leave a cell empty if your machine doesn't have it; KAIJU then treats that code as not on this machine. Taking a code from another row moves it, and you can undo. <strong>Name</strong> is what the bottom bar and Sense hovers call the code on this machine.")
 		+ pane("cycles", "Cycles",
-			"Canned cycles and their codes. <strong>Simulated</strong> cycles are drawn and timed move by move; <strong>Recognised</strong> cycles are never drawn as moves, but aren't simulated yet. Each cycle's Codex page explains what KAIJU does. Bind the code your control uses for each behaviour.", beforeCycles);
+			"Canned cycles and their codes. <strong>Simulated</strong> cycles are drawn and timed move by move; <strong>Recognised</strong> cycles are never drawn as moves, but aren't simulated yet. Each cycle's Codex page explains what KAIJU does. Bind the code your control uses for each behaviour. If none fits, <a href=\"#\" data-new-cycle=\"1\">make your own</a>: a small macro and a card that explains its words.", beforeCycles);
 }
 
 // Client: runs in the webview. hooks = { data, getMachine(), getCodes(machine, forEdit),
-// isLocked(), isBuiltIn(id), markDirty(), openCodex(topic) }.
+// isLocked(), isBuiltIn(id), markDirty(), openCodex(topic), newCycle() }.
 function bindingTableClient(hooks) {
 	const data = hooks.data;
 	const state = { controls: { search: "", mode: undefined }, cycles: { search: "", mode: undefined } };
@@ -174,6 +176,8 @@ function bindingTableClient(hooks) {
 	function rowHtml(operation, codes, mode, editable, search) {
 		const definition = data.operations[operation];
 		const binding = codes.bindings[mode][operation];
+		// A cycle whose files are gone matters only while the machine has a code for it.
+		if (definition.missing && !binding) return "";
 		const ref = reference(mode, operation);
 		const changed = triggerKey(binding) !== triggerKey(ref) || (binding && ref && ((binding.requiredWords || []).join() !== (ref.requiredWords || []).join() || writeKey(binding) !== writeKey(ref)));
 		const label = labelOf(operation, mode);
@@ -182,7 +186,7 @@ function bindingTableClient(hooks) {
 		if (search && !haystack.includes(search)) return "";
 		const support = definition.support
 			? "<span class=\"support-badge" + (definition.support === "Recognised" ? " recognised" : "") + "\">" + escapeHtml(definition.support) + "</span>" : "";
-		const codex = definition.cycleId ? "<a href=\"#\" class=\"codex-link\" data-codex=\"" + escapeHtml(definition.cycleId) + "\">Codex</a>" : "";
+		const codex = definition.cycleId ? "<a href=\"#\" class=\"codex-link\" data-codex=\"" + escapeHtml(definition.cycleId) + "\">" + (definition.ownFile ? "Open its files" : "Codex") + "</a>" : "";
 		const meta = support || codex ? "<div class=\"fn-meta\">" + support + codex + "</div>" : "";
 		return "<tr class=\"" + (changed ? "changed" : "") + "\"><td><div class=\"fn-name\">" + escapeHtml(label) + "</div>" + meta + "</td>"
 			+ "<td><input class=\"binding-input\" data-operation=\"" + escapeHtml(operation) + "\" data-mode=\"" + mode + "\" value=\"" + escapeHtml(formatBinding(binding)) + "\""
@@ -411,6 +415,9 @@ function bindingTableClient(hooks) {
 			} else if (target.getAttribute("data-codex")) {
 				event.preventDefault();
 				hooks.openCodex(target.getAttribute("data-codex"));
+			} else if (target.getAttribute("data-new-cycle")) {
+				event.preventDefault();
+				hooks.newCycle();
 			}
 		});
 		part(pane, "[data-binding-search]").addEventListener("input", event => {

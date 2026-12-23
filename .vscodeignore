@@ -1,6 +1,7 @@
 .vscode/**
 .github/**
 test/**
+tools/**
 .vscode-test/**
 coverage/**
 .gitignore

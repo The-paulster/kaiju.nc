@@ -567,6 +567,16 @@ function formatErrorArgument(value) {
 const NUMBER_TOKEN = /(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?/y;
 // Letters only, so compact forms such as 1MOD2 split into 1 MOD 2.
 const NAME_TOKEN = /[A-Za-z_]+/y;
+const JOINED_OPERATOR = /^(EQ|NE|GT|GE|LT|LE|AND|OR|XOR|MOD)([A-Z]+)$/;
+
+// An operator written right against the function after it, as in #1LTABS[#2]: the length
+// of the operator, or 0. `run` is the letters, which end at `end` in `text`.
+function getJoinedOperatorLength(run, text, end) {
+	const joined = JOINED_OPERATOR.exec(run.toUpperCase());
+	if (!joined || !/^\s*\[/.test(text.slice(end, end + 8))) return 0;
+	const name = joined[2];
+	return MACRO_FUNCTIONS.has(FUNCTION_SHORT_NAMES[name] || name) || UNSUPPORTED_MACRO_FUNCTIONS.has(name) ? joined[1].length : 0;
+}
 
 function tokenizeExpression(text) {
 	const tokens = [];
@@ -583,8 +593,9 @@ function tokenizeExpression(text) {
 		NAME_TOKEN.lastIndex = index;
 		const name = NAME_TOKEN.exec(text);
 		if (name) {
-			tokens.push({ type: "name", value: name[0].toUpperCase() });
-			index += name[0].length;
+			const length = getJoinedOperatorLength(name[0], text, index + name[0].length) || name[0].length;
+			tokens.push({ type: "name", value: name[0].slice(0, length).toUpperCase() });
+			index += length;
 			continue;
 		}
 		if ("+-*/,[]()".includes(char)) {
@@ -936,6 +947,7 @@ function isMacroInRanges(macro, ranges) {
 }
 
 module.exports = {
+	getJoinedOperatorLength,
 	isVacantMacro,
 	parseMacroRanges,
 	formatMacroRanges,

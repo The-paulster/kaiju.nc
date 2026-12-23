@@ -7,6 +7,10 @@
 **Entry ID:** `cycle.lathe.fanuc.faceGroovingTwoBlock`  
 **KAIJU support:** Recognised
 
+![The tool pecks into the end of the part, steps over in X, and does it again.](facePeck.svg)
+
+**Steps and makers:** [Face drilling or grooving in pecks](../../library/turning/facePeck.md)
+
 ## Controller purpose
 
 Pecks along Z; X stepping can produce multiple face grooves.

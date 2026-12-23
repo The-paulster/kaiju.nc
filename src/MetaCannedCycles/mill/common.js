@@ -49,16 +49,31 @@ function getPeckBottoms({ r, z, q }) {
 	return [...bottoms, z];
 }
 
-function checkCycle(cycle, words, state, noun) {
+// `ownLetters` are letters the cycle reads itself, such as Haas's K for the smallest peck.
+function checkCycle(cycle, words, state, noun, ownLetters = '') {
 	const warnings = [];
 	if (words.some(word => ['X', 'Y', 'Z', 'R', 'F', 'Q', 'P'].includes(word.letter) && !Number.isFinite(word.value))) warnings.push('Cycle contains an unresolved axis, depth, retract, peck, dwell or feed word.');
 	if (cycle.coordinateSystem !== (state.extendedWorkOffset || state.coordinateSystem)) warnings.push('Cancel and restart the cycle after changing work coordinates.');
 	if (state.arcPlane !== 'xy' || state.distanceMode !== 'absolute') warnings.push(`${noun} expansion currently requires G17 and G90.`);
-	if (words.some(word => ['L', 'K', 'U', 'V', 'W', 'H'].includes(word.letter))) warnings.push('Cycle repetition and parallel axes are not supported.');
+	if (words.some(word => ['L', 'K', 'U', 'V', 'W', 'H'].includes(word.letter) && !ownLetters.includes(word.letter))) warnings.push('Cycle repetition and parallel axes are not supported.');
 	const site = makeSite(state.position, words);
 	if (![site.x, site.y, state.position.z, cycle.initialZ, cycle.r, cycle.z].every(Number.isFinite)) warnings.push(`${noun} needs known X/Y/Z, an initial plane, R and Z depth.`);
 	if (cycle.z >= cycle.r) warnings.push(`${noun} expansion requires Z depth below R.`);
 	return { warnings, site };
+}
+
+// Position above the hole: retract to R first if below it.
+function makeApproach(cycle, site, state) {
+	const steps = [];
+	if (state.position.z < cycle.r) steps.push({ motionCode: 0, end: { z: cycle.r } });
+	if (site.x !== state.position.x || site.y !== state.position.y) steps.push({ motionCode: 0, end: { x: site.x, y: site.y } });
+	if (Math.max(state.position.z, cycle.r) !== cycle.r) steps.push({ motionCode: 0, end: { z: cycle.r } });
+	return steps;
+}
+
+// Where G98 or G99 leaves the tool.
+function getFinalZ(cycle) {
+	return cycle.retractMode === 'r' ? cycle.r : Math.max(cycle.initialZ, cycle.r);
 }
 
 function expandDrillFamily(cycle, words, state, behaviour, options = {}) {
@@ -66,11 +81,7 @@ function expandDrillFamily(cycle, words, state, behaviour, options = {}) {
 	if (behaviour.peck && !(cycle.q > 0)) warnings.push('Peck drilling needs a positive Q (the depth of each peck).');
 	if (behaviour.peck && cycle.q > 0 && (cycle.r - cycle.z) / cycle.q > MAX_PECKS) warnings.push(`This cycle would need more than ${MAX_PECKS} pecks; check Q.`);
 	if (warnings.length) return { steps: [], warnings };
-	const steps = [];
-	// Position above the hole: retract to R first if below it.
-	if (state.position.z < cycle.r) steps.push({ motionCode: 0, end: { z: cycle.r } });
-	if (site.x !== state.position.x || site.y !== state.position.y) steps.push({ motionCode: 0, end: { x: site.x, y: site.y } });
-	if (Math.max(state.position.z, cycle.r) !== cycle.r) steps.push({ motionCode: 0, end: { z: cycle.r } });
+	const steps = makeApproach(cycle, site, state);
 	if (behaviour.peck === 'full') {
 		// G83: each peck returns to R, then rapids back to just above the last bottom.
 		const clearance = Number.isFinite(options.peckClearance) ? options.peckClearance : 1;
@@ -92,7 +103,7 @@ function expandDrillFamily(cycle, words, state, behaviour, options = {}) {
 		steps.push({ motionCode: 1, end: { z: cycle.z } });
 	}
 	if (behaviour.dwell && cycle.p > 0) steps.push({ dwellSeconds: cycle.p / 1000 });
-	const finalZ = cycle.retractMode === 'r' ? cycle.r : Math.max(cycle.initialZ, cycle.r);
+	const finalZ = getFinalZ(cycle);
 	if (behaviour.exit === 'feed') {
 		steps.push({ motionCode: 1, end: { z: cycle.r } });
 		if (finalZ !== cycle.r) steps.push({ motionCode: 0, end: { z: finalZ } });
@@ -183,4 +194,4 @@ function getCannedCycleTopZ(cycle, position) {
 	return position.z;
 }
 
-module.exports = { last, getRepeats, createState, updateState, readDwellMilliseconds, depthMarker, simulatedCycle, expandDrillFamily, SIMULATED_SUPPORT, makeSite, makeCycleSitePosition, applyCannedCyclePositionUpdate, getCannedCycleTopZ };
+module.exports = { last, getRepeats, createState, updateState, readDwellMilliseconds, depthMarker, simulatedCycle, expandDrillFamily, checkCycle, makeApproach, getFinalZ, SIMULATED_SUPPORT, makeSite, makeCycleSitePosition, applyCannedCyclePositionUpdate, getCannedCycleTopZ };

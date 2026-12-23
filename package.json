@@ -1565,7 +1565,7 @@
             "type": "string",
             "default": ".kaiju/machines",
             "scope": "resource",
-            "description": "Workspace folder for shared machine files (*.kaiju-machine.json). Machines found there are listed under Shop machines in KAIJU: Select Machine."
+            "description": "Workspace folder for shared machine files (*.kaiju-machine.json). Machines found there are listed under Shop machines in KAIJU: Select Machine. Your own canned cycles (*.kaiju-cycle.json with a macro beside it) go there too."
           }
         }
       },
@@ -1671,6 +1671,11 @@
       {
         "command": "kaijuNC.machine.export",
         "title": "Export the Current Machine…",
+        "category": "KAIJU"
+      },
+      {
+        "command": "kaijuNC.cycle.new",
+        "title": "Make Your Own Canned Cycle…",
         "category": "KAIJU"
       },
       {

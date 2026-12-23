@@ -7,6 +7,10 @@
 **Entry ID:** `cycle.lathe.haas.spotDrilling`  
 **KAIJU support:** Recognised
 
+![The drill feeds to Z, waits there for P, then rapids out.](drillDwell.svg)
+
+**Steps and makers:** [Drill, wait at the bottom](../../library/holes/drillDwell.md)
+
 ## Controller purpose
 
 Spots a hole along Z and dwells at the bottom.

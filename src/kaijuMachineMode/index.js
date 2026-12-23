@@ -7,6 +7,7 @@ const { getAliasOptions } = require("../kaijuAlias/options");
 const { getGCodeDialectProfiles } = require("../MetaGCodeDialect");
 const { registerMachineProfileEditor } = require("./machineProfileEditor");
 const { registerMachinePicker, describeType, isLatheType } = require("./machinePicker");
+const { registerCycleFiles } = require("./cycleFiles");
 const {
 	MACHINE_MODE_PROFILES,
 	initializeMachineMode,
@@ -57,6 +58,7 @@ function registerKaijuMachineMode(context) {
 	context.subscriptions.push(vscode.commands.registerCommand("kaijuNC.gCodeDialect.manage", () =>
 		vscode.commands.executeCommand("kaijuNC.machineProfiles.manage", { tab: "controls" })));
 	registerMachinePicker(context);
+	registerCycleFiles(context);
 	registerMachineModeStatusBar(context);
 	void announceCurrentMachineMigration();
 }

@@ -1109,6 +1109,8 @@ function applyModalWords(words, motionCode, state, options) {
 	const frameShift = matches.find(match => FRAME_SHIFTS.has(match.operation));
 	if (frameShift) return applyFrameShift(words, frameShift, previousFrame, state, options);
 
+	// A cycle of one block is over; the drilling cycle it was used under is still on.
+	if (state.cannedCycle && state.cannedCycle.once) state.cannedCycle = state.cannedCycle.outer;
 	if (cancelCycle) {
 		state.cannedCycle = undefined;
 	} else if (cycleMatch) {
@@ -1116,6 +1118,7 @@ function applyModalWords(words, motionCode, state, options) {
 		rebaseVisionPositionForCoordinateSystem(state, state.coordinateSystem, options);
 		state.threading = false;
 		state.cannedCycle = entry.createState(entry, cycleMatch, words, state);
+		if (!state.cannedCycle.once) state.recognisedCycle = undefined;
 	} else if (state.cannedCycle) {
 		// P and Q without a hole aren't the cycle's, nor is the P of a call beside one.
 		const cycleWords = hasGCodeOperation(words, G_CODE_OPERATIONS.SUBPROGRAM_CALL, options) ? words.filter(word => word.letter !== "P") : words;
@@ -2844,7 +2847,7 @@ function applyPositionUpdate(words, state, options) {
 	if (expandReferenceReturn(words, state, options)) return;
 	if (applyUnknownEnd(words, state, options) || applyRecognisedCyclePosition(words, state, options)) return;
 	if (hasActiveCannedCycleOperation(words, state, getCannedCycleCode(words, options), options)) {
-		if (!expandActiveCycle(words, state, options)) applyCannedCyclePositionUpdate(words, state);
+		if (!expandActiveCycle(words, state, options)) applyUnsimulatedCycleEnd(words, state);
 		state.positionCoordinateSystem = state.coordinateSystem;
 		return;
 	}
@@ -4121,7 +4124,7 @@ function analyzeChronobladeRange(document, range, options) {
 					}, lineNumber, executionEntry));
 				}
 			}
-			if (!estimates) applyCannedCyclePositionUpdate(words, state);
+			if (!estimates) applyUnsimulatedCycleEnd(words, state);
 			state.positionCoordinateSystem = state.coordinateSystem;
 			hasSeenProgramMotion = true;
 			positionWasUpdated = true;
@@ -4411,7 +4414,7 @@ function analyzeVisionRange(document, range, options) {
 			} else {
 				const row = makeVisionCycleRow(lineNumber, state, words, options, tool);
 				if (inRange) rows.push(attachVisionLineData(row, line, executionEntry));
-				applyCannedCyclePositionUpdate(words, state);
+				applyUnsimulatedCycleEnd(words, state);
 			}
 			hasSeenProgramMotion = true;
 			positionWasUpdated = true;
@@ -4562,17 +4565,60 @@ function makeRangeReader(range) {
 	};
 }
 
-// K0 or L0 stores the cycle for the positions after it.
-function findStoringRepeat(words) {
-	const word = lastWord(words, "L") || lastWord(words, "K");
+// K0 or L0 stores the cycle for the positions after it. Some cycles read K or L as a
+// size of their own.
+function findStoringRepeat(words, ownLetters = "") {
+	const word = ["L", "K"].filter(letter => !ownLetters.includes(letter)).map(letter => lastWord(words, letter)).find(Boolean);
 	return word && getRepeats(word) === 0 ? word : undefined;
+}
+
+// Where a cycle KAIJU couldn't work out leaves the tool. One of a single block could end
+// anywhere.
+function applyUnsimulatedCycleEnd(words, state) {
+	if (!state.cannedCycle || !state.cannedCycle.once) {
+		applyCannedCyclePositionUpdate(words, state);
+		return;
+	}
+	state.position = { ...state.position, x: NaN, y: NaN, z: NaN };
+	state.positionLostAt = `G${state.cannedCycle.code}`;
+}
+
+// The blocks of a cycle's macro, as steps. A drilling cycle that is on makes a hole at each
+// position. The modes a macro sets end with it. Undefined, with the state as it was, when
+// one of those holes can't be worked out.
+function runCycleBlocks(blocks, state, options) {
+	const own = { ...state, cannedCycle: state.cannedCycle.outer, recognisedCycle: undefined, motionCode: 0,
+		...(state.feedMode === "inverseTime" ? { feed: undefined } : {}) };
+	const steps = [];
+	for (const { words } of blocks) {
+		const motionCode = getMotionCode(words, options);
+		applyModalState(words, motionCode, own, options);
+		if (isDwellLine(words, options)) {
+			steps.push({ dwellSeconds: getDwellSeconds(words) });
+		} else if (hasActiveCannedCycleOperation(words, own, getCannedCycleCode(words, options), options)) {
+			const hole = expandActiveCycle(words, own, options);
+			if (!hole) {
+				state.cannedCycle.warnings = own.cannedCycle.warnings;
+				return undefined;
+			}
+			steps.push(...hole);
+		} else {
+			const activeMotionCode = getActiveMotionCode(words, motionCode, own, options);
+			if (!REPORT_MOTION_CODES.has(activeMotionCode) || !hasMotionAxisWords(words, options, own)) continue;
+			steps.push({ words, motionCode: activeMotionCode, estimate: estimateMotion(words, activeMotionCode, own, options) });
+		}
+	}
+	state.position = own.position;
+	state.positionCoordinateSystem = own.positionCoordinateSystem;
+	state.extendedAxes = own.extendedAxes;
+	return steps;
 }
 
 function expandActiveCycle(words, state, options) {
 	const cycle = state.cannedCycle;
 	const entry = getCannedCycle(cycle.id);
 	rebaseVisionPositionForCoordinateSystem(state, state.coordinateSystem, options);
-	const repeats = findStoringRepeat(words);
+	const repeats = findStoringRepeat(words, entry.letters);
 	if (repeats) {
 		if (!words.some(word => "XYUV".includes(word.letter))) return [];
 		cycle.warnings = [`${repeats.letter}${repeats.raw} drills no hole. KAIJU can't tell whether the tool goes to this position.`];
@@ -4582,9 +4628,20 @@ function expandActiveCycle(words, state, options) {
 	const result = entry.expand(cycle, words, state, options);
 	cycle.warnings = result.warnings;
 	if (result.warnings.length) return undefined;
-	return result.steps.map(step => {
+	const steps = [];
+	for (const step of result.steps) {
+		if (step.blocks) {
+			const own = runCycleBlocks(step.blocks, state, options);
+			if (!own) return undefined;
+			steps.push(...own);
+			continue;
+		}
+		if (step.unlessThere && Object.entries(step.end).every(([axis, value]) => Math.abs(state.position[axis] - value) < POSITION_TOLERANCE)) continue;
 		// A dwell at the bottom of the hole: time, but no motion.
-		if (Number.isFinite(step.dwellSeconds)) return { dwellSeconds: step.dwellSeconds };
+		if (Number.isFinite(step.dwellSeconds)) {
+			steps.push({ dwellSeconds: step.dwellSeconds });
+			continue;
+		}
 		const stepWords = Object.entries(step.end).map(([axis, value]) => ({ letter: axis.toUpperCase(), value, raw: String(value) }));
 		// An inverse time F gives no rate to split between a cycle's own moves.
 		const motionState = { ...state, cannedCycle: undefined, ...(state.feedMode === "inverseTime" ? { feed: undefined } : {}) };
@@ -4592,10 +4649,13 @@ function expandActiveCycle(words, state, options) {
 		state.position = motionState.position;
 		state.positionCoordinateSystem = motionState.positionCoordinateSystem;
 		state.extendedAxes = motionState.extendedAxes;
-		return { words: stepWords, motionCode: step.motionCode, estimate };
-	});
+		steps.push({ words: stepWords, motionCode: step.motionCode, estimate });
+	}
+	return steps;
 }
 
+// Closer than any control's smallest step.
+const POSITION_TOLERANCE = 1e-6;
 const REFERENCE_RETURN_AXES = Object.freeze({ X: "x", Y: "y", Z: "z" });
 const LATHE_INCREMENTAL_AXES = Object.freeze({ U: "x", V: "y", W: "z" });
 const LATHE_ROTARY_AXES = Object.freeze({ C: "c", H: "c" });
@@ -4791,6 +4851,8 @@ function endsActiveCycle(words, options) {
 }
 
 function isWholeNumberCycleWord(word, operation, words) {
+	const { counts } = getCannedCycle(operation) || {};
+	if (counts) return counts.includes(word.letter);
 	const has = letters => words.some(other => letters.includes(other.letter));
 	switch (operation) {
 		// The first of two blocks gives the number of passes: G73 U14. W14. R3.
@@ -4813,7 +4875,8 @@ function isWholeNumberCycleWord(word, operation, words) {
 // Whether a cycle makes a hole at each position: the simulated ones, and a lathe's
 // face and side cycles.
 function isHoleCycle(operation) {
-	return Boolean(getRuntimeCycle(operation)) || ["face", "side"].includes(getCannedCycle(operation)?.modal);
+	const entry = getRuntimeCycle(operation);
+	return Boolean(entry) && entry.runs !== "once" || ["face", "side"].includes(getCannedCycle(operation)?.modal);
 }
 
 // Only catalog entries with a behaviour script run as cycles; recognised-only
@@ -5039,6 +5102,7 @@ function describeNotSimulated(found, executionEntry) {
 	const { match, definition } = found;
 	const word = formatMatchedWord(match);
 	if (definition.notSimulated === "call" && executionEntry?.call?.kind === "skipped") return `${word} ${definition.label}: ${executionEntry.call.message}`;
+	if (definition.missingReason) return `${word}: ${definition.missingReason}`;
 	if (definition.notSimulated === "cycle") return `${word} ${definition.label}: recognised, but KAIJU doesn't simulate this cycle yet. Its passes aren't drawn and its time is unknown.`;
 	if (definition.notSimulated === "call") return `${word} ${definition.label}: followed in Trace mode. As written, the called program's moves aren't drawn or timed here.`;
 	if (definition.transform) return `${word} ${definition.label}: recognised, but not applied yet. Moves while it's on are drawn as programmed.`;

@@ -7,6 +7,10 @@
 **Entry ID:** `cycle.mill.fanuc.tapping`  
 **KAIJU support:** Simulated (G17, G90)
 
+![The tap feeds in, the spindle reverses at the bottom, the tap feeds out, and the spindle starts forward again.](tapping.svg)
+
+**Steps and makers:** [Tapping, right hand](../../library/holes/tapping.md)
+
 ## What the machine does
 
 Taps a right-hand thread: feeds in, reverses the spindle, feeds out.

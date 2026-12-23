@@ -152,6 +152,9 @@ FANUC / ISO pre-binds the milling and lathe entries. Lathe entries are
 simulated yet. See [Canned cycles](canned-cycles/README.md) for support and
 individual cycle behavior.
 
+If none of them moves like yours, [make your own](canned-cycles/make-your-own.md): a small macro, and a card
+that says what its words mean.
+
 Besides motion, planes and work offsets, the tables bind a few more functions:
 
 | Function | FANUC / ISO default | What KAIJU does |

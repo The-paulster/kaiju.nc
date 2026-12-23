@@ -7,6 +7,10 @@
 **Entry ID:** `cycle.mill.haas.pocket`  
 **KAIJU support:** Recognised
 
+![The cutter goes around the shape first, then clears the middle back and forth, and ends with a finish pass.](pocketZigzagAnyShape.svg)
+
+**Steps and makers:** [Any-shape pocket, outline then zigzag](../../library/milling/pocketZigzagAnyShape.md)
+
 ## Controller purpose
 
 Mills a pocket whose outline is in the subprogram `P` names.

@@ -11,6 +11,7 @@ const { CANNED_CYCLES } = require("../src/MetaCannedCycles");
 const { getCycleCodexPage } = require("../src/kaijuCodex");
 const { compileMachineCodes } = require("../src/MetaGCodeDialect");
 const { getMachinePresets } = require("../src/MetaMachinePresets");
+require("../src/MetaCycleMacro");
 
 const OPTIONS = {
 	mill: { machineMode: "mill", xAxisMode: "radius", defaultFeedMode: "perMinute", gCodeDialectId: "fanucIso", samples: 24, rapidRate: 10000 },
@@ -20,7 +21,9 @@ const OPTIONS = {
 // A cycle the built-in tables leave unbound: a preset that binds it.
 function optionsFor(entry) {
 	if (entry.shared !== false) return OPTIONS[entry.mode];
-	const { machine } = getMachinePresets().find(({ machine: { bindings } }) => bindings?.[entry.mode]?.[entry.id]);
+	const preset = getMachinePresets().find(({ machine: { bindings } }) => bindings?.[entry.mode]?.[entry.id]);
+	// A cycle no preset has yet: a machine whose owner typed the page's code.
+	const machine = preset?.machine || { gCodeDialectId: "fanucIso", bindings: { [entry.mode]: { [entry.id]: { code: entry.commonCode } } }, label: entry.label };
 	return { ...OPTIONS[entry.mode], gCodeDialectId: compileMachineCodes(machine.gCodeDialectId, machine.bindings, machine.label).profile.id };
 }
 
@@ -43,6 +46,15 @@ function cycleLines(example, code) {
 	}
 	return result;
 }
+
+test("every cycle's page shows its picture, from the page's own folder", () => {
+	for (const entry of CANNED_CYCLES) {
+		const file = path.join(__dirname, "..", "codex", getCycleCodexPage(entry.id));
+		const [, image] = fs.readFileSync(file, "utf8").match(/^!\[[^\]]+\]\(([^/)]+\.svg)\)\r?$/m) || [];
+		assert.ok(image, `${entry.label} has a picture`);
+		assert.match(fs.readFileSync(path.join(path.dirname(file), image), "utf8"), /^<svg /, image);
+	}
+});
 
 for (const entry of CANNED_CYCLES) {
 	test(`${entry.label}: the Codex example behaves as "${pageOf(entry).support}"`, () => {

@@ -5,41 +5,44 @@
 **Common associated command:** `G70`  
 **Machine mode:** Mill  
 **Entry ID:** `cycle.mill.haas.boltCircle`  
-**KAIJU support:** Recognised
+**Cycle files:** `bolt_circle_cycle_haas`  
+**KAIJU support:** Simulated (G17, G90)
 
-## Controller purpose
+![The circle's center is wherever the tool is when the block runs.](patternCircleHere.svg)
 
-Repeats the drilling cycle that is on at `L` holes around a circle.
+**Steps and makers:** [Holes on a circle around the tool](../../library/patterns/patternCircleHere.md)
 
-## Current KAIJU behavior
+## What the machine does
 
-**Recognised.** The **Haas mill (NGC)** preset binds this entry. The built-in tables leave it unbound, because
-other controls don't have this code; you can bind it on the machine page's **Cycles** tab.
-KAIJU knows the block is a cycle, so its words are never read as a move.
+Makes the holes of the drilling cycle that is on at `L` places around a circle. The tool's own position is the center, so the drilling cycle is started there with `L0`, which drills nothing.
 
-The holes aren't drawn. The tool's X and Y aren't known after it.
+## Words
 
-The cycle itself isn't simulated yet. Vision marks the block with an orange
-**Recognised, not simulated** marker, Chronoblade counts its time as unknown, and
-Alert adds an information note on the cycle's own block.
+| Word | Meaning |
+| --- | --- |
+| I | Radius |
+| J | Angle of the first hole |
+| L | Number of holes |
 
-## Example
+## What KAIJU draws and times
 
-Six holes on a 40 mm circle.
+**Simulated (G17, G90).** Vision draws every move and Chronoblade times it. Haas gives only `I`, `J` and `L` for this code. With another word, such as `X`, KAIJU says so and draws nothing.
+
+Not simulated yet: incremental (`G91`) cycles and cycles in the G18/G19 planes. Those blocks say why, and their time is counted as unknown, never guessed.
 
 ```gcode
-G90 G17 G21 G54
-S3000 M3
+G17 G21 G90 G94
 G0 X0. Y0. Z5.
-G81 G98 Z-10. R2. F200. L0
+G98 G81 Z-10. R2. F200. L0
 G70 I20. J0. L6
 G80
-G0 X0. Y0. Z50.
-M30
+G0 Z50.
 ```
 
-## Variant ownership
+## Commands by machine
 
-A different controller behavior gets a new entry ID and behavior script. Rebinding
-this entry changes its trigger word; it does not change its parameter format or
-algorithm. New implementations must keep this page and their support label aligned.
+| Control | Code |
+| --- | --- |
+| Haas | `G70` |
+
+The **Haas mill (NGC)** preset binds this entry. The moves come from a macro you can copy and change: see [Make your own cycle](../../make-your-own.md).

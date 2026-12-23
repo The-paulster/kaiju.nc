@@ -1,0 +1,33 @@
+{
+  "format": "kaiju-cycle/1",
+  "label": "Bolt holes along an angle - Mitsubishi",
+  "shortLabel": "Bolt line",
+  "code": "G35",
+  "runs": "once",
+  "words": {
+    "X": "first hole",
+    "Y": "first hole",
+    "I": "distance between holes",
+    "J": "angle of the line",
+    "K": "number of holes"
+  },
+  "counts": [
+    "K"
+  ],
+  "makers": {
+    "Mitsubishi": "G35",
+    "Mazak": "G35",
+    "Syntec": "G135"
+  },
+  "codex": "patterns/patternLine",
+  "example": {
+    "block": "G35 X20. Y5. I10. J0. K3",
+    "before": "G99 G81 Z-5. R2. F100. L0",
+    "from": "X0 Y0 Z10",
+    "holes": [
+      "X20 Y5",
+      "X30 Y5",
+      "X40 Y5"
+    ]
+  }
+}

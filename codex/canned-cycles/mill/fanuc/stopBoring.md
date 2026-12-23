@@ -7,6 +7,10 @@
 **Entry ID:** `cycle.mill.fanuc.stopBoring`  
 **KAIJU support:** Simulated (G17, G90)
 
+![The spindle stops at the bottom and the tool rapids out.](stopBoring.svg)
+
+**Steps and makers:** [Bore, stop, rapid out](../../library/holes/stopBoring.md)
+
 ## What the machine does
 
 Bores in, stops the spindle, and rapids out.

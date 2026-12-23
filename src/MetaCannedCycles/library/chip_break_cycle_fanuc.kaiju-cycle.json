@@ -1,0 +1,17 @@
+{
+  "format": "kaiju-cycle/1",
+  "id": "cycle.mill.fanuc.highSpeedPeck",
+  "builtIn": true,
+  "label": "High-speed peck drilling - FANUC",
+  "code": "G73",
+  "runs": "hole",
+  "words": {
+    "Z": "depth of the hole",
+    "R": "where drilling starts",
+    "Q": "size of every peck",
+    "F": "feed"
+  },
+  "makers": {
+    "FANUC": "G73"
+  }
+}

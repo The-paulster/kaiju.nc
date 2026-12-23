@@ -7,6 +7,10 @@
 **Entry ID:** `cycle.mill.fanuc.drilling`  
 **KAIJU support:** Simulated (G17, G90)
 
+![The drill rapids to R, feeds to Z in one go, then rapids out.](drill.svg)
+
+**Steps and makers:** [Drill](../../library/holes/drill.md)
+
 ## What the machine does
 
 Feeds to depth, then rapids out.

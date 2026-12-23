@@ -7,6 +7,10 @@
 **Entry ID:** `cycle.mill.haas.engraving`  
 **KAIJU support:** Recognised
 
+![Each stroke of each letter is cut in one go, with a lift between strokes.](engraveLine.svg)
+
+**Steps and makers:** [Engrave text in a line](../../library/milling/engraveLine.md)
+
 ## Controller purpose
 
 Engraves the text in the block's comment, or a serial number.

@@ -7,6 +7,10 @@
 **Entry ID:** `cycle.lathe.haas.dwellBoring`  
 **KAIJU support:** Recognised
 
+![The tool feeds in, waits at the bottom, then feeds back out.](dwellBoring.svg)
+
+**Steps and makers:** [Bore, wait, feed out](../../library/holes/dwellBoring.md)
+
 ## Controller purpose
 
 Bores a hole along Z, dwells at the bottom and feeds back out.

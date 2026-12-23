@@ -2,6 +2,9 @@
 
 [Back to KAIJU Codex](../README.md)
 
+- [Pictures of every style](library/README.md): 193 kinds of canned cycle, how each one moves, and the makers known to use it.
+- [Make your own cycle](make-your-own.md): two small files, step by step. If it's a standard cycle, please send it in.
+
 Each entry identifies a behavior, its common G command, and its current KAIJU support.
 The common command is a reference; the selected profile owns the actual binding.
 FANUC / ISO pre-binds the FANUC entries.
@@ -33,12 +36,18 @@ Chronoblade counts these operations as unknown time.
 | G12 | [Circular pocket milling, CW - Haas](mill/haas/circularPocketCw.md) | Recognised |
 | G13 | [Circular pocket milling, CCW - Haas](mill/haas/circularPocketCcw.md) | Recognised |
 | G47 | [Text engraving - Haas](mill/haas/engraving.md) | Recognised |
-| G70 | [Bolt hole circle - Haas](mill/haas/boltCircle.md) | Recognised |
-| G71 | [Bolt hole arc - Haas](mill/haas/boltArc.md) | Recognised |
-| G72 | [Bolt holes along an angle - Haas](mill/haas/boltLine.md) | Recognised |
+| G70 | [Bolt hole circle - Haas](mill/haas/boltCircle.md) | Simulated (G17, G90) |
+| G71 | [Bolt hole arc - Haas](mill/haas/boltArc.md) | Simulated (G17, G90) |
+| G72 | [Bolt holes along an angle - Haas](mill/haas/boltLine.md) | Simulated (G17, G90) |
+| G73 | [High-speed peck drilling - Haas](mill/haas/chip_break_cycle_haas.md) | Simulated (G17, G90) |
+| G83 | [Peck drilling - Haas](mill/haas/peck_cycle_haas.md) | Simulated (G17, G90) |
 | G150 | [Pocket milling - Haas](mill/haas/pocket.md) | Recognised |
 | G84.2 | [Rigid tapping - Hurco ISNC](mill/hurco/rigidTapping.md) | Recognised |
 | G84.3 | [Left-hand rigid tapping - Hurco ISNC](mill/hurco/leftRigidTapping.md) | Recognised |
+| G34 | [Bolt hole circle - Mitsubishi](mill/mitsubishi/bolt_circle_cycle_mitsubishi.md) | Simulated (G17, G90) |
+| G35 | [Bolt holes along an angle - Mitsubishi](mill/mitsubishi/bolt_line_cycle_mitsubishi.md) | Simulated (G17, G90) |
+| G36 | [Bolt hole arc - Mitsubishi](mill/mitsubishi/bolt_arc_cycle_mitsubishi.md) | Simulated (G17, G90) |
+| G37.1 | [Holes in a grid - Mitsubishi](mill/mitsubishi/grid_cycle_mitsubishi.md) | Simulated (G17, G90) |
 
 ## Lathe cycles
 
@@ -65,6 +74,6 @@ Chronoblade counts these operations as unknown time.
 | G86 | [Boring, spindle stop - Haas](lathe/haas/stopBoring.md) | Recognised |
 | G89 | [Boring, dwell - Haas](lathe/haas/dwellBoring.md) | Recognised |
 
-The entries marked *system A*, *Haas* and *Hurco* are bound by the machine presets only. On a lathe, `G90`, `G92` and
+The entries marked *system A*, *Haas* and *Hurco* are bound by the machine presets only, and no preset binds the *Mitsubishi* ones yet. On a lathe, `G90`, `G92` and
 `G94` are distance mode, coordinate setting and feed mode in G-code systems B and C.
 

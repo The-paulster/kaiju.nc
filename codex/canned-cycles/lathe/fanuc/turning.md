@@ -7,6 +7,10 @@
 **Entry ID:** `cycle.lathe.fanuc.turning`  
 **KAIJU support:** Recognised
 
+![One rectangle: rapid in, feed along Z, feed out, rapid back.](boxTurning.svg)
+
+**Steps and makers:** [Box turning](../../library/turning/boxTurning.md), [Box turning, taper](../../library/turning/boxTurningTaper.md)
+
 ## Controller purpose
 
 Runs one rectangular (or tapered) turning pass and returns to its start: rapid in, feed along Z, feed out, rapid back.

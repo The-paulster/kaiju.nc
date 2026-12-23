@@ -7,6 +7,10 @@
 **Entry ID:** `cycle.lathe.fanuc.facingTwoBlock`  
 **KAIJU support:** Recognised
 
+![Layers are cut toward the center instead of along the part.](roughingAlongX.svg)
+
+**Steps and makers:** [Roughing along X](../../library/turning/roughingAlongX.md)
+
 ## Controller purpose
 
 Roughs across X against a P/Q contour, leaving finishing stock.

@@ -1,0 +1,16 @@
+{
+  "format": "kaiju-cycle/1",
+  "id": "cycle.mill.fanuc.stopBoring",
+  "builtIn": true,
+  "label": "Boring, spindle stop - FANUC",
+  "code": "G86",
+  "runs": "hole",
+  "words": {
+    "Z": "depth of the hole",
+    "R": "where drilling starts",
+    "F": "feed"
+  },
+  "makers": {
+    "FANUC": "G86"
+  }
+}

@@ -7,6 +7,10 @@
 **Entry ID:** `cycle.mill.fanuc.fineBoring`  
 **KAIJU support:** Simulated (G17, G90)
 
+![The spindle stops at a fixed angle, the tool shifts off the wall by Q, rapids out, and shifts back.](fineBoring.svg)
+
+**Steps and makers:** [Fine boring](../../library/holes/fineBoring.md)
+
 ## What the machine does
 
 Bores in, stops the spindle at a fixed angle, shifts the tool off the wall by Q and rapids out without marking the bore.

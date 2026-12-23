@@ -7,6 +7,10 @@
 **Entry ID:** `cycle.mill.fanuc.feedBoring`  
 **KAIJU support:** Simulated (G17, G90)
 
+![The tool feeds in and feeds back out with the spindle turning, so it leaves no line in the bore.](boring.svg)
+
+**Steps and makers:** [Bore or ream, feed out](../../library/holes/boring.md)
+
 ## What the machine does
 
 Bores in and feeds back out, for a clean bore.

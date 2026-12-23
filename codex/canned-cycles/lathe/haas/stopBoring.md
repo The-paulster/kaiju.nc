@@ -7,6 +7,10 @@
 **Entry ID:** `cycle.lathe.haas.stopBoring`  
 **KAIJU support:** Recognised
 
+![The spindle stops at the bottom and the tool rapids out.](stopBoring.svg)
+
+**Steps and makers:** [Bore, stop, rapid out](../../library/holes/stopBoring.md)
+
 ## Controller purpose
 
 Bores a hole along Z, stops the spindle and retracts.

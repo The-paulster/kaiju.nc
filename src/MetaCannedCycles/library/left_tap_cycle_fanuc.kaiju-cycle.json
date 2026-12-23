@@ -1,0 +1,17 @@
+{
+  "format": "kaiju-cycle/1",
+  "id": "cycle.mill.fanuc.leftTapping",
+  "builtIn": true,
+  "label": "Left-hand tapping - FANUC",
+  "code": "G74",
+  "runs": "hole",
+  "words": {
+    "Z": "depth of the hole",
+    "R": "where drilling starts",
+    "P": "wait at the bottom, in milliseconds",
+    "F": "feed, one pitch per turn"
+  },
+  "makers": {
+    "FANUC": "G74"
+  }
+}

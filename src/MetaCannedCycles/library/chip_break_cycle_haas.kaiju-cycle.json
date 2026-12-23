@@ -1,0 +1,37 @@
+{
+  "format": "kaiju-cycle/1",
+  "label": "High-speed peck drilling - Haas",
+  "shortLabel": "High-speed peck",
+  "code": "G73",
+  "runs": "hole",
+  "words": {
+    "Z": "depth of the hole",
+    "R": "where drilling starts",
+    "Q": "size of every peck",
+    "I": "first peck, instead of Q",
+    "J": "how much smaller each peck gets",
+    "K": "smallest peck, or with Q the depth between full retracts",
+    "P": "wait at the bottom, in seconds when written with a decimal point",
+    "F": "feed"
+  },
+  "makers": {
+    "Haas": "G73"
+  },
+  "codex": "holes/chipBreakThenClear",
+  "example": {
+    "block": "G99 G73 X0. Y0. Z-10. R2. Q3. K6. F100.",
+    "from": "X0 Y0 Z10",
+    "moves": [
+      "G0 X0 Y0 Z2",
+      "G1 X0 Y0 Z-1",
+      "G0 X0 Y0 Z-0.5",
+      "G1 X0 Y0 Z-4",
+      "G0 X0 Y0 Z2",
+      "G0 X0 Y0 Z-3",
+      "G1 X0 Y0 Z-7",
+      "G0 X0 Y0 Z-6.5",
+      "G1 X0 Y0 Z-10",
+      "G0 X0 Y0 Z2"
+    ]
+  }
+}

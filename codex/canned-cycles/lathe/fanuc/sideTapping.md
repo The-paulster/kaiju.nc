@@ -7,6 +7,10 @@
 **Entry ID:** `cycle.lathe.fanuc.sideTapping`  
 **KAIJU support:** Recognised
 
+![A driven tool drills, taps or bores toward the center while the spindle holds the part still.](liveToolSide.svg)
+
+**Steps and makers:** [Holes in the side of the part](../../library/turning/liveToolSide.md), [Tapping, right hand](../../library/holes/tapping.md)
+
 ## Controller purpose
 
 Taps a cross hole with a live tool, along X.

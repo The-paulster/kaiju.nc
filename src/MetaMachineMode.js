@@ -11,7 +11,8 @@ const {
 	getGCodeDialectProfiles,
 	compileMachineCodes,
 	normalizeCodeNames,
-	G_CODE_OPERATIONS
+	G_CODE_OPERATIONS,
+	getCustomCyclesVersion
 } = require("./MetaGCodeDialect");
 const { withProgramUnitLengths } = require("./MetaMachineUnits");
 const { MACHINE_FILE_FORMAT, MACHINE_FILE_EXTENSION, getMachinePreset } = require("./MetaMachinePresets");
@@ -643,6 +644,8 @@ function getMotionOptions(document) {
 		xAxisMode,
 		cAxisCoordinates: machineSettings && machineSettings.cAxisCoordinates,
 		cAxisResetOnDisable: machineSettings && machineSettings.cAxisResetOnDisable,
+		// Results made with an older version of the user's cycle files aren't reused.
+		cycleFilesVersion: getCustomCyclesVersion() || undefined,
 		...motionOptions
 	};
 }

@@ -5,6 +5,7 @@ const machine = require("../src/MetaMachineMode");
 const dialect = require("../src/MetaGCodeDialect");
 const motion = require("../src/MetaMotionEngine");
 const { updateDiagnostics } = require("../src/kaijuAlert/diagnostics");
+require("../src/MetaCycleMacro");
 
 const mill = { machineMode: "mill", gCodeDialectId: "fanucIso", samples: 24, defaultFeedMode: "perMinute", referenceFrame: "G53", rapidRate: 6000, workOffsets: { G54: { x: -200, y: -100, z: -300 } } };
 const lathe = { ...mill, machineMode: "lathe", xAxisMode: "diameter", workOffsets: { G54: { x: 0, z: -400 } } };
@@ -67,10 +68,10 @@ test("a tilted plane (G68.2) is no move, and G69 ends it", () => {
 	assert.deepEqual([status(0), status(1)], ["Tilted plane", undefined]);
 });
 
-test("Haas pocket, engraving and bolt circle codes are no moves, and the tool's place after them is unknown", () => {
+test("Haas pocket and engraving codes are no moves, and the tool's place after them is unknown", () => {
 	const options = millPreset("haas-ngc-mill");
 	const head = "G20 G90 G17 G54\nG0 X1. Y1. Z.1 S3000 M3\n";
-	for (const [code, unknown] of [["G150 P1000 G41 J0.35 K0.01 Z-0.5 R0.1 D1 F15.", "xyz"], ["G47 P0 X2. Y2. I0. J.25 R.05 Z-.01 F15.", "xyz"], ["G12 I.5 Z-.2 D1 F15.", "z"], ["G13 I.5 K1. Q.25 Z-.2 D1 F15.", "z"], ["G70 I2. J0. L6", "xy"], ["G71 I2. J0. K30. L3", "xy"], ["G72 X2. I.5 J45. L4", "xy"]]) {
+	for (const [code, unknown] of [["G150 P1000 G41 J0.35 K0.01 Z-0.5 R0.1 D1 F15.", "xyz"], ["G47 P0 X2. Y2. I0. J.25 R.05 Z-.01 F15.", "xyz"], ["G12 I.5 Z-.2 D1 F15.", "z"], ["G13 I.5 K1. Q.25 Z-.2 D1 F15.", "z"]]) {
 		const source = `${head}${code}\nG0 X3.\nG0 X4. Y4. Z1.\nG0 X5.`;
 		const rows = vision(source, options);
 		assert.deepEqual(rows.filter(row => row.lineNumber === 3).map(row => [row.type === "motion", row.markerKind, row.position?.x]), [[false, "notSimulated", 1]], code);
@@ -81,8 +82,14 @@ test("Haas pocket, engraving and bolt circle codes are no moves, and the tool's 
 		const report = motion.analyzeChronobladeRange(makeDocument(source), undefined, options);
 		assert.ok(report.rows.some(row => row.lineNumber === 3 && row.notSimulated && Number.isNaN(row.timeSeconds)), `${code} takes time KAIJU can't tell`);
 	}
-	const holes = vision(`${head}G81 G98 Z-.5 R.1 F9. L0\nG70 X1. Y1. I2. J0. L6\nX3. Y3.\nG80`, options);
-	assert.deepEqual([3, 4, 5].map(line => holes.filter(row => row.lineNumber === line && row.type === "motion").length), [0, 0, 3], "a bolt circle isn't one more hole, and the cycle stays on");
+	const holes = block => vision(`${head}G81 G98 Z-.5 R.1 F9. L0\n${block}\nX3. Y3.\nG80`, options);
+	const moves = (rows, line) => rows.filter(row => row.lineNumber === line && row.type === "motion");
+	const circle = holes("G70 I2. J0. L6");
+	assert.deepEqual([3, 4, 5].map(line => moves(circle, line).filter(row => row.instruction === "G1").length), [0, 6, 1], "a bolt circle makes its holes, and the cycle stays on");
+	// Haas gives G70 no X or Y, so KAIJU doesn't guess what they would do.
+	const unsure = holes("G70 X1. Y1. I2. J0. L6");
+	assert.equal(moves(unsure, 4).length, 0);
+	assert.match(unsure.filter(row => row.lineNumber === 4).flatMap(row => row.warnings).join(), /X, Y aren't words bolt_circle_cycle_haas reads/);
 });
 
 test("Hurco's rigid tapping is a cycle that stays on, in place of the one before it", () => {

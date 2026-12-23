@@ -13,7 +13,7 @@ const options = { machineMode: 'mill', xAxisMode: 'radius', defaultFeedMode: 'pe
 const program = 'G17 G90 G94\nG0 X0 Y0 Z10\nG99 G81 X10 Y0 Z-10 R2 F100\nX20\nG98 X30\nG80\nG1 Z0 F100';
 
 test('cycle catalog has distinct mill/lathe entries and packaged Codex pages', () => {
-	assert.equal(cycles.getCannedCycles('mill').length, 21);
+	assert.equal(cycles.getCannedCycles('mill').length, 27);
 	assert.equal(cycles.getCannedCycles('lathe').length, 20);
 	for (const entry of cycles.CANNED_CYCLES) {
 		const filename = path.join(__dirname, '..', 'codex', getCycleCodexPage(entry.id));

@@ -7,6 +7,10 @@
 **Entry ID:** `cycle.lathe.haas.drilling`  
 **KAIJU support:** Recognised
 
+![The drill rapids to R, feeds to Z in one go, then rapids out.](drill.svg)
+
+**Steps and makers:** [Drill](../../library/holes/drill.md)
+
 ## Controller purpose
 
 Drills a hole along Z in one stroke.

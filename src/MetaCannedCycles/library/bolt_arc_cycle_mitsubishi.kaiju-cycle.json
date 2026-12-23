@@ -1,0 +1,34 @@
+{
+  "format": "kaiju-cycle/1",
+  "label": "Bolt hole arc - Mitsubishi",
+  "shortLabel": "Bolt arc",
+  "code": "G36",
+  "runs": "once",
+  "words": {
+    "X": "center",
+    "Y": "center",
+    "I": "radius",
+    "J": "angle of the first hole",
+    "P": "angle between holes, + is counterclockwise",
+    "K": "number of holes"
+  },
+  "counts": [
+    "K"
+  ],
+  "makers": {
+    "Mitsubishi": "G36",
+    "Mazak": "G36",
+    "Syntec": "G136"
+  },
+  "codex": "patterns/patternArc",
+  "example": {
+    "block": "G36 X20. Y20. I10. J0. P90. K3",
+    "before": "G99 G81 Z-5. R2. F100. L0",
+    "from": "X0 Y0 Z10",
+    "holes": [
+      "X30 Y20",
+      "X20 Y30",
+      "X10 Y20"
+    ]
+  }
+}

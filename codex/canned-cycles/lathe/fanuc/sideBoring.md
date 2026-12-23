@@ -7,6 +7,10 @@
 **Entry ID:** `cycle.lathe.fanuc.sideBoring`  
 **KAIJU support:** Recognised
 
+![A driven tool drills, taps or bores toward the center while the spindle holds the part still.](liveToolSide.svg)
+
+**Steps and makers:** [Holes in the side of the part](../../library/turning/liveToolSide.md), [Bore, wait, feed out](../../library/holes/dwellBoring.md)
+
 ## Controller purpose
 
 Bores a cross hole with a live tool, along X, and feeds back out.

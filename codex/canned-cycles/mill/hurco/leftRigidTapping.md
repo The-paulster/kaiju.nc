@@ -7,6 +7,10 @@
 **Entry ID:** `cycle.mill.hurco.leftRigidTapping`  
 **KAIJU support:** Recognised
 
+![The spindle and Z are locked together, so the tap follows its thread exactly in and out.](rigidTapping.svg)
+
+**Steps and makers:** [Rigid tapping](../../library/holes/rigidTapping.md), [Tapping, left hand](../../library/holes/leftTapping.md)
+
 ## Controller purpose
 
 Taps a left-hand thread, with the feed locked to the spindle.

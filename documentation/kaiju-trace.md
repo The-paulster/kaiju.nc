@@ -124,6 +124,10 @@ Its locals are kept between calls, so a modal "enter" or "leave" names the call
 `calls` counts it on the G66's line. The path's text keeps the G66 and G67, so the
 Sense bar knows the call is on.
 
+A canned cycle's macro runs in the same pass, as a program of its own (`MetaCycleMacro`): `localMacros` are the
+local macros it starts with, all others empty, `motionOptions` replaces the document's, and `visitLine`
+also gets the macro values at each line.
+
 System variables (#4001-#4999, #5001-#5199, and the work offsets #5201-#5328) are set before each line that reads one, by
 `MetaMotionEngine.createSystemMacroReader`, which follows every executed block's modal
 state and position. It runs only when the program names one, or calls a program in another

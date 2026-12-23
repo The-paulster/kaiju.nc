@@ -7,6 +7,10 @@
 **Entry ID:** `cycle.mill.fanuc.highSpeedPeck`  
 **KAIJU support:** Simulated (G17, G90)
 
+![The drill stays in the hole and backs off a little after each peck, just enough to break the chip.](highSpeedPeck.svg)
+
+**Steps and makers:** [Peck drilling, chip break](../../library/holes/highSpeedPeck.md)
+
 ## What the machine does
 
 Drills in pecks of Q, breaking the chip with a small retract instead of leaving the hole.

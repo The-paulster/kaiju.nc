@@ -7,6 +7,7 @@ const { isDeepStrictEqual } = require("util");
 const { G_CODE_OPERATIONS, getBuiltInGCodeDialectProfiles } = require("../MetaGCodeDialect");
 const { AFTER_DEFAULTS, AFTER_NUMBER_KEYS } = require("../MetaMachineCommands");
 const { getCannedCycle } = require("../MetaCannedCycles");
+const { openCycleFiles, onDidChangeCycleFiles } = require("./cycleFiles");
 const { getBindingTableData, BINDING_TABLE_STYLES, renderBindingTablePanes, bindingTableClient } = require("./bindingTable");
 const {
 	getMachineProfiles, getDefaultMachineProfileId, getMachineModeForDocument, normalizeMachineProfiles,
@@ -27,7 +28,11 @@ function registerMachineProfileEditor(context) {
 	};
 	context.subscriptions.push(
 		vscode.window.onDidChangeActiveTextEditor(noteProgram),
-		onDidChangeMachineMode(() => { for (const { refresh } of panels.values()) refresh(); })
+		onDidChangeMachineMode(() => { for (const { refresh } of panels.values()) refresh(); }),
+		onDidChangeCycleFiles(() => {
+			const { operations, cycles } = getBindingTableData();
+			for (const { panel } of panels.values()) void panel.webview.postMessage({ type: "cycles", operations, cycles });
+		})
 	);
 	context.subscriptions.push(vscode.commands.registerCommand("kaijuNC.machineProfiles.manage", (options = {}) => {
 		const document = options.document || findProgram();
@@ -80,7 +85,13 @@ function registerMachineProfileEditor(context) {
 		panel.webview.onDidReceiveMessage(async message => {
 			if (message && message.type === "openCodex") {
 				// Allowlisted topics only, never arbitrary paths.
-				if (message.topic === "cannedCycles" || getCannedCycle(message.topic)) await vscode.commands.executeCommand("kaijuNC.codex", message.topic);
+				const cycle = getCannedCycle(message.topic);
+				if (cycle && cycle.file) await openCycleFiles(cycle.file);
+				else if (message.topic === "cannedCycles" || cycle) await vscode.commands.executeCommand("kaijuNC.codex", message.topic);
+				return;
+			}
+			if (message && message.type === "newCycle") {
+				await vscode.commands.executeCommand("kaijuNC.cycle.new");
 				return;
 			}
 			if (message && message.type === "browseFolder") {
@@ -188,7 +199,10 @@ input[type=checkbox] { width:auto; } textarea { resize:vertical; }
 .pairs { display:grid; grid-template-columns:1fr 1fr; gap:0 16px; } .pairs .field { grid-template-columns:90px minmax(0,1fr); }
 .folder { display:flex; gap:8px; } .folder input { flex:1; min-width:0; }
 .help { color:var(--vscode-descriptionForeground); font-size:.92em; line-height:1.5; }
-.tabs { display:flex; gap:6px; margin:14px 0 10px; border-bottom:1px solid var(--vscode-panel-border); padding-bottom:8px; }
+.tabs { display:flex; flex-wrap:wrap; gap:4px 3px; margin:22px 0 14px; border-bottom:3px solid var(--vscode-button-background); }
+.tabs button { padding:9px 17px; font-size:1.12em; font-weight:600; color:var(--vscode-foreground); background:color-mix(in srgb, var(--vscode-foreground) 13%, transparent); border:1px solid var(--vscode-contrastBorder, transparent); border-bottom:0; border-radius:6px 6px 0 0; }
+.tabs button:hover { background:color-mix(in srgb, var(--vscode-foreground) 24%, transparent); }
+.tabs button.primary { color:var(--vscode-button-foreground); background:var(--vscode-button-background); }
 .command-row { display:grid; grid-template-columns:minmax(70px,100px) minmax(100px,1fr) minmax(80px,150px) minmax(0,auto) auto; gap:8px; margin:6px 0; align-items:center; }
 .command-header { margin-bottom:0; color:var(--vscode-descriptionForeground); font-size:.92em; }
 .code-name { color:var(--vscode-descriptionForeground); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
@@ -455,7 +469,8 @@ const bindingTable = (${bindingTableClient.toString()})({
  isLocked: () => busy,
  isBuiltIn: id => builtIn(id),
  markDirty: () => { markDirty(); safetyFields(); },
- openCodex: topic => api.postMessage({ type: 'openCodex', topic })
+ openCodex: topic => api.postMessage({ type: 'openCodex', topic }),
+ newCycle: () => api.postMessage({ type: 'newCycle' })
 });
 function draftTimes(profile) {
  if (!timingDrafts.has(profile.id)) timingDrafts.set(profile.id, Object.entries(profile.customTimes || {}).map(([code, seconds]) => ({ code, seconds })));
@@ -651,6 +666,10 @@ window.addEventListener('message', event => {
   const machine = profiles.find(profile => profile.id === message.id);
   if (!machine || builtIn(machine.id) || busy) return;
   machine.subprogramFolder = message.folder; markDirty(); render();
+  return;
+ }
+ if (message && message.type === 'cycles') {
+  Object.assign(initial.bindings, { operations: message.operations, cycles: message.cycles }); bindingTable.render();
   return;
  }
  if (message && message.type === 'machines') {

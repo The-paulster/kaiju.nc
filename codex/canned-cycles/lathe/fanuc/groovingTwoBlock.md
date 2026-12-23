@@ -7,6 +7,10 @@
 **Entry ID:** `cycle.lathe.fanuc.groovingTwoBlock`  
 **KAIJU support:** Recognised
 
+![The blade pecks toward the center, moves along Z, and does it again.](groovePeck.svg)
+
+**Steps and makers:** [Grooving in pecks](../../library/turning/groovePeck.md), [Parting off, slower near the center](../../library/turning/partingOff.md)
+
 ## Controller purpose
 
 Pecks along X; Z stepping can produce multiple radial grooves.

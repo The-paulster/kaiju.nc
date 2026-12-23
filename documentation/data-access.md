@@ -148,7 +148,7 @@ last position, so a stop after G53 retains the commanded machine coordinates.
 
 ## Canned cycles
 
-Catalog metadata comes from `MetaCannedCycles`; features must not execute its behavior scripts directly. Use the existing Motion Engine report APIs. Expanded cycle motion rows include `cycleId` and `cycleInstruction` while retaining source/Trace linkage. Marker-only cycle rows have unknown time; they do not describe all controller passes. Documented-only entries have no runtime binding.
+Catalog metadata comes from `MetaCannedCycles`; features must not execute its behavior scripts directly. Use the existing Motion Engine report APIs. Expanded cycle motion rows include `cycleId` and `cycleInstruction` while retaining source/Trace linkage. A cycle made of files gives the same rows; load `MetaCycleMacro` for its macro to run. Marker-only cycle rows have unknown time; they do not describe all controller passes. Documented-only entries have no runtime binding.
 
 ## Execution order
 

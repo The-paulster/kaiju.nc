@@ -1,0 +1,74 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 566" width="960" height="566" role="img" aria-labelledby="t d" font-family="Consolas, 'Cascadia Mono', Menlo, monospace"><title id="t">Roughing in equal layers</title><desc id="d">The control divides the depth so that every layer is the same, instead of ending with a thin one.</desc><defs><linearGradient id="steel" x1="0" x2="1" y1="0" y2="0"><stop offset="0" stop-color="#434951"/><stop offset=".32" stop-color="#a9b1bc"/><stop offset=".6" stop-color="#757d88"/><stop offset="1" stop-color="#353a41"/></linearGradient><linearGradient id="part" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#36434f"/><stop offset="1" stop-color="#232b33"/></linearGradient><linearGradient id="fade" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".45" stop-color="#fff"/></linearGradient></defs><rect width="960" height="566" rx="10" fill="#111214"/><path d="M40 0V566M80 0V566M120 0V566M160 0V566M200 0V566M240 0V566M280 0V566M320 0V566M360 0V566M400 0V566M440 0V566M480 0V566M520 0V566M560 0V566M600 0V566M640 0V566M680 0V566M720 0V566M760 0V566M800 0V566M840 0V566M880 0V566M920 0V566M0 40H960M0 80H960M0 120H960M0 160H960M0 200H960M0 240H960M0 280H960M0 320H960M0 360H960M0 400H960M0 440H960M0 480H960M0 520H960M0 560H960" stroke="#969696" stroke-opacity=".09" fill="none"/>
+<text x="122" y="50" font-size="18" xml:space="preserve"><tspan fill="#d4d4d4">CYCLE95</tspan> <tspan fill="#35cfc0" font-weight="700">MID=6.5</tspan></text>
+<line x1="44" y1="74" x2="74" y2="74" stroke="#d4d4d4" stroke-width="1" />
+<line x1="44" y1="74" x2="44" y2="44" stroke="#d4d4d4" stroke-width="1" />
+<text x="79" y="78" font-size="14" fill="#d4d4d4" text-anchor="start" font-weight="600" stroke="#111214" stroke-width="3.5" stroke-linejoin="round" paint-order="stroke">+Z</text>
+<text x="44" y="39" font-size="14" fill="#d4d4d4" text-anchor="middle" font-weight="600" stroke="#111214" stroke-width="3.5" stroke-linejoin="round" paint-order="stroke">+X</text>
+<path d="M118.4 480L118.4 228.4L414.4 228.4L414.4 480Z" fill="url(#part)" stroke="#7d8d9c" stroke-width="1.5" />
+<path d="M414.4 228.4L414.4 376.4L222 376.4L222 228.4Z" fill="#ffd500" stroke="none" stroke-width="1.5" opacity="0.3" fill-rule="evenodd"/>
+<polyline points="436.6,276.5 234.2,276.5" fill="none" stroke="#ffd500" stroke-width="2.25" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M227 276.5L236 272.36L236 280.64Z" fill="#ffd500"/>
+<path d="M324.8 276.5L333.8 272.36L333.8 280.64Z" fill="#ffd500" stroke="none" stroke-width="1.5" />
+<line x1="458.8" y1="228.4" x2="458.8" y2="276.5" stroke="#35cfc0" stroke-width="1.5" />
+<line x1="453.8" y1="228.4" x2="463.8" y2="228.4" stroke="#35cfc0" stroke-width="1.5" />
+<line x1="453.8" y1="276.5" x2="463.8" y2="276.5" stroke="#35cfc0" stroke-width="1.5" />
+<text x="448.8" y="257.45" font-size="16" fill="#35cfc0" text-anchor="end" font-weight="700" stroke="#111214" stroke-width="3.5" stroke-linejoin="round" paint-order="stroke">6.5</text>
+<polyline points="436.6,324.6 234.2,324.6" fill="none" stroke="#ffd500" stroke-width="2.25" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M227 324.6L236 320.46L236 328.74Z" fill="#ffd500"/>
+<path d="M324.8 324.6L333.8 320.46L333.8 328.74Z" fill="#ffd500" stroke="none" stroke-width="1.5" />
+<line x1="458.8" y1="276.5" x2="458.8" y2="324.6" stroke="#35cfc0" stroke-width="1.5" />
+<line x1="453.8" y1="276.5" x2="463.8" y2="276.5" stroke="#35cfc0" stroke-width="1.5" />
+<line x1="453.8" y1="324.6" x2="463.8" y2="324.6" stroke="#35cfc0" stroke-width="1.5" />
+<text x="448.8" y="305.55" font-size="16" fill="#35cfc0" text-anchor="end" font-weight="700" stroke="#111214" stroke-width="3.5" stroke-linejoin="round" paint-order="stroke">6.5</text>
+<polyline points="436.6,372.7 234.2,372.7" fill="none" stroke="#ffd500" stroke-width="2.25" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M227 372.7L236 368.56L236 376.84Z" fill="#ffd500"/>
+<path d="M324.8 372.7L333.8 368.56L333.8 376.84Z" fill="#ffd500" stroke="none" stroke-width="1.5" />
+<line x1="458.8" y1="324.6" x2="458.8" y2="372.7" stroke="#35cfc0" stroke-width="1.5" />
+<line x1="453.8" y1="324.6" x2="463.8" y2="324.6" stroke="#35cfc0" stroke-width="1.5" />
+<line x1="453.8" y1="372.7" x2="463.8" y2="372.7" stroke="#35cfc0" stroke-width="1.5" />
+<text x="448.8" y="353.65" font-size="16" fill="#35cfc0" text-anchor="end" font-weight="700" stroke="#111214" stroke-width="3.5" stroke-linejoin="round" paint-order="stroke">6.5</text>
+<polyline points="436.6,376.4 234.2,376.4" fill="none" stroke="#ffd500" stroke-width="2.25" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M227 376.4L236 372.26L236 380.54Z" fill="#ffd500"/>
+<path d="M324.8 376.4L333.8 372.26L333.8 380.54Z" fill="#ffd500" stroke="none" stroke-width="1.5" />
+<line x1="458.8" y1="376.4" x2="458.8" y2="372.7" stroke="#ff5a5a" stroke-width="1.5" />
+<line x1="463.8" y1="376.4" x2="453.8" y2="376.4" stroke="#ff5a5a" stroke-width="1.5" />
+<line x1="463.8" y1="372.7" x2="453.8" y2="372.7" stroke="#ff5a5a" stroke-width="1.5" />
+<text x="468.8" y="379.55" font-size="16" fill="#ff5a5a" text-anchor="start" font-weight="700" stroke="#111214" stroke-width="3.5" stroke-linejoin="round" paint-order="stroke">0.5</text>
+<text x="281.2" y="512" font-size="15" fill="#9a9a9a" text-anchor="middle" font-weight="400">fixed layers: a thin one left over</text>
+<path d="M503.2 480L503.2 228.4L799.2 228.4L799.2 480Z" fill="url(#part)" stroke="#7d8d9c" stroke-width="1.5" />
+<path d="M799.2 228.4L799.2 376.4L606.8 376.4L606.8 228.4Z" fill="#ffd500" stroke="none" stroke-width="1.5" opacity="0.3" fill-rule="evenodd"/>
+<polyline points="821.4,265.4 619,265.4" fill="none" stroke="#ffd500" stroke-width="2.25" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M611.8 265.4L620.8 261.26L620.8 269.54Z" fill="#ffd500"/>
+<path d="M709.6 265.4L718.6 261.26L718.6 269.54Z" fill="#ffd500" stroke="none" stroke-width="1.5" />
+<line x1="843.6" y1="228.4" x2="843.6" y2="265.4" stroke="#35cfc0" stroke-width="1.5" />
+<line x1="838.6" y1="228.4" x2="848.6" y2="228.4" stroke="#35cfc0" stroke-width="1.5" />
+<line x1="838.6" y1="265.4" x2="848.6" y2="265.4" stroke="#35cfc0" stroke-width="1.5" />
+<text x="833.6" y="251.9" font-size="16" fill="#35cfc0" text-anchor="end" font-weight="700" stroke="#111214" stroke-width="3.5" stroke-linejoin="round" paint-order="stroke">5</text>
+<polyline points="821.4,302.4 619,302.4" fill="none" stroke="#ffd500" stroke-width="2.25" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M611.8 302.4L620.8 298.26L620.8 306.54Z" fill="#ffd500"/>
+<path d="M709.6 302.4L718.6 298.26L718.6 306.54Z" fill="#ffd500" stroke="none" stroke-width="1.5" />
+<line x1="843.6" y1="265.4" x2="843.6" y2="302.4" stroke="#35cfc0" stroke-width="1.5" />
+<line x1="838.6" y1="265.4" x2="848.6" y2="265.4" stroke="#35cfc0" stroke-width="1.5" />
+<line x1="838.6" y1="302.4" x2="848.6" y2="302.4" stroke="#35cfc0" stroke-width="1.5" />
+<text x="833.6" y="288.9" font-size="16" fill="#35cfc0" text-anchor="end" font-weight="700" stroke="#111214" stroke-width="3.5" stroke-linejoin="round" paint-order="stroke">5</text>
+<polyline points="821.4,339.4 619,339.4" fill="none" stroke="#ffd500" stroke-width="2.25" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M611.8 339.4L620.8 335.26L620.8 343.54Z" fill="#ffd500"/>
+<path d="M709.6 339.4L718.6 335.26L718.6 343.54Z" fill="#ffd500" stroke="none" stroke-width="1.5" />
+<line x1="843.6" y1="302.4" x2="843.6" y2="339.4" stroke="#35cfc0" stroke-width="1.5" />
+<line x1="838.6" y1="302.4" x2="848.6" y2="302.4" stroke="#35cfc0" stroke-width="1.5" />
+<line x1="838.6" y1="339.4" x2="848.6" y2="339.4" stroke="#35cfc0" stroke-width="1.5" />
+<text x="833.6" y="325.9" font-size="16" fill="#35cfc0" text-anchor="end" font-weight="700" stroke="#111214" stroke-width="3.5" stroke-linejoin="round" paint-order="stroke">5</text>
+<polyline points="821.4,376.4 619,376.4" fill="none" stroke="#ffd500" stroke-width="2.25" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M611.8 376.4L620.8 372.26L620.8 380.54Z" fill="#ffd500"/>
+<path d="M709.6 376.4L718.6 372.26L718.6 380.54Z" fill="#ffd500" stroke="none" stroke-width="1.5" />
+<line x1="843.6" y1="339.4" x2="843.6" y2="376.4" stroke="#35cfc0" stroke-width="1.5" />
+<line x1="838.6" y1="339.4" x2="848.6" y2="339.4" stroke="#35cfc0" stroke-width="1.5" />
+<line x1="838.6" y1="376.4" x2="848.6" y2="376.4" stroke="#35cfc0" stroke-width="1.5" />
+<text x="833.6" y="362.9" font-size="16" fill="#35cfc0" text-anchor="end" font-weight="700" stroke="#111214" stroke-width="3.5" stroke-linejoin="round" paint-order="stroke">5</text>
+<text x="666" y="512" font-size="15" fill="#9a9a9a" text-anchor="middle" font-weight="400">equal layers</text>
+<line x1="103.6" y1="480" x2="873.2" y2="480" stroke="#9a9a9a" stroke-width="1" stroke-dasharray="14 4 3 4"/>
+<line x1="122" y1="545" x2="152" y2="545" stroke="#ffd500" stroke-width="2.25" />
+<text x="160" y="550" font-size="14" fill="#d4d4d4" text-anchor="start" font-weight="400">feed</text>
+<rect x="217.2" y="538" width="16" height="13" fill="#ffd500" opacity=".34"/>
+<text x="241.2" y="550" font-size="14" fill="#d4d4d4" text-anchor="start" font-weight="400">cut away</text>
+</svg>

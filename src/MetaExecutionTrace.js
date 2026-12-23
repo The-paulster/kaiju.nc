@@ -37,6 +37,7 @@ const {
 	explainNumericExpression,
 	describeNumericExpressionError,
 	forEachMacroRead,
+	getJoinedOperatorLength,
 	readMacroToken,
 	readNumericValueToken,
 	resolveMacroReference,
@@ -437,7 +438,7 @@ function startExecutionTrace(document, options = {}) {
 		callsFromFiles: new Map(),
 		// The modal macro calls in effect; the last is the one a block makes.
 		modalCalls: [],
-		motionOptions: getMotionOptions(document),
+		motionOptions: options.motionOptions || getMotionOptions(document),
 		// System variables the run has set, by what it has done so far.
 		systemMacros: new Set(),
 		assumedEmpty: new Set(),
@@ -482,6 +483,8 @@ function startExecutionTrace(document, options = {}) {
 			setMacroValue(context.macroValues, macro, Number(value), macroAliases);
 		}
 	}
+	// A canned cycle's macro starts with its block's words, like a called macro program.
+	if (options.localMacros) replaceLocalMacros(context.macroValues, Object.entries(options.localMacros), true, macroAliases);
 	if (readsSystemMacros(context)) context.systemReader = createSystemMacroReader(context.motionOptions);
 	const path = options.recordPath === true ? makeExecutionPath(applyMachineMacroRules(new Map(inputs.macroDefaults), context.motionOptions), document.lineCount) : undefined;
 	context.path = path;
@@ -595,7 +598,7 @@ function startExecutionTrace(document, options = {}) {
 				const isModalCall = call && (call.kind === "modal" || call.kind === "cancel");
 				if (path) recordPathStep(path, lineNumber, codeLine, isModalCall ? wholeCodeLine : effectiveCodeLine);
 				// Streams executed lines to a consumer that needs no stored entries.
-				if (options.visitLine) options.visitLine(mainLine, effectiveCodeLine, localChange, lineNumber < context.mainLineCount ? undefined : getExternalPlace(lineNumber, context));
+				if (options.visitLine) options.visitLine(mainLine, effectiveCodeLine, localChange, lineNumber < context.mainLineCount ? undefined : getExternalPlace(lineNumber, context), context.macroValues);
 				localChange = move && move.localChange;
 				const deletedBlock = codeLine !== context.sourceMaskedLines[lineNumber] && !codeLine.replace(/;/g, "").trim();
 				if (traceOptions.includeExecutionEntries && !deletedBlock) {
@@ -1389,7 +1392,7 @@ const CONDITION_COMPARISONS = new Set(["EQ", "NE", "GT", "GE", "LT", "LE"]);
 const CONDITION_WORD_TOKEN = /[A-Za-z_]+/y;
 
 // Letter runs outside macro names, with their bracket depth. Compact FANUC
-// text such as #1EQ1 or [#2]LT3AND#4GE5 yields EQ, LT, AND and GE.
+// text such as #1EQ1, #1LTABS[#2] or [#2]LT3AND#4GE5 yields EQ, LT, AND and GE.
 const scanConditionWords = memoizeByText(expression => {
 	const words = [];
 	let depth = 0;
@@ -1405,8 +1408,9 @@ const scanConditionWords = memoizeByText(expression => {
 		CONDITION_WORD_TOKEN.lastIndex = index;
 		const run = CONDITION_WORD_TOKEN.exec(expression);
 		if (run) {
-			words.push({ word: run[0].toUpperCase(), start: index, end: index + run[0].length, depth });
-			index += run[0].length;
+			const length = getJoinedOperatorLength(run[0], expression, index + run[0].length) || run[0].length;
+			words.push({ word: run[0].slice(0, length).toUpperCase(), start: index, end: index + length, depth });
+			index += length;
 			continue;
 		}
 		index++;

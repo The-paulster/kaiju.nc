@@ -1,7 +1,7 @@
 // Role: map controller-specific G/M words to stable KAIJU motion/modal
 // operations. Keep calculation and modal state updates in MetaMotionEngine.
 const { createHash } = require("crypto");
-const { getCycleOperationDefinitions, getDefaultCycleBindings } = require("./MetaCannedCycles");
+const { getCycleOperationDefinitions, getDefaultCycleBindings, setShopCycles, getShopCyclesVersion, keepMissingCycle } = require("./MetaCannedCycles");
 const G_CODE_OPERATIONS = Object.freeze({
 	MOTION_RAPID: "motion.rapid",
 	MOTION_LINEAR: "motion.linear",
@@ -92,7 +92,8 @@ const G_CODE_OPERATIONS = Object.freeze({
 	WORK_COORDINATE_EXTENDED: "coordinate.extended",
 	WORK_COORDINATE_EXTENDED_OTHER: "coordinate.extendedOther"
 });
-const G_CODE_OPERATION_DEFINITIONS = Object.freeze({
+// Fixed except for the user's own canned cycles (setCustomCycles).
+const G_CODE_OPERATION_DEFINITIONS = {
 	...getCycleOperationDefinitions(),
 	[G_CODE_OPERATIONS.MOTION_RAPID]: operationDefinition({ motionCode: 0, statusGroup: "motion", label: "Rapid positioning", shortLabel: "Rapid" }),
 	[G_CODE_OPERATIONS.MOTION_LINEAR]: operationDefinition({ motionCode: 1, statusGroup: "motion", label: "Linear interpolation", shortLabel: "Linear" }),
@@ -197,7 +198,21 @@ const G_CODE_OPERATION_DEFINITIONS = Object.freeze({
 	// Which frame P means isn't known here, so positions in it aren't either.
 	[G_CODE_OPERATIONS.WORK_COORDINATE_EXTENDED]: operationDefinition({ statusGroup: "coordinateSystem", statusWord: "P", label: "Additional work coordinate system", shortLabel: "Add. WCS", extendedWorkOffset: true }),
 	[G_CODE_OPERATIONS.WORK_COORDINATE_EXTENDED_OTHER]: operationDefinition({ statusGroup: "coordinateSystem", statusWord: "P", label: "Additional work coordinate system (Haas)", shortLabel: "Add. WCS", extendedWorkOffset: true })
-});
+};
+
+// The user's own canned cycles, from their card files. Replaces the ones before.
+function setCustomCycles(entries, problems) {
+	setShopCycles(entries, problems);
+	refreshCycleOperations();
+}
+
+function refreshCycleOperations() {
+	const current = getCycleOperationDefinitions();
+	for (const operation of Object.keys(G_CODE_OPERATION_DEFINITIONS)) {
+		if (G_CODE_OPERATION_DEFINITIONS[operation].cycleId && !current[operation]) delete G_CODE_OPERATION_DEFINITIONS[operation];
+	}
+	Object.assign(G_CODE_OPERATION_DEFINITIONS, current);
+}
 const resolutionCache = new WeakMap();
 
 function operationDefinition(value = {}) {
@@ -554,6 +569,8 @@ function normalizeCustomGCodeDialectProfiles(rawProfiles) {
 function normalizeBindingSource(source) {
 	const normalized = {};
 	for (const [operation, candidate] of Object.entries(source || {})) {
+		// A cycle whose files aren't here keeps its code, so its blocks can say so.
+		if (!Object.hasOwn(G_CODE_OPERATION_DEFINITIONS, operation) && keepMissingCycle(operation)) refreshCycleOperations();
 		if (!Object.prototype.hasOwnProperty.call(G_CODE_OPERATION_DEFINITIONS, operation)) {
 			throw new Error(`Unknown canonical G-code operation: ${operation}`);
 		}
@@ -780,6 +797,8 @@ function validateProfiles(profiles) {
 }
 
 module.exports = {
+	setCustomCycles,
+	getCustomCyclesVersion: getShopCyclesVersion,
 	FIXED_CODES,
 	CODE_NAME_LENGTH,
 	normalizeCodeNames,

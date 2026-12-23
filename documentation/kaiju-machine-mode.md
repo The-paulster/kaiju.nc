@@ -403,6 +403,14 @@ other and from the work-offset write's L. Changing the G10 code or its work-offs
 
 Canned cycles have their own section with independent Milling cycles and Lathe cycles tabs, separate from general Mill bindings and Lathe bindings. A Canned cycles Codex link sits directly beneath the cycle tabs; individual entries also have Codex links. The cycle list shows common G commands and implementation status, alongside cycle-cancel and return-plane bindings. FANUC / ISO pre-binds runtime milling entries; copying it preserves these defaults. Existing custom tables inherit new mill slots unless explicitly unbound or claimed by an existing word assignment. Recognised lathe entries are bindable (FANUC / ISO binds their common codes) but never simulated as moves. Actual profile bindings determine interpretation; the common command is informational. See [shared cycle ownership](canned-cycles.md).
 
+The user's own cycles are files (see [cycles made of files](canned-cycles.md#cycles-made-of-files)).
+`cycleFiles.js` finds them in the shop folder of each open folder and in the machines' subprogram folders,
+reads them again when one is saved or changes on disk, and gives them to `MetaGCodeDialect.setCustomCycles`.
+A card that can't be used is named in one message, with a button that opens it. **KAIJU: Make Your Own Canned
+Cycle…** (`kaijuNC.cycle.new`, also **make your own** on the Cycles tab) copies one of KAIJU's under a new name and
+never writes over a file. On the Cycles tab the user's cycles have **Open its files** instead of a Codex link, and a cycle
+whose files are gone is listed only while the machine has a code for it.
+
 ## Automatic inference
 
 With `kaijuNC.chronoblade.machineMode` set to its default **Automatic** value,

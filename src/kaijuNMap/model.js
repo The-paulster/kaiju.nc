@@ -247,7 +247,7 @@ function getStopMessage(trace) {
 
 function formatCondition(condition) {
 	if (!condition) return "";
-	return condition.trim().replace(/^\[([\s\S]*)\]$/, "$1").replace(/\s*\b(EQ|NE|GT|GE|LT|LE|AND|OR|XOR)\b\s*|(?<=[\d\].])(EQ|NE|GT|GE|LT|LE|AND|OR|XOR)(?=[-#\d[.])/gi, (match, spaced, compact) => ` ${(spaced || compact).toUpperCase()} `).trim();
+	return condition.trim().replace(/^\[([\s\S]*)\]$/, "$1").replace(/\s*\b(EQ|NE|GT|GE|LT|LE|AND|OR|XOR)\b\s*|(?<=[\d\].])(EQ|NE|GT|GE|LT|LE|AND|OR|XOR)(?=[-#\d[.]|[A-Z]{2,5}\s*\[)/gi, (match, spaced, compact) => ` ${(spaced || compact).toUpperCase()} `).trim();
 }
 
 function sum(values) {

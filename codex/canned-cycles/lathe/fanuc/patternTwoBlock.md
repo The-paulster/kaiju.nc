@@ -7,6 +7,10 @@
 **Entry ID:** `cycle.lathe.fanuc.patternTwoBlock`  
 **KAIJU support:** Recognised
 
+![The whole shape is cut several times, each time a little closer.](patternRepeating.svg)
+
+**Steps and makers:** [Roughing by repeating the shape](../../library/turning/patternRepeating.md)
+
 ## Controller purpose
 
 Repeats an offset contour with progressively reduced stock offsets.

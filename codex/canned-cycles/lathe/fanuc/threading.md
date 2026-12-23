@@ -7,6 +7,10 @@
 **Entry ID:** `cycle.lathe.fanuc.threading`  
 **KAIJU support:** Recognised
 
+![A box like box turning, but the long side is a thread and the tool pulls out on a slope at the end.](threadingBox.svg)
+
+**Steps and makers:** [One thread pass](../../library/threading/threadingBox.md), [One thread pass, taper](../../library/threading/threadingBoxTaper.md)
+
 ## Controller purpose
 
 Runs one threading pass and returns to its start: rapid in, thread at the lead `F`, rapid out and back.

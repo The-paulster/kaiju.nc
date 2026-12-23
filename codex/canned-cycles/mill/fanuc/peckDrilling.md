@@ -7,6 +7,10 @@
 **Entry ID:** `cycle.mill.fanuc.peckDrilling`  
 **KAIJU support:** Simulated (G17, G90)
 
+![Three stages of a G83 hole: each peck feeds down by Q, rapids back to R, then rapids down to just above the last depth.](peckDrilling.svg)
+
+**Steps and makers:** [Peck drilling, full retract](../../library/holes/peckDrilling.md)
+
 ## What the machine does
 
 Drills in pecks of Q, clearing chips by returning to R after every peck.
@@ -48,7 +52,7 @@ G80
 | Control | Code for this behaviour |
 | --- | --- |
 | FANUC 0i-MF / 30i-MB | G83 |
-| Haas NGC mill | G83 (Haas also accepts I/J/K variable pecks, not simulated yet) |
+| Haas NGC mill | G83 (with I/J/K variable pecks: [Peck drilling - Haas](../haas/peck_cycle_haas.md)) |
 | Hurco ISNC / BNC | G83 |
 | LinuxCNC | G83 |
 

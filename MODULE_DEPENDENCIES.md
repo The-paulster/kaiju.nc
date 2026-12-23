@@ -239,6 +239,19 @@ flowchart TD
 	machineFeature --> dialect
 	machineFeature --> machineProfileEditor[kaijuMachineMode/machineProfileEditor.js]
 	machineFeature --> machinePicker[kaijuMachineMode/machinePicker.js]
+	machineFeature --> cycleFiles[kaijuMachineMode/cycleFiles.js]
+	machineProfileEditor --> cycleFiles
+	cycleFiles --> machinePicker
+	cycleFiles --> machine
+	cycleFiles --> dialect
+	cycleFiles --> canned
+	cycleFiles --> cycleCards
+	cycleFiles --> cycleMacro[MetaCycleMacro.js]
+	cycleMacro --> trace
+	cycleMacro --> motion
+	cycleMacro --> macro
+	cycleMacro --> dialect
+	cycleMacro --> cycleCards
 	machineProfileEditor --> bindingTable[kaijuMachineMode/bindingTable.js]
 	bindingTable --> dialect
 	bindingTable --> canned
@@ -311,6 +324,8 @@ flowchart TD
 	canned --> dwellBoring[MetaCannedCycles/mill/dwellBoring.js]
 	canned --> millRecognised[MetaCannedCycles/mill/recognised.js]
 	canned --> latheCatalog[MetaCannedCycles/lathe/catalog.js]
+	canned --> cycleCards[MetaCannedCycles/cards.js]
+	cycleCards --> cycleCommon
 	spotDrilling --> cycleCommon
 	peckDrilling --> cycleCommon
 	highSpeedPeck --> cycleCommon
@@ -359,7 +374,7 @@ flowchart LR
 
 	entryModules["extension.js"]
 	featureModules["kaijuSense/<br/>kaijuAlert/<br/>kaijuReconstructor/<br/>kaijuChronoblade/<br/>kaijuVision/<br/>kaijuDecomposition/<br/>kaijuMachineMode/<br/>kaijuTrace/<br/>kaijuNMap/<br/>kaijuCoil/<br/>kaijuRangefinder/<br/>kaijuAlias/<br/>kaijuOrphanKiller/<br/>kaijuWarpaint/<br/>kaijuQuickToggles/<br/>kaijuCodex/"]
-	metaModules["MetaMotionEngine.js<br/>MetaExecutionTrace.js<br/>MetaMachineMode.js<br/>MetaGCodeDialect.js<br/>MetaCannedCycles/<br/>MetaMacroEngine.js<br/>MetaToolModel.js<br/>MetaProgramSections.js<br/>MetaHumanFormat.js<br/>MetaWebviewSecurity.js<br/>MetaReportSource.js<br/>MetaModalDefs.json"]
+	metaModules["MetaMotionEngine.js<br/>MetaExecutionTrace.js<br/>MetaMachineMode.js<br/>MetaGCodeDialect.js<br/>MetaCannedCycles/<br/>MetaCycleMacro.js<br/>MetaMacroEngine.js<br/>MetaToolModel.js<br/>MetaProgramSections.js<br/>MetaHumanFormat.js<br/>MetaWebviewSecurity.js<br/>MetaReportSource.js<br/>MetaModalDefs.json"]
 	utilityModules["MetaTextRanges.js"]
 
 	entry --> entryModules

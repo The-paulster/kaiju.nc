@@ -1,0 +1,54 @@
+name: Send a canned cycle
+description: You made a canned cycle that's in a control's manual, and KAIJU could have it built in.
+title: "[Cycle] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you! **Issues are public.** Please take out customer names, part numbers and anything else you shouldn't share.
+  - type: input
+    id: control
+    attributes:
+      label: Control
+      description: The maker and model.
+      placeholder: FANUC 0i-MF, Mitsubishi M730, Haas NGC ...
+    validations:
+      required: true
+  - type: textarea
+    id: card
+    attributes:
+      label: The card
+      description: Everything in the .kaiju-cycle.json file.
+      render: json
+    validations:
+      required: true
+  - type: textarea
+    id: macro
+    attributes:
+      label: The macro
+      description: Everything in the .nc file with the same name.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: manual
+    attributes:
+      label: What the manual says
+      description: The manual's name or number and the page, with the few lines that describe the moves. Please don't upload whole manuals.
+    validations:
+      required: true
+  - type: textarea
+    id: example
+    attributes:
+      label: Example
+      description: A few blocks that use it, and anything you checked on a real machine.
+      render: text
+  - type: checkboxes
+    id: agree
+    attributes:
+      label: Before you post
+      options:
+        - label: I wrote the macro myself or may share it, and KAIJU may include it under its MIT license.
+          required: true
+        - label: I've taken out anything I shouldn't share, such as customer names and part numbers.
+          required: true

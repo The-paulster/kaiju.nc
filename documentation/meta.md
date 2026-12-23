@@ -33,7 +33,7 @@ rather than replicate its capabilities.
 
 ## Canned cycle ownership
 
-`MetaCannedCycles/` owns cycle variants, conventional commands, parameter state, and generated moves. `MetaGCodeDialect` owns their actual profile bindings; `MetaMotionEngine` calculates geometry/time from their generated moves. See [Canned cycles](canned-cycles.md).
+`MetaCannedCycles/` owns cycle variants, conventional commands, parameter state, and generated moves. `MetaGCodeDialect` owns their actual profile bindings; `MetaMotionEngine` calculates geometry/time from their generated moves. `MetaCycleMacro.js` runs the macro of a cycle that is a card and a macro file; load it wherever such cycles must run. See [Canned cycles](canned-cycles.md).
 
 ## Boundary
 
@@ -208,7 +208,7 @@ rules for `FIX`/`FUP`/`ROUND`, and `LN`/`EXP`/`POW`. It returns `{ value }` or
 `{ value: NaN, error }`; `describeNumericExpressionError` turns the error into
 user text. `evaluateNumericExpression` keeps its NaN-on-failure contract for
 existing consumers. Trace owns conditions (comparisons joined logically by
-AND/OR/XOR, compact spellings such as `#1EQ1`) and reports every unevaluable
+AND/OR/XOR, compact spellings such as `#1EQ1` and `#1LTABS[#2]`) and reports every unevaluable
 condition or assignment as a problem instead of substituting zero; division by
 zero stops the trace like an alarm.
 

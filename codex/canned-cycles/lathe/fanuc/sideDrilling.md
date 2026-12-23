@@ -7,6 +7,10 @@
 **Entry ID:** `cycle.lathe.fanuc.sideDrilling`  
 **KAIJU support:** Recognised
 
+![A driven tool drills, taps or bores toward the center while the spindle holds the part still.](liveToolSide.svg)
+
+**Steps and makers:** [Holes in the side of the part](../../library/turning/liveToolSide.md)
+
 ## Controller purpose
 
 Drills or pecks a cross hole with a live tool, along X.

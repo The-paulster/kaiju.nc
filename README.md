@@ -130,6 +130,8 @@ If yours does something KAIJU doesn't know, or gets wrong, please [tell us what 
 - **A short sample program**, and what the machine does with it
 - **What the manual says**: its name or number and the section, with the few lines that matter. Please don't upload whole manuals.
 
+If you made a canned cycle that's in your control's manual, please [send it in](https://github.com/The-paulster/kaiju.nc/issues/new?template=cycle.yml), so it can be built in for everyone. The KAIJU Codex page *Make your own canned cycle* shows how to make one.
+
 Issues are public, so take out customer names, part numbers and anything else you shouldn't share.
 
 ## Supported File Types

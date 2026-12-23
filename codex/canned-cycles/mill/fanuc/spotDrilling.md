@@ -7,6 +7,10 @@
 **Entry ID:** `cycle.mill.fanuc.spotDrilling`  
 **KAIJU support:** Simulated (G17, G90)
 
+![The drill feeds to Z, waits there for P, then rapids out.](drillDwell.svg)
+
+**Steps and makers:** [Drill, wait at the bottom](../../library/holes/drillDwell.md)
+
 ## What the machine does
 
 Feeds to depth, dwells, then rapids out (spot drilling, counterboring).

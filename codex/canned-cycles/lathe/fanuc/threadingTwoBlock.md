@@ -7,6 +7,10 @@
 **Entry ID:** `cycle.lathe.fanuc.threadingTwoBlock`  
 **KAIJU support:** Recognised
 
+![The control cuts the whole thread by itself, a little deeper each pass.](threadingPasses.svg)
+
+**Steps and makers:** [Threading in passes](../../library/threading/threadingPasses.md), [Threading in passes, taper](../../library/threading/threadingTaperPasses.md), [Infeed along one side, shrinking passes](../../library/threading/infeedOneSide.md)
+
 ## Controller purpose
 
 Cuts a thread in repeated synchronized passes with finishing passes.

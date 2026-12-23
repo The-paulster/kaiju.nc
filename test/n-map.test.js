@@ -138,6 +138,7 @@ test("before Trace finishes, the map shows the program as written", () => {
 
 test("conditions are spaced for reading", () => {
 	assert.equal(formatCondition("[#1LT3]"), "#1 LT 3");
+	assert.equal(formatCondition("[#1LTABS[#2]]"), "#1 LT ABS[#2]");
 	assert.equal(formatCondition("[[#1 EQ 0] OR [#2GE#3]]"), "[#1 EQ 0] OR [#2 GE #3]");
 	assert.equal(formatCondition("[#DEPTH LT -2.5]"), "#DEPTH LT -2.5");
 	assert.equal(formatCondition(undefined), "");

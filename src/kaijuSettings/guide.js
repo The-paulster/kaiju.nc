@@ -50,7 +50,7 @@ const GUIDE = {
 	},
 	"kaijuNC.machineProfiles.shopFolder": {
 		title: "Shop machines folder",
-		summary: "A workspace folder where your shop keeps shared machine files (*.kaiju-machine.json). Everything in it appears under Shop machines when you choose a machine.",
+		summary: "A workspace folder where your shop keeps shared machine files (*.kaiju-machine.json). Everything in it appears under Shop machines when you choose a machine. Your own canned cycles go there too.",
 		example: ".kaiju/machines/Doosan-Lynx-2600.kaiju-machine.json"
 	},
 	"kaijuNC.alerts.illegalArcs.enabled": {

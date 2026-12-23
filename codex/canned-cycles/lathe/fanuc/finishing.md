@@ -7,6 +7,10 @@
 **Entry ID:** `cycle.lathe.fanuc.finishing`  
 **KAIJU support:** Recognised
 
+![One pass follows the written shape at its own feeds and speeds, then returns to the start.](finishing.svg)
+
+**Steps and makers:** [Finishing the shape](../../library/turning/finishing.md)
+
 ## Controller purpose
 
 Finishes the P/Q contour and returns to the cycle start.

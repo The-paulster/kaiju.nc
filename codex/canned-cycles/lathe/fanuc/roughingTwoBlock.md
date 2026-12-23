@@ -7,6 +7,10 @@
 **Entry ID:** `cycle.lathe.fanuc.roughingTwoBlock`  
 **KAIJU support:** Recognised
 
+![Layer after layer is cut along Z down to a shape, then one pass follows the shape and leaves stock for finishing.](roughingAlongZ.svg)
+
+**Steps and makers:** [Roughing along Z](../../library/turning/roughingAlongZ.md), [Roughing along Z, with hollows](../../library/turning/roughingPockets.md)
+
 ## Controller purpose
 
 Roughs along Z against a P/Q contour, leaving finishing stock.

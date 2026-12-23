@@ -7,6 +7,10 @@
 **Entry ID:** `cycle.mill.fanuc.dwellBoring`  
 **KAIJU support:** Simulated (G17, G90)
 
+![The tool feeds in, waits at the bottom, then feeds back out.](dwellBoring.svg)
+
+**Steps and makers:** [Bore, wait, feed out](../../library/holes/dwellBoring.md)
+
 ## What the machine does
 
 Bores in, dwells, and feeds back out.

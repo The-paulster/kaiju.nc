@@ -7,6 +7,10 @@
 **Entry ID:** `cycle.mill.haas.circularPocketCw`  
 **KAIJU support:** Recognised
 
+![From the center the cutter arcs out to the wall, goes once around, and arcs back.](circularMillOnePass.svg)
+
+**Steps and makers:** [Circular milling, one pass](../../library/milling/circularMillOnePass.md), [Circular pocket in rings](../../library/milling/circularMillRings.md), [Circular pocket, deeper each time](../../library/milling/circularMillDeeper.md)
+
 ## Controller purpose
 
 Mills a circular pocket clockwise around the point the tool is at, down to `Z`.

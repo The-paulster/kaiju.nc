@@ -7,6 +7,10 @@
 **Entry ID:** `cycle.lathe.fanuc.facing`  
 **KAIJU support:** Recognised
 
+![The box turned on its side: rapid along Z, feed toward the center, feed back, rapid out.](boxFacing.svg)
+
+**Steps and makers:** [Box facing](../../library/turning/boxFacing.md), [Box facing, taper](../../library/turning/boxFacingTaper.md)
+
 ## Controller purpose
 
 Runs one facing pass and returns to its start: rapid in along Z, feed along X, feed out, rapid back.

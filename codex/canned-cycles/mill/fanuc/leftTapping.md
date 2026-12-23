@@ -7,6 +7,10 @@
 **Entry ID:** `cycle.mill.fanuc.leftTapping`  
 **KAIJU support:** Simulated (G17, G90)
 
+![The same moves as right-hand tapping with the spindle turning the other way.](leftTapping.svg)
+
+**Steps and makers:** [Tapping, left hand](../../library/holes/leftTapping.md)
+
 ## What the machine does
 
 Taps a left-hand thread: like G84 with the spindle reversed.

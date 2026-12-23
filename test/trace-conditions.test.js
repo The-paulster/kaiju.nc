@@ -13,6 +13,21 @@ function run(source) {
 	return { trace, values, lines: trace.executionEntries.map(entry => entry.lineNumber) };
 }
 
+test("an operator written against the function after it is read, in conditions and in maths", () => {
+	const cases = [
+		["[#1LTABS[#2]]", true], ["[#1GTABS[#2]]", false], ["[#1EQ1ANDABS[#2]EQ2]", true], ["[#1EQ2ORFIX[2.7]EQ2]", true],
+		["[ABS[#2]GEROUND[1.6]]", true], ["[#1 LTSQRT[9]]", true], ["[[#1+1]EQABS[#2]]", true], ["[#1NERND[1.]]", false]
+	];
+	for (const [condition, expected] of cases) {
+		const { values, trace } = run(`#1=1\n#2=-2\nIF${condition}THEN #9=1\nM30`);
+		assert.equal(values["#9"] === 1, expected, condition);
+		assert.deepEqual(trace.problems, [], `${condition} has no problems`);
+	}
+	assert.equal(run("#1=7MODFIX[4.2]\nM30").values["#1"], 3);
+	// Letters that aren't an operator and a function stay one name, and are still refused.
+	assert.equal(run("#1=1\nIF[#1LTABC[2]]THEN #9=1\nM30").values["#9"], undefined);
+});
+
 test("OR, XOR and AND conditions are evaluated, with or without inner brackets", () => {
 	const cases = [
 		["[#1 EQ 1 OR #2 EQ 1]", true], ["[[#1 EQ 2] OR [#2 EQ 2]]", true], ["[#1 EQ 2 OR #2 EQ 3]", false],

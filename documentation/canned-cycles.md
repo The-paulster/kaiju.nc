@@ -1,6 +1,7 @@
 # Meta Canned Cycles
 
-**Sources:** `src/MetaCannedCycles/`; user reference pages in `codex/canned-cycles/`.
+**Sources:** `src/MetaCannedCycles/`, `src/MetaCycleMacro.js`; user reference pages in `codex/canned-cycles/`;
+the source of their pictures in `tools/cycle-pictures/`.
 
 ## Responsibility
 
@@ -58,13 +59,56 @@ hole, or at the start of a turning pass. In one block the last of a turning cycl
 counts (`G90 G0 X40.` is a rapid). `shared: false` keeps a code out of the built-in tables, where it
 means something else on other lathes; the presets bind it.
 
-Mill entries of this kind (Haas G12/G13, G47, G70-G72, G150; Hurco G84.2/G84.3) are in
+Mill entries of this kind (Haas G12/G13, G47, G150; Hurco G84.2/G84.3) are in
 `mill/recognised.js`, bound by those presets. `leaves` names the axes whose position isn't known
 after a block that runs once; `applyUnknownEnd` loses them and those the block names, until the
 program gives them again.
 
 `K0` or `L0` only stores a drilling cycle: `expandActiveCycle` returns no moves. With X or Y in the
 same block it stays an untimed row without a depth, because whether the tool goes there isn't known.
+
+## Cycles made of files
+
+A cycle can be two files with one name, so adding one needs no code: `NAME.kaiju-cycle.json` is the
+card (`kaiju-cycle/1`: label, usual code, what each word means) and `NAME.nc` is a Macro B program
+with its moves. `cards.js` checks a card (`makeCardEntry`, `parseCycleFiles`) and gives a normal catalog
+entry with the ID `cycle.NAME`; names have an underscore, so no ID is ever one of KAIJU's functions
+(`cycle.cancel`). KAIJU's own are in `library/`, named after what they do and whose they are
+(`peck_cycle_haas`). The user's come from `kaijuMachineMode/cycleFiles.js` through
+`MetaGCodeDialect.setCustomCycles`.
+
+- `runs: "hole"` works like the scripts: the same checks, the approach and the `G98`/`G99` height are KAIJU's
+  (`checkCycle`, `makeApproach`, `getFinalZ`), and the macro makes only the hole, from R. `runs: "once"`
+  is over after its block (`cycle.once`) and starts and ends where the macro does. The drilling cycle
+  that was on (`cycle.outer`) stays on, so each position in the macro is one of its holes.
+- `expand` gives a `{ blocks }` step: the macro's blocks with their words worked out.
+  `MetaMotionEngine.runCycleBlocks` turns them into moves on the cycle's own line, with modes of their own.
+- `MetaCycleMacro` runs the macro in `MetaExecutionTrace` as a small program of its own, with the block's
+  words as local macros (`WORD_MACROS`, as in G65; L and P as in G66.1) and four of KAIJU's
+  (`EXTRA_MACROS`). It installs itself with `setCycleMacroRunner`, because Trace needs the motion engine and the
+  motion engine needs the catalog. Runs are kept by their values, so holes that match run once.
+- Nothing is guessed. A letter the card doesn't list, an unset variable, an alarm or an endless loop
+  makes the cycle unsimulated, with the reason and the macro's line. After a failed `once` cycle no axis is known.
+- A binding to a cycle whose files aren't there is kept (`keepMissingCycle`): its blocks are marked with the
+  reason. A cycle once known stays known, because compiled machine codes can still name it.
+  `getShopCyclesVersion` is part of the motion options, so results made with older files aren't reused.
+- A library card with a script's `id` takes its place (Haas `G70`-`G72`). With `builtIn`, the script still runs,
+  because it is faster, and the macro is there to start your own from; a test checks that both make the same moves.
+- A library card's `example` gives a block and the moves or holes it must make. `test/cycle-files.test.js`
+  runs them all, so a contributed cycle needs its two files, a Codex page and nothing else.
+- `counts` lists letters that are whole numbers, for Alert's and Reconstructor's decimal points.
+
+Mill cycles only, so far. Contour cycles (`G71`, `G150`) read the program's own shape and can't be a macro.
+
+## Pictures
+
+`codex/canned-cycles/library/` has one page and one SVG per style of cycle, across all makers. Both are
+written by `node tools/cycle-pictures/build.js` from `tools/cycle-pictures/cycles/`. A page or SVG changed by hand is
+kept unless `--force` is given. `--out <folder>` writes there instead and leaves the Codex alone, to look at a change first.
+`makers.js` names each control and its manual. `kaiju.json` there says which pictures show each catalog entry. A style's page tells
+how controls move, not what KAIJU simulates. An SVG sits beside its page, because VS Code's preview loads
+pictures only from the page's own folder. For the same reason the build copies the first picture in `kaiju.json` beside each catalog
+entry's page and puts it on the page. `own.js` draws the example on `make-your-own.md`. `tools/` isn't packaged.
 
 ## Bindings and documentation
 

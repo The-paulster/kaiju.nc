@@ -16,7 +16,7 @@ All notable changes to the "KAIJU.NC" extension will be documented in this file.
 
 - **Drilling, turning and rotary moves are drawn and timed as what they are.** Some were read as rapid moves through the part, so times and Vision can differ from 0.9.8.
   - Lathe drilling cycles (`G83`–`G85`, `G87`–`G89`) are recognised. So are `G90`, `G92` and `G94` on the FANUC, DN Solutions Lynx and Haas lathe presets, and `G81`, `G82`, `G86` and `G89` on the Haas lathe. Each pass or hole is marked, and its time counts as unknown.
-  - Haas `G12`/`G13`, `G47`, `G70`–`G72` and `G150`, and Hurco `G84.2`/`G84.3`, are recognised by those presets but not simulated. `G68.2` is recognised as a tilted plane.
+  - Haas `G12`/`G13`, `G47` and `G150`, and Hurco `G84.2`/`G84.3`, are recognised by those presets but not simulated. `G68.2` is recognised as a tilted plane.
   - A machine you added from a preset earlier keeps its old codes. Add it again, or set the codes on the machine page's Cycles tab.
   - A cut that turns A, B or C on a mill is timed as FANUC and Mitsubishi do, with 1° as 1 mm; it was left out. A rapid turn is a row with unknown time. For a Haas, which goes by the part's diameter, see **Rotary feed interpretation** on the machine page. Holes drilled by indexing (`A90.` under a cycle) are drawn and timed.
   - `G53 Z0.` without its own motion code is a rapid, whatever was on before. For a Mitsubishi, set **G53 without G0 or G1** on the machine page (**Machine** tab) and it uses the one that is on.
@@ -30,6 +30,13 @@ All notable changes to the "KAIJU.NC" extension will be documented in this file.
   - Generic Machine always uses what you set under **Bindings for Generic Machine**, also after you chose that machine yourself.
 
 - **`X[ROUND[#1]]` follows your control.** FANUC and Haas round to 0.001 mm inside a position, so 12.3456 is now X12.346; KAIJU gave X12 on every machine. For a Mitsubishi, which rounds to a whole number, set **ROUND in a position** on the machine page (**Machine** tab). `#2=ROUND[#1]` is a whole number everywhere, as before. **Signed angles** now also counts for a formula right inside a word, such as `X[ASIN[#1]]`, in Vision and Chronoblade.
+
+- **You can add your own canned cycles.** A cycle is two small files: a card that says what its words mean, and a macro with its moves. **KAIJU: Make Your Own Canned Cycle…** copies one of KAIJU's to start from. Give it a code on the machine page's Cycles tab, and Vision and Chronoblade draw and time it like any other.
+  - Haas `G83` and `G73` with `I`, `J` and `K` (pecks that get smaller), `G73` with `K` and `Q`, and the hole patterns `G70`, `G71` and `G72` are now drawn and timed with the Haas mill preset.
+  - Mitsubishi's hole patterns are new: `G34` circle, `G35` line, `G36` arc and `G37.1` grid. Mazak and Syntec use the same ones, some with other codes. Set the code on the Cycles tab.
+  - The Codex page **Make your own canned cycle** builds one step by step. If yours is in a control's manual, you can send it in from there, so it can be built in for everyone.
+
+- **The Codex shows 193 kinds of canned cycle.** Each has a picture, its steps, and the makers known to use it. They cover milling, turning, threading, gear cutting and grinding. The page of each cycle KAIJU knows shows its picture too.
 
 - **Vision and Chronoblade follow positions more closely.**
   - A full circle no longer disappears when its start was reached by `G91` steps, macro maths or a `G53` retract, and a circle repeated with only its centre (`I-10. J0.`) is drawn, timed and checked.
@@ -49,6 +56,7 @@ All notable changes to the "KAIJU.NC" extension will be documented in this file.
 
 - **Trace follows more programs the way the control does.**
   - `IF[...]THEN GOTO 20` and `ELSE GOTO 20` jump; they were ignored without a word. `IF [...] THEN;` starts a block, and `THEN` and `ELSE` need no space after them.
+  - A comparison written right against a function is read, as in `IF[#1LTABS[#2]]GOTO 10`; it was reported as a condition KAIJU can't work out.
   - `DO1 ... END1` without `WHILE` repeats until something jumps out of it, `N40M30` ends the program, `GOTO100` finds `/N100`, and `GOTO[#1*100]` is no longer refused for a rounding error.
   - Loops that do end are no longer stopped as endless when they end through a flag set later, or at an `ELSE` after another block. Long loops with many macros no longer use gigabytes of memory.
   - `SQRT`, `ASIN` and `ACOS` allow a value a hair out of range, as left by adding steps such as 0.1.
@@ -88,6 +96,8 @@ All notable changes to the "KAIJU.NC" extension will be documented in this file.
   - **Abs** and **Inc**, `G2` and `G3`, and a moving caret no longer change the arc, and typing keeps every digit. **Turns** writes the number of turns you type.
   - Inch programs are checked as closely as mm ones, and small inch arcs are possible.
   - Centres are read in the active work offset after a `G53` or `G28` retract. A loop inserted after a `WHILE` line takes the next free `DO` number.
+
+- **The tabs on the machine page are easier to see.** They are bigger, look like tabs, and the open one is filled in.
 
 - **Machine page and settings save what you see.**
   - One machine KAIJU can't read no longer keeps the page blank or stops you choosing another.
