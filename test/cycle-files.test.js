@@ -318,11 +318,18 @@ test("a computed number of holes is rounded as a count, not as a length", () => 
 	assert.deepEqual([feeds(holes("[ROUND[5.6]]")), holes("[ROUND[5.6]]").warnings], [6, []]);
 });
 
+// Timed against holes that each need a run of their own, so a slow or busy machine doesn't matter.
 test("thousands of holes stay quick: the macro runs once for holes that match", () => {
 	const options = withCodes({ "cycle.peck_cycle_haas": 83 });
-	const holes = Array.from({ length: 5000 }, (_, index) => `X${index % 200}. Y${Math.floor(index / 200)}.`).join("\n");
-	const started = performance.now();
-	const rows = motion.analyzeVisionRange(makeDocument(`G17 G90 G94\nG0 X0. Y0. Z10.\nG99 G83 Z-10. R2. I4. J1. K1. F100.\n${holes}\nG80`), undefined, options).rows;
-	assert.ok(rows.length > 60000);
-	assert.ok(performance.now() - started < 5000, `${Math.round(performance.now() - started)} ms`);
+	const time = (count, depth) => {
+		const holes = Array.from({ length: count }, (_, index) => `X${index % 50}. Y${Math.floor(index / 50)}.${depth(index)}`).join("\n");
+		const started = performance.now();
+		const rows = motion.analyzeVisionRange(makeDocument(`G17 G90 G94\nG0 X0. Y0. Z10.\nG99 G83 Z-10. R2. I4. J1. K1. F100.\n${holes}\nG80`), undefined, options).rows;
+		assert.ok(rows.length > count * 12);
+		return performance.now() - started;
+	};
+	time(200, () => "");
+	const own = time(2000, index => ` Z-${(10 + (index + 1) / 100000).toFixed(5)}`);
+	const matching = time(2000, () => "");
+	assert.ok(matching < own * 0.75, `${Math.round(matching)} ms for 2,000 holes that match, ${Math.round(own)} ms for 2,000 that don't`);
 });

@@ -263,7 +263,8 @@ function installFakeHost() {
 		vscode.workspace.workspaceFolders = folder ? [{ uri: makeUri(`file://${folder}`), name: path.posix.basename(folder), index: 0 }] : undefined;
 	};
 
-	host.waitFor = async (condition, description, timeoutMs = 3000) => {
+	// Only a failing test waits this long; a slow machine with coverage on needs more than a few seconds.
+	host.waitFor = async (condition, description, timeoutMs = 15000) => {
 		const started = Date.now();
 		while (!condition()) {
 			if (Date.now() - started > timeoutMs) assert.fail(`Timed out: ${description}`);
