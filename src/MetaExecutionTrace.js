@@ -458,6 +458,8 @@ function startExecutionTrace(document, options = {}) {
 		whileConditionInputs: new Map(),
 		whileBodyExits: new Map(),
 		whileBodyTargets: new Map(),
+		// The WHILE line an END has just gone back to.
+		passEndedFor: undefined,
 		lineStates: new Map(),
 		lineMacroHistories: new Map(),
 		executionEntries: [],
@@ -915,6 +917,7 @@ function recordExecutionEntry(sourceLine, codeLine, effectiveCodeLine, lineNumbe
 		entry.assignments = assignments;
 		entry.termination = termination;
 	}
+	if (control.detail?.clockWait) entry.clockWait = control.detail.clockWait;
 	entry.effectiveCodeLine = effectiveCodeLine;
 	context.executionEntries.push(entry);
 }
@@ -1090,8 +1093,15 @@ function executeControlLine(codeLine, lineNumber, context) {
 	const gotoTarget = syntax.gotoTarget;
 	if (gotoTarget !== undefined) {
 		const condition = ifGoto && evaluateConditionDetails(ifGoto.condition, lineNumber, context);
-		const taken = !condition || condition.value;
-		const jump = taken ? resolveGoto(gotoTarget, lineNumber, context) : undefined;
+		let taken = !condition || condition.value;
+		let jump = taken ? resolveGoto(gotoTarget, lineNumber, context) : undefined;
+		// IF[#3001 LT 60000]GOTO 10 back to N10: the pass before it was the one to run.
+		const clockWait = condition && jump?.targetLine <= lineNumber && readClockWait(condition, jump.targetLine, lineNumber, context);
+		if (clockWait) {
+			noteClockWait(clockWait, lineNumber, context);
+			taken = false;
+			jump = undefined;
+		}
 		const target = jump?.target ?? gotoTarget;
 		return {
 			handled: true,
@@ -1099,7 +1109,7 @@ function executeControlLine(codeLine, lineNumber, context) {
 			flowError: jump?.invalid,
 			effectiveCodeLine: "",
 			detail: condition
-				? { kind: "ifGoto", condition, body: `GOTO ${target}`, target, taken }
+				? { kind: "ifGoto", condition, body: `GOTO ${target}`, target, taken, ...(clockWait ? { clockWait } : {}) }
 				: { kind: "goto", target, targetLine: jump.targetLine }
 		};
 	}
@@ -1182,6 +1192,20 @@ function executeControlLine(codeLine, lineNumber, context) {
 	const whileStart = syntax.whileStart;
 	if (whileStart) {
 		const condition = whileStart.condition === undefined ? ALWAYS : evaluateConditionDetails(whileStart.condition, lineNumber, context);
+		const isNextPass = context.passEndedFor === lineNumber;
+		context.passEndedFor = undefined;
+		const lastLine = isNextPass && condition.value ? findMatchingEnd(context.document, lineNumber, whileStart.doNumber, context.maskedLines) : undefined;
+		const clockWait = lastLine !== undefined && readClockWait(condition, lineNumber + 1, lastLine, context);
+		if (clockWait) {
+			noteClockWait(clockWait, lineNumber, context);
+			context.whileConditionInputs.delete(lineNumber);
+			return {
+				handled: true,
+				nextLine: lastLine + 1,
+				effectiveCodeLine: "",
+				detail: { kind: "while", condition, body: `DO${whileStart.doNumber}`, doNumber: whileStart.doNumber, taken: false, clockWait }
+			};
+		}
 		if (condition.value && isRunawayWhile(lineNumber, whileStart, condition, context)) {
 			const inputs = [...new Set(Object.keys(condition.macroValues).map(macro => resolveMacroAlias(macro, context.macroAliases)))].join(", ");
 			addProblem(context, lineNumber, condition === ALWAYS
@@ -1229,6 +1253,7 @@ function executeControlLine(codeLine, lineNumber, context) {
 			return { handled: true, effectiveCodeLine: "", detail: { kind: "loopEnd", doNumber: loopEnd.doNumber } };
 		}
 		context.loopStack.splice(context.loopStack.indexOf(loop), 1);
+		context.passEndedFor = loop.startLine;
 		return {
 			handled: true,
 			nextLine: loop.startLine,
@@ -1769,6 +1794,24 @@ function findMatchingEnd(document, startLine, doNumber, maskedLines) {
 		}
 	}
 	return undefined;
+}
+
+// The control's clocks: milliseconds and hours.
+const CLOCK_MACROS = new Set(["#3001", "#3002"]);
+
+// The clock a loop waits for: its condition reads one, and nothing on the loop's lines
+// changes what the condition reads. Undefined for any other loop.
+function readClockWait(condition, startLine, endLine, context) {
+	const inputs = Object.keys(condition.macroValues).map(macro => resolveMacroAlias(macro, context.macroAliases));
+	const clock = inputs.find(macro => CLOCK_MACROS.has(macro));
+	if (!clock || context.modalCalls.length || inputs.some(isSystemMacro)) return undefined;
+	const lines = context.maskedLines.slice(startLine, endLine);
+	const targets = lines.flatMap(line => findMacroAssignments(line)).map(({ macro }) => macro.startsWith(ANY_MACRO) ? ANY_MACRO : resolveMacroAlias(macro, context.macroAliases));
+	return targets.some(macro => macro === ANY_MACRO || inputs.includes(macro)) ? undefined : clock;
+}
+
+function noteClockWait(clock, lineNumber, context) {
+	addProblem(context, lineNumber, `This loop waits for the control's clock, ${clock}. KAIJU runs it once and goes on, so the time isn't complete.`, "clockWait");
 }
 
 // A WHILE whose condition inputs are unchanged since its previous pass, and

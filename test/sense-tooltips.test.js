@@ -407,3 +407,13 @@ test("every colour stays readable on dark and light themes", () => {
 		for (const { settings } of rules) assert.ok(getContrast(getColor(settings.foreground), background) >= 4.5, settings.foreground);
 	}
 });
+
+test("a macro the run gave a value shows it without a definition, and an assumed zero doesn't", async () => {
+	const document = await open("G65 P3 A7. B2.\n#[100+9]=12.\nG0 X0. Y0. Z0.\nG1 X#109 F100.\nG1 X[#5041+1.]\n#3=#999+1\nG1 X#998\nM30\nO3\nG1 X#1 Y#2 F50.\nM99");
+	const at = async (line, macro) => readable(await hoverAt(document, line, macro));
+	assert.equal(await at(3, "#109"), "#109 KAIJU Sense Resolved 12");
+	assert.equal(await at(4, "#5041"), "#5041 KAIJU Sense Resolved 12");
+	assert.equal(await at(9, "#1"), "#1 KAIJU Sense Resolved 7");
+	assert.equal(await at(9, "#2"), "#2 KAIJU Sense Resolved 2");
+	for (const [line, macro] of [[5, "#999"], [6, "#998"]]) assert.match(await at(line, macro), /No definition found/, macro);
+});

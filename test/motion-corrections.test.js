@@ -169,6 +169,7 @@ test("pass counts, thread angles, tap retract speeds and offset numbers stay as 
 	await kept("latheDiameter", "G76 X17.8 Z-25. K1.2 D350 F2. A60", "G76 X17.800 Z-25.000 K1.200 D350 F2.000 A60");
 	await kept("mill", "G98 G84 X1. Z-10. R2. F500. J2", "G98 G84 X1.000 Z-10.000 R2.000 F500.000 J2");
 	await kept("mill", "G74 Z-10. R2. F500. J2 K3", "G74 Z-10.000 R2.000 F500.000 J2 K3");
+	await kept("mill", "G05.1 Q1 R5", "G05.1 Q1 R5");
 	await kept("mill", "G49 H0", "G49 H0");
 	await kept("mill", "G91 G28 Z0. G49 H00", "G91 G28 Z0.000 G49 H00");
 	await kept("mill", "G37 Z-200. H08", "G37 Z-200.000 H08");

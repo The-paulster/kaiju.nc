@@ -243,8 +243,8 @@ ${BINDING_TABLE_STYLES}
 <div class="field"><label for="cAxisResetOnDisable">Reset on disengagement</label><div><input id="cAxisResetOnDisable" type="checkbox"> <label for="cAxisResetOnDisable">Reset C to zero</label></div></div>
 <div class="field"><label for="cAxisTravel">Absolute C travel</label><select id="cAxisTravel"><option value="direct">Use programmed angle</option><option value="shortest">Shortest route</option><option value="positive">Positive direction</option><option value="negative">Negative direction</option></select></div>
 <p class="help">From C350 to C10, the programmed route is -340 degrees; the shortest route is +20 degrees. Incremental H and G91 moves keep their commanded travel. These rules apply to lathe C motion outside polar interpolation.</p>
-<div class="field"><label for="rotaryFeedRule">Rotary feed interpretation</label><select id="rotaryFeedRule"><option value="degrees">Degrees contribute to feed (current default)</option><option value="scaledDegrees">Scaled degrees contribute to feed</option><option value="physical">Physical swept distance</option><option value="linearOnly">Linear-axis distance only</option></select></div>
-<div class="field"><label for="rotaryFeedScale">Units per C degree</label><input id="rotaryFeedScale" type="number" min="0" step="any" required></div>
+<div class="field"><label for="rotaryFeedRule">Rotary feed interpretation</label><select id="rotaryFeedRule"><option value="degrees">1 degree counts as 1 mm (FANUC, Mitsubishi)</option><option value="scaledDegrees">Scaled degrees contribute to feed</option><option value="physical">Physical swept distance</option><option value="linearOnly">Linear-axis distance only</option></select></div>
+<div class="field"><label for="rotaryFeedScale">Units per degree</label><input id="rotaryFeedScale" type="number" min="0" step="any" required></div>
 <p id="rotaryFeedHelp" class="help"></p>
 <p class="help">Disengagement uses the machine's C-axis mode-off binding.</p>
 <h2>Tailstock and machine commands</h2>
@@ -404,10 +404,10 @@ function safetyFields() {
 }
 function feedHelp() {
  const help = {
-  degrees: 'Each C degree counts as one linear unit, combined with X/Y/Z travel. This preserves the current timing rule.',
-  scaledDegrees: 'Each C degree counts as the configured number of linear units, combined with X/Y/Z travel.',
-  physical: 'Feed follows the physical swept path, including rotation at the changing radius and simultaneous linear motion.',
-  linearOnly: 'Feed follows X/Y/Z travel only. A pure C move has unknown time under this rule.'
+  degrees: 'Each degree counts as 1 mm, combined with X/Y/Z travel, as on FANUC and Mitsubishi. For C on a lathe, and A, B and C on a mill.',
+  scaledDegrees: 'Each degree counts as this many mm, combined with X/Y/Z travel. On a Haas mill it is the diameter in Setting 34 or 79 × 3.1416 / 360.',
+  physical: 'Feed follows the physical swept path, including rotation at the changing radius and simultaneous linear motion. On a mill the radius is not known, so the time is unknown.',
+  linearOnly: 'Feed follows X/Y/Z travel only. A move that only turns has unknown time under this rule.'
  };
  byId('rotaryFeedHelp').textContent = help[selected().rotaryFeedRule] || help.degrees;
  byId('rotaryFeedScale').parentElement.hidden = selected().rotaryFeedRule !== 'scaledDegrees';

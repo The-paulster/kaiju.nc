@@ -38,7 +38,8 @@ can be assigned several times; this report does not evaluate whether each
 individual assignment contributes to a later result.
 
 Executable references and assignments exclude parenthesis comments and
-angle-bracket text. The undefined-use check recognizes the same header comments
+angle-bracket text. One comment counts: a macro in a skip move's
+[touch value](subprograms.md), such as `G31 Z-10. (TOUCH [@#101])`, is used. The undefined-use check recognizes the same header comments
 as KAIJU Alias. For example, `(#100 = input start thickness)` before the first
 executable G/M block covers both `#100` and `#input_start_thickness`.
 The unused-definition check counts executable assignments.

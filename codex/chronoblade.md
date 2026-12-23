@@ -72,9 +72,15 @@ whose time is known; a row with unknown time cannot be included in it. The card
 then reads **Known time**; hover it for the number untimed, and section times show `+ ?`. The
 table identifies those incomplete contributions to the Total.
 
-On a mill, a move that turns a rotary axis (A, B or C) has its own *rotary move* row with
-unknown time, because KAIJU doesn't time those axes yet. An angle repeated without a change
-adds nothing. In inverse time (`G93`) the block's `F` gives its time.
+On a mill, a cut that turns a rotary axis (A, B or C) is timed the way FANUC and Mitsubishi do:
+1° counts as 1 mm. `G1 A360. F500.` takes 43.2 s and has its own *rotary move* row. Together
+with X, Y or Z it's part of that move's time. An angle repeated without a change adds nothing,
+and in inverse time (`G93`) the block's `F` gives the time. Vision doesn't draw the turning.
+
+The time stays unknown for `G0`, because KAIJU doesn't know how fast your rotary axis is, for an
+arc that turns one as well, and on a Haas. There `F` is the speed at the part's surface, for the
+diameter in Setting 34 or 79. To time those, set **Rotary feed interpretation** on the machine
+page to **Scaled degrees** and enter diameter × 3.1416 ÷ 360: `0.8727` for 100 mm.
 
 Each report row shows its code, start and end position, distance, feed,
 spindle state, RPM used, its own time, and accumulated total. This lets you

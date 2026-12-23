@@ -164,11 +164,28 @@ test("indexing a rotary axis under a cycle drills a hole each time", () => {
 	}
 });
 
-test("a rotary move on a mill is a row with unknown time, not left out", () => {
-	const report = rotaryReport("G0 X0. Y0. A0.\nZ5.\nG1 Z-1. F200.\nA360. F500.\nG1 X50. A3600. F500.\nG0 Z50.\nG0 A0.");
-	assert.deepEqual(report.rows.filter(row => /rotary/.test(row.instruction)).map(row => row.lineNumber), [5, 6, 8]);
-	assert.equal(report.summary.unknownTimeRows, 3);
-	assert.equal(report.rows.filter(row => row.type === "motion" && row.lineNumber === 6)[0].timeSeconds, 6, "X's own time stays");
+test("a rotary cut on a mill counts a degree as a millimetre of feed, and a rapid one isn't timed", () => {
+	const source = "G0 X0. Y0. A0.\nZ5.\nG1 Z-1. F200.\nA360. F500.\nG1 X50. A3600. F500.\nG0 Z50.\nG0 A0.";
+	const report = rotaryReport(source);
+	assert.deepEqual(listRotary(source), [`5 A360. rotary move ${360 / 500 * 60}`, "8 A0. rotary move ?"]);
+	assert.equal(report.summary.unknownTimeRows, 1);
+	const both = report.rows.filter(row => row.lineNumber === 6);
+	assert.deepEqual(both.map(row => [row.instruction, row.distance, row.timeSeconds]), [["G1", 50, Math.hypot(50, 3240) / 500 * 60]], "one time for the block, and X's own distance");
+	assert.match(both[0].warnings.join(" "), /A3600\. is timed, but KAIJU doesn't draw/);
+	assert.ok(Math.abs(report.summary.cuttingTimeSeconds - 1.8 - 43.2 - both[0].timeSeconds) < 1e-9);
+	assert.equal(motion.estimateMotionAtLine(makeDocument(`G21 G17 G90 G94 G54\n${source}`), 5, { code: 1 }, rotaryOptions).timeSeconds, both[0].timeSeconds, "Sense gives the same time");
+});
+
+test("a rotary cut follows the machine's rotary feed interpretation", () => {
+	const source = "G0 X0. Y0. A0.\nG1 A60. F600.\nX80. A120.\nX80. A180.\nG91 A-60. B80.";
+	const times = options => rotaryReport(source, { ...rotaryOptions, ...options }).rows.map(row => `${row.lineNumber} ${row.instruction} ${Number.isNaN(row.timeSeconds) ? "?" : row.timeSeconds}`);
+	assert.deepEqual(times({}), ["3 A60. rotary move 6", "4 G1 10", "5 G1 6", "6 A-60. B80. rotary move 10"], "a step is known wherever it starts");
+	assert.deepEqual(times({ rotaryFeedRule: "scaledDegrees", rotaryFeedScale: 0.5 }).slice(0, 1), ["3 A60. rotary move 3"]);
+	assert.deepEqual(times({ rotaryFeedRule: "linearOnly" }), ["3 A60. rotary move ?", "4 G1 8", "5 G1 0", "6 A-60. B80. rotary move ?"]);
+	assert.deepEqual(times({ rotaryFeedRule: "physical" }), ["3 A60. rotary move ?", "4 A120. rotary move ?", "4 G1 8", "5 A180. rotary move ?", "5 G1 0", "6 A-60. B80. rotary move ?"]);
+	assert.deepEqual(listRotary("G0 X0. Y0.\nG1 B80. F100."), ["3 B80. rotary move ?"], "where B starts isn't known");
+	assert.match(rotaryRows(source, { ...rotaryOptions, rotaryFeedRule: "physical" })[0].warnings[0], /doesn't know the radius/);
+	assert.deepEqual(rotaryReport("G0 X0. Y0. A0.\nG2 X10. A90. I5. F100.").rows.map(row => row.instruction), ["A90. rotary move", "G2"]);
 });
 
 test("an A repeated without a change adds nothing", () => {

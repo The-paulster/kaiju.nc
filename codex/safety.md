@@ -64,7 +64,7 @@ is read in the limit's units.
 ## Spindle warning RPM
 
 In fixed-RPM mode, commonly `G97`, Alert checks the programmed RPM request
-before any cap is applied. In constant surface speed (CSS), commonly `G96`,
+before any cap is applied. `G97` without `S` keeps the speed the surface speed had reached. In constant surface speed (CSS), commonly `G96`,
 it checks the estimated peak RPM after the applicable caps. A CSS speed that
 stays above the threshold over several moves is flagged once, on the move where
 it goes over, and again only after it drops back or a new speed is programmed.
@@ -84,11 +84,13 @@ RPM cap still applies to estimates.
 
 Enable the check separately for the **Mill spindle**, **Lathe main spindle**,
 or **Live tool**, as supported by the profile. Alert flags the first qualifying
-cutting move after a spindle stop. In a complete program, it can also flag a
+cutting move after a spindle stop. On a mill, `M6` stops the spindle too, unless `M3` or `M4` is
+on the same line. In a complete program, it can also flag a
 cut before the first spindle start. A standalone subprogram can inherit spindle
 state from its caller. On a mill-turn, a live tool cut uses the live tool's
 state, so the main spindle may be stationary. Once the live tool is stopped and
 the C axis is off, a cut is the main spindle's again. The check skips rapids and probing, and
-`G84`/`G74` tapping after `M29` (rigid tapping), which starts the spindle itself.
+`G84`/`G74` tapping after `M29` (rigid tapping), which starts the spindle itself. So does `G84` on
+a Haas mill.
 
 [Your machine](machine-mode.md) · [Quick Toggles](quick-toggles.md) · [Alerts](alerts.md)

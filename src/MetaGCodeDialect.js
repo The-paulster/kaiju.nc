@@ -643,7 +643,6 @@ function resolveGCodeOperations(words, options = {}) {
 		if ((word.letter !== "G" && word.letter !== "M") || !Number.isFinite(word.value)) continue;
 
 		for (const [operation, candidate] of bindingIndex.get(makeBindingKey(word.letter, word.value)) || []) {
-			if (!sameCode(candidate.code, word.value)) continue;
 			if (!candidate.requiredWords.every(letter => hasFiniteWord(words, letter))) continue;
 			const { needsAxisWord } = G_CODE_OPERATION_DEFINITIONS[operation];
 			if (needsAxisWord && !words.some(item => needsAxisWord.includes(item.letter))) continue;
@@ -689,6 +688,9 @@ function copyResolvedOperations(from, to) {
 // index keyed by table identity stays valid for that table's lifetime.
 const bindingIndexes = new WeakMap();
 
+// The second number FANUC gives these: G107 is G7.1, G112 is G12.1 and G113 is G13.1.
+const SAME_CODES = Object.freeze({ "G7.1": "G107", "G12.1": "G112", "G13.1": "G113" });
+
 function getBindingIndex(table) {
 	let index = bindingIndexes.get(table);
 	if (index) return index;
@@ -698,6 +700,9 @@ function getBindingIndex(table) {
 		const key = makeBindingKey(candidate.letter || "G", candidate.code);
 		if (!index.has(key)) index.set(key, []);
 		index.get(key).push([operation, candidate]);
+	}
+	for (const [key, other] of Object.entries(SAME_CODES)) {
+		if (index.has(key) && !index.has(other)) index.set(other, index.get(key));
 	}
 	if (table && typeof table === "object") bindingIndexes.set(table, index);
 	return index;
@@ -715,10 +720,6 @@ function hasGCodeOperation(words, operation, options) {
 function isGCodeBound(value, options = {}) {
 	const { bindings } = getGCodeDialectProfile(options.gCodeDialectId);
 	return getBindingIndex(bindings[options.machineMode === "mill" ? "mill" : "lathe"]).has(makeBindingKey("G", value));
-}
-
-function sameCode(expected, actual) {
-	return Math.abs(Number(expected) - Number(actual)) < 0.000000001;
 }
 
 function hasFiniteWord(words, letter) {

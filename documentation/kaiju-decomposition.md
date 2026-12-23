@@ -25,6 +25,7 @@ Decomposition uses the shared `kaijuNC.trace.maxExecutionSteps` cap. It emits
 output for every recorded occurrence without a separate output-line cap, so
 consumers can map all completed occurrences to the generated trace.
 A work offset set as a macro (`getOffsetMacro`) stays in the code with its value.
+Every other write to #1000-#9999 is left out with a header warning (`warnLeftOutWrite`).
 A skip move's touch is written back as a comment with its value, `(TOUCH [@-3.2])`.
 
 ## Connections

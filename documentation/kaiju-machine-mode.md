@@ -223,7 +223,10 @@ current machine for every program (`setCurrentMachine`), visibly confirming it.
 
 Until a machine profile is explicitly applied or a default explicitly chosen,
 Generic Machine preserves legacy Settings and saved machine-mode selections.
-Applying Generic Machine explicitly uses its displayed settings. Existing
+Applying Generic Machine explicitly uses its displayed settings. Its type and codes
+always come from `kaijuNC.chronoblade.machineMode` and
+`kaijuNC.gCodeDialect.defaultProfile`, chosen explicitly or not, and the machine page
+shows those. Existing
 Machine Mode commands remain available; selecting one returns that program to
 legacy mode selection. The separate G-code editor can override a program's
 G-code choice without changing the reusable machine definition. An override
@@ -265,11 +268,12 @@ retains the existing absolute station-number-gap model. The circular model
 applies when both stations are within 1 through the configured count; otherwise
 the previous gap estimate is retained.
 
-**Rotary feed interpretation** defaults to one linear unit per C degree,
-combined by vector length with physical X/Y/Z travel. Alternatives are a
+**Rotary feed interpretation** (C on a lathe, A, B and C on a mill) defaults to one linear unit per
+degree, combined by vector length with physical X/Y/Z travel. Alternatives are a
 configured units-per-degree scale, physical swept distance, or linear-axis
 distance only. Linear-only pure C motion has unknown time. Physical G1 rotary
-length/time integrates the swept path independently of drawing sample count;
+length/time integrates the swept path independently of drawing sample count, and is unknown on a
+mill. The Haas mill preset uses it: Haas's F is a surface speed at Setting 34's or 79's diameter;
 rotary G2/G3 timing remains unknown.
 
 The **Machine** tab includes CSS units (by the program's G20 or G21, m/min, or

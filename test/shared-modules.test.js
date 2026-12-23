@@ -62,7 +62,7 @@ test("T0 on a lathe is no tool: it cancels the offset where the turret is", () =
 	const document = makeDocument("#1=5\nT0101\nG0 X50. Z2.\nG53 G0 X0. Z0. T0\nM1\nT0202\nG0 X50.\nT0000\nT[#1*0]\nM30");
 	const spans = options => getToolRanges(document, options).map(({ tool, startLine, endLine }) => [tool, startLine, endLine]);
 	for (const machineMode of ["latheDiameter", "latheRadius"]) assert.deepEqual(spans({ ...MILL, machineMode }), [["T0101", 1, 4], ["T0202", 5, 9]]);
-	assert.deepEqual(spans(MILL).map(([tool]) => tool).slice(0, 4), ["T0101", "T0", "T0202", "T0000"], "a mill's T0 empties the spindle");
+	assert.deepEqual(spans(MILL).map(([tool]) => tool).slice(0, 4), ["T0101", "T0", "T0202", "T0"], "a mill's T0 empties the spindle");
 	assert.equal(getToolRanges(document).length, 5, "nor is it left out where the machine isn't known");
 	const rows = analyzeVisionRange(document, undefined, { ...MILL, machineMode: "latheDiameter", executionTrace: buildExecutionTrace(document, { includeExecutionEntries: true }) }).rows;
 	assert.equal(rows.find(row => row.lineNumber === 4 && row.type === "motion").tool, "T0101");

@@ -232,3 +232,35 @@ test("leaving a WHILE with a GOTO on every pass keeps Trace's work per step the 
 	const [few, many] = [time(2500), time(20000)];
 	assert.ok(many < few * 30 + 200, `${Math.round(few)} ms for 2,500 passes, ${Math.round(many)} ms for 20,000`);
 });
+
+test("a loop that waits for the control's clock runs once, goes on, and leaves the time incomplete", () => {
+	const { analyzeChronobladeRange } = require("../src/MetaMotionEngine");
+	const run = source => {
+		const document = makeDocument(source), result = buildExecutionTrace(document, { includeExecutionEntries: true });
+		return { status: result.status, stop: result.stopReason, kinds: result.problems.map(problem => problem.kind), messages: result.problems.map(problem => problem.message),
+			lines: result.executionEntries.map(entry => entry.lineNumber + 1), document, result };
+	};
+	const warmUp = "G90 G0 X0 Y0\n#3001=0\nWHILE[#3001 LT 5000]DO1\nG1 X10. F200.\nG1 X0.\nEND1\nG0 X100.\nM30";
+	const loop = run(warmUp);
+	assert.deepEqual([loop.stop, loop.kinds, loop.lines], ["complete", ["clockWait"], [1, 2, 3, 4, 5, 6, 3, 7, 8]]);
+	assert.match(loop.messages[0], /waits for the control's clock, #3001\. KAIJU runs it once and goes on/);
+	const { rows, summary } = analyzeChronobladeRange(loop.document, undefined, { machineMode: "mill", gCodeDialectId: "fanucIso", samples: 24, defaultFeedMode: "perMinute", rapidRate: 6000, executionTrace: loop.result });
+	assert.deepEqual(rows.filter(row => !Number.isFinite(row.timeSeconds)).map(row => [row.lineNumber, row.instruction]), [[3, "Wait for #3001"]]);
+	assert.equal(summary.unknownTimeRows, 1);
+
+	const back = run("G90 G0 X0 Y0\n#3001=0\nN10 G1 X10. F200.\nX0.\nIF[#3001 LT 60000]GOTO 10\nG0 X100.\nM30");
+	assert.deepEqual([back.stop, back.kinds, back.lines], ["complete", ["clockWait"], [1, 2, 3, 4, 5, 6, 7]]);
+	const twice = run("#1=0\nWHILE[#1 LT 2]DO2\n#3001=0\nWHILE[#3001 LT 5000]DO1\nG4 P100\nEND1\n#1=#1+1\nEND2\nM30");
+	assert.deepEqual([twice.stop, twice.lines.filter(line => line === 5).length], ["complete", 2], "each time it is reached");
+	assert.deepEqual(run("WHILE[[#1001 EQ 0] AND [#3001 LT 500]]DO1\nEND1\nM30").kinds, ["clockWait"], "with an input beside it");
+});
+
+test("a counting loop with a clock as a time limit still counts, and other endless loops still stop", () => {
+	const run = source => buildExecutionTrace(makeDocument(source), { includeExecutionEntries: true });
+	const counted = run("#1=0\n#3001=0\nWHILE[[#1 LT 4] AND [#3001 LT 60000]]DO1\nG1 X#1 F100.\n#1=#1+1\nEND1\nM30");
+	assert.deepEqual([counted.stopReason, counted.problems, counted.executionEntries.filter(entry => entry.lineNumber === 3).length], ["complete", [], 4]);
+	const limit = run("#1=0\n#3001=0\nN10 G1 X#1 F100.\n#1=#1+1\nIF[#3001 GT 60000]GOTO 99\nIF[#1 LT 3]GOTO 10\nN99 M30");
+	assert.deepEqual([limit.stopReason, limit.problems, limit.executionEntries.filter(entry => entry.lineNumber === 2).length], ["complete", [], 3]);
+	assert.equal(run("#1=0\nWHILE[#1 LT 5]DO1\nG4 P1\nEND1\nM30").stopReason, "repeating");
+	assert.equal(run("WHILE[#3001 LT 5000]DO1\n#3001=0\nEND1\nM30").stopReason, "repeating", "it sets the clock back each pass");
+});

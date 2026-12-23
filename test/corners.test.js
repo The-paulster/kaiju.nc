@@ -146,3 +146,56 @@ test("the hover shows the shortened moves on both sides, also from a cached walk
 	near(motion.estimateMotionAtLine(document, 5, { code: 1 }, MILL).distance, 10);
 	near(motion.estimateMotionAtLine(document, 4, { code: 1 }, MILL).start.y, 2);
 });
+
+// ---- Without the comma, on a lathe -------------------------------------------
+const TURN = "G18 G21 G99 G97 S1000 M3\n";
+const report = (source, options = LATHE) => motion.analyzeChronobladeRange(makeDocument(source), undefined, options).rows.filter(row => row.type === "motion")
+	.map(row => [row.lineNumber, row.instruction.replace(",", ""), row.start, row.end, Number(row.distance.toFixed(6)), Number(row.timeSeconds.toFixed(6))]);
+
+test("C and R without the comma are the same corners on a lathe, whatever the sign", () => {
+	const profile = (chamfer, back, round) => `${TURN}G0 X20. Z2.\nG1 Z0. F0.2\nX40. ${chamfer}\nZ-20. ${back}\nX60.\nZ-30. ${round}\nX80.`;
+	assert.deepEqual(report(profile("C-1.", "C2.", "R3.")).map(([line, code]) => [line, code]), [[3, "G1"], [4, "G1"], [4, "C-1."], [5, "G1"], [5, "C2."], [6, "G1"], [7, "G1"], [7, "R3."], [8, "G1"]]);
+	const unsigned = rows => rows.map(([line, code, ...rest]) => [line, code.replace("-", ""), ...rest]);
+	assert.deepEqual(unsigned(report(profile("C-1.", "C2.", "R3."))), unsigned(report(profile(",C1.", ",C2.", ",R3."))));
+	assert.deepEqual(report(profile("C1.", "C2.", "R3.")), unsigned(report(profile("C-1.", "C2.", "R3."))));
+	assert.deepEqual(reasonsOf(`${TURN}G0 X20. Z0.\nG1 X40. C-1. F0.2\nG0 Z5.`, LATHE), ["C-1. isn't applied: the next block isn't a G1, G2 or G3 move. The sharp corner is drawn and timed."]);
+});
+
+test("C turns the C axis in C-axis mode, and where nothing says the part is being turned", () => {
+	const last = (source, options) => report(source, options).at(-1);
+	const turns = source => assert.match(last(source)[3], /C(?!0\.000)/, source);
+	const cuts = source => assert.equal(report(source).filter(row => row[1] === "C-1.").length, 1, source);
+	turns("M45\nG98 G0 X50. Z2.\nG1 X20. C5. F100.");
+	turns("G98 G0 X50. Z2.\nG1 X1.5 C90. F10.\nG1 Z-.5 C180.");
+	turns("G98 G0 X50. Z2. C0.\nG1 X20. C5. F100.");
+	turns("G98 G0 X50. Z2.\nG1 C5. F100.\nX40. C3.");
+	turns("G98 G0 X50. Z2.\nG1 X20. Z-5. C5. F100.");
+	turns("G98 G0 X50. Z2.\nG0 X20. C5.");
+	const chamfer = "G0 X20. Z0.\nG1 X40. C-1. F0.2\nZ-20.";
+	cuts(`${TURN}${chamfer}`);
+	cuts(`M45\nG98 G0 X50. Z2. C0.\nG1 C90. F100.\nM46\n${TURN}${chamfer}`);
+	cuts(`G98 G0 X50. Z2. C0.\nG1 C90. F100.\nG99 G96 S200 M3\n${chamfer}`);
+	assert.equal(report(`G98 G0 X50. Z2. C0.\n${TURN}${chamfer}`).filter(row => row[1] === "C-1.").length, 0, "C is in use, and G97 can be either");
+	assert.equal(rowsOf("G17 G90 G94\nG0 X0. Y0. Z0.\nG1 X40. R2. F100.\nY10.").length, 2, "a mill needs the comma");
+});
+
+test("Alert says when a corner without the comma doesn't fit, and Sense times it", () => {
+	const check = source => {
+		const document = makeDocument(source), run = motion.createMotionCheck(document, LATHE);
+		for (let line = 0; line < document.lineCount; line++) run.visitLine(line, document.lineAt(line).text);
+		return run.finish().corners.map(corner => [corner.lineNumber, corner.message]);
+	};
+	assert.deepEqual(check(`${TURN}G0 X20. Z0.\nG1 X40. C-1. F0.2\nZ-20.`), []);
+	assert.deepEqual(check(`${TURN}G0 X20. Z0.\nG1 X40. C-5. F0.2\nZ-2.`), [[2, "C-5. isn't applied: it doesn't fit between this move and the next. The control would alarm. The sharp corner is drawn and timed."]]);
+	const document = makeDocument(`${TURN}G0 X20. Z0.\nG1 X40. C-1. F0.2\nZ-20.`);
+	assert.equal(motion.estimateMotionAtLine(document, 2, { code: 1 }, LATHE).corner.cornerLabel, "C-1.");
+});
+
+test("a lathe line by angle, and an I or K chamfer, say that KAIJU doesn't follow them", () => {
+	const notes = (block, options) => rowsOf(`${TURN}G0 X40. Z0.\nG1 ${block} F0.1\nX60.`, options || LATHE).flatMap(row => row.warnings).filter(text => /isn't followed/.test(text));
+	assert.match(notes("Z-30. A170.")[0], /^A170\. isn't followed: KAIJU doesn't work out a line from its angle/);
+	assert.match(notes("Z-30. ,A170.")[0], /^,A170\. isn't followed/);
+	assert.match(notes("Z-30. K2.")[0], /^K2\. isn't followed: KAIJU reads a chamfer/);
+	assert.deepEqual(notes("G42 Z-30. K2."), [], "a direction for the compensation");
+	assert.deepEqual(notes("Z-30."), []);
+});

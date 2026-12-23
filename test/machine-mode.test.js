@@ -31,6 +31,24 @@ test("Settings default G-code profile applies before a program selects one", () 
 	}
 });
 
+test("Generic Machine follows its own Settings, also when it is chosen", () => {
+	configurationValues.set("kaijuNC.machineProfiles.defaultProfile", "generic");
+	configurationValues.set("kaijuNC.gCodeDialect.defaultProfile", "dmgMori");
+	configurationValues.set("kaijuNC.chronoblade.machineMode", "mill");
+	try {
+		const document = makeDocument("G1 X1");
+		const result = machineMode.getMachineModeForDocument(document);
+		assert.equal(result.gCodeDialectId, "dmgMori");
+		assert.equal(result.profile.id, "mill");
+		// The machine page shows what is used.
+		const [generic, genericMill] = machineMode.getMachineProfiles(document);
+		assert.deepEqual([generic.gCodeDialectId, generic.machineMode], ["dmgMori", "mill"]);
+		assert.equal(genericMill.gCodeDialectId, "fanucIso", "only Generic Machine follows them");
+	} finally {
+		for (const key of ["machineProfiles.defaultProfile", "gCodeDialect.defaultProfile", "chronoblade.machineMode"]) configurationValues.delete("kaijuNC." + key);
+	}
+});
+
 test("automatic machine mode detects strong mill and lathe evidence but ignores comments", () => {
 	assert.equal(machineMode.getMachineModeForDocument(makeDocument("G43 H01\nG81 Z-10 R2 F100")).profile.id, "mill");
 	assert.equal(machineMode.getMachineModeForDocument(makeDocument("G50 S3000\nG96 S180\nG1 X50 Z-20 F0.2")).profile.id, "latheDiameter");

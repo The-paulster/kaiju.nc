@@ -97,23 +97,26 @@ function provideMacroHover(document, position, token) {
 	const card = createHoverCard(getHoverStyle(areHoverValuesColored(document)));
 	const badge = card.badge(hoveredMacro, "macro");
 
-	if (!definition) {
+	const reading = getMacroReading(document, position, hoveredMacro, macroAliases, definition && definition.numericValue);
+	// Without a definition the run can still know it: a call's argument, a system variable,
+	// a computed address. One it only assumed is 0 doesn't count.
+	if (!definition && (!reading.history || getExecutionTrace(document).assumptions.has(resolvedMacro))) {
 		card.header(badge).warnings(["No definition found above or in document."]);
 		return new vscode.Hover(card.markdown());
 	}
 
 	const resolvedNumber = resolvedMacro !== normalizeMacro(hoveredMacro) ? resolvedMacro : "";
 	const render = reading => {
-		card.header(badge, { title: definition.name, subtitle: resolvedNumber, stepper: reading.stepper });
+		card.header(badge, { title: definition && definition.name, subtitle: resolvedNumber, stepper: reading.stepper });
 		card.rule();
 		addMacroValues(card, reading);
+		if (!definition) return new vscode.Hover(card.markdown());
 		card.rule();
 		card.facts([{ icon: "symbol-variable", label: "Source", value: escapeHtml(definition.identityLabel) }]);
 		if (definition.identityLineText.trim()) card.code(definition.identityLineText);
 		return new vscode.Hover(card.markdown());
 	};
 
-	const reading = getMacroReading(document, position, hoveredMacro, macroAliases, definition.numericValue);
 	// Each row's first value is compared with the one before it.
 	const unread = reading.history ? getShownOccurrences(reading).flatMap(row => [row[0] - 1, ...row])
 		.filter(index => index >= 0 && getRecordedValue(reading.history, index) === undefined) : [];

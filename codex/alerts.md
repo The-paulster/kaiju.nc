@@ -90,8 +90,19 @@ between straight moves. On a lathe the sizes are radius values.
 An information note gives the reason when a corner isn't applied, and the sharp
 corner is drawn instead. The next block must be a `G01`, `G02` or `G03` move in
 the same plane and work offset, and both moves must be long enough. Chamfers
-next to an arc aren't applied yet. Corners written without the comma (`G01 X10.
-R2.`) aren't read as corners.
+next to an arc aren't applied yet. On a mill, corners need the comma.
+
+On a lathe, `G01 X40. C-1.` and `G01 Z-20. R2.` are the same corners without the comma,
+as some FANUC and Mitsubishi lathes are set up to read them. The sign makes no difference
+to the drawing. `C` turns the C axis instead:
+
+- in C-axis mode (`M45` on most of KAIJU's lathes: check the machine page's **Controls** tab),
+  with a live tool, and in polar or cylindrical interpolation;
+- after the program has turned C, until C-axis mode goes off or `G96` comes on;
+- in a rapid, beside two moving axes, or with a number bigger than the move is long.
+
+A chamfer as `I` or `K`, and a line by its angle (`G01 Z-30. A170.`), aren't followed.
+Vision and Chronoblade say so on the move.
 
 ## Two blocks on one line
 

@@ -21,6 +21,16 @@ function inspectOrphanMacros(document, options = {}) {
 	forEachMacroUse(document, macroAliases, ({ macro, lineNumber, token, isAssignment }) => {
 		if (!isMacroInRanges(macro, ignoredMacroRanges)) addOccurrence(isAssignment ? definitions : references, macro, lineNumber, token);
 	}, { semicolonComments: options.semicolonComments });
+	// Trace and Vision read a skip move's (TOUCH [@#101]), though the control doesn't.
+	for (let lineNumber = 0; options.getTouchRange && lineNumber < document.lineCount; lineNumber++) {
+		const line = document.lineAt(lineNumber).text;
+		const touch = line.includes("#") && options.getTouchRange(line);
+		if (!touch) continue;
+		for (const token of findMacroReferences(" ".repeat(touch.start) + line.slice(touch.start, touch.end), [], [])) {
+			const macro = resolveMacroAlias(token.macro, macroAliases);
+			if (!isMacroInRanges(macro, ignoredMacroRanges)) addOccurrence(references, macro, lineNumber, token);
+		}
+	}
 
 	return {
 		undefinedUses: [...references.keys()]

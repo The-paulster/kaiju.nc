@@ -281,17 +281,26 @@ function normalizeMachineIdentity(raw, label) {
 	return identity;
 }
 
+// Generic Machine takes its type and its codes from the Settings made for it.
+function getBuiltInMachineProfiles(document) {
+	const configured = vscode.workspace.getConfiguration("kaijuNC.chronoblade", document && document.uri).get("machineMode", "auto");
+	const machineMode = Object.hasOwn(MACHINE_MODE_PROFILES, configured) ? configured : "auto";
+	return BUILT_IN_MACHINE_PROFILES.map(profile => profile.id === "generic"
+		? { ...profile, machineMode, gCodeDialectId: getConfiguredGCodeDialectId(document, getMachineModeProfile(machineMode)) }
+		: { ...profile });
+}
+
 function getMachineProfiles(document) {
 	const config = vscode.workspace.getConfiguration("kaijuNC.machineProfiles", document && document.uri);
 	// Keep machines editable if their controller profile has since been removed.
-	return [...BUILT_IN_MACHINE_PROFILES.map(profile => ({ ...profile })), ...normalizeMachineProfiles(config.get("customProfiles", getSettingDefault("kaijuNC.machineProfiles.customProfiles")), { validateGCodeProfiles: false })];
+	return [...getBuiltInMachineProfiles(document), ...normalizeMachineProfiles(config.get("customProfiles", getSettingDefault("kaijuNC.machineProfiles.customProfiles")), { validateGCodeProfiles: false })];
 }
 
 // Resolve independently so a malformed, unrelated entry cannot replace a valid
 // selected machine. Saving validates every new or changed machine.
 function getMachineProfileState(document) {
 	const raw = vscode.workspace.getConfiguration("kaijuNC.machineProfiles", document && document.uri).get("customProfiles", []);
-	const profiles = BUILT_IN_MACHINE_PROFILES.map(profile => ({ ...profile })), errors = new Map();
+	const profiles = getBuiltInMachineProfiles(document), errors = new Map();
 	if (!Array.isArray(raw)) return { profiles, errors, error: "Machine profiles must be a list." };
 	const counts = new Map();
 	for (const item of raw) counts.set(item?.id, (counts.get(item?.id) || 0) + 1);

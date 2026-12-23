@@ -195,7 +195,8 @@ axis is unknown until the program moves it again: the moves in between aren't dr
 timed, and say why.
 
 `G28`, `G29` and `G30` move only the axes in their block. On a lathe, `U`, `V` and `W` count
-for X, Y and Z, and `C` and `H` for the C axis: `G28 H0` turns C to machine zero. KAIJU
+for X, Y and Z, and `C` and `H` for the C axis: `G28 H0` turns C to machine zero. `G28` with
+no axis moves nothing, except on a Haas mill, where it sends every axis home. KAIJU
 has no `G30` position for C, so that block says the next C move is drawn from where C was.
 
 **How sure we are:** from Mitsubishi's programming manuals: 700/70 Series (machining
@@ -281,8 +282,8 @@ goes the way it's programmed.
 
 The optional disengagement reset sets interpreted C to zero at the G-code
 profile's mode-off word. It changes retained position without adding tool travel.
-Rotary feed interpretation chooses how C contributes to feed length: the default
-combines one linear unit per C degree with linear travel by vector length;
+Rotary feed interpretation chooses how C, and A, B and C on a mill, contribute to feed length:
+the default combines one linear unit per degree with linear travel by vector length;
 alternatives use a configured scale, physical swept distance, or linear-only
 travel. Pure C moves have unknown time with linear-only feed interpretation.
 

@@ -103,3 +103,22 @@ test("Vision classifies G46 as a compensation marker on standalone and motion bl
 		]
 	);
 });
+
+test("every way to write a tool is one tool, with one name and one color", () => {
+	const lathe = { machineMode: "latheDiameter", gCodeDialectId: "fanucIso", samples: 24, toolChangeSeconds: 10, defaultFeedMode: "perMinute", rapidRate: 6000, xAxisMode: "diameter" };
+	const mill = { ...lathe, machineMode: "mill", xAxisMode: "radius" };
+	const list = (source, options) => getToolRanges(makeDocument(source), options).map(range => [range.tool, range.colorIndex, range.startLine]);
+	const move = "\nG0 X50. Z5.\n";
+	assert.deepEqual(list(`T0101${move}T0100${move}T0202${move}T0200${move}M30`, lathe), [["T0101", 0, 0], ["T0202", 1, 4]], "cancelling an offset isn't a tool change");
+	assert.deepEqual(list(`T0100${move}T0101${move}T0102${move}T101${move}T1${move}T0202`, lathe).map(([tool, color]) => `${tool} ${color}`), ["T0101 0", "T0101 0", "T0101 0", "T0101 0", "T0101 0", "T0202 1"], "named by its first offset");
+	assert.deepEqual(list("T1 M6\nG0 X1.\nT02 M6\nG0 X2.\nT01 M6\nG0 X3.\nT2 M6", mill).map(([tool, color]) => `${tool} ${color}`), ["T1 0", "T02 1", "T1 0", "T02 1"]);
+	assert.deepEqual(list("T101 M6\nT1 M6", mill).map(([tool]) => tool), ["T101", "T1"], "a mill's T101 is tool 101");
+	const { buildExecutionTrace } = require("../src/MetaExecutionTrace");
+	const { analyzeVisionRange } = require("../src/MetaMotionEngine");
+	const document = makeDocument(`#1=1\nT0101${move}T[#1*100]${move}T[#1*100+2]${move}T0303${move}M30`);
+	for (const extra of [{}, { executionTrace: buildExecutionTrace(document, { includeExecutionEntries: true }) }]) {
+		const { rows } = analyzeVisionRange(document, undefined, { ...lathe, ...extra });
+		assert.deepEqual([...new Set(rows.filter(row => row.type === "motion").map(row => `${row.tool} ${row.toolColor}`))].length, 2, "T100 and T102 stay on T0101's color");
+		assert.deepEqual(rows.filter(row => row.type === "tool").map(row => row.instruction), ["T0101", "T0101", "T0101 -> T0303"]);
+	}
+});

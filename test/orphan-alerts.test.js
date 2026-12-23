@@ -137,3 +137,16 @@ test("orphan toggle persists per file, refreshes diagnostics immediately and fol
 		initializeAlertState(undefined);
 	}
 });
+
+test("a macro in a skip move's touch value counts as used", () => {
+	const { getTouchRange } = require("../src/MetaMotionEngine");
+	const options = { machineMode: "mill", gCodeDialectId: "fanucIso" };
+	const inspect = source => {
+		const result = inspectOrphanMacros(makeDocument(source), { ignoredMacros: "", getTouchRange: line => getTouchRange(line, options) });
+		return [result.unusedDefinitions, result.undefinedUses].map(items => items.map(item => `${item.macro}:${item.occurrences.map(at => `${at.line},${at.start}-${at.end}`)}`));
+	};
+	assert.deepEqual(inspect("#101=-3.\nG31 Z-10. F100. (TOUCH [@#101])\nM30"), [[], []]);
+	assert.deepEqual(inspect("#101=-3.\nG31 Z-10. F100. (TOUCH Z {#101})\nM30")[0].length, 0);
+	assert.deepEqual(inspect("#101=-3.\nG1 Z-10. F100. (TOUCH [@#101])\nM30"), [["#101:0,0-4"], []], "not a skip move");
+	assert.deepEqual(inspect("G31 Z-10. F100. (TOUCH [@#102])\nM30"), [[], ["#102:0,25-29"]]);
+});

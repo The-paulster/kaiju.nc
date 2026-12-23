@@ -186,6 +186,7 @@ flowchart TD
 	alias --> machine
 
 	orphan --> macroInspection
+	orphan --> motion
 	orphan --> orphanOptions[kaijuOrphanKiller/options.js]
 	orphan --> machine
 	orphanOptions --> macroInspection

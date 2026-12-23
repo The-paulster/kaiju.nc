@@ -153,7 +153,9 @@ refreshes the report at once, so edits made while it was off appear without
 another edit (an unchanged program is not traced again, so no Trace event would
 arrive). If the newest Trace is
 unsafe or cannot be read, Vision retains the last usable report and shows a
-hoverable Live warning explaining that the report is not current.
+hoverable Live warning explaining that the report is not current. When macro
+values are applied in Vision, the Trace made with those values decides this, not
+the passive one, which knows nothing of them.
 
 Vision also uses the source program's saved Machine Mode profile, with the
 global Machine Mode setting as the fallback. Changing that profile refreshes an

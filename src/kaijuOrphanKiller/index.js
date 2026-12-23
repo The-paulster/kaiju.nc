@@ -3,7 +3,8 @@
 // kaijuSense/macro.js.
 const { makeWebviewNonce, escapeScriptJson } = require("../MetaWebviewSecurity");
 const vscode = require("vscode");
-const { getSemicolonMode } = require("../MetaMachineMode");
+const { getMotionOptions, getSemicolonMode } = require("../MetaMachineMode");
+const { getTouchRange } = require("../MetaMotionEngine");
 const { inspectOrphanMacros } = require("../MetaMacroInspection");
 const { getOrphanKillerOptions } = require("./options");
 
@@ -144,7 +145,8 @@ async function setOrphanLive(document, live) {
 
 async function renderOrphanPanel(document) {
 	const options = getOrphanKillerOptions(document);
-	const result = inspectOrphanMacros(document, { ...options, semicolonComments: getSemicolonMode(document) === "comment" });
+	const motionOptions = getMotionOptions(document);
+	const result = inspectOrphanMacros(document, { ...options, semicolonComments: getSemicolonMode(document) === "comment", getTouchRange: line => getTouchRange(line, motionOptions) });
 	const previous = orphanState.occurrences[orphanState.activeIndex];
 	orphanState.occurrences = [...result.undefinedUses, ...result.unusedDefinitions]
 		.flatMap(item => item.occurrences.map(occurrence => ({ ...occurrence, macro: item.macro })))

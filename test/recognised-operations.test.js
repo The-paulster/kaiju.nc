@@ -258,3 +258,37 @@ test("the built-in lathe tables keep G90 absolute and leave G92 and G94 alone", 
 	assert.equal(haas["cycle.lathe.fanuc.sideBoring"], null);
 	assert.equal(haas["cycle.lathe.fanuc.sideDrilling"], null);
 });
+
+// ---- What the makers' manuals say --------------------------------------------
+test("G28 without an axis sends every axis home on a Haas mill, and moves nothing elsewhere", () => {
+	const source = "G21 G90 G94\nG0 X10. Y20. Z30.\nG28\nG53 G0 X-5. Y0. Z0.";
+	const offsets = { workOffsets: { G54: { x: -100, y: -50, z: -200 } } };
+	const rows = id => motion.analyzeChronobladeRange(makeDocument(source), undefined, { ...(id ? millPreset(id) : mill), ...offsets, rapidRate: 6000 }).rows.filter(row => row.type === "motion");
+	const [home, after] = rows("haas-ngc-mill");
+	assert.equal(home.instruction, "G28 to machine zero");
+	assert.equal(home.distance, Math.hypot(90, 30, 170), "straight there, from G54 X10 Y20 Z30");
+	assert.equal(after.distance, 5);
+	assert.deepEqual(rows().map(row => row.lineNumber), [4], "FANUC");
+	assert.deepEqual(motion.analyzeVisionRange(makeDocument("G21 G90\nG0 X10. Y20. Z30.\nG28 Z#9"), undefined, millPreset("haas-ngc-mill")).rows.length, 0, "an axis whose value isn't known isn't a bare G28");
+});
+
+test("G107, G112 and G113 are G7.1, G12.1 and G13.1 on a lathe", () => {
+	const source = on => `G98 G18\nG0 X40. Z5. C0.\n${on ? "G12.1" : "G112"}\nG1 X20. C10. F100.\nC-10.\n${on ? "G13.1" : "G113"}\nG0 X50.\n${on ? "G7.1" : "G107"} C20.\nG1 Z-10. C90.\n${on ? "G7.1" : "G107"} C0.\nG0 X60.`;
+	const read = on => vision(source(on), lathe).map(row => ({ ...row, code: undefined, sourceLine: undefined }));
+	const plain = rows => JSON.stringify(rows.map(row => [row.lineNumber, row.instruction, row.start, row.end, row.timeSeconds, row.points]));
+	assert.ok(read(true).length > 4);
+	assert.equal(plain(read(false)), plain(read(true)));
+	const [match] = dialect.resolveGCodeOperations([{ letter: "G", value: 112, raw: "112" }], lathe);
+	assert.equal(match.operation, dialect.G_CODE_OPERATIONS.POLAR_INTERPOLATION_ENABLE);
+	assert.deepEqual(dialect.resolveGCodeOperations([{ letter: "G", value: 112, raw: "112" }], { ...lathe, machineMode: "mill" }), [], "a mill's table has none of them");
+});
+
+test("G97 without S keeps the speed the surface speed had reached", () => {
+	const report = source => motion.analyzeChronobladeRange(makeDocument(`G21 G18 G99\n${source}`), undefined, { ...lathe, cssSurfaceSpeedUnit: "mPerMin" }).rows.filter(row => row.type === "motion").at(-1);
+	const css = "G97 S500 M3\nG50 S3000\nG96 S200\nG0 X50. Z2.\n";
+	const rpm = 200000 / (Math.PI * 50);
+	assert.ok(Math.abs(report(`${css}G97\nG1 Z-10. F0.2`).timeSeconds - 12 / (0.2 * rpm) * 60) < 1e-6);
+	assert.ok(Math.abs(report(`${css}G97 S800\nG1 Z-10. F0.2`).timeSeconds - 12 / (0.2 * 800) * 60) < 1e-6);
+	assert.ok(Math.abs(report(`${css}G0 X10.\nG97\nG1 Z-10. F0.2`).timeSeconds - 12 / (0.2 * 3000) * 60) < 1e-6, "at the G50 limit");
+	assert.ok(Math.abs(report("G97 S500 M3\nG0 X50. Z2.\nG97\nG1 Z-10. F0.2").timeSeconds - 12 / (0.2 * 500) * 60) < 1e-6, "no surface speed before it");
+});

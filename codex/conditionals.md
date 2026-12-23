@@ -32,11 +32,13 @@ the end of these lines only ends the block.
 An action, also a `GOTO`, can follow `THEN`, with an optional alternative after `ELSE`:
 
 ```gcode
-IF [#100 EQ 1] THEN #101=500
-ELSE #101=400
+IF [#100 EQ 1] THEN #101=500 ELSE #101=400
 
 IF [#100 EQ 1] THEN G00 X500. ELSE G00 X400.
 ```
+
+`ELSE` has to be on the same line here. On a line of its own it belongs to a block, which starts
+with nothing after `THEN` and ends with `ENDIF`.
 
 For an inline branch, Trace retains the authored source line for reference but
 passes only the selected action to motion analysis. The second example therefore
@@ -80,6 +82,10 @@ N10WHILE[#1LT3]DO1
 `#2 EQ 2`). Add brackets whenever the intent could be read two ways. Two
 comparisons with nothing between them, such as `[#1 EQ 1 EQ 1]`, are reported.
 
+A loop that waits for the control's clock, such as a warm-up's `WHILE [#3001 LT 60000] DO1` or
+`IF [#3001 LT 60000] GOTO 10`, runs once and the program goes on. KAIJU says so, and Chronoblade's
+total reads **Known time**, because the rest of the wait isn't in it.
+
 `DO1` without `WHILE` starts a loop that repeats until a `GOTO`, an alarm or the end of
 the program leaves it, as on FANUC.
 
@@ -91,7 +97,8 @@ reason under Trace problems, so a silently wrong branch never goes unnoticed.
 
 Assignments, conditions and bracketed addresses use FANUC Custom Macro B
 arithmetic. Functions and brackets come first, then `*`, `/`, `AND` and `MOD`,
-then `+`, `-`, `OR` and `XOR`. In plain arithmetic `AND`, `OR` and `XOR` work
+then `+`, `-`, `OR` and `XOR`. `MOD` rounds both numbers to whole ones first, as FANUC's manual
+says, so `7.6 MOD 3` is 2. In plain arithmetic `AND`, `OR` and `XOR` work
 bit by bit on whole numbers.
 
 | Function | Result |
@@ -100,8 +107,9 @@ bit by bit on whole numbers.
 | `ASIN` | Degrees, 270 to 90 going through 0, so `ASIN[-0.5]` is 330. The argument must be between -1 and 1 |
 | `ACOS` | Degrees, 0 to 180. The argument must be between -1 and 1 |
 | `ATAN[a]/[b]` or `ATAN[a,b]` | The angle of the point (b, a), 0 to 360, so `ATAN[1]/[-1]` is 135. `ATAN[0]/[0]` is an error, as on the control |
-| `ATAN[a]` | Degrees, -90 to 90. FANUC's manual describes only the two-value form, so check this one on your control |
+| `ATAN[a]` | Degrees, -90 to 90 |
 | `SQRT`, `ABS`, `LN`, `EXP`, `POW[a,b]` | As named; `SQRT` and `LN` need a valid argument. `SQRT` reads up to a millionth below zero, left by adding steps such as 0.1, as zero |
+| `SQR`, `RND`, `ATN` | Short names for `SQRT`, `ROUND` and `ATAN` |
 | `FIX` | Drops the fraction: `FIX[1.7]` is 1, `FIX[-1.2]` is -1 |
 | `FUP` | Rounds away from zero: `FUP[1.2]` is 2, `FUP[-1.2]` is -2 |
 | `ROUND` | Nearest whole number, halves away from zero: `ROUND[-1.5]` is -2. [In a position](#round-in-a-position) it depends on the control |

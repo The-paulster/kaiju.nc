@@ -2,10 +2,11 @@
   "format": "kaiju-machine/1",
   "preset": {
     "id": "haas-ngc-mill",
-    "version": 2,
+    "version": 3,
     "confidence": "Seen",
     "sources": [
-      "Haas mill G-codes (official): https://haascnc.com/service/online-operator-s-manuals/mill-operator-s-manual/mill---g-codes.html"
+      "Haas mill G-codes (official): https://haascnc.com/service/online-operator-s-manuals/mill-operator-s-manual/mill---g-codes.html",
+      "Haas Mill Operator's Manual (NGC), Settings 34 and 79: F is a surface speed at the part's diameter"
     ]
   },
   "machine": {
@@ -15,6 +16,7 @@
     "machineMode": "mill",
     "gCodeDialectId": "fanucIso",
     "m97LocalCall": true,
+    "rotaryFeedRule": "physical",
     "description": "Haas VF/UMC mills: G77 is back boring (FANUC G87) and G88 isn't used. G12/G13, G47, G70-G72 and G150 are recognised, not simulated, and neither are Haas's variable-peck I/J/K words on G73/G83.",
     "source": "Haas mill G-codes (official)",
     "bindings": {

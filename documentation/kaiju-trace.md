@@ -29,7 +29,9 @@ repeated execution state can still stop a trace earlier, and so can a `WHILE`
 loop that provably never ends: its condition's macro inputs are unchanged since
 the previous pass, nothing in its body sets one, and its body has no `GOTO`, call,
 alarm or program end. A condition that reads a system variable, or a modal call in
-effect, is no such proof. Each line's
+effect, is no such proof. A loop that waits for the clock (`#3001`, `#3002`), as a `WHILE` or an
+`IF ... GOTO` back, runs once and the run goes on (`readClockWait`), with a `clockWait` problem and
+`clockWait` on the entry, which Chronoblade turns into a row with unknown time. Each line's
 masked text and control syntax is parsed once per trace, and endless-loop state
 keys are recorded only where execution arrives by a jump, so large CAM programs
 trace in a fraction of a second per 100,000 lines. A state key is a digest of the

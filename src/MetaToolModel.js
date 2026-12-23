@@ -37,7 +37,8 @@ const TOOL_COLORS = [
 // command blocks is a parameter, not a tool.
 function getToolRanges(document, options) {
 	const toolCalls = [];
-	const toolColorIndexes = new Map();
+	// One name and colour for a tool, however it's written: { tool, colorIndex }.
+	const tools = new Map();
 	const macroValues = applyMachineMacroRules(new Map(), { signedAngles: options && options.signedAngles });
 	const macroAliases = buildMacroAliasMap(document);
 	const readTool = createToolReader(changesToolOnM6(document, options), options);
@@ -48,16 +49,12 @@ function getToolRanges(document, options) {
 
 		if (change) {
 			const { tool, calledAt } = change;
-			if (!toolColorIndexes.has(tool)) {
-				toolColorIndexes.set(tool, toolColorIndexes.size % TOOL_COLORS.length);
-			}
-
-			toolCalls.push({
-				tool,
-				colorIndex: toolColorIndexes.get(tool),
-				lineNumber,
-				calledAt
-			});
+			const key = getToolKey(tool, options);
+			if (!tools.has(key)) tools.set(key, { tool, colorIndex: tools.size % TOOL_COLORS.length });
+			// Named by its first call with an offset: T0101, not the T0100 that indexed to it.
+			const known = tools.get(key);
+			if (isOffsetCancel(known.tool, options)) known.tool = tool;
+			toolCalls.push({ known, lineNumber, calledAt });
 		}
 
 		trackMacroAssignments(codeLine, macroValues, macroAliases);
@@ -67,8 +64,8 @@ function getToolRanges(document, options) {
 		const nextToolCall = toolCalls[index + 1];
 
 		return {
-			tool: toolCall.tool,
-			colorIndex: toolCall.colorIndex,
+			tool: toolCall.known.tool,
+			colorIndex: toolCall.known.colorIndex,
 			startLine: toolCall.lineNumber,
 			endLine: nextToolCall ? nextToolCall.lineNumber - 1 : document.lineCount - 1,
 			// The line of a T word that M6 followed later.
@@ -126,15 +123,30 @@ function changesToolOnM6(document, options, executionEntries = []) {
 // Reads blocks in the order they run. The result is the tool a block changes to and
 // the line of its T word, { tool, calledAt }, or undefined.
 function createToolReader(onM6, options) {
-	let selected;
+	let selected, current;
 	return (codeLine, macroValues, macroAliases, lineNumber) => {
 		const tool = findToolCall(codeLine, macroValues, macroAliases, options);
-		if (tool) selected = { tool, calledAt: lineNumber };
+		// T0100 at the end of T0101 only cancels its offset.
+		if (tool && !(isOffsetCancel(tool, options) && getToolKey(tool, options) === current)) selected = { tool, calledAt: lineNumber };
 		if (!selected || (onM6 && !hasToolChangeCode(codeLine))) return undefined;
 		const change = selected;
 		selected = undefined;
+		current = getToolKey(change.tool, options);
 		return change;
 	};
+}
+
+const isTurret = options => Boolean(options && options.machineMode && options.machineMode !== "mill");
+
+// The same for every way to write one tool: its number, or on a lathe its station, whose
+// offset is the last two of three or four digits (T0101, T101, T0102 and T1).
+function getToolKey(tool, options) {
+	const digits = /^T(\d+)$/.exec(tool)?.[1];
+	return digits === undefined ? tool : `T${Number(isTurret(options) && digits.length > 2 ? digits.slice(0, -2) : digits)}`;
+}
+
+function isOffsetCancel(tool, options) {
+	return isTurret(options) && /^T\d{1,2}00$/.test(tool);
 }
 
 function findToolCall(codeLine, macroValues, macroAliases, options) {
@@ -187,6 +199,7 @@ module.exports = {
 	TOOL_COLORS,
 	changesToolOnM6,
 	createToolReader,
+	getToolKey,
 	findToolCall,
 	hasToolChangeCode,
 	getToolRanges

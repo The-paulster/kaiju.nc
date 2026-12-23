@@ -142,7 +142,7 @@ async function decomposeDocument(document, runtimeOptions = {}) {
 			// A work offset changes the machine, so it stays in the code.
 			if (getOffsetMacro(assignment.resolvedMacro) && Number.isFinite(assignment.resolvedValue)) {
 				outputLines.push(`${assignment.resolvedMacro}=${formatMacroAssignmentValue(assignment.value, assignment.resolvedValue)}`);
-			}
+			} else warnLeftOutWrite(assignment.resolvedMacro, line, entry, context);
 		}
 
 		const isControl = Boolean(entry.control) && !effectiveLine.trim();
@@ -299,7 +299,7 @@ function makeTraceControlComment(control, place, context) {
 	if (["ifGoto", "ifThen", "while"].includes(control.kind)) {
 		const previousValues = context.macroValues;
 		context.macroValues = readSnapshotValues(control.condition.macroValues, context);
-		const comment = makeComparisonComment(place, control.condition.text, control.condition, control.body, context);
+		const comment = makeComparisonComment(place, control.condition.text, control.condition, control.clockWait ? "waits for the clock, run once" : control.body, context);
 		context.macroValues = previousValues;
 		return comment;
 	}
@@ -357,7 +357,8 @@ async function decomposeCodeSegment(segment, place, context) {
 			replacements.push({
 				start: addressStart,
 				end: token.end,
-				text: `${letter.toUpperCase()}${formatNumber(value)}`
+				// A spindle speed is a whole number.
+				text: `${letter.toUpperCase()}${formatNumber(address === "S" ? Math.round(value) : value)}`
 			});
 		} else {
 			addWarning(context, place, `Could not resolve ${letter}${token.text}.`);
@@ -625,6 +626,20 @@ function nameShortSourceLine({ lineNumber, external }) {
 
 function removeParentheses(text) {
 	return text.replace(/\(/g, "[").replace(/\)/g, "]");
+}
+
+// A system variable that makes the control do something is only a note in the output, so
+// the header says it's missing. #3000 ends the output, and work offsets stay in the code.
+function warnLeftOutWrite(macro, line, place, context) {
+	const number = Number(String(macro).slice(1));
+	if (!(number >= 1000 && number <= 9999) || number === 3000) return;
+	if (number !== 3006) {
+		addWarning(context, place, `${macro} is set here, but this output leaves it out. On the machine it can change an offset or a setting.`);
+		return;
+	}
+	const [comment] = getCommentRanges(line);
+	const message = comment ? line.slice(comment.start + 1, comment.end).trim() : "";
+	addWarning(context, place, `The operator stop #3006${message ? `, ${message},` : ""} is left out of this output.`);
 }
 
 function addWarning(context, place, message) {

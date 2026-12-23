@@ -420,7 +420,7 @@ function startsAddressValue(text, index) {
 
 function spaceMacroOperators(text) {
 	let result = text;
-	const functionStart = "(?:SIN|COS|TAN|ASIN|ACOS|ATAN|SQRT|ABS|ROUND|FIX|FUP|LN|EXP|POW)(?=\\[)";
+	const functionStart = "(?:SIN|COS|TAN|ASIN|ACOS|ATAN|ATN|SQRT|SQR|ABS|ROUND|RND|FIX|FUP|LN|EXP|POW)(?=\\[)";
 	const operandEnd = "(?:#\\d+|__KAIJU_ALIAS_\\d+__|\\]|(?:\\d+(?:\\.\\d*)?|\\.\\d+))";
 	const operandStart = `(?:#|__KAIJU_ALIAS_\\d+__|\\[|\\d|\\.|${functionStart})`;
 

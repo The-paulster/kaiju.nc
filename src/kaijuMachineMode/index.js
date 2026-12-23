@@ -100,7 +100,7 @@ function registerMachineModeStatusBar(context) {
 		}),
 		vscode.workspace.onDidChangeConfiguration(event => {
 			if (event.affectsConfiguration("kaijuNC.machineProfiles")) notifyMachineProfilesChanged();
-			if (event.affectsConfiguration("kaijuNC.gCodeDialect.defaultProfile")) notifyMachineProfilesChanged();
+			if (event.affectsConfiguration("kaijuNC.gCodeDialect.defaultProfile") || event.affectsConfiguration("kaijuNC.chronoblade.machineMode")) notifyMachineProfilesChanged();
 			if (
 				event.affectsConfiguration("kaijuNC.chronoblade.machineMode")
 				|| event.affectsConfiguration("kaijuNC.gCodeDialect.defaultProfile")

@@ -214,6 +214,7 @@ the real extension. Pass a group or scene to redo part of it, for example
 | `vision` | `scrub`, `playback` | `vision_demo.webp` (Dual View scrubbing), `vision_3d_playback.webp` (1× 3D playback with a slow orbit) |
 | `macros` | `macros` | `macrohunter_demo.webp` (Sense and Macro Hunter on the same loop pass) |
 | `lathe` | `sense`, `lathe` | `kaiju_sense_example.png`, `kaiju_sense_example_2.png`, `kaiju_vision_example.png` |
+| `complex` | `complex` | `Complex_vision_example.png` |
 | `nmap` | `nmap` | `nmap_example.png` |
 | `coil` | `coil` | `coil_example.png` |
 | `format` | `format` | `reconstructor_before_after.png` |
@@ -223,8 +224,6 @@ Each group runs in its own disposable VS Code Extension Development Host
 (`test/integration/readme-media.js`), on a demo mill or lathe profile, with
 programs from `examples/` and `test/integration/fixtures/`. Animations are
 animated WebP, about a third of the size of the same clip as a GIF.
-`Complex_vision_example.png` is the one picture made by hand; its program isn't
-in the repository.
 
 The lathe Vision capture sets Assumed start to the tool-change position in
 `test/integration/fixtures/sense-demo.nc`.

@@ -28,7 +28,7 @@ const MACRO_FUNCTIONS = new Map([
 	["ACOS", { arity: [1], apply: ([value]) => Math.abs(value) <= 1 + UNIT_TOLERANCE ? toDegrees(Math.acos(clampUnit(value))) : domainError("ACOS", value) }],
 	// Two arguments (ATAN[a]/[b] or ATAN[a,b]): the quadrant-aware angle of the
 	// point (b, a); the point (0, 0) has none, and the control alarms. One
-	// argument: -90..90. FANUC documents only the two-argument form.
+	// argument: -90..90.
 	["ATAN", { arity: [1, 2], apply: (values, signed) => values.length === 1 ? toDegrees(Math.atan(values[0]))
 		: values[0] === 0 && values[1] === 0 ? domainError("ATAN", undefined) : unsignAngle(toDegrees(Math.atan2(values[0], values[1])), signed) }],
 	["SQRT", { arity: [1], apply: ([value]) => value > -SQRT_TOLERANCE ? Math.sqrt(Math.max(0, value)) : domainError("SQRT", value) }],
@@ -43,8 +43,10 @@ const MACRO_FUNCTIONS = new Map([
 		return Number.isFinite(result) ? result : domainError("POW", base);
 	} }]
 ]);
+// The shorter names FANUC and Mitsubishi also take.
+const FUNCTION_SHORT_NAMES = Object.freeze({ SQR: "SQRT", RND: "ROUND", ATN: "ATAN" });
 // Real FANUC functions KAIJU does not evaluate yet: reported, never guessed.
-const UNSUPPORTED_MACRO_FUNCTIONS = new Set(["BIN", "BCD", "ADP"]);
+const UNSUPPORTED_MACRO_FUNCTIONS = new Set(["BIN", "BCD", "ADP", "PRM"]);
 // Where a pass's macro values hold the machine's signed-angle rule. It can't be
 // written as a macro, so no program reads or sets it.
 const SIGNED_ANGLES_KEY = "@signedAngles";
@@ -646,14 +648,15 @@ function parsePrimary(parser) {
 			parser.readVacant = true;
 			return NaN;
 		}
-		const definition = MACRO_FUNCTIONS.get(token.value);
+		const functionName = FUNCTION_SHORT_NAMES[token.value] || token.value;
+		const definition = MACRO_FUNCTIONS.get(functionName);
 		if (!definition && !UNSUPPORTED_MACRO_FUNCTIONS.has(token.value)) {
 			return failParse(parser, { code: "unknownName", name: token.value });
 		}
 		const args = parseGroup(parser, true);
 		if (parser.error) return NaN;
 		// FANUC's two-argument arctangent is written ATAN[a]/[b].
-		if (token.value === "ATAN" && args.length === 1 && peekOperator(parser, new Set(["/"]))
+		if (functionName === "ATAN" && args.length === 1 && peekOperator(parser, new Set(["/"]))
 			&& parser.tokens[parser.index + 1]?.value === "[") {
 			parser.index++;
 			args.push(parseGroup(parser)[0]);
@@ -698,13 +701,21 @@ function applyBinaryOperator(parser, operator, left, right) {
 		case "-": return left - right;
 		case "*": return left * right;
 		case "/": return right === 0 ? failParse(parser, { code: "divideByZero" }) : left / right;
-		case "MOD": return right === 0 ? failParse(parser, { code: "divideByZero" }) : left % right;
+		case "MOD": {
+			// FANUC rounds both to whole numbers first. The result has the first one's sign.
+			const divisor = roundAwayFromZero(right);
+			return divisor === 0 ? failParse(parser, { code: "divideByZero" }) : roundAwayFromZero(left) % divisor;
+		}
 		default: {
 			const a = Math.round(left), b = Math.round(right);
 			if (Math.abs(a - left) > 1e-9 || Math.abs(b - right) > 1e-9) return failParse(parser, { code: "nonInteger" });
 			return operator === "AND" ? a & b : operator === "OR" ? a | b : a ^ b;
 		}
 	}
+}
+
+function roundAwayFromZero(value) {
+	return Math.sign(value) * Math.round(Math.abs(value));
 }
 
 function failParse(parser, error) {

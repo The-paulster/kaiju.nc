@@ -18,11 +18,16 @@ All notable changes to the "KAIJU.NC" extension will be documented in this file.
   - Lathe drilling cycles (`G83`–`G85`, `G87`–`G89`) are recognised. So are `G90`, `G92` and `G94` on the FANUC, DN Solutions Lynx and Haas lathe presets, and `G81`, `G82`, `G86` and `G89` on the Haas lathe. Each pass or hole is marked, and its time counts as unknown.
   - Haas `G12`/`G13`, `G47`, `G70`–`G72` and `G150`, and Hurco `G84.2`/`G84.3`, are recognised by those presets but not simulated. `G68.2` is recognised as a tilted plane.
   - A machine you added from a preset earlier keeps its old codes. Add it again, or set the codes on the machine page's Cycles tab.
-  - A rotary move (A, B, C) on a mill has a row in Chronoblade, with its time under `G93` and as unknown time otherwise. Holes drilled by indexing (`A90.` under a cycle) are drawn and timed.
+  - A cut that turns A, B or C on a mill is timed as FANUC and Mitsubishi do, with 1° as 1 mm; it was left out. A rapid turn is a row with unknown time. For a Haas, which goes by the part's diameter, see **Rotary feed interpretation** on the machine page. Holes drilled by indexing (`A90.` under a cycle) are drawn and timed.
   - `G53 Z0.` without its own motion code is a rapid, whatever was on before. For a Mitsubishi, set **G53 without G0 or G1** on the machine page (**Machine** tab) and it uses the one that is on.
   - `G4`, `G52`, `G92` and `G68` between the holes of a cycle no longer drill a hole or change its dwell or R plane. `K0` and `L0` draw no hole. `G53` inside a cycle is drawn as a move with a warning, not as a hole.
+  - On a lathe, `G1 X40. C-1.` and `G1 Z-20. R2.` are a chamfer and a rounded corner, as with the comma. `C` turned the C axis there and added minutes. It still does in C-axis mode, and wherever the program is using C.
+  - `G107`, `G112` and `G113` are read as `G7.1`, `G12.1` and `G13.1`. On a Haas mill, `G28` with no axis sends every axis home.
+  - `G97` without an `S` keeps the speed that `G96` had reached, instead of an older `S`.
   - After a cycle given in `G91`, the tool is at the cycle's own R plane, past all its repeats. `G83` and `G73` no longer get an extra peck from rounding.
   - On a mill program with `M6`, a `T` on its own only selects the next tool: Vision, Chronoblade, tool stripes, Rangefinder and N Map change tools at `M6`. On a lathe, `T0` and offset changes such as `T0101` to `T0102` take no tool change time.
+  - One tool keeps one name and one color however it is called: `T0101`, `T0102` and `T0100` on a lathe, `T1` and `T01` on a mill.
+  - Generic Machine always uses what you set under **Bindings for Generic Machine**, also after you chose that machine yourself.
 
 - **`X[ROUND[#1]]` follows your control.** FANUC and Haas round to 0.001 mm inside a position, so 12.3456 is now X12.346; KAIJU gave X12 on every machine. For a Mitsubishi, which rounds to a whole number, set **ROUND in a position** on the machine page (**Machine** tab). `#2=ROUND[#1]` is a whole number everywhere, as before. **Signed angles** now also counts for a formula right inside a word, such as `X[ASIN[#1]]`, in Vision and Chronoblade.
 
@@ -39,6 +44,7 @@ All notable changes to the "KAIJU.NC" extension will be documented in this file.
   - **Isolate** stays on its lines while you edit, shows every file a call runs, and is respected by playback's Steps.
   - In the Offsets panel, Tab goes to the next field and values not applied yet stay marked as a preview.
   - Panning during playback keeps the path under the mouse. The dot is yellow while a drilling cycle feeds. Programs with very many moves load faster.
+  - **Live** keeps up when the program can only be run with the values you applied in the Macro panel.
   - The Legend no longer covers the 3D controls, and labels follow a minimum of four or more decimal places.
 
 - **Trace follows more programs the way the control does.**
@@ -47,6 +53,8 @@ All notable changes to the "KAIJU.NC" extension will be documented in this file.
   - Loops that do end are no longer stopped as endless when they end through a flag set later, or at an `ELSE` after another block. Long loops with many macros no longer use gigabytes of memory.
   - `SQRT`, `ASIN` and `ACOS` allow a value a hair out of range, as left by adding steps such as 0.1.
   - `#5001`–`#5003` are marked as assumed where the position isn't known, such as after a `G28` without work offsets or after `G54.1`.
+  - A loop that waits for the clock (`WHILE [#3001 LT 60000] DO1`), as in a warm-up, runs once and the program goes on. Chronoblade shows the wait as a row with unknown time.
+  - `MOD` rounds both values to whole numbers first. `SQR`, `RND` and `ATN` are read as `SQRT`, `ROUND` and `ATAN`.
   - The status bar says **ready, 1 problem** when a run got past a problem. Its tooltip, Vision and Chronoblade say where, in which file, and what was assumed.
   - N Map draws no arrow for flow that didn't run, draws one into the first block of an endless loop, and a click on a block always goes to it.
 
@@ -59,17 +67,18 @@ All notable changes to the "KAIJU.NC" extension will be documented in this file.
 
 - **Alert is quieter where the code is right, and catches more where it's not.**
   - New: a program without `G20` or `G21` is checked in the unit of the maximum cutting feed. An inch program could go 25 times over the limit unseen.
-  - New: a missing decimal point in packed code (`G0X100Y20`) and after a space (`X 100`), overlapping loops, `N100GOTO200` without an `N200`, a feed move without `F` under `G93`, and a turning cut without `M3` after a live tool section are flagged.
+  - New: a missing decimal point in packed code (`G0X100Y20`) and after a space (`X 100`), overlapping loops, `N100GOTO200` without an `N200`, a feed move without `F` under `G93`, and a turning cut without `M3` after a live tool section are flagged. With the mill's stopped-spindle check on, so is a cut after `M6` with no new `M3`.
   - Gone: warnings on zeros without a decimal point (`X0`), on `N` in `GOTO N20`, `M98 P1 N5` and `G10 L50`/`L52` blocks, on text in `DPRNT` and `;` comments, on rigid tapping, and on repeat counts such as `K3` in a lathe's `G83`.
   - An arc is called illegal only when its start, end and centre are known. If a macro can't be worked out, KAIJU says so instead.
 
 - **Reconstructor leaves whole numbers and text alone.**
-  - Counts, thread angles and offset numbers stay whole: `R` and `A` in lathe `G73` and `G76`, `J` in tapping, `K` and `L` repeats, `H` on a mill and in `M98 H21`, and `P 9010` typed with a space.
+  - Counts, thread angles and offset numbers stay whole: `R` and `A` in lathe `G73` and `G76`, `R` in `G5.1`, `J` in tapping, `K` and `L` repeats, `H` on a mill and in `M98 H21`, and `P 9010` typed with a space.
   - A comment with an extra `(` stays closed, `DPRNT[...]` is left as written, and `N10 /2` stays a block skip.
   - Packed words before a macro or bracket are separated: `G1X5Z-#100` becomes `G01 X5.000 Z-#100`.
 
 - **Sense and Macro Hunter stay with the right program and line.**
   - In a file with several programs, a `GOTO`'s hover, link and marker go to the `N` label in its own program. `N20GOTO40` and `/N20` are recognised.
+  - Pointing at a macro shows its value even when the program never sets it, such as `#5021` or one set by a called file.
   - A motion hover no longer moves an axis to 0 for a macro the program never sets.
   - Macro Hunter follows a change of Block Delete, machine or called file without an edit, keeps a pinned line in its place, shows a macro with an Alias name once, and opens the history of a long loop at once.
   - `<` in one comment and `>` in a later one no longer hide the code between them, and a value with a space after its minus sign (`Z - 5.`) is read.
@@ -89,7 +98,8 @@ All notable changes to the "KAIJU.NC" extension will be documented in this file.
 
 - **Alias, Decomposition, Chronoblade and the editor.**
   - Alias no longer writes `__KAIJU_ALIAS_SOURCE_0__` into a line that names its own macro twice, keeps the numbers in header comments that give a default, and says which lines it can't rename.
-  - Decomposition asks again for a macro that is only used in a word, such as `X#500`.
+  - Decomposition asks again for a macro that is only used in a word, such as `X#500`. It warns about what it leaves out, such as `#3006=1(FLIP PART)` or an offset write, and gives a calculated `S` as a whole number.
+  - Orphan Killer and Alert count a macro in a touch value, `G31 Z-10. (TOUCH [@#101])`, as used.
   - Chronoblade's report keeps its width, open groups and scroll position when it refreshes, and opens about 40% faster for large programs. Times no longer read `1 min 60.0 s`, and in narrow panels the machine details no longer cover the totals.
   - Ctrl+/ makes real G-code comments: `G1 Z-5.` becomes `(/ G1 Z-5.)`, and pressing it again restores the line.
   - Editor colours no longer run on after an unclosed bracket.

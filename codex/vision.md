@@ -132,7 +132,9 @@ the **Color by** buttons, rapid paths are orange and cutting paths are yellow, s
 motion type is easy to distinguish.
 
 - **Tool** gives path strokes and direction arrows their tool's colour. The same
-  tool keeps its colour when it appears again later in the program.
+  tool keeps its colour when it appears again later in the program, also when it is
+  called another way: `T0101` and `T0102` are one tool on a lathe, `T1` and `T01` on
+  a mill.
 - **Depth** colours each cut by its lowest Z, or by its lowest X on a lathe. The key
   in the drawing shows which colour is how deep. Rapids stay orange.
 
@@ -307,7 +309,8 @@ produces a five-pass path. This changes the analysis input, not the source code.
 **Live** refreshes an open report after the source program's Trace updates.
 A successful refresh keeps the current plane's pan and zoom. If the
 new Trace is unusable, Vision keeps the last usable report and shows a Live
-warning that it is no longer current. Playback holds its own snapshot until
+warning that it is no longer current. Values you applied under **Macro values**
+are used in every refresh. Playback holds its own snapshot until
 **Stop** exits the session.
 
 ## Work-coordinate placement

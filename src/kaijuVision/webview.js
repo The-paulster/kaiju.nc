@@ -685,7 +685,11 @@ async function refreshLiveVision(document) {
 	if (!trace || trace.status === "running") {
 		return;
 	}
-	if (!isUsableVisionTrace(trace) && visionState.options.analysisMode === "trace") {
+	// The program's own Trace knows nothing of the values applied in Vision, which can be
+	// what makes it readable. With any, the refresh below traces with them and decides.
+	const inputs = getDocumentVisionTraceInputs(document);
+	const hasMacroValues = Object.keys(inputs.initialValues).length + Object.keys(inputs.overrides).length > 0;
+	if (!isUsableVisionTrace(trace) && !hasMacroValues && visionState.options.analysisMode === "trace") {
 		showLiveTraceWarning(makeLiveTraceWarning(trace));
 		return;
 	}

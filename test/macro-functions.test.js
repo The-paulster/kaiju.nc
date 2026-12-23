@@ -118,3 +118,12 @@ test("macro reads are reported even when the expression fails", () => {
 	evaluateNumericExpression("#4 + 10/#4 + #7", macros, new Map(), macro => reads.push(macro));
 	assert.deepEqual(reads, ["#4", "#4", "#7"]);
 });
+
+test("MOD rounds both numbers first, and the short function names work", () => {
+	const value = text => evaluateNumericExpression(text, new Map(), new Map());
+	for (const [text, expected] of [["7.6 MOD 3", 2], ["7.4 MOD 3", 1], ["10 MOD 2.6", 1], ["-7.6 MOD 3", -2], ["8 MOD -3", 2], ["27 MOD 20", 7],
+		["SQR[16]", 4], ["RND[2.5]", 3], ["ATN[1]/[-1]", 135], ["ATN[1,1]", 45], ["ATN[1]", 45]]) assert.ok(Math.abs(value(text) - expected) < 1e-9, `${text} = ${value(text)}`);
+	assert.equal(explainNumericExpression("5 MOD 0.4", new Map(), new Map()).error.code, "divideByZero");
+	assert.equal(explainNumericExpression("PRM[1601]", new Map(), new Map()).error.code, "unsupportedFunction");
+	assert.equal(explainNumericExpression("SQRE[4]", new Map(), new Map()).error.code, "unknownName");
+});

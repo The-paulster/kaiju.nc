@@ -5,6 +5,7 @@ const { GENERIC_MACHINE_PROFILE, normalizeMachineProfiles } = require("../src/Me
 const { updateDiagnostics } = require("../src/kaijuAlert/diagnostics");
 const { registerKaijuQuickToggles } = require("../src/kaijuQuickToggles");
 const manifest = require("../package.json");
+const { getMachinePresets } = require("../src/MetaMachinePresets");
 
 const PROFILES = "kaijuNC.machineProfiles.customProfiles";
 const CURRENT = "kaijuNC.machineProfiles.defaultProfile";
@@ -152,6 +153,19 @@ test("rigid tapping under M29 needs no spindle start, until G80 or a motion code
 		assert.deepEqual(lines(`${start}M29 S500\nG84 X10. Z-10. R2. F750.\n${end}\nG84 X10. Z-10. R2. F750.\nG80\nM30`, "spindleStopped"), [5], end);
 	}
 	assert.deepEqual(lines(`${start}M29 S500\nG84 X10. Z-10. R2. F750.\nG80\nG1 Z-1. F100.\nM30`, "spindleStopped"), [5]);
+});
+
+test("a tool change stops a mill's spindle, and a Haas G84 starts it", () => {
+	const cut = "G0 X0. Y0. Z5.\nG1 Z-1. F100.\nG0 Z50.";
+	use({ warnMillSpindleStopped: true });
+	assert.deepEqual(lines(`T1 M6\nS1000 M3\n${cut}\nT2 M6\n${cut}\nM30`, "spindleStopped"), [7]);
+	assert.deepEqual(lines(`T1 M6\nS1000 M3\n${cut}\nT2 M6\nS900 M3\n${cut}\nM30`, "spindleStopped"), []);
+	assert.deepEqual(lines(`T1 M6 S1000 M3\n${cut}\nT2 M3 M6\n${cut}\nT3\n${cut}\nM30`, "spindleStopped"), [], "M3 beside it, and a T alone");
+	const tap = "T1 M6\nS1000 M3\nG0 X0. Y0. Z5.\nT2 M6\nG84 Z-10. R2. F750. S500\nG80\nG74 Z-10. R2. F750.\nG80\nM30";
+	assert.deepEqual(lines(tap, "spindleStopped"), [4]);
+	const { machine } = getMachinePresets().find(item => item.preset.id === "haas-ngc-mill");
+	use({ warnMillSpindleStopped: true, gCodeDialectId: machine.gCodeDialectId, bindings: machine.bindings });
+	assert.deepEqual(lines(tap, "spindleStopped"), [6], "the manual says it of G84 only");
 });
 
 test("Safety Alerts pauses and restores the configured warnings together", async () => {

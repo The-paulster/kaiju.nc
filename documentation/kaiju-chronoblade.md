@@ -54,9 +54,11 @@ time remains unknown. Axis-specific rapid rates, circular turret indexing,
 effective machine/program spindle caps, CSS units, and startup modes all come
 from the shared machine context and Motion Engine.
 
-On a mill, A, B and C are neither drawn nor timed. A block that turns one adds a row with
-unknown time (`createRotaryReader`), beside the block's own linear time; an angle repeated
-without a change adds nothing. In inverse time the block's F is its whole time.
+On a mill, A, B and C aren't drawn. A G1 that turns one is timed with the shared rotary feed rule:
+in the block's own row when it also moves X, Y or Z, or in a *rotary move* row of its own
+(`makeRotaryRow`), without a distance. A rapid, an arc, an unknown angle and the physical feed rule
+leave that row's time unknown. An angle repeated without a change adds nothing. In inverse time
+the block's F is its whole time.
 
 All timing values come from the active regular machine profile returned by
 `MetaMachineMode`, including Generic Machine for an unassigned program.

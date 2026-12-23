@@ -13,7 +13,7 @@ const {
 	getUndefinedAliasOccurrences
 } = require("../kaijuAlias");
 const { getAliasOptions } = require("../kaijuAlias/options");
-const { createMotionCheck, parseWords, getMotionCodeForGCode, getMotionCode, getWholeNumberWordRanges, createActiveCycleReader, describeNotSimulatedBlock, findMachineCommandMotion } = require("../MetaMotionEngine");
+const { createMotionCheck, getTouchRange, parseWords, getMotionCodeForGCode, getMotionCode, getWholeNumberWordRanges, createActiveCycleReader, describeNotSimulatedBlock, findMachineCommandMotion } = require("../MetaMotionEngine");
 const { buildConditionalStructures, findTopLevelKeyword, buildExecutionTrace, readProgramFlow, addTraceObserver, scheduleExecutionTrace } = require("../MetaExecutionTrace");
 const { G_CODE_OPERATIONS, isGCodeBound } = require("../MetaGCodeDialect");
 const { isMachineCommandWord } = require("../MetaMachineCommands");
@@ -407,7 +407,7 @@ function getTraceCheckSignature(document) {
 }
 
 function makeOrphanMacroWarnings(document, options) {
-	return inspectOrphanMacros(document, { ...getOrphanKillerOptions(document), semicolonComments: options.semicolonMode === "comment" }).undefinedUses.map(item => {
+	return inspectOrphanMacros(document, { ...getOrphanKillerOptions(document), semicolonComments: options.semicolonMode === "comment", getTouchRange: line => getTouchRange(line, options) }).undefinedUses.map(item => {
 		const first = item.occurrences[0];
 		const diagnostic = new vscode.Diagnostic(
 			new vscode.Range(first.line, first.start, first.line, first.end),

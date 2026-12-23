@@ -18,7 +18,7 @@ rather than replicate its capabilities.
 | `MetaSubprograms.js` | Reading calls and returns (M98, M97, M99, G65, G66, G67 and arguments), the programs in a file, each program's N labels (`createLabelReader`, `buildLabelMap`: after an optional `/`, and not a parameter number between G10 L50 or L52 and G11), finding a called program's file (the document's folder, then the machine's `subprogramFolder`), and the call at a position and where it goes (`findCallAt`). An open file is read from the editor, stamped by the document that is open and its version. Runs nothing | Execution Trace, Macro Inspection, Sense, Alert |
 | `MetaMacroEngine.js` | Macro aliases, assignment tokenization, header defaults, expression evaluation, normalization, value resolution, and macro lists such as `1-33, 1001-` (`parseMacroRanges`) | Alias, Trace, Sense, Decomposition, Orphan Killer, Tool Model, Motion Engine, Macro Inspection, Machine Mode, Alert |
 | `MetaProgramSections.js` | N sections and tool groups (`getProgramSections`), including which N lines matter in a fully numbered program | Sense (Sticky Scroll symbols), N Map, Vision |
-| `MetaToolModel.js` | Tool identity/ranges, the tool a block calls (`findToolCall`), whether M6 changes it (`changesToolOnM6`, `createToolReader`) and stable tool colors | Rangefinder, Warpaint, N Map, Motion Engine, Program Sections |
+| `MetaToolModel.js` | Tool identity (`getToolKey`: a lathe's offset digits and leading zeros aren't part of it) and ranges, the tool a block calls (`findToolCall`), whether M6 changes it (`changesToolOnM6`, `createToolReader`) and stable tool colors | Rangefinder, Warpaint, N Map, Motion Engine, Program Sections |
 | `MetaMachineCommands.js` | A machine's own command codes (`nonMotionCodes`): list format and conflicts, each code's optional name and modal group (`nonMotionCodeLabels`), which blocks and words are a command, each command's words, and the optional turret position after one code. Never what a command does | Machine Mode, Motion Engine, Tool Model, Alert |
 | `MetaMachineUnits.js` | A machine's own rates and lengths in the units of the program (`withProgramUnitRapidRates`, `withProgramUnitLengths`) | Motion Engine, Machine Mode, Chronoblade |
 | `MetaTextRanges.js` | Comment and angle-bracket protected ranges plus offset-preserving masking (a `<` or `>` inside a comment protects nothing); `maskDeletedBlock` for the block delete switch; `findBlockSemicolon` and `maskSemicolonComment` for machines where `;` starts a comment; `findCommentValue`, the value a comment ends in | Features that scan code text; Macro Engine; Motion Engine; Alert |
@@ -91,7 +91,10 @@ ahead (`planCornerAhead`, through Trace entries when tracing); cursor walks and
 only N/O words are looked past. Moves within 1 degree of straight on get no
 corner. Both moves must be G1/G2/G3 in one plane and work frame. Lathe straight
 moves use X-Z without G18. Sizes are physical (radius) lengths. `,C` beside an
-arc is refused. A refused corner is drawn sharp with a warning.
+arc is refused. A refused corner is drawn sharp with a warning. On a lathe `readPlainCorner`
+turns a plain `C` or `R` that can only be a corner into `,C` or `,R` in the block's own words, after
+its modal words are read (`applyModalState`), so every walk sees the same words. `state.usesCAxis`
+remembers that the program turned C as an axis.
 
 On a mill whose program has an M6, `T` only selects a tool and the block with M6 changes
 to it (`changesToolOnM6`); on a lathe, or without an M6, `T` is the change. A pass reads
@@ -352,7 +355,9 @@ feed-per-minute and G95/G99 feed-per-revolution time estimates, including
 fixed-RPM and CSS cases. Chronoblade reports this controller-feed length for
 those moves, while Vision retains physical swept distance and geometry. It is
 not a surface-distance estimate. Rotary G0 and G2/G3 timing remains unknown
-without controller-specific rates and interpolation rules by default. A
+without controller-specific rates and interpolation rules by default. A mill's A, B
+and C follow the same rule on G1 (`noteRotaryMove`, `getMillRotaryFeed`), in every estimate; a
+physical rule leaves them unknown, because the radius isn't. A
 configured C rapid rate enables G0 timing using the longest physical linear or
 angular axis travel/rate time. Optional linear axis rates use that same timing
 model; without them, nonrotary G0 preserves distance/base-rate time. Rapid

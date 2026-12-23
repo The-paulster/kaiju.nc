@@ -271,7 +271,7 @@
 				},
 				{
 					"name": "keyword.operator.math.word.gcode",
-					"match": "(?:\\b(?:EQ|NE|GT|GE|LT|LE|AND|OR|XOR|MOD|SIN|COS|TAN|ASIN|ACOS|ATAN|SQRT|ABS|ROUND|FIX|FUP|LN|EXP|POW)\\b|(?<=[\\d\\]])(?:EQ|NE|GT|GE|LT|LE|AND|OR|XOR|MOD)(?=[-+]?(?:\\d|#|\\[|\\.)))"
+					"match": "(?:\\b(?:EQ|NE|GT|GE|LT|LE|AND|OR|XOR|MOD|SIN|COS|TAN|ASIN|ACOS|ATAN|ATN|SQRT|SQR|ABS|ROUND|RND|FIX|FUP|LN|EXP|POW)\\b|(?<=[\\d\\]])(?:EQ|NE|GT|GE|LT|LE|AND|OR|XOR|MOD)(?=[-+]?(?:\\d|#|\\[|\\.)))"
 				}
 			]
 		},
@@ -279,7 +279,7 @@
 			"patterns": [
 				{
 					"name": "keyword.operator.math.word.gcode",
-					"match": "(?:\\b(?:EQ|NE|GT|GE|LT|LE|AND|OR|XOR|MOD|SIN|COS|TAN|ASIN|ACOS|ATAN|SQRT|ABS|ROUND|FIX|FUP|LN|EXP|POW)\\b|(?<=[\\d\\]])(?:EQ|NE|GT|GE|LT|LE|AND|OR|XOR|MOD)(?=[-+]?(?:\\d|#|\\[|\\.)))"
+					"match": "(?:\\b(?:EQ|NE|GT|GE|LT|LE|AND|OR|XOR|MOD|SIN|COS|TAN|ASIN|ACOS|ATAN|ATN|SQRT|SQR|ABS|ROUND|RND|FIX|FUP|LN|EXP|POW)\\b|(?<=[\\d\\]])(?:EQ|NE|GT|GE|LT|LE|AND|OR|XOR|MOD)(?=[-+]?(?:\\d|#|\\[|\\.)))"
 				}
 			]
 		},

@@ -68,8 +68,8 @@ M46
 
 **How sure we are:** this is from Mitsubishi's M700V Series lathe programming manual,
 section 6.9, and the arcs match the examples there. **Not yet checked on a machine**, or in
-a FANUC manual. Not every lathe has `G07.1`. If yours has `G107` instead, change the code
-on the machine page's **Controls** tab.
+a FANUC manual. Not every lathe has `G07.1`. On FANUC, `G107` is the same code, and so are
+`G112` for `G12.1` and `G113` for `G13.1`: KAIJU reads both.
 
 ## Vision
 

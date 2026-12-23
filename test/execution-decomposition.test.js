@@ -309,3 +309,23 @@ test("Decomposition's comparison notes show the numbers of conditions written wi
 	assert.equal(await note("#1EQ1AND#1NE2"), "1 EQ 1 AND 1 NE 2 TRUE");
 	assert.equal(await note("#step2and3 GT 5"), "4 GT 5 FALSE");
 });
+
+test("Decomposition says which stops and control writes its output leaves out", async () => {
+	const { text, warnings } = await decomposeDocument(makeDocument("G90 G0 X0. Y0. Z5.\n#3006=1(FLIP PART)\n#1=0.05\n#2001=0.2-#1\n#5221=-20.\n#500=3\nN10 #3006=2\nG1 X5. F10.\nM30"), { promptForUnknownMacros: false });
+	assert.deepEqual(warnings, [
+		"Line 2: The operator stop #3006, FLIP PART, is left out of this output.",
+		"Line 4: #2001 is set here, but this output leaves it out. On the machine it can change an offset or a setting.",
+		"Line 7: The operator stop #3006 is left out of this output."
+	]);
+	assert.match(text, /\( Warnings: \)\n\( Line 2: The operator stop #3006, FLIP PART, is left out of this output\. \)/);
+	const loop = await decomposeDocument(makeDocument("#1=0\nWHILE [#1 LT 3] DO1\n#1=#1+1\n#3006=1(CHECK)\nEND1\n#3000=1(DONE)\nM30"), { promptForUnknownMacros: false });
+	assert.equal(loop.warnings.filter(warning => /3006/.test(warning)).length, 1, "once for a line in a loop");
+	assert.equal(loop.warnings.some(warning => /#3000 is set/.test(warning)), false);
+});
+
+test("Decomposition writes a calculated spindle speed as a whole number, and nothing else", async () => {
+	const { text } = await decomposeDocument(makeDocument("#1=200.\n#2=20.\nG97 S[1000*#1/[3.14159*#2]] M3\nG1 X[#2/3] F[#1/3]\nG65 P9 S[#1/3]\nM30"), { promptForUnknownMacros: false });
+	assert.match(text, /^G97 S3183 M03$/m);
+	assert.match(text, /^G01 X6\.666667 F66\.666667$/m);
+	assert.match(text, /S66\.666667/, "S in a call is an argument");
+});
