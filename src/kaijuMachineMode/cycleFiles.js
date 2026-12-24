@@ -46,7 +46,7 @@ function registerCycleFiles(context) {
 			try {
 				await makeNewCycle(load);
 			} catch (error) {
-				vscode.window.showErrorMessage(`KAIJU: ${error instanceof Error ? error.message : String(error)}`);
+				vscode.window.showErrorMessage(vscode.l10n.t("KAIJU: {0}", error instanceof Error ? error.message : String(error)));
 			}
 		})
 	);
@@ -117,7 +117,7 @@ async function loadCycles(folders) {
 	const entries = [], problems = [];
 	for (const { name, file, card, macro } of found) {
 		try {
-			if (names.has(name)) throw new Error("KAIJU or another folder already has a cycle with this name. Rename both of its files.");
+			if (names.has(name)) throw new Error(vscode.l10n.t("KAIJU or another folder already has a cycle with this name. Rename both of its files."));
 			entries.push(Object.assign(parseCycleFiles(name, card, macro), { file }));
 			names.add(name);
 		} catch (error) {

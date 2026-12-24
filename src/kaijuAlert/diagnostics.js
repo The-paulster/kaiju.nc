@@ -117,7 +117,7 @@ function updateAlertDiagnostics(document, diagnostics, updateOptions = {}) {
 	const options = getAlertOptions(document);
 	if (options.profileError) {
 		const diagnostic = new vscode.Diagnostic(new vscode.Range(0, 0, 0, Math.max(1, document.lineAt(0).text.length)),
-			vscode.l10n.t("{0} Switch machines from the KAIJU Machine item in the bottom bar. Motion checks are paused until then.", options.profileError), vscode.DiagnosticSeverity.Warning);
+			vscode.l10n.t("{0} Switch machines from the KAIJU Machine item in the bottom bar. Motion checks are paused until then.", localizeMetaText(options.profileError, vscode.l10n.bundle)), vscode.DiagnosticSeverity.Warning);
 		diagnostic.source = DIAGNOSTIC_SOURCE;
 		diagnostic.code = "profileUnavailable";
 		warnings.push(diagnostic);

@@ -10,7 +10,8 @@
 
 ![The whole shape is cut several times, each time a little closer.](patternRepeating.svg)
 
-**Steps and makers:** [Roughing by repeating the shape](../../library/turning/patternRepeating.md)
+**Steps and makers:** [Roughing by repeating the shape](../../library/turning/patternRepeating.md)  
+**Source:** Mitsubishi M800/M80 lathe manual, IB-1501275-U, p. 406. [All manuals](../../library/manuals.md)
 
 ## What the machine does
 

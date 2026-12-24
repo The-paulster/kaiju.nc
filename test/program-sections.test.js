@@ -3,6 +3,8 @@ const assert = require("node:assert/strict");
 const { makeDocument, configurationValues } = require("./helpers");
 const { installFakeHost } = require("./fake-vscode-host");
 
+const manifest = require("../package.json");
+
 const host = installFakeHost();
 const { buildExecutionTrace, readProgramFlow } = require("../src/MetaExecutionTrace");
 const { getProgramSections } = require("../src/MetaProgramSections");
@@ -76,14 +78,25 @@ test("a program numbering every line keeps only the N lines that mean something"
 	assert.equal(getProgramSections(makeDocument(lines.slice(0, 10).join("\n"))).hiddenLabels, 0, "a short program shows them all");
 });
 
-test("sticky sections are off until switched on, and switch off again", async () => {
+test("the outline is always there, and the sticky setting only pins its lines", async t => {
+	const { workspace } = require("vscode");
+	const { getConfiguration } = workspace;
+	const pinned = () => configurationValues.get("editor.stickyScroll.defaultModel");
+	workspace.getConfiguration = (section, scope) => ({
+		...getConfiguration(section, scope),
+		inspect: key => section === "editor.stickyScroll" ? { globalLanguageValue: configurationValues.get(`${section}.${key}`) } : {}
+	});
+	t.after(() => { workspace.getConfiguration = getConfiguration; });
 	registerKaijuSenseStickySections({ subscriptions: [] });
 	const providers = host.registered.symbolProviders;
-	assert.equal(providers.length, 0);
-	const config = require("vscode").workspace.getConfiguration("kaijuNC.sense");
-	await config.update("stickySections.enabled", true);
 	assert.equal(providers.length, 1);
 	assert.equal(providers[0].provideDocumentSymbols(makeDocument("N10\nM30"))[0].name, "N10");
+	assert.equal(pinned(), undefined);
+	assert.equal(manifest.contributes.configurationDefaults["[gcode]"]["editor.stickyScroll.defaultModel"], "foldingProviderModel", "nothing is pinned from the outline by default");
+	const config = workspace.getConfiguration("kaijuNC.sense");
+	await config.update("stickySections.enabled", true);
+	assert.equal(pinned(), "outlineModel");
 	await config.update("stickySections.enabled", false);
-	assert.equal(providers.length, 0);
+	assert.equal(pinned(), undefined);
+	assert.equal(providers.length, 1, "the outline stays");
 });

@@ -10,7 +10,8 @@
 
 ![Holes on an arc: the first angle, the angle between holes, and how many.](patternArc.svg)
 
-**Steps and makers:** [Holes on part of a circle](../../library/patterns/patternArc.md)
+**Steps and makers:** [Holes on part of a circle](../../library/patterns/patternArc.md)  
+**Source:** Haas mill operator's manual, NGC, 2022, p. 349. [All manuals](../../library/manuals.md)
 
 ## What the machine does
 

@@ -10,7 +10,8 @@
 
 ![The spindle stops at the bottom and the machine waits for you to move the tool out by hand.](manualBoring.svg)
 
-**Steps and makers:** [Bore, stop, moved out by hand](../../library/holes/manualBoring.md), [Holes in the face, off center](../../library/turning/liveToolFace.md)
+**Steps and makers:** [Bore, stop, moved out by hand](../../library/holes/manualBoring.md), [Holes in the face, off center](../../library/turning/liveToolFace.md)  
+**Source:** Haas SL-Series lathe operator's manual, June 2005, p. 157. [All manuals](../../library/manuals.md)
 
 ## What the machine does
 

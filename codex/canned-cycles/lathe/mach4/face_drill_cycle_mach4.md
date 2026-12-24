@@ -10,7 +10,8 @@
 
 ![Three stages of a G83 hole: each peck feeds down by Q, rapids back to R, then rapids down to just above the last depth.](peckDrilling.svg)
 
-**Steps and makers:** [Peck drilling, full retract](../../library/holes/peckDrilling.md), [Drill, wait at the bottom](../../library/holes/drillDwell.md), [Holes in the face, off center](../../library/turning/liveToolFace.md)
+**Steps and makers:** [Peck drilling, full retract](../../library/holes/peckDrilling.md), [Drill, wait at the bottom](../../library/holes/drillDwell.md), [Holes in the face, off center](../../library/turning/liveToolFace.md)  
+**Source:** Mach4 lathe G-code manual, PDF p. 40. [All manuals](../../library/manuals.md)
 
 ## What the machine does
 

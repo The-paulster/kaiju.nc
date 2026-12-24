@@ -10,7 +10,8 @@
 
 ![The tap feeds in, the spindle reverses at the bottom, the tap feeds out, and the spindle starts forward again.](tapping.svg)
 
-**Steps and makers:** [Tapping, right hand](../../library/holes/tapping.md), [Peck tapping, chip break](../../library/holes/peckTapChipBreak.md), [Holes in the face, off center](../../library/turning/liveToolFace.md)
+**Steps and makers:** [Tapping, right hand](../../library/holes/tapping.md), [Peck tapping, chip break](../../library/holes/peckTapChipBreak.md), [Holes in the face, off center](../../library/turning/liveToolFace.md)  
+**Source:** Mitsubishi M800/M80 lathe manual, IB-1501275-U, p. 492. [All manuals](../../library/manuals.md)
 
 ## What the machine does
 

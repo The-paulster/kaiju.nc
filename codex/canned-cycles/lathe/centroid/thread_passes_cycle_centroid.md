@@ -10,7 +10,8 @@
 
 ![The control cuts the whole thread by itself, a little deeper each pass.](threadingPasses.svg)
 
-**Steps and makers:** [Threading in passes](../../library/threading/threadingPasses.md), [Infeed along one side, shrinking passes](../../library/threading/infeedOneSide.md), [Infeed straight in](../../library/threading/infeedStraight.md), [Threading in passes, taper](../../library/threading/threadingTaperPasses.md)
+**Steps and makers:** [Threading in passes](../../library/threading/threadingPasses.md), [Infeed along one side, shrinking passes](../../library/threading/infeedOneSide.md), [Infeed straight in](../../library/threading/infeedStraight.md), [Threading in passes, taper](../../library/threading/threadingTaperPasses.md)  
+**Source:** Centroid lathe G and M codes, PDF p. 20. [All manuals](../../library/manuals.md)
 
 ## What the machine does
 

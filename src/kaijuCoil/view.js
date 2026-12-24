@@ -25,7 +25,7 @@ function makeView(session) {
 	const { program, state: S } = session;
 	const { startsElsewhere, useIncremental } = session;
 	const unavailable = program.unavailable || S.shape === "arc" && !S.arc && vscode.l10n.t("The position isn't known here, so an arc has nowhere to start.") || undefined;
-	if (unavailable && program.unavailable) return { model: { unavailable }, fixes: [] };
+	if (unavailable && program.unavailable) return { model: { unavailable: localizeMetaText(unavailable, vscode.l10n.bundle) }, fixes: [] };
 	const arc = S.shape === "arc";
 	const axes = PLANES[S.plane];
 	const written = unavailable ? undefined : session.written;

@@ -10,7 +10,8 @@
 
 ![Layers are cut toward the center instead of along the part.](roughingAlongX.svg)
 
-**Steps and makers:** [Roughing along X](../../library/turning/roughingAlongX.md)
+**Steps and makers:** [Roughing along X](../../library/turning/roughingAlongX.md)  
+**Source:** Mazak Mazatrol Matrix EIA/ISO manual, H740PB0030E, p. 14-14. [All manuals](../../library/manuals.md)
 
 ## What the machine does
 

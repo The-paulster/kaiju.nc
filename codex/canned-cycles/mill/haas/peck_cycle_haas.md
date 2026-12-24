@@ -6,11 +6,12 @@
 **Machine mode:** Mill  
 **Entry ID:** `cycle.peck_cycle_haas`  
 **Cycle files:** `peck_cycle_haas`  
-**KAIJU support:** Simulated (G17, G90)
+**KAIJU support:** Simulated (G17)
 
 ![Full retract pecks that get smaller by J each time, but never smaller than K.](peckShrinking.svg)
 
-**Steps and makers:** [Peck drilling, each peck smaller](../../library/holes/peckShrinking.md), [Peck drilling, full retract](../../library/holes/peckDrilling.md)
+**Steps and makers:** [Peck drilling, each peck smaller](../../library/holes/peckShrinking.md), [Peck drilling, full retract](../../library/holes/peckDrilling.md)  
+**Source:** Haas mill operator's manual, NGC, 2022, p. 359. [All manuals](../../library/manuals.md)
 
 ## What the machine does
 
@@ -31,9 +32,9 @@ Drills in pecks, back up to R after each one. With `Q` every peck is the same. W
 
 ## What KAIJU draws and times
 
-**Simulated (G17, G90).** Vision draws every move and Chronoblade times it. `Q` and `I` in one block: KAIJU uses `I`. Haas says not to give both. Setting 52 (retract above R) isn't followed.
+**Simulated (G17).** Vision draws every move and Chronoblade times it. `Q` and `I` in one block: KAIJU uses `I`. Haas says not to give both. Setting 52 (retract above R) isn't followed.
 
-Not simulated yet: incremental (`G91`) cycles and cycles in the G18/G19 planes. Those blocks say why, and their time is counted as unknown, never guessed.
+In `G91`, `L` makes that many holes, each one X and Y step further. Cycles in the G18/G19 planes aren't simulated: those blocks say why, and their time is counted as unknown, never guessed.
 
 ```gcode
 G17 G21 G90 G94

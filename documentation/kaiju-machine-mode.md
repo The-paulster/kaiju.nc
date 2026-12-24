@@ -93,6 +93,7 @@ off and an empty custom-timing list. The page does not show the source path.
 
 **Subprogram numbers** (`subprogramNumbers`, `program` or `repeatsFirst`) and **M97**
 (`m97LocalCall`, default off) say how calls are written; `MetaSubprograms` reads them.
+The FANUC presets use `repeatsFirst` (B-64484EN/03, p. 274-275).
 `getMotionOptions(document)` gives the current machine's options for `MetaMotionEngine`.
 
 **Subprogram folder** (`subprogramFolder`, Machine tab, empty by default) is where

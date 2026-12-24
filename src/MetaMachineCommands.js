@@ -4,6 +4,7 @@
 // command. Nothing here knows what a command does.
 const { evaluateNumericExpression, readMacroToken, readNumericValueToken } = require("./MetaMacroEngine");
 const { getOperationLabel } = require("./MetaGCodeDialect");
+const { metaText } = require("./MetaText");
 
 const MAX_LIST_LENGTH = 1000;
 const NO_CODES = Object.freeze([]);
@@ -14,11 +15,11 @@ const CORE_M_CODES = new Set([0, 1, 2, 6, 30, 97, 98, 99]);
 // "g0325, M25" -> ["G325", "M25"]. Throws on anything that isn't a G or M code.
 function parseMachineCommandCodes(value) {
 	if (value === undefined || value === null) return NO_CODES;
-	if (typeof value !== "string") throw new Error("Codes that aren't moves must be text, such as G325, M25.");
-	if (value.length > MAX_LIST_LENGTH) throw new Error(`Codes that aren't moves can be at most ${MAX_LIST_LENGTH} characters.`);
+	if (typeof value !== "string") throw new Error(metaText("Codes that aren't moves must be text, such as G325, M25."));
+	if (value.length > MAX_LIST_LENGTH) throw new Error(metaText("Codes that aren't moves can be at most {0} characters.", MAX_LIST_LENGTH));
 	const codes = value.split(/[\s,;]+/).filter(Boolean).map(text => {
 		const match = /^([GM])(\d{1,6}(?:\.\d{1,3})?)$/i.exec(text);
-		if (!match) throw new Error(`"${text.slice(0, 40)}" isn't a G or M code. List codes that aren't moves as G325, M25.`);
+		if (!match) throw new Error(metaText("\"{0}\" isn't a G or M code. List codes that aren't moves as G325, M25.", text.slice(0, 40)));
 		return `${match[1].toUpperCase()}${Number(match[2])}`;
 	});
 	return [...new Set(codes)];
@@ -35,11 +36,12 @@ function checkMachineCommandCodes(value, { gCodeProfile, machineMode } = {}) {
 			for (const [operation, binding] of Object.entries(gCodeProfile.bindings[mode])) {
 				if (!binding || (binding.letter || "G") !== letter || Number(binding.code) !== number) continue;
 				const label = getOperationLabel(operation, { machineMode: mode });
-				throw new Error(`${code} can't be listed under codes that aren't moves: it is bound to "${label}" (${mode}) on Controls or Cycles.`);
+				throw new Error(mode === "mill" ? metaText("{0} can't be listed under codes that aren't moves: it is bound to \"{1}\" (mill) on Controls or Cycles.", code, label)
+					: metaText("{0} can't be listed under codes that aren't moves: it is bound to \"{1}\" (lathe) on Controls or Cycles.", code, label));
 			}
 		}
 		if ((letter === "G" ? CORE_G_CODES : CORE_M_CODES).has(number)) {
-			throw new Error(`${code} can't be listed under codes that aren't moves: KAIJU already gives it a fixed meaning.`);
+			throw new Error(metaText("{0} can't be listed under codes that aren't moves: KAIJU already gives it a fixed meaning.", code));
 		}
 	}
 	return codes;
@@ -88,25 +90,25 @@ function normalizeAfterCode(raw) {
 	const fields = {};
 	const listed = parseMachineCommandCodes(raw.nonMotionCodes);
 	const codes = parseMachineCommandCodes(raw.afterCode);
-	if (codes.length > 1) throw new Error("Position after a code applies to one code only.");
+	if (codes.length > 1) throw new Error(metaText("Position after a code applies to one code only."));
 	fields.afterCode = codes[0] || "";
 	if (fields.afterCode && (fields.afterCode[0] !== "G" || !listed.includes(fields.afterCode))) {
-		throw new Error(`Position after ${fields.afterCode}: it must be a G-code listed under codes that aren't moves.`);
+		throw new Error(metaText("Position after {0}: it must be a G-code listed under codes that aren't moves.", fields.afterCode));
 	}
 	const used = new Set();
 	for (const axis of AFTER_AXES) {
 		const number = raw[`after${axis}`] ?? null;
-		if (number !== null && (typeof number !== "number" || !Number.isFinite(number))) throw new Error(`Position after a code: ${axis} must be a number or blank.`);
+		if (number !== null && (typeof number !== "number" || !Number.isFinite(number))) throw new Error(metaText("Position after a code: {0} must be a number or blank.", axis));
 		const letter = raw[`after${axis}Word`] ?? "";
-		if (typeof letter !== "string" || !/^[A-Z]?$/i.test(letter.trim()) || /^[GMNO]$/i.test(letter.trim())) throw new Error(`Position after a code: the letter for ${axis} must be one letter other than G, M, N or O.`);
+		if (typeof letter !== "string" || !/^[A-Z]?$/i.test(letter.trim()) || /^[GMNO]$/i.test(letter.trim())) throw new Error(metaText("Position after a code: the letter for {0} must be one letter other than G, M, N or O.", axis));
 		fields[`after${axis}`] = number;
 		fields[`after${axis}Word`] = letter.trim().toUpperCase();
 		if (number !== null || letter.trim()) used.add(axis);
 	}
 	for (const [shift, axis] of Object.entries(AFTER_SHIFTS)) {
-		if (used.has(shift) && used.has(axis)) throw new Error(`Position after a code: fill in ${axis} or ${shift}, not both.`);
+		if (used.has(shift) && used.has(axis)) throw new Error(metaText("Position after a code: fill in {0} or {1}, not both.", axis, shift));
 	}
-	if (used.size && !fields.afterCode) throw new Error("Position after a code: enter the code it applies to.");
+	if (used.size && !fields.afterCode) throw new Error(metaText("Position after a code: enter the code it applies to."));
 	return fields;
 }
 
@@ -163,7 +165,7 @@ function normalizeCommandLabels(raw, codes) {
 	const labels = {};
 	for (const [key, value] of Object.entries(raw)) {
 		const parsed = parseMachineCommandCodes(key);
-		if (parsed.length !== 1) throw new Error(`"${key.slice(0, 40)}" isn't one G or M code.`);
+		if (parsed.length !== 1) throw new Error(metaText("\"{0}\" isn't one G or M code.", key.slice(0, 40)));
 		const code = parsed[0];
 		if (!listed.has(code)) continue;
 		if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error(`${code}: give a name and a group as text.`);

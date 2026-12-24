@@ -67,7 +67,9 @@ function localizeMetaText(text, bundle) {
 		order.forEach((index, position) => { values[index] = localizeMetaText(match[position + 1], bundle); });
 		return fill(translated, values);
 	}
-	return text;
+	// A reason can start with whose it is: "Lathe 3: Tool change Z must be a number or blank."
+	const start = text.indexOf(": ") + 2;
+	return start === 1 ? text : text.slice(0, start) + localizeMetaText(text.slice(start), bundle);
 }
 
 // Every template Meta has written so far, for the translation tests.

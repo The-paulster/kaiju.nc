@@ -10,7 +10,8 @@
 
 ![A driven tool drills, taps or bores along Z at a distance from the center, while the spindle holds the part still.](liveToolFace.svg)
 
-**Steps and makers:** [Holes in the face, off center](../../library/turning/liveToolFace.md), [Bore or ream, feed out at its own feed](../../library/holes/boringFastOut.md)
+**Steps and makers:** [Holes in the face, off center](../../library/turning/liveToolFace.md), [Bore or ream, feed out at its own feed](../../library/holes/boringFastOut.md)  
+**Source:** Mitsubishi M800/M80 lathe manual, IB-1501275-U, p. 460. [All manuals](../../library/manuals.md)
 
 ## What the machine does
 

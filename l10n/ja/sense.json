@@ -24,6 +24,7 @@
 	"new": "新規",
 	"Pinned to L{0}": "L{0} に固定中",
 	"{0} across all occurrences": "{0} の全実行回の値",
+	"Machine command": "機械固有の指令",
 	"Show Details": "詳細を表示",
 	"Kaiju Alert: Fork eliminated": "Kaiju Alert：分岐先が削除されました。",
 	"Fork eliminated": "分岐先が削除されました。",
@@ -34,7 +35,6 @@
 	"Line {0} {1} {2}{3}": "{0}行目 {1} {2}{3}",
 	"Line unknown": "行番号不明",
 	"Move not made; read top to bottom": "移動が実行されなかったため、プログラムの記述順に読み取ります。",
-	"Machine command": "機械固有の指令",
 	"Rapid move": "早送り",
 	"Linear feed": "切削送り",
 	"Arc": "円弧",
@@ -90,5 +90,6 @@
 	"Not reached by Trace; read top to bottom": "Traceがこの行に到達しなかったため、プログラムの記述順に読み取ります。",
 	"KAIJU Sense modal state at cursor": "KAIJU Sense カーソル位置のモーダル状態",
 	"Modal state": "モーダル状態",
-	"at the cursor, line {0}": "カーソル位置（{0}行目）"
+	"at the cursor, line {0}": "カーソル位置（{0}行目）",
+	"KAIJU couldn't change which lines VS Code pins: {0}": "VS Code が固定表示する行を変更できませんでした: {0}"
 }

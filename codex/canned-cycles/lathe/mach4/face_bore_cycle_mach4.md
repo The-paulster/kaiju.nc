@@ -10,7 +10,8 @@
 
 ![The tool feeds in at one rate and comes out at another, usually faster.](boringFastOut.svg)
 
-**Steps and makers:** [Bore or ream, feed out at its own feed](../../library/holes/boringFastOut.md), [Holes in the face, off center](../../library/turning/liveToolFace.md)
+**Steps and makers:** [Bore or ream, feed out at its own feed](../../library/holes/boringFastOut.md), [Holes in the face, off center](../../library/turning/liveToolFace.md)  
+**Source:** Mach4 lathe G-code manual, PDF p. 45. [All manuals](../../library/manuals.md)
 
 ## What the machine does
 

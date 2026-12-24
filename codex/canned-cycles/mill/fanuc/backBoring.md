@@ -5,36 +5,45 @@
 **Common associated command:** `G87`  
 **Machine mode:** Mill  
 **Entry ID:** `cycle.mill.fanuc.backBoring`  
-**KAIJU support:** Depth marker only
+**KAIJU support:** Simulated (G17)
 
 ![With the spindle stopped, the bar shifts by Q and rapids down through the hole to R below the part. It shifts back, starts, and feeds up to Z, then stops, shifts by Q and leaves the way it came.](backBoring.svg)
 
-**Steps and makers:** [Back boring](../../library/holes/backBoring.md)
+**Steps and makers:** [Back boring](../../library/holes/backBoring.md)  
+**Source:** FANUC 0i-F mill manual, B-64604EN-2/01, p. 65. [All manuals](../../library/manuals.md)
 
-## Controller purpose
+## What the machine does
 
-Orients and shifts the tool to bore a back face.
+Cuts a larger bore from underneath, through a smaller hole.
 
-The FANUC machining-center cycle family is described in the FANUC Series 30i/31i/32i-B operator's manual (B-64484EN), drilling canned-cycle chapter. This entry identifies the basic family; controller options and parameter-dependent variants need separate implementations.
+1. Position over the hole at the starting height, and stop the spindle at a fixed angle.
+2. Shift by Q, away from the cutting tip.
+3. Rapid down through the hole to R, which is **below** the part.
+4. Shift back by Q and start the spindle.
+5. Feed **up** to Z.
+6. Dwell for P milliseconds, if given. Stop at the fixed angle and shift by Q again.
+7. Rapid up to the starting height, shift back and start the spindle.
 
-## Binding and current behavior
+## Words
 
-This entry appears on the machine page's **Cycles** tab. FANUC / ISO pre-binds
-its common command; type another code there to rebind it, or clear it. The mill
-binding is independent of the lathe table. Its **Codex** link opens this page.
+| Word | Meaning |
+| --- | --- |
+| X, Y | Hole position |
+| R | Where the cut starts, below the part |
+| Z | Where the cut ends, above R |
+| Q | Shift that takes the tool through the hole, positive |
+| P | Optional dwell at Z in milliseconds |
+| F | Feed |
 
-The current behavior script retains authored Z depth, R retract plane, Q and P,
-and the initial plane. Vision shows a schematic R-to-Z depth marker at each
-recognized hole site. It does not generate the controller sequence described above.
-Chronoblade emits an unknown-time row instead of estimating the cycle as an ordinary move.
+## What KAIJU draws and times
 
-Peck/re-entry clearances, dwell duration, spindle reversal/orientation, tool shift,
-and manual return are not simulated by this entry. The marker must not be read
-as a complete cutting path. Expanded motion requires a future behavior implementation.
+**Simulated (G17).** Vision draws the way down to R, the cut up to Z and the way out, with each move linked to its source line and Trace occurrence. Chronoblade times the feed at F, rapids at the machine's rapid rate, and the dwell at P. The small shifts by Q aren't drawn or timed: a machine setting chooses their direction (FANUC parameter 5148, Haas Setting 27).
 
-## Example
+The tool always goes back to the starting height, also with `G99`, which isn't used with this cycle. A block with R above Z isn't a back boring cycle: it shows a depth marker with the reason.
 
-The tool shifts by `Q2.` past the bore, rapids down to `R-25.` below the part, shifts back and feeds up to `Z-5.`. Back boring returns to the initial level, so it's programmed with `G98`.
+`G91` and `K` or `L` repeats work: each repeat takes the X and Y step again, and in `G90` it drills the same place again. `K0` or `L0` only stores the cycle: nothing is drawn or timed. Cycles in the G18/G19 planes aren't simulated. Those blocks show a depth marker with the reason, and their time is counted as unknown, never guessed.
+
+The tool rapids down to `R-25.` below the part and feeds up to `Z-5.`.
 
 ```gcode
 G17 G90 G94
@@ -45,10 +54,16 @@ G80
 M30
 ```
 
-Vision shows a depth marker at the hole and Chronoblade counts the cycle's time as unknown.
+## Commands by machine
+
+| Control | Code for this behaviour |
+| --- | --- |
+| FANUC 0i-MF / 30i-MB | G87 |
+| Haas NGC mill | G77 |
+| Mitsubishi M800/M80 | G87, with the shift in `I` and `J`, or `Q` by parameter |
+
+Bind the code your control uses on the machine page → **Cycles**. Built-in presets already do this for the FANUC and Haas codes.
 
 ## Variant ownership
 
-A different controller behavior gets a new entry ID and behavior script. Rebinding
-this entry changes its trigger word; it does not change its parameter format or
-algorithm. New implementations must keep this page and their support label aligned.
+A different controller behavior gets a new entry ID and behavior script. Rebinding this entry changes its trigger word; it does not change its parameter format or algorithm. New implementations must keep this page and their support label aligned.

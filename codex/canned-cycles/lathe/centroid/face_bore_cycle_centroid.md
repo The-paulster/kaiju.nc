@@ -10,7 +10,8 @@
 
 ![The tool feeds in and feeds back out with the spindle turning, so it leaves no line in the bore.](boring.svg)
 
-**Steps and makers:** [Bore or ream, feed out](../../library/holes/boring.md), [Holes in the face, off center](../../library/turning/liveToolFace.md)
+**Steps and makers:** [Bore or ream, feed out](../../library/holes/boring.md), [Holes in the face, off center](../../library/turning/liveToolFace.md)  
+**Source:** Centroid lathe G and M codes, PDF p. 22. [All manuals](../../library/manuals.md)
 
 ## What the machine does
 

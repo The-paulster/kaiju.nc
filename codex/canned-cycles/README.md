@@ -13,36 +13,35 @@ FANUC / ISO pre-binds the FANUC entries.
 Chronoblade times it. **Recognised** means KAIJU knows the block is a cycle, so its words are never drawn as a
 move, but the cycle itself isn't simulated: Vision shows an orange *Recognised, not
 simulated* marker, Chronoblade counts its time as unknown, and Alert adds an information note.
-**Simulated (G17, G90)** means Vision draws every move of the cycle (positioning, pecks,
-dwells and retracts) and Chronoblade times it, for absolute (G90) cycles in the XY plane.
-**Depth marker only** means a schematic depth line, without individual passes or cycle time;
-Chronoblade counts these operations as unknown time.
+**Simulated (G17)** means Vision draws every move of the cycle (positioning, pecks and
+retracts) and Chronoblade times it, dwells included, for cycles in the XY plane. **Simulated (G17, G90)** is the same, but not in `G91`.
+A block that can't be worked out shows a schematic depth line with the reason, and its time is unknown.
 **Not supported** means KAIJU doesn't have the cycle yet. Its page says why, and what you see instead.
 
 ## Milling cycles
 
 | Common command | Entry | KAIJU support |
 | --- | --- | --- |
-| G81 | [Drilling - FANUC](mill/fanuc/drilling.md) | Simulated (G17, G90) |
-| G82 | [Counterboring / dwell drilling - FANUC](mill/fanuc/spotDrilling.md) | Simulated (G17, G90) |
-| G83 | [Peck drilling - FANUC](mill/fanuc/peckDrilling.md) | Simulated (G17, G90) |
-| G73 | [High-speed peck drilling - FANUC](mill/fanuc/highSpeedPeck.md) | Simulated (G17, G90) |
-| G74 | [Left-hand tapping - FANUC](mill/fanuc/leftTapping.md) | Simulated (G17, G90) |
-| G84 | [Tapping - FANUC](mill/fanuc/tapping.md) | Simulated (G17, G90) |
-| G76 | [Fine boring - FANUC](mill/fanuc/fineBoring.md) | Simulated (G17, G90) |
-| G85 | [Boring, feed out - FANUC](mill/fanuc/feedBoring.md) | Simulated (G17, G90) |
-| G86 | [Boring, spindle stop - FANUC](mill/fanuc/stopBoring.md) | Simulated (G17, G90) |
-| G87 | [Back boring - FANUC](mill/fanuc/backBoring.md) | Depth marker only |
-| G88 | [Boring, manual return - FANUC](mill/fanuc/manualBoring.md) | Depth marker only |
-| G89 | [Boring, dwell and feed out - FANUC](mill/fanuc/dwellBoring.md) | Simulated (G17, G90) |
+| G81 | [Drilling - FANUC](mill/fanuc/drilling.md) | Simulated (G17) |
+| G82 | [Counterboring / dwell drilling - FANUC](mill/fanuc/spotDrilling.md) | Simulated (G17) |
+| G83 | [Peck drilling - FANUC](mill/fanuc/peckDrilling.md) | Simulated (G17) |
+| G73 | [High-speed peck drilling - FANUC](mill/fanuc/highSpeedPeck.md) | Simulated (G17) |
+| G74 | [Left-hand tapping - FANUC](mill/fanuc/leftTapping.md) | Simulated (G17) |
+| G84 | [Tapping - FANUC](mill/fanuc/tapping.md) | Simulated (G17) |
+| G76 | [Fine boring - FANUC](mill/fanuc/fineBoring.md) | Simulated (G17) |
+| G85 | [Boring, feed out - FANUC](mill/fanuc/feedBoring.md) | Simulated (G17) |
+| G86 | [Boring, spindle stop - FANUC](mill/fanuc/stopBoring.md) | Simulated (G17) |
+| G87 | [Back boring - FANUC](mill/fanuc/backBoring.md) | Simulated (G17) |
+| G88 | [Boring, manual return - FANUC](mill/fanuc/manualBoring.md) | Simulated (G17) |
+| G89 | [Boring, dwell and feed out - FANUC](mill/fanuc/dwellBoring.md) | Simulated (G17) |
 | G12 | [Circular pocket milling, CW - Haas](mill/haas/circularPocketCw.md) | Recognised |
 | G13 | [Circular pocket milling, CCW - Haas](mill/haas/circularPocketCcw.md) | Recognised |
 | G47 | [Text engraving - Haas](mill/haas/engraving.md) | Recognised |
 | G70 | [Bolt hole circle - Haas](mill/haas/boltCircle.md) | Simulated (G17, G90) |
 | G71 | [Bolt hole arc - Haas](mill/haas/boltArc.md) | Simulated (G17, G90) |
 | G72 | [Bolt holes along an angle - Haas](mill/haas/boltLine.md) | Simulated (G17, G90) |
-| G73 | [High-speed peck drilling - Haas](mill/haas/chip_break_cycle_haas.md) | Simulated (G17, G90) |
-| G83 | [Peck drilling - Haas](mill/haas/peck_cycle_haas.md) | Simulated (G17, G90) |
+| G73 | [High-speed peck drilling - Haas](mill/haas/chip_break_cycle_haas.md) | Simulated (G17) |
+| G83 | [Peck drilling - Haas](mill/haas/peck_cycle_haas.md) | Simulated (G17) |
 | G150 | [Pocket milling - Haas](mill/haas/pocket.md) | Recognised |
 | G84.2 | [Rigid tapping - Hurco ISNC](mill/hurco/rigidTapping.md) | Recognised |
 | G84.3 | [Left-hand rigid tapping - Hurco ISNC](mill/hurco/leftRigidTapping.md) | Recognised |

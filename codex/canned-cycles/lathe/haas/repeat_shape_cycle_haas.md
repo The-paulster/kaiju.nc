@@ -10,7 +10,8 @@
 
 ![The whole shape is cut several times, each time a little closer.](patternRepeating.svg)
 
-**Steps and makers:** [Roughing by repeating the shape](../../library/turning/patternRepeating.md)
+**Steps and makers:** [Roughing by repeating the shape](../../library/turning/patternRepeating.md)  
+**Source:** Haas lathe operator's manual, NGC, 2022, p. 333. [All manuals](../../library/manuals.md)
 
 ## What the machine does
 

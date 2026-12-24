@@ -59,7 +59,7 @@ function setShopCycles(entries = [], problems = []) {
 	}
 	for (const { name, message } of problems) {
 		const id = `cycle.${name}`;
-		if (isCardId(id) && !shopCycles.has(id)) missingCycles.set(id, Object.freeze(makeMissingEntry(id, `${name} can't be used. ${message}`)));
+		if (isCardId(id) && !shopCycles.has(id)) missingCycles.set(id, Object.freeze(makeMissingEntry(id, metaText("{0} can't be used. {1}", name, message))));
 	}
 	shopVersion++;
 }

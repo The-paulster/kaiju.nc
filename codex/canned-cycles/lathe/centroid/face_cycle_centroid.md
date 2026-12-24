@@ -10,7 +10,8 @@
 
 ![The box turned on its side: rapid along Z, feed toward the center, feed back, rapid out.](boxFacing.svg)
 
-**Steps and makers:** [Box facing](../../library/turning/boxFacing.md), [Box facing, taper](../../library/turning/boxFacingTaper.md)
+**Steps and makers:** [Box facing](../../library/turning/boxFacing.md), [Box facing, taper](../../library/turning/boxFacingTaper.md)  
+**Source:** Centroid lathe G and M codes, PDF p. 26. [All manuals](../../library/manuals.md)
 
 ## What the machine does
 

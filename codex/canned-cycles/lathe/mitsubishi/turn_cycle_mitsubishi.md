@@ -10,7 +10,8 @@
 
 ![One rectangle: rapid in, feed along Z, feed out, rapid back.](boxTurning.svg)
 
-**Steps and makers:** [Box turning](../../library/turning/boxTurning.md), [Box turning, taper](../../library/turning/boxTurningTaper.md)
+**Steps and makers:** [Box turning](../../library/turning/boxTurning.md), [Box turning, taper](../../library/turning/boxTurningTaper.md)  
+**Source:** Mitsubishi M800/M80 lathe manual, IB-1501275-U, p. 373, where it is `G77`. [All manuals](../../library/manuals.md)
 
 ## What the machine does
 

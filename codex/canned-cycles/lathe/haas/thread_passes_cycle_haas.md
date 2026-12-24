@@ -10,7 +10,8 @@
 
 ![The control cuts the whole thread by itself, a little deeper each pass.](threadingPasses.svg)
 
-**Steps and makers:** [Threading in passes](../../library/threading/threadingPasses.md), [Infeed along one side, shrinking passes](../../library/threading/infeedOneSide.md), [Infeed on both sides in turn, shrinking passes](../../library/threading/infeedAlternate.md), [Infeed along one side, equal passes](../../library/threading/infeedOneSideEven.md), [Infeed on both sides in turn, equal passes](../../library/threading/infeedAlternateEven.md), [Threading in passes, taper](../../library/threading/threadingTaperPasses.md)
+**Steps and makers:** [Threading in passes](../../library/threading/threadingPasses.md), [Infeed along one side, shrinking passes](../../library/threading/infeedOneSide.md), [Infeed on both sides in turn, shrinking passes](../../library/threading/infeedAlternate.md), [Infeed along one side, equal passes](../../library/threading/infeedOneSideEven.md), [Infeed on both sides in turn, equal passes](../../library/threading/infeedAlternateEven.md), [Threading in passes, taper](../../library/threading/threadingTaperPasses.md)  
+**Source:** Haas lathe operator's manual, NGC, 2022, p. 341. [All manuals](../../library/manuals.md)
 
 ## What the machine does
 

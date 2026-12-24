@@ -1344,7 +1344,7 @@ function evaluateConditionDetails(conditionText, lineNumber, context) {
 // comparison. Here AND/OR/XOR are logical and bind more loosely than comparisons:
 // OR and XOR loosest, then AND. Returns { value, error? }.
 function evaluateConditionExpression(conditionText, context, depth = 0) {
-	if (depth > 64) return { value: false, error: "the condition is nested too deeply" };
+	if (depth > 64) return { value: false, error: metaText("the condition is nested too deeply") };
 	const expression = stripBalancedOuterBrackets(conditionText);
 	for (const keywords of [["OR", "XOR"], ["AND"]]) {
 		const parts = splitTopLevelConditionWords(expression, keywords);
@@ -1438,7 +1438,7 @@ const splitTopLevelComparison = memoizeByText(expression => {
 	const comparisons = scanConditionWords(expression).filter(word => word.depth === 0 && CONDITION_COMPARISONS.has(word.word));
 	if (!comparisons.length) return undefined;
 	if (comparisons.length > 1) {
-		return { error: "it has more than one comparison without brackets or AND/OR between them" };
+		return { error: metaText("it has more than one comparison without brackets or AND/OR between them") };
 	}
 	const [comparison] = comparisons;
 	return {
@@ -2078,9 +2078,12 @@ function callSubprogram(call, lineNumber, program, context) {
 	const repeats = values.repeats ?? long.repeats ?? 1;
 	const called = long.number === undefined ? program : findCalledProgram(long.number, lineNumber, context);
 	if (!called) {
-		return blocked(values.program >= 10000 && context.callSettings.longNumbers === "program"
-			? metaText("Could not find program O{0} {1} If this machine reads it as O{2}, {3} times, change Subprogram numbers on its machine page.", long.number, context.programFinder.describeSearch(), values.program % 10000, Math.floor(values.program / 10000))
-			: metaText("Could not find program O{0} {1}", long.number, context.programFinder.describeSearch()));
+		const searched = context.programFinder.describeSearch();
+		if (values.program >= 10000 && context.callSettings.longNumbers === "program") return blocked(metaText("Could not find program O{0} {1} If this machine reads it as O{2}, {3} times, change Subprogram numbers on its machine page.", long.number, searched, values.program % 10000, Math.floor(values.program / 10000)));
+		if (long.number === values.program) return blocked(metaText("Could not find program O{0} {1}", long.number, searched));
+		return blocked(long.repeats === 1
+			? metaText("Could not find program O{0} {1} This machine reads P{2} as O{0}, 1 time. For O{2}, write L1 after it.", long.number, searched, values.program)
+			: metaText("Could not find program O{0} {1} This machine reads P{2} as O{0}, {3} times. For O{2}, write L1 after it.", long.number, searched, values.program, long.repeats));
 	}
 	const startLine = values.sequence === undefined ? called.startLine : findLabel(values.sequence, called, context);
 	if (startLine === undefined) return blocked(long.number === undefined ? metaText("Could not find N{0}.", values.sequence) : metaText("Could not find N{0} in O{1}.", values.sequence, long.number));

@@ -10,7 +10,8 @@
 
 ![A driven tool drills, taps or bores along Z at a distance from the center, while the spindle holds the part still.](liveToolFace.svg)
 
-**Steps and makers:** [Holes in the face, off center](../../library/turning/liveToolFace.md), [Bore or ream, feed out at its own feed](../../library/holes/boringFastOut.md)
+**Steps and makers:** [Holes in the face, off center](../../library/turning/liveToolFace.md), [Bore or ream, feed out at its own feed](../../library/holes/boringFastOut.md)  
+**Source:** Mazak Mazatrol Matrix EIA/ISO manual, H740PB0030E, p. 14-42. [All manuals](../../library/manuals.md)
 
 ## What the machine does
 

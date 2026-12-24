@@ -10,7 +10,8 @@
 
 ![Holes spaced evenly on a circle around a center you give.](patternCircle.svg)
 
-**Steps and makers:** [Holes on a circle](../../library/patterns/patternCircle.md)
+**Steps and makers:** [Holes on a circle](../../library/patterns/patternCircle.md)  
+**Source:** Mitsubishi M800/M80 mill manual, IB-1501277-T, p. 430. [All manuals](../../library/manuals.md)
 
 ## What the machine does
 

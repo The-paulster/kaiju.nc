@@ -9,10 +9,10 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { localizeWebviewHtml, sentence, findUnusedStrings } = require("../src/MetaWebviewLocalization");
 const { buildLanguage, readFragments } = require("../l10n/build");
-const { collectStrings, getLanguages, readText, root, sourceFiles } = require("../l10n/strings");
+const { collectStrings, getLanguages, readManifestEnglish, readText, root, sourceFiles } = require("../l10n/strings");
 const { metaText, localizeMetaText } = require("../src/MetaText");
 
-const manifestEnglish = JSON.parse(readText(path.join(root, "package.nls.json")));
+const manifestEnglish = readManifestEnglish();
 
 // What a translator keeps exactly as it is.
 function untouchable(text) {
@@ -37,21 +37,22 @@ for (const language of getLanguages()) {
 	});
 
 	test(`${language}: every translation answers a string and keeps its placeholders, \`code\`, links and icons`, t => {
-		const strings = collectStrings();
-		const missing = new Set([...strings.keys(), ...Object.keys(manifestEnglish)]), unknown = [], changed = [];
+		const strings = new Set(collectStrings().keys()), manifest = new Set(Object.values(manifestEnglish));
+		const missing = { manifest: new Set(manifest), others: new Set(strings) }, unknown = [], changed = [];
 		for (const [name, fragment] of readFragments(language)) {
-			const isManifest = name === "manifest.json";
+			const [wanted, waiting] = name === "manifest.json" ? [manifest, missing.manifest] : [strings, missing.others];
 			for (const [key, translation] of Object.entries(fragment)) {
 				assert.equal(typeof translation, "string", `${name}: ${key}`);
-				if (isManifest ? !Object.hasOwn(manifestEnglish, key) : !strings.has(key)) { unknown.push(`${name}: ${key}`); continue; }
+				if (!wanted.has(key)) { unknown.push(`${name}: ${key}`); continue; }
 				if (!translation) continue;
-				missing.delete(key);
-				if (untouchable(isManifest ? manifestEnglish[key] : key) !== untouchable(translation)) changed.push(`${name}: ${key} -> ${translation}`);
+				waiting.delete(key);
+				if (untouchable(key) !== untouchable(translation)) changed.push(`${name}: ${key} -> ${translation}`);
 			}
 		}
 		assert.deepEqual(changed, []);
 		assert.deepEqual(unknown, [], `no longer in KAIJU.NC: npm run l10n:language -- ${language} takes them out`);
-		if (missing.size) t.diagnostic(`${missing.size} strings show in English in ${language}: npm run l10n:language -- ${language} adds them to its files\n  ${[...missing].join("\n  ")}`);
+		const untranslated = [...missing.manifest, ...missing.others];
+		if (untranslated.length) t.diagnostic(`${untranslated.length} strings show in English in ${language}: npm run l10n:language -- ${language} adds them to its files\n  ${untranslated.join("\n  ")}`);
 	});
 }
 
@@ -113,5 +114,6 @@ test("metaText returns the English unchanged, and localizeMetaText translates it
 	const bundle = { "Probe {0} isn't calibrated": "プローブ {0} は未校正", "Couldn't probe {0}: {1}. Check it.": "{0} を測定できません（{1}）。確認してください。" };
 	assert.equal(localizeMetaText(sentence, bundle), "#100 を測定できません（プローブ P1 は未校正）。確認してください。", "values that are Meta text are translated too");
 	assert.equal(localizeMetaText("Text no template made.", bundle), "Text no template made.");
+	assert.equal(localizeMetaText("Lathe 3: Probe P1 isn't calibrated", bundle), "Lathe 3: プローブ P1 は未校正", "a reason that starts with whose it is");
 	assert.equal(localizeMetaText(metaText("Untranslated {0} here", "X"), bundle), "Untranslated X here", "a template without a translation stays English");
 });

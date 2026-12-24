@@ -130,12 +130,20 @@ test("a cycle KAIJU can't work out says why and draws no made-up moves", () => {
 	assert.match(say("G83 X5. Z-10. R2. F100.").warnings.join(), /peck_cycle_haas\.nc line 7: .*NEEDS Q OR I/);
 	assert.match(say("G83 X5. Z-10. R2. Q3. E500. F100.").warnings.join(), /E isn't a word peck_cycle_haas reads/);
 	assert.match(say("G83 X5. Z-10. R2. I#1 F100.").warnings.join(), /can't work out the value of I|needs/i);
-	assert.match(say("G91 G83 X5. Z-10. R2. Q3. F100.").warnings.join(), /G17 and G90/);
+	assert.match(say("G18 G83 X5. Z-10. R2. Q3. F100.").warnings.join(), /requires G17/);
 	// A pattern that fails leaves the tool nowhere KAIJU knows.
 	const lost = say("G81 Z-5. R2. F100. L0\nG70 I10. J0.\nG80\nG0 X30.\nG1 Y5. F100.");
 	assert.match(lost.warnings.join(), /NEEDS L/);
 	assert.match(lost.warnings.join(), /known since G70/);
 	assert.equal(lost.moves.length, 0);
+});
+
+// Haas mill operator's manual, NGC, 2022, p. 359: L is the number of holes in G91.
+test("a drilling cycle made of files repeats with L in G91", () => {
+	const options = withCodes({ "cycle.peck_cycle_haas": 83 });
+	const holes = run("G17 G90 G94\nG0 X0. Y0. Z10.\nG91 G99 G83 X5. Z-12. R-8. Q6. L2 F100.\nG80", options);
+	assert.deepEqual(holes.warnings, []);
+	assert.deepEqual(holes.moves.filter(move => move.startsWith("G1")), ["G1 X5 Y0 Z-4", "G1 X5 Y0 Z-10", "G1 X10 Y0 Z-4", "G1 X10 Y0 Z-10"]);
 });
 
 test("a pattern leaves the drilling cycle on, and only positions without one", () => {

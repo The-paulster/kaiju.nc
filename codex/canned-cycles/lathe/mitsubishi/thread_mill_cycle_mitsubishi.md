@@ -8,7 +8,8 @@
 
 ![The thread mill feeds straight out to the wall, waits, spirals down at the pitch, then feeds back to the center and lifts out.](threadMillFromCenter.svg)
 
-**Steps and makers:** [Thread milling, straight in and out](../../library/threads/threadMillFromCenter.md)
+**Steps and makers:** [Thread milling, straight in and out](../../library/threads/threadMillFromCenter.md)  
+**Source:** Mitsubishi M800/M80 lathe manual, IB-1501275-U, p. 464. [All manuals](../../library/manuals.md)
 
 ## What the machine does
 

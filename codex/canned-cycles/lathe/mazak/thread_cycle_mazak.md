@@ -10,7 +10,8 @@
 
 ![A box like box turning, but the long side is a thread and the tool pulls out on a slope at the end.](threadingBox.svg)
 
-**Steps and makers:** [One thread pass](../../library/threading/threadingBox.md), [One thread pass, taper](../../library/threading/threadingBoxTaper.md)
+**Steps and makers:** [One thread pass](../../library/threading/threadingBox.md), [One thread pass, taper](../../library/threading/threadingBoxTaper.md)  
+**Source:** Mazak Mazatrol Matrix EIA/ISO manual, H740PB0030E, p. 14-4. [All manuals](../../library/manuals.md)
 
 ## What the machine does
 

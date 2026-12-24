@@ -10,7 +10,8 @@
 
 ![The whole shape is cut several times, each time a little closer.](patternRepeating.svg)
 
-**Steps and makers:** [Roughing by repeating the shape](../../library/turning/patternRepeating.md)
+**Steps and makers:** [Roughing by repeating the shape](../../library/turning/patternRepeating.md)  
+**Source:** FANUC 0i-F lathe manual, B-64604EN-1/01, p. 70. [All manuals](../../library/manuals.md)
 
 ## What the machine does
 

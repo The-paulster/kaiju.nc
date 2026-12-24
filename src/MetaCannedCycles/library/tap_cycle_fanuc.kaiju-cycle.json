@@ -8,7 +8,7 @@
   "words": {
     "Z": "depth of the hole",
     "R": "where drilling starts",
-    "P": "wait at the bottom, in milliseconds",
+    "P": "wait at the bottom and again at R, in milliseconds",
     "F": "feed, one pitch per turn"
   },
   "makers": {

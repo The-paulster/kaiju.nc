@@ -39,7 +39,7 @@ function registerMachinePicker(context) {
 			try {
 				await run();
 			} catch (error) {
-				vscode.window.showErrorMessage(vscode.l10n.t("KAIJU: {0}", error instanceof Error ? error.message : String(error)));
+				vscode.window.showErrorMessage(vscode.l10n.t("KAIJU: {0}", localizeMetaText(error instanceof Error ? error.message : String(error), vscode.l10n.bundle)));
 			}
 		}));
 	}
@@ -189,7 +189,7 @@ async function confirmAndSave(document, parsed, sourceLabel) {
 		machine.bindings ? vscode.l10n.t("Includes its own G-code bindings.") : vscode.l10n.t("Uses the built-in {0} bindings.", machine.gCodeDialectId === "dmgMori" ? "DMG MORI" : "FANUC / ISO"),
 		machine.workOffsets && Object.keys(machine.workOffsets).length ? vscode.l10n.t("Includes work offsets and the toolsetter offset.") : vscode.l10n.t("No work offsets included."),
 		sameMachine ? parsed.missingOffsets.length ? vscode.l10n.t("Updating keeps the offsets on yours.") : vscode.l10n.t("Updating replaces the offsets on yours.") : undefined,
-		...parsed.warnings
+		...parsed.warnings.map(warning => localizeMetaText(warning, vscode.l10n.bundle))
 	].filter(Boolean);
 	const update = sameMachine ? vscode.l10n.t("Update {0} (rev {1} → {2})", existing.label, existing.revision || 1, machine.revision) : undefined;
 	const addAndUse = existing ? vscode.l10n.t("Add as a copy and use it") : vscode.l10n.t("Add and use it");

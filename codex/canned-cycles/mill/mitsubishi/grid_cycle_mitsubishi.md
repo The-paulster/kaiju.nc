@@ -10,7 +10,8 @@
 
 ![Rows and columns of holes, worked back and forth.](patternGrid.svg)
 
-**Steps and makers:** [Holes in a grid](../../library/patterns/patternGrid.md)
+**Steps and makers:** [Holes in a grid](../../library/patterns/patternGrid.md)  
+**Source:** Mitsubishi M800/M80 mill manual, IB-1501277-T, p. 433. [All manuals](../../library/manuals.md)
 
 ## What the machine does
 

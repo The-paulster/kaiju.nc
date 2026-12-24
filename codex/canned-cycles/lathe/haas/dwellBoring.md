@@ -10,7 +10,8 @@
 
 ![The tool feeds in, waits at the bottom, then feeds back out.](dwellBoring.svg)
 
-**Steps and makers:** [Bore, wait, feed out](../../library/holes/dwellBoring.md), [Holes in the face, off center](../../library/turning/liveToolFace.md)
+**Steps and makers:** [Bore, wait, feed out](../../library/holes/dwellBoring.md), [Holes in the face, off center](../../library/turning/liveToolFace.md)  
+**Source:** Haas lathe operator's manual, NGC, 2022, p. 353. [All manuals](../../library/manuals.md)
 
 ## What the machine does
 

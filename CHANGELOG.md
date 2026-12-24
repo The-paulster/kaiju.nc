@@ -106,6 +106,17 @@ All notable changes to the "KAIJU.NC" extension will be documented in this file.
   - Inch programs are checked as closely as mm ones, and small inch arcs are possible.
   - Centres are read in the active work offset after a `G53` or `G28` retract. A loop inserted after a `WHILE` line takes the next free `DO` number.
 
+- **All of FANUC's mill drilling cycles are drawn and timed.** They were checked step by step against FANUC's own manual.
+  - `G87` back boring goes down past the part to `R`, cuts up to `Z`, and comes back out. `G88` is drawn too; the time you take to move the tool out by hand isn't counted.
+  - `K` and `L` repeats, and cycles in `G91`, are drawn and timed hole by hole. They were unknown time.
+  - `G76` waits at the bottom with `P`, and `G74` and `G84` wait again at `R`, so times with a `P` are longer than before.
+  - Haas `G73` and `G83` repeat with `L` in `G91`, and so do drilling cycles you add yourself.
+  - Every cycle page in the Codex names the manual and page it comes from.
+
+- **`M98 P31000` runs `O1000` three times with the FANUC presets,** as FANUC's manual says. It looked for `O31000`. With an `L`, `P` is only the program, as before. A FANUC machine you added earlier keeps its old setting: change **Subprogram numbers** on the machine page, or add it again. Haas and the others stay as they were.
+
+- **VS Code's Outline lists your program's tools and N codes.** It's in the Explorer, and Ctrl+Shift+O searches the same list. It used to be filled only with **Sticky tool and N code** on; that setting now only pins the lines while you scroll.
+
 - **KAIJU.NC speaks Japanese.** With VS Code set to Japanese (日本語), menus, commands, settings, Sense's hovers and bottom bar, warnings, messages and pages are in Japanese. The Codex and the code KAIJU writes stay in English, and so does anything not translated yet. In English nothing changes. More languages can be added the same way: see `documentation/localization.md`.
 
 - **The tabs on the machine page are easier to see.** They are bigger, look like tabs, and the open one is filled in.

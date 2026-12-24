@@ -10,7 +10,8 @@
 
 ![The control cuts the whole thread by itself, a little deeper each pass.](threadingPasses.svg)
 
-**Steps and makers:** [Threading in passes](../../library/threading/threadingPasses.md), [Infeed along one side, shrinking passes](../../library/threading/infeedOneSide.md), [Threading in passes, taper](../../library/threading/threadingTaperPasses.md)
+**Steps and makers:** [Threading in passes](../../library/threading/threadingPasses.md), [Infeed along one side, shrinking passes](../../library/threading/infeedOneSide.md), [Threading in passes, taper](../../library/threading/threadingTaperPasses.md)  
+**Source:** Mazak Mazatrol Matrix EIA/ISO manual, H740PB0030E, p. 14-27. [All manuals](../../library/manuals.md)
 
 ## What the machine does
 

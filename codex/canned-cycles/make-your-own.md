@@ -223,4 +223,4 @@ In the macro of a cycle with a `shape`, `G71 D R U W F` cuts it in layers along 
 
 KAIJU never draws a guess. If a card can't be read, a message says what to fix. If the macro stops, reads a variable it never set, or loops forever, the cycle's line gives the reason and the macro's line number, and its time counts as unknown.
 
-Not possible yet: on a mill, `G91` and cycles in the G18/G19 planes; on a lathe, cycles in polar or cylindrical interpolation. Variables a macro changes don't reach your program.
+Not possible yet: on a mill, cycles in the G18/G19 planes, and `G91` with a `"once"` cycle; on a lathe, cycles in polar or cylindrical interpolation. Variables a macro changes don't reach your program.

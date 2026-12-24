@@ -10,7 +10,8 @@
 
 ![The control cuts the whole thread by itself, a little deeper each pass.](threadingPasses.svg)
 
-**Steps and makers:** [Threading in passes](../../library/threading/threadingPasses.md), [Infeed along one side, shrinking passes](../../library/threading/infeedOneSide.md), [Infeed on both sides in turn, shrinking passes](../../library/threading/infeedAlternate.md), [Infeed beside the center line](../../library/threading/infeedBesideCenter.md), [Infeed along one side, equal passes](../../library/threading/infeedOneSideEven.md), [Infeed on both sides in turn, equal passes](../../library/threading/infeedAlternateEven.md), [Infeed straight in](../../library/threading/infeedStraight.md), [Threading in passes, taper](../../library/threading/threadingTaperPasses.md), [Thread with several starts](../../library/threading/threadMultiStart.md)
+**Steps and makers:** [Threading in passes](../../library/threading/threadingPasses.md), [Infeed along one side, shrinking passes](../../library/threading/infeedOneSide.md), [Infeed on both sides in turn, shrinking passes](../../library/threading/infeedAlternate.md), [Infeed beside the center line](../../library/threading/infeedBesideCenter.md), [Infeed along one side, equal passes](../../library/threading/infeedOneSideEven.md), [Infeed on both sides in turn, equal passes](../../library/threading/infeedAlternateEven.md), [Infeed straight in](../../library/threading/infeedStraight.md), [Threading in passes, taper](../../library/threading/threadingTaperPasses.md), [Thread with several starts](../../library/threading/threadMultiStart.md)  
+**Source:** Fagor 8055 T programming manual, soft V01.3x, p. 187. [All manuals](../../library/manuals.md)
 
 ## What the machine does
 

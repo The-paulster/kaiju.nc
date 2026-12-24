@@ -397,7 +397,8 @@
       },
       "[gcode]": {
         "editor.colorDecorators": false,
-        "editor.defaultColorDecorators": "never"
+        "editor.defaultColorDecorators": "never",
+        "editor.stickyScroll.defaultModel": "foldingProviderModel"
       },
       "files.associations": {
         "*.nc": "gcode",

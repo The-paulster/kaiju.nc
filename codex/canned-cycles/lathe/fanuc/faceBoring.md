@@ -10,7 +10,8 @@
 
 ![A driven tool drills, taps or bores along Z at a distance from the center, while the spindle holds the part still.](liveToolFace.svg)
 
-**Steps and makers:** [Holes in the face, off center](../../library/turning/liveToolFace.md), [Bore, wait, feed out](../../library/holes/dwellBoring.md)
+**Steps and makers:** [Holes in the face, off center](../../library/turning/liveToolFace.md), [Bore, wait, feed out](../../library/holes/dwellBoring.md)  
+**Source:** FANUC 0i-F lathe manual, B-64604EN-1/01, p. 101. [All manuals](../../library/manuals.md)
 
 ## What the machine does
 

@@ -2,6 +2,7 @@
 // defaults, and per-program selection belong to MetaMachineMode.
 const vscode = require("vscode");
 const { localizeWebviewHtml, sentence } = require("../MetaWebviewLocalization");
+const { localizeMetaText } = require("../MetaText");
 const path = require("path");
 const { randomBytes } = require("crypto");
 const { isDeepStrictEqual } = require("util");
@@ -62,7 +63,7 @@ const MACHINE_PROFILE_STRINGS = Object.freeze([
 	"Not checked",
 	"Subprogram numbers",
 	"M98 P31000 runs O31000",
-	"M98 P31000 runs O1000 three times (older FANUC)",
+	"M98 P31000 runs O1000 three times (FANUC)",
 	"M97 P21 calls N21 in this program (Haas)",
 	"None",
 	"Browse…",
@@ -322,7 +323,7 @@ function registerMachineProfileEditor(context) {
 		try { profiles = getMachineProfiles(document); }
 		catch (error) {
 			const openSettings = vscode.l10n.t("Open Settings");
-			void vscode.window.showErrorMessage(vscode.l10n.t("{0} Repair the custom machine profiles in Settings.", error.message), openSettings).then(choice => {
+			void vscode.window.showErrorMessage(vscode.l10n.t("{0} Repair the custom machine profiles in Settings.", localizeMetaText(error.message, vscode.l10n.bundle)), openSettings).then(choice => {
 				if (choice === openSettings) return vscode.commands.executeCommand("workbench.action.openSettings", "kaijuNC.machineProfiles.customProfiles");
 			});
 			return;
@@ -400,7 +401,7 @@ function registerMachineProfileEditor(context) {
 				shown = JSON.stringify(saved);
 				await panel.webview.postMessage({ type: "saved", notice, ...saved });
 			} catch (error) {
-				await panel.webview.postMessage({ type: "error", notice: error instanceof Error ? error.message : String(error) });
+				await panel.webview.postMessage({ type: "error", notice: localizeMetaText(error instanceof Error ? error.message : String(error), vscode.l10n.bundle) });
 			} finally {
 				busy = false;
 				refresh();
@@ -521,7 +522,7 @@ ${BINDING_TABLE_STYLES}
 <div class="field"><label for="roundInWords">ROUND in a position</label><select id="roundInWords" title="Only for ROUND right inside a word, such as X[ROUND[#1]]. #2=ROUND[#1] is a whole number on every control."><option value="inputStep">X[ROUND[12.3456]] is X12.346 (FANUC, Haas)</option><option value="wholeNumber">X[ROUND[12.3456]] is X12 (Mitsubishi, LinuxCNC)</option></select></div>
 <div class="field"><label for="usableMacros">Usable macros</label><input id="usableMacros" maxlength="1000" placeholder="Not checked" aria-describedby="usableMacrosHelp"></div>
 <p id="usableMacrosHelp" class="help">The macros programs on this machine can use, such as 1-33, 100-199, 500-999, 1001-. Alert warns about any other. Include the system variables you use; 1001- is 1001 and up. Leave it empty for no check.</p>
-<div class="field"><label for="subprogramNumbers">Subprogram numbers</label><select id="subprogramNumbers" title="Only matters for M98 P numbers of five digits or more, without an L."><option value="program">M98 P31000 runs O31000</option><option value="repeatsFirst">M98 P31000 runs O1000 three times (older FANUC)</option></select></div>
+<div class="field"><label for="subprogramNumbers">Subprogram numbers</label><select id="subprogramNumbers" title="Only matters for M98 P numbers of five digits or more, without an L."><option value="program">M98 P31000 runs O31000</option><option value="repeatsFirst">M98 P31000 runs O1000 three times (FANUC)</option></select></div>
 <div class="field"><label for="m97LocalCall">M97</label><div><input id="m97LocalCall" type="checkbox"> <label for="m97LocalCall">M97 P21 calls N21 in this program (Haas)</label></div></div>
 <div class="field"><label for="subprogramFolder">Subprogram folder</label><div class="folder"><input id="subprogramFolder" maxlength="500" placeholder="None" aria-describedby="subprogramFolderHelp"><button id="browseFolder" type="button">Browse…</button></div></div>
 <p id="subprogramFolderHelp" class="help">Searched when a called program isn't in the program's file or folder: for example, stand-ins for probing macros that are in the control. Keep them apart from your programs, so one isn't loaded over the real macro. A relative path is from the workspace folder.</p>

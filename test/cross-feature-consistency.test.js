@@ -79,7 +79,7 @@ test("every cycle or call Vision marks as not simulated is unknown time in Chron
 	const programs = [
 		...examples,
 		{ name: "lathe cycles and calls", text: "G18 G99\nG0 X50. Z2.\nM98 P1000\nG65 P9000 A1.\nG71 U2. R0.5\nG71 P10 Q20 U0.4 W0.1 F0.25\nN10 G1 X20. F0.1\nN20 X50.\nG70 P10 Q20\nG76 P010060 Q100 R0.05\nG76 X18.16 Z-20. P920 Q300 F1.5\nM30", mode: "latheDiameter" },
-		{ name: "mill depth markers and calls", text: "G17 G90 G94\nG0 X0 Y0 Z10.\nG98 G87 X20. Y0 Z-5. R-25. Q2. P1000 F80.\nG80\nM98 P2000\nG65 P9010 A1. B2.\nM30", mode: "mill" }
+		{ name: "mill depth markers and calls", text: "G17 G90 G94\nG0 X0 Y0 Z10.\nG18 G98 G81 X20. Y0 Z-5. R2. F80.\nG80\nM98 P2000\nG65 P9010 A1. B2.\nM30", mode: "mill" }
 	];
 	for (const program of programs) {
 		const document = await documentFor(program);
@@ -87,7 +87,7 @@ test("every cycle or call Vision marks as not simulated is unknown time in Chron
 		const chronoblade = motion.analyzeChronobladeRange(document, undefined, getChronobladeOptions(document)).rows;
 		const unknownLines = new Set(chronoblade.filter(row => !Number.isFinite(row.timeSeconds)).map(row => row.lineNumber));
 		const notSimulated = vision.filter(row => row.notSimulated && /cycle|call/.test((row.warnings || []).join(" ")))
-			.concat(vision.filter(row => row.type === "cycle" && /Depth marker only/.test((row.warnings || []).join(" "))));
+			.concat(vision.filter(row => row.type === "cycle"));
 		for (const row of notSimulated) assert.ok(unknownLines.has(row.lineNumber), `${program.name}, line ${row.lineNumber} (${row.instruction}) has unknown time`);
 		if (program.name !== "lathe cycles and calls" && program.name !== "mill depth markers and calls") continue;
 		assert.ok(notSimulated.length >= 3, `${program.name} exercises the check`);

@@ -8,7 +8,8 @@
 
 ![Two turrets cut the same groove. One takes the odd passes, the other the even ones.](threadTwoTools.svg)
 
-**Steps and makers:** [Two tools on one thread, by turns](../../library/threading/threadTwoTools.md)
+**Steps and makers:** [Two tools on one thread, by turns](../../library/threading/threadTwoTools.md)  
+**Source:** Mitsubishi M800/M80 lathe manual, IB-1501275-U, p. 802. [All manuals](../../library/manuals.md)
 
 ## What the machine does
 

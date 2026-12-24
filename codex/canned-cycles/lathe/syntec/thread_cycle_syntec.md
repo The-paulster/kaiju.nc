@@ -10,7 +10,8 @@
 
 ![The same thread is cut again from another angle of the spindle, so two or more grooves run side by side.](threadMultiStart.svg)
 
-**Steps and makers:** [Thread with several starts](../../library/threading/threadMultiStart.md), [One thread pass](../../library/threading/threadingBox.md), [One thread pass, taper](../../library/threading/threadingBoxTaper.md)
+**Steps and makers:** [Thread with several starts](../../library/threading/threadMultiStart.md), [One thread pass](../../library/threading/threadingBox.md), [One thread pass, taper](../../library/threading/threadingBoxTaper.md)  
+**Source:** Syntec lathe programming guide, PDF p. 31, where it is `G21`. [All manuals](../../library/manuals.md)
 
 ## What the machine does
 

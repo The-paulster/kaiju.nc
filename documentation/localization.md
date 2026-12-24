@@ -19,10 +19,9 @@ language hasn't translated shows in English, so a partial translation is safe.
    has. Run it again later: it adds new strings, takes out the ones that are
    gone, and keeps what is translated. Use VS Code's language codes: `de`,
    `es`, `fr`, `it`, `ko`, `pt-br`, `zh-cn`, `zh-tw`, …
-2. Fill in the empty translations. In `manifest.json` (menus, commands and
-   settings) the English of each key is in `package.nls.json`. In the other
-   files the key is the English. Keep `{0}`, `` `code` ``, link targets and
-   `$(icons)` as they are; `{0}` and `{1}` can change places.
+2. Fill in the empty translations. The English is on the left. Keep `{0}`,
+   `` `code` ``, link targets and `$(icons)` as they are; `{0}` and `{1}` can
+   change places.
 3. `npm run l10n:build` writes what VS Code loads: `package.nls.de.json` and
    `l10n/bundle.l10n.de.json`. Only these are in the extension package.
 4. `npm test` checks the language, and lists what still shows in English.
@@ -35,6 +34,8 @@ A word list keeps one name for one thing across features. Japanese has
 - The Codex.
 - Code KAIJU.NC writes: Decomposition output, the formatter, inserted lines.
 - Feature names, and machine presets (makers' names and their manuals).
+- What is wrong with a canned cycle's card or with a hand-edited setting: these
+  messages quote the file's own words.
 - The few phrases in `test/l10n/untranslated.json`.
 
 ## Where each kind of text is translated

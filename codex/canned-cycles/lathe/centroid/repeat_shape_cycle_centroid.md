@@ -10,7 +10,8 @@
 
 ![The whole shape is cut several times, each time a little closer.](patternRepeating.svg)
 
-**Steps and makers:** [Roughing by repeating the shape](../../library/turning/patternRepeating.md)
+**Steps and makers:** [Roughing by repeating the shape](../../library/turning/patternRepeating.md)  
+**Source:** Centroid lathe G and M codes, PDF p. 16. [All manuals](../../library/manuals.md)
 
 ## What the machine does
 

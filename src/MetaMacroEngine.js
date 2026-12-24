@@ -550,7 +550,7 @@ function describeNumericExpressionError(error) {
 	if (!error) return "";
 	switch (error.code) {
 		case "divideByZero": return metaText("it divides by zero (the control would alarm)");
-		case "domain": return error.name === "ATAN" ? "ATAN[0]/[0] has no angle (the control would alarm)" : metaText("{0} is undefined for {1}", error.name, formatErrorArgument(error.argument));
+		case "domain": return error.name === "ATAN" ? metaText("ATAN[0]/[0] has no angle (the control would alarm)") : metaText("{0} is undefined for {1}", error.name, formatErrorArgument(error.argument));
 		case "unsupportedFunction": return metaText("KAIJU doesn't evaluate {0} yet", error.name);
 		case "unknownName": return metaText("\"{0}\" isn't a macro function or operator", error.name);
 		case "nonInteger": return metaText("AND, OR and XOR need whole numbers");
@@ -919,12 +919,12 @@ function escapeRegex(text) {
 function parseMacroRanges(value, { strict = false } = {}) {
 	if (value === undefined || value === null) return [];
 	if (typeof value !== "string") {
-		if (strict) throw new Error("A macro list must be text, such as 1-33, 100-199, 1001-.");
+		if (strict) throw new Error(metaText("A macro list must be text, such as 1-33, 100-199, 1001-."));
 		return [];
 	}
 	return value.split(",").map(part => part.trim()).filter(Boolean).map(part => {
 		const range = parseMacroRange(part);
-		if (!range && strict) throw new Error(`"${part.slice(0, 40)}" isn't a macro number or a range. List macros as 1-33, 100-199, 1001-.`);
+		if (!range && strict) throw new Error(metaText("\"{0}\" isn't a macro number or a range. List macros as 1-33, 100-199, 1001-.", part.slice(0, 40)));
 		return range;
 	}).filter(Boolean);
 }

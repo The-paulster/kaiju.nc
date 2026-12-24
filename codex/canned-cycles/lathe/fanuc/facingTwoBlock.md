@@ -10,7 +10,8 @@
 
 ![Layers are cut toward the center instead of along the part.](roughingAlongX.svg)
 
-**Steps and makers:** [Roughing along X](../../library/turning/roughingAlongX.md)
+**Steps and makers:** [Roughing along X](../../library/turning/roughingAlongX.md)  
+**Source:** FANUC 0i-F lathe manual, B-64604EN-1/01, p. 66. [All manuals](../../library/manuals.md)
 
 ## What the machine does
 

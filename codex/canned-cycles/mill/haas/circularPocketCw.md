@@ -9,7 +9,8 @@
 
 ![From the center the cutter arcs out to the wall, goes once around, and arcs back.](circularMillOnePass.svg)
 
-**Steps and makers:** [Circular milling, one pass](../../library/milling/circularMillOnePass.md), [Circular pocket in rings](../../library/milling/circularMillRings.md), [Circular pocket, deeper each time](../../library/milling/circularMillDeeper.md)
+**Steps and makers:** [Circular milling, one pass](../../library/milling/circularMillOnePass.md), [Circular pocket in rings](../../library/milling/circularMillRings.md), [Circular pocket, deeper each time](../../library/milling/circularMillDeeper.md)  
+**Source:** Haas mill operator's manual, NGC, 2022, p. 320. [All manuals](../../library/manuals.md)
 
 ## Controller purpose
 

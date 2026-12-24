@@ -10,7 +10,8 @@
 
 ![The drill rapids to R, feeds to Z in one go, then rapids out.](drill.svg)
 
-**Steps and makers:** [Drill](../../library/holes/drill.md), [Holes in the face, off center](../../library/turning/liveToolFace.md)
+**Steps and makers:** [Drill](../../library/holes/drill.md), [Holes in the face, off center](../../library/turning/liveToolFace.md)  
+**Source:** Mitsubishi M800/M80 lathe manual, IB-1501275-U, p. 486. [All manuals](../../library/manuals.md)
 
 ## What the machine does
 

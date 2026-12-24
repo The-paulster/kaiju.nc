@@ -74,7 +74,7 @@ const GENERIC_MACHINE_PROFILE = Object.freeze({
 	requireCssLimit: false, warnMillSpindleStopped: false, warnLatheSpindleStopped: false, warnLiveToolStopped: false,
 	// The macros a program can use, such as "1-33, 100-199, 1001-"; empty is not checked.
 	usableMacros: "",
-	// M98 P31000: program O31000, or (older FANUC) O1000 three times. And
+	// M98 P31000 without an L: program O31000, or (FANUC, B-64484EN/03 p. 274) O1000 three times. And
 	// whether M97 P calls an N number in the same program (Haas).
 	subprogramNumbers: "program", m97LocalCall: false,
 	// Searched for a called program that isn't in the program's own folder.
@@ -120,18 +120,18 @@ function initializeMachineMode(context) {
 }
 
 function normalizeMachineProfiles(value, { validateGCodeProfiles = true } = {}) {
-	if (!Array.isArray(value)) throw new Error("Machine profiles must be a list.");
+	if (!Array.isArray(value)) throw new Error(metaText("Machine profiles must be a list."));
 	const ids = new Set(BUILT_IN_MACHINE_IDS);
 	const dialectIds = new Set(getGCodeDialectProfiles().map(profile => profile.id));
 	return value.map(raw => nameMachineInErrors(raw, () => {
-		if (!raw || typeof raw !== "object") throw new Error("Invalid machine profile.");
+		if (!raw || typeof raw !== "object") throw new Error(metaText("Invalid machine profile."));
 		const id = typeof raw.id === "string" ? raw.id.trim() : "";
 		const label = typeof raw.label === "string" ? raw.label.trim() : "";
-		if (!/^[a-zA-Z0-9_-]{1,80}$/.test(id) || ids.has(id)) throw new Error(`Machine profile IDs must be unique; ${BUILT_IN_MACHINE_IDS.join(", ")} are reserved.`);
-		if (!label || label.length > 80) throw new Error("Enter a machine profile name of up to 80 characters.");
+		if (!/^[a-zA-Z0-9_-]{1,80}$/.test(id) || ids.has(id)) throw new Error(metaText("Machine profile IDs must be unique; {0} are reserved.", BUILT_IN_MACHINE_IDS.join(", ")));
+		if (!label || label.length > 80) throw new Error(metaText("Enter a machine profile name of up to 80 characters."));
 		ids.add(id);
 		if (!["auto", ...Object.keys(MACHINE_MODE_PROFILES)].includes(raw.machineMode)) throw new Error("Select a valid machine type.");
-		if (typeof raw.gCodeDialectId !== "string" || !raw.gCodeDialectId.trim() || (validateGCodeProfiles && !dialectIds.has(raw.gCodeDialectId))) throw new Error(`The codes ${label} uses are unavailable. Choose its built-in codes on the machine page.`);
+		if (typeof raw.gCodeDialectId !== "string" || !raw.gCodeDialectId.trim() || (validateGCodeProfiles && !dialectIds.has(raw.gCodeDialectId))) throw new Error(metaText("The codes {0} uses are unavailable. Choose its built-in codes on the machine page.", label));
 		if (!["wrapped", "continuous"].includes(raw.cAxisCoordinates)) throw new Error("Select a valid C-axis coordinate behavior.");
 		if (typeof raw.cAxisResetOnDisable !== "boolean") throw new Error("C-axis reset must be enabled or disabled.");
 		if (raw.requiresSemicolons !== undefined && typeof raw.requiresSemicolons !== "boolean") throw new Error("Requires semicolons must be enabled or disabled.");
@@ -142,9 +142,9 @@ function normalizeMachineProfiles(value, { validateGCodeProfiles = true } = {}) 
 		if (raw.customTimes !== undefined && (!raw.customTimes || typeof raw.customTimes !== "object" || Array.isArray(raw.customTimes))) throw new Error("Custom timings must map M codes to seconds.");
 		for (const [code, seconds] of Object.entries(raw.customTimes || {})) {
 			const match = /^M0*(\d+)$/i.exec(code.trim());
-			if (!match || !Number.isSafeInteger(Number(match[1])) || typeof seconds !== "number" || !Number.isFinite(seconds) || seconds < 0) throw new Error("Each custom timing needs an M code and non-negative seconds.");
+			if (!match || !Number.isSafeInteger(Number(match[1])) || typeof seconds !== "number" || !Number.isFinite(seconds) || seconds < 0) throw new Error(metaText("Each custom timing needs an M code and non-negative seconds."));
 			const normalizedCode = `M${Number(match[1])}`;
-			if (Object.prototype.hasOwnProperty.call(customTimes, normalizedCode)) throw new Error(`Duplicate custom timing for ${normalizedCode}.`);
+			if (Object.prototype.hasOwnProperty.call(customTimes, normalizedCode)) throw new Error(metaText("Duplicate custom timing for {0}.", normalizedCode));
 			customTimes[normalizedCode] = seconds;
 		}
 		const profile = { id, label, description: String(raw.description || "").slice(0, 240),
@@ -182,23 +182,23 @@ function normalizeMachineProfiles(value, { validateGCodeProfiles = true } = {}) 
 		}
 		for (const key of ["toolChangeZ", "toolChangeMaxZ"]) {
 			profile[key] = raw[key] ?? null;
-			if (profile[key] !== null && !Number.isFinite(profile[key])) throw new Error("Tool change Z must be a number or blank.");
+			if (profile[key] !== null && !Number.isFinite(profile[key])) throw new Error(metaText("Tool change Z must be a number or blank."));
 		}
 		if (profile.toolChangeZ !== null && profile.toolChangeMaxZ !== null && profile.toolChangeZ > profile.toolChangeMaxZ) {
-			throw new Error("Minimum tool change Z must be at or below maximum tool change Z.");
+			throw new Error(metaText("Minimum tool change Z must be at or below maximum tool change Z."));
 		}
-		for (const [key, label] of [["maxCuttingFeed", "Maximum cutting feed"], ["spindleWarningRpm", "Spindle warning RPM"]]) {
+		for (const [key, label] of [["maxCuttingFeed", metaText("Maximum cutting feed")], ["spindleWarningRpm", metaText("Spindle warning RPM")]]) {
 			profile[key] = raw[key] ?? null;
-			if (profile[key] !== null && (!Number.isFinite(profile[key]) || profile[key] <= 0)) throw new Error(`${label} must be positive or blank.`);
+			if (profile[key] !== null && (!Number.isFinite(profile[key]) || profile[key] <= 0)) throw new Error(metaText("{0} must be positive or blank.", label));
 		}
 		for (const key of ["requireCssLimit", "warnMillSpindleStopped", "warnLatheSpindleStopped", "warnLiveToolStopped"]) {
 			if (raw[key] !== undefined && typeof raw[key] !== "boolean") throw new Error("Safety switches must be on or off.");
 			profile[key] = raw[key] ?? false;
 		}
-		if (typeof raw.usableMacros === "string" && raw.usableMacros.length > 1000) throw new Error("Usable macros can be at most 1000 characters.");
+		if (typeof raw.usableMacros === "string" && raw.usableMacros.length > 1000) throw new Error(metaText("Usable macros can be at most 1000 characters."));
 		profile.usableMacros = formatMacroRanges(parseMacroRanges(raw.usableMacros, { strict: true }));
-		if (!Number.isSafeInteger(profile.turretStationCount)) throw new Error("Turret station count must be a whole number.");
-		if (profile.rotaryFeedRule === "scaledDegrees" && profile.rotaryFeedScale <= 0) throw new Error("Angular feed scale must be greater than zero.");
+		if (!Number.isSafeInteger(profile.turretStationCount)) throw new Error(metaText("Turret station count must be a whole number."));
+		if (profile.rotaryFeedRule === "scaledDegrees" && profile.rotaryFeedScale <= 0) throw new Error(metaText("Angular feed scale must be greater than zero."));
 		if (raw.rapidRates !== undefined && (!raw.rapidRates || typeof raw.rapidRates !== "object" || Array.isArray(raw.rapidRates))) throw new Error("Rapid rates must contain axis rates.");
 		profile.rapidRates = {};
 		profile.workOffsets = normalizeMachineWorkOffsets(raw.workOffsets);
@@ -207,7 +207,7 @@ function normalizeMachineProfiles(value, { validateGCodeProfiles = true } = {}) 
 		for (const axis of ["x", "y", "z", "c"]) {
 			const rate = raw.rapidRates && raw.rapidRates[axis];
 			profile.rapidRates[axis] = rate === undefined || rate === null ? null : rate;
-			if (rate !== undefined && rate !== null && (typeof rate !== "number" || !Number.isFinite(rate) || rate < 0)) throw new Error(`${axis.toUpperCase()} rapid rate must be a non-negative number or blank.`);
+			if (rate !== undefined && rate !== null && (typeof rate !== "number" || !Number.isFinite(rate) || rate < 0)) throw new Error(metaText("{0} rapid rate must be a non-negative number or blank.", axis.toUpperCase()));
 		}
 		Object.assign(profile, normalizeMachineIdentity(raw, label));
 		if (raw.subprogramFolder !== undefined && typeof raw.subprogramFolder !== "string") throw new Error("The subprogram folder must be a folder path or blank.");
@@ -305,12 +305,12 @@ function getMachineProfiles(document) {
 function getMachineProfileState(document) {
 	const raw = vscode.workspace.getConfiguration("kaijuNC.machineProfiles", document && document.uri).get("customProfiles", []);
 	const profiles = getBuiltInMachineProfiles(document), errors = new Map();
-	if (!Array.isArray(raw)) return { profiles, errors, error: "Machine profiles must be a list." };
+	if (!Array.isArray(raw)) return { profiles, errors, error: metaText("Machine profiles must be a list.") };
 	const counts = new Map();
 	for (const item of raw) counts.set(item?.id, (counts.get(item?.id) || 0) + 1);
 	for (const item of raw) {
 		try {
-			if (counts.get(item?.id) > 1) throw new Error("Machine profile ID is duplicated.");
+			if (counts.get(item?.id) > 1) throw new Error(metaText("Machine profile ID is duplicated."));
 			profiles.push(...normalizeMachineProfiles([item], { validateGCodeProfiles: false }));
 		} catch (error) { errors.set(item?.id, error.message); }
 	}
@@ -325,7 +325,7 @@ function normalizeMachineWorkOffsets(value = {}) {
 		const offset = {};
 		for (const axis of ["x", "y", "z", "c"]) {
 			const number = raw[axis] === undefined ? 0 : raw[axis];
-			if (typeof number !== "number" || !Number.isFinite(number)) throw new Error(`${code} ${axis.toUpperCase()} offset must be a finite number.`);
+			if (typeof number !== "number" || !Number.isFinite(number)) throw new Error(metaText("{0} {1} offset must be a finite number.", code, axis.toUpperCase()));
 			offset[axis] = number;
 		}
 		// Preserve existing Vision origin visibility and notes in program overrides.
@@ -342,7 +342,7 @@ function normalizeWorkReferenceShift(value = {}) {
 	}
 	return Object.fromEntries(["x", "y", "z"].map(axis => {
 		const shift = value[axis] === undefined ? 0 : value[axis];
-		if (!Number.isFinite(shift)) throw new Error(`Shared work reference shift ${axis.toUpperCase()} must be a finite number.`);
+		if (!Number.isFinite(shift)) throw new Error(metaText("Shared work reference shift {0} must be a finite number.", axis.toUpperCase()));
 		return [axis, shift];
 	}));
 }
@@ -361,7 +361,7 @@ function normalizeReferencePositions(value) {
 		const position = {};
 		for (const [axis, coordinate] of Object.entries(raw)) {
 			if (coordinate === null || coordinate === undefined) continue;
-			if (!Number.isFinite(coordinate)) throw new Error(`Reference position ${number} ${axis.toUpperCase()} must be a number or blank.`);
+			if (!Number.isFinite(coordinate)) throw new Error(metaText("Reference position {0} {1} must be a number or blank.", number, axis.toUpperCase()));
 			position[axis] = coordinate;
 		}
 		if (Object.keys(position).length) positions[number] = position;
@@ -436,13 +436,13 @@ async function saveMachineProfiles(document, profiles) {
 	await config.update("customProfiles", next, machineProfileConfigurationTarget(config, "customProfiles"));
 	const effectiveConfig = vscode.workspace.getConfiguration("kaijuNC.machineProfiles", document && document.uri);
 	const readBack = value => JSON.stringify(normalizeMachineProfiles(value, { validateGCodeProfiles: false }));
-	if (readBack(effectiveConfig.get("customProfiles", getSettingDefault("kaijuNC.machineProfiles.customProfiles"))) !== readBack(next)) throw new Error("Saved machine profiles are overridden by another Settings layer. Review Workspace and language-specific Settings.");
+	if (readBack(effectiveConfig.get("customProfiles", getSettingDefault("kaijuNC.machineProfiles.customProfiles"))) !== readBack(next)) throw new Error(metaText("Saved machine profiles are overridden by another Settings layer. Review Workspace and language-specific Settings."));
 	notifyMachineProfilesChanged();
 }
 
 async function setDefaultMachineProfile(document, profileId) {
 	const state = getMachineProfileState(document);
-	if (!state.profiles.some(profile => profile.id === profileId)) throw new Error(state.errors.get(profileId) || "Machine profile is unavailable.");
+	if (!state.profiles.some(profile => profile.id === profileId)) throw new Error(state.errors.get(profileId) || metaText("Machine profile is unavailable."));
 	const config = vscode.workspace.getConfiguration("kaijuNC.machineProfiles", document && document.uri);
 	// A machine saved in a workspace doesn't exist in other folders, so it's current only
 	// there. ConfigurationTarget rises from User to Workspace to Workspace Folder.
@@ -453,9 +453,9 @@ async function setDefaultMachineProfile(document, profileId) {
 }
 
 async function setMachineProfile(document, profileId) {
-	if (!document || !machineModeContext) throw new Error("Open a G-code document before selecting a machine profile.");
+	if (!document || !machineModeContext) throw new Error(metaText("Open a G-code document before selecting a machine profile."));
 	const selected = getMachineProfiles(document).find(profile => profile.id === profileId);
-	if (!selected) throw new Error("Machine profile is unavailable.");
+	if (!selected) throw new Error(metaText("Machine profile is unavailable."));
 	const allProfiles = getStoredMachineModes();
 	// Selecting a machine also selects its G-code profile; old mode overrides are cleared.
 	allProfiles[getMachineModeDocumentKey(document)] = { machineProfileId: selected.id };
@@ -570,25 +570,25 @@ const OFFSET_FIELDS = ["workOffsets", "workReferenceShift"];
 function parseMachineFile(input) {
 	let data = input;
 	if (typeof input === "string") {
-		if (input.length > MACHINE_FILE_MAX_BYTES) throw new Error("This file is too large to be a KAIJU machine.");
+		if (input.length > MACHINE_FILE_MAX_BYTES) throw new Error(metaText("This file is too large to be a KAIJU machine."));
 		// Some editors and PowerShell start a UTF-8 file with a byte order mark.
-		try { data = JSON.parse(input.replace(/^\uFEFF/, "")); } catch { throw new Error("This isn't a KAIJU machine file: it isn't valid JSON."); }
+		try { data = JSON.parse(input.replace(/^\uFEFF/, "")); } catch { throw new Error(metaText("This isn't a KAIJU machine file: it isn't valid JSON.")); }
 	}
-	if (!data || typeof data !== "object" || Array.isArray(data)) throw new Error("This isn't a KAIJU machine file.");
+	if (!data || typeof data !== "object" || Array.isArray(data)) throw new Error(metaText("This isn't a KAIJU machine file."));
 	const version = /^kaiju-machine\/(\d+)$/.exec(String(data.format || ""));
-	if (!version) throw new Error("This isn't a KAIJU machine file: it has no kaiju-machine format line.");
-	if (Number(version[1]) > 1) throw new Error("This machine was saved by a newer KAIJU. Update KAIJU to import it.");
-	if (!data.machine || typeof data.machine !== "object") throw new Error("This machine file has no machine in it.");
-	if (data.gCodeProfile) throw new Error("This machine file keeps its codes outside the machine, from a KAIJU preview. Export the machine again.");
+	if (!version) throw new Error(metaText("This isn't a KAIJU machine file: it has no kaiju-machine format line."));
+	if (Number(version[1]) > 1) throw new Error(metaText("This machine was saved by a newer KAIJU. Update KAIJU to import it."));
+	if (!data.machine || typeof data.machine !== "object") throw new Error(metaText("This machine file has no machine in it."));
+	if (data.gCodeProfile) throw new Error(metaText("This machine file keeps its codes outside the machine, from a KAIJU preview. Export the machine again."));
 	const warnings = [];
 	const known = new Set(["format", "machine", "preset"]);
 	const unknown = Object.keys(data).filter(key => !known.has(key));
-	if (unknown.length) warnings.push(`Ignored unknown fields: ${unknown.join(", ")}.`);
+	if (unknown.length) warnings.push(metaText("Ignored unknown fields: {0}.", unknown.join(", ")));
 	// A folder belongs to one computer, so one in a file isn't used.
 	const raw = { ...GENERIC_MACHINE_PROFILE, ...data.machine, subprogramFolder: "" };
 	raw.id = typeof raw.id === "string" && raw.id.trim() && !isBuiltInMachineId(raw.id.trim()) ? raw.id.trim() : makeMachineId(raw.label, new Set());
 	if (!getGCodeDialectProfiles().some(profile => profile.id === raw.gCodeDialectId)) {
-		warnings.push(`It uses G-code profile "${raw.gCodeDialectId}", which isn't installed here, so it will use FANUC / ISO.`);
+		warnings.push(metaText("It uses G-code profile \"{0}\", which isn't installed here, so it will use FANUC / ISO.", raw.gCodeDialectId));
 		raw.gCodeDialectId = "fanucIso";
 		delete raw.bindings;
 	}
@@ -741,7 +741,7 @@ function getExampleMachine(document) {
 		try {
 			entry = { machine: parseMachineFile(fs.readFileSync(machineFile, "utf8")).machine };
 		} catch (failure) {
-			entry = failure.code === "ENOENT" ? undefined : { error: `This example's machine can't be used. ${failure.message}` };
+			entry = failure.code === "ENOENT" ? undefined : { error: metaText("This example's machine can't be used. {0}", failure.message) };
 		}
 		exampleMachines.set(machineFile, entry);
 	}
@@ -755,7 +755,7 @@ function getMachineModeForDocument(document) {
 	const defaultId = getDefaultMachineProfileId(document);
 	const selectedId = example ? example.machine?.id || "example" : stored ? stored.machineProfileId || "generic" : defaultId;
 	const selected = example ? example.machine : profiles.find(candidate => candidate.id === selectedId);
-	let profileError = example?.error || (!selected ? `Machine "${selectedId}" is unavailable. ${errors.get(selectedId) || error || "Choose another machine."}` : undefined);
+	let profileError = example?.error || (!selected ? metaText("Machine \"{0}\" is unavailable. {1}", selectedId, errors.get(selectedId) || error || metaText("Choose another machine.")) : undefined);
 	const machineProfile = selected || { ...GENERIC_MACHINE_PROFILE, id: selectedId, label: `Unavailable: ${selectedId}`, rapidRate: 0, toolChangeSeconds: 0, extraStationSeconds: 0 };
 	// Preserve legacy Settings and saved mode records until a machine profile is selected.
 	const machineConfig = vscode.workspace.getConfiguration("kaijuNC.machineProfiles", document && document.uri);
@@ -768,7 +768,7 @@ function getMachineModeForDocument(document) {
 	const gCodeDialect = stored && stored.gCodeDialectId ? getGCodeDialectProfile(stored.gCodeDialectId)
 		: useMachineSettings ? getMachineCodes(machineProfile)
 			: getGCodeDialectProfile(getConfiguredGCodeDialectId(document, profile));
-	if (gCodeDialect.unavailable) profileError = [profileError, `The G-code bindings "${gCodeDialect.id}" this machine uses are unavailable. Choose another machine, or choose its built-in codes on the machine page's Machine tab.`].filter(Boolean).join(" ");
+	if (gCodeDialect.unavailable) profileError = [profileError, metaText("The G-code bindings \"{0}\" this machine uses are unavailable. Choose another machine, or choose its built-in codes on the machine page's Machine tab.", gCodeDialect.id)].filter(Boolean).join(" ");
 	const nonMotionCodesError = useMachineSettings ? getNonMotionCodesError(machineProfile, gCodeDialect, profile.id) : undefined;
 	if (nonMotionCodesError) profileError = [profileError, nonMotionCodesError].filter(Boolean).join(" ");
 	const documentUnits = getProgramUnits(document, gCodeDialect, profile, useMachineSettings && machineProfile.semicolonMode);

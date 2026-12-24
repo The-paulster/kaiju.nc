@@ -10,7 +10,8 @@
 
 ![The tool pecks into the end of the part, steps over in X, and does it again.](facePeck.svg)
 
-**Steps and makers:** [Face drilling or grooving in pecks](../../library/turning/facePeck.md)
+**Steps and makers:** [Face drilling or grooving in pecks](../../library/turning/facePeck.md)  
+**Source:** Mazak Mazatrol Matrix EIA/ISO manual, H740PB0030E, p. 14-21. [All manuals](../../library/manuals.md)
 
 ## What the machine does
 

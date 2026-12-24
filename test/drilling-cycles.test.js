@@ -102,14 +102,14 @@ test("frame shifts and transforms between holes don't drill or change the cycle"
 test("a G91 cycle leaves the tool at its own R, after all its repeats", () => {
 	const rows = block => motion.analyzeVisionRange(makeDocument(start + block), undefined, options).rows;
 	const once = rows("G91 G99 G81 X10. Z-7. R-3. F100\nG90 X30.\nG80\nG0 X50.");
-	assert.deepEqual([once.find(row => row.type === "cycle")].map(row => [row.start.z, row.end.z]), [[7, 0]], "R from the initial plane, Z from R");
+	assert.deepEqual(once.filter(row => row.lineNumber === 3 && row.motionCode === 1).map(row => [row.start.z, row.end.z]), [[7, 0]], "R from the initial plane, Z from R");
 	assert.deepEqual(zPath(once.filter(row => row.lineNumber === 4)), [7, 0, 7], "the same hole in G90");
 	assert.equal(once.at(-1).start.z, 7);
 	const repeated = rows("G91 G98 G81 X10. Z-7. R-3. F100 K5\nG80\nG0 X10.").at(-1);
 	assert.deepEqual([repeated.start.x, repeated.start.z, repeated.end.x], [50, 10, 60]);
 	// Given in G90 and stepped in G91, R and Z stay as they were.
 	const stepped = rows("G99 G81 X10. Z-7. R2. F100\nG91 X10. L3\nG80\nG0 X5.");
-	assert.deepEqual([stepped.find(row => row.type === "cycle").end.z, stepped.at(-1).start.x, stepped.at(-1).start.z], [-7, 40, 2]);
+	assert.deepEqual([stepped.filter(row => row.lineNumber === 4 && row.motionCode === 1).map(row => row.end.z), stepped.at(-1).start.x, stepped.at(-1).start.z], [[-7, -7, -7], 40, 2]);
 	assert.match(rows("G91 G99 G81 X10. Z-7. R-3. F100 K0\nG80\nG0 X5.").at(-1).warnings[0], /X isn't known since G81 K0/);
 	assert.match(rows("G99 G81 X10. Z-7. R#500 F100\nG80\nG0 X5.").at(-1).warnings[0], /Z isn't known since G81/);
 });
@@ -122,11 +122,73 @@ test("a peck cycle without a usable Q is reported, not guessed", () => {
 	}
 });
 
-test("G87 and G88 stay depth markers; every other mill cycle is simulated", () => {
-	// Entries only a preset binds have no behaviour yet.
-	for (const entry of cycles.getCannedCycles("mill").filter(({ shared }) => shared !== false)) {
-		const expected = ["cycle.mill.fanuc.backBoring", "cycle.mill.fanuc.manualBoring"].includes(entry.id) ? "Depth marker only" : "Simulated (G17, G90)";
-		assert.equal(entry.support, expected, entry.id);
+test("every FANUC mill cycle is simulated", () => {
+	// Entries only a preset binds may have no behaviour yet.
+	const entries = cycles.getCannedCycles("mill").filter(({ shared }) => shared !== false);
+	assert.equal(entries.length, 12);
+	for (const entry of entries) assert.equal(entry.support, "Simulated (G17)", entry.id);
+});
+
+// FANUC 0i-F mill manual, B-64604EN-2/01, p. 65: past the part to R, up to Z, dwell, out.
+test("G87 goes down to R below the part, cuts up to Z and returns to the initial level", () => {
+	for (const mode of ["G98", "G99"]) {
+		const block = `${mode} G87 X20 Y0 Z-5 R-25 Q2 P1000 F80`;
+		const rows = cycleRows(block);
+		assert.deepEqual(rows.map(row => [row.motionCode, row.end.x, row.end.z]), [[0, 20, 10], [0, 20, -25], [1, 20, -5], [0, 20, 10]], mode);
+		const { summary } = report(block);
+		close(summary.cuttingTimeSeconds, 20 / 80 * 60, "up from -25 to -5");
+		close(summary.rapidTimeSeconds, (20 + 35 + 15) / 600 * 60, "over, down and out");
+		close(summary.dwellTimeSeconds, 1, "P1000");
+		assert.equal(summary.unknownTimeRows, 0);
+	}
+	assert.deepEqual(zPath(cycleRows("G91 G87 X20 Z20 R-35 Q2 F80")), [10, -25, -5, 10], "in G91, R is from the initial level and Z from R");
+	assert.deepEqual(zPath(cycleRows("G99 G87 X20 Y0 Z-5 R-25 Q2 F80\nX40")), [10, -25, -5, 10, 10, -25, -5, 10], "the next hole starts from the initial level");
+	for (const block of ["G87 X20 Y0 Z-25 R2 Q2 F80", "G87 X20 Y0 Z15 R-25 Q2 F80"]) {
+		const { rows, summary } = report(block);
+		assert.equal(summary.unknownTimeRows, 1, block);
+		assert.match(rows.at(-1).warnings.join(" "), /Back boring/, block);
+	}
+});
+
+// p. 67. How long the operator takes isn't known, so it isn't counted.
+test("G88 feeds in, dwells, and leaves for R or the initial level after the operator", () => {
+	assert.deepEqual(zPath(cycleRows("G99 G88 X10 Y0 Z-10 R2 P2000 F100")), [10, 2, -10, 2]);
+	assert.deepEqual(zPath(cycleRows("G98 G88 X10 Y0 Z-10 R2 P2000 F100")), [10, 2, -10, 10]);
+	const { summary } = report("G99 G88 X10 Y0 Z-10 R2 P2000 F100");
+	close(summary.dwellTimeSeconds, 2, "P2000");
+	close(summary.cuttingTimeSeconds, 12 / 100 * 60, "one way at the feed");
+	assert.equal(summary.unknownTimeRows, 0);
+});
+
+// p. 46 and p. 57-58.
+test("G76 dwells at the bottom, and tapping at the bottom and again at R", () => {
+	const dwells = block => report(block).rows.filter(row => row.type === "dwell").map(row => row.timeSeconds);
+	assert.deepEqual(dwells("G99 G76 X10 Y0 Z-10 R2 Q1 P1000 F100"), [1]);
+	assert.deepEqual(dwells("G99 G84 X10 Y0 Z-10 R2 P500 F100"), [0.5, 0.5]);
+	assert.deepEqual(dwells("G98 G74 X10 Y0 Z-10 R2 P500 F100\nX20"), [0.5, 0.5, 0.5, 0.5]);
+	assert.deepEqual(dwells("G99 G84 X10 Y0 Z-10 R2 F100"), []);
+});
+
+// p. 41.
+test("K or L repeats a cycle: along the step in G91, at the same place in G90", () => {
+	const ends = block => cycleRows(block).map(row => [row.end.x, row.end.y, row.end.z]);
+	for (const count of ["K3", "L3"]) {
+		assert.deepEqual(ends(`G91 G99 G81 X10. Y5. Z-12. R-8. F100 ${count}`), [
+			[10, 5, 10], [10, 5, 2], [10, 5, -10], [10, 5, 2],
+			[20, 10, 2], [20, 10, -10], [20, 10, 2],
+			[30, 15, 2], [30, 15, -10], [30, 15, 2]
+		], count);
+	}
+	const { summary } = report("G91 G98 G81 X10. Z-12. R-8. F100 K3");
+	close(summary.cuttingTimeSeconds, 3 * 12 / 100 * 60, "three holes");
+	close(summary.rapidTimeSeconds, 3 * (10 + 8 + 20) / 600 * 60, "over, down to R, and back to the initial level");
+	assert.deepEqual(ends("G99 G81 X10 Y0 Z-10 R2 F100 K2"), [[10, 0, 10], [10, 0, 2], [10, 0, -10], [10, 0, 2], [10, 0, -10], [10, 0, 2]]);
+	// K counts for its own block only.
+	assert.equal(cycleRows("G91 G99 G81 X10. Z-12. R-8. F100 K3\nX10.").filter(row => row.lineNumber === 4 && row.motionCode === 1).length, 1);
+	for (const [word, reason] of [["K1.5", /whole number/], ["K-2", /whole number/], ["K5000", /more than 1000 holes/], ["A90. K2", /rotary axis/]]) {
+		const result = report(`G91 G99 G81 X10. Z-12. R-8. F100 ${word}`);
+		assert.match(result.rows.filter(row => row.type === "other").flatMap(row => row.warnings).join(" "), reason, word);
+		assert.equal(result.summary.cuttingTimeSeconds, 0, word);
 	}
 });
 

@@ -10,7 +10,8 @@
 
 ![One number sets anything between equal passes and equal chip area.](infeedAdjustable.svg)
 
-**Steps and makers:** [Infeed with adjustable shrinking](../../library/threading/infeedAdjustable.md), [Threading in passes](../../library/threading/threadingPasses.md), [Infeed along one side, shrinking passes](../../library/threading/infeedOneSide.md), [Infeed straight in](../../library/threading/infeedStraight.md)
+**Steps and makers:** [Infeed with adjustable shrinking](../../library/threading/infeedAdjustable.md), [Threading in passes](../../library/threading/threadingPasses.md), [Infeed along one side, shrinking passes](../../library/threading/infeedOneSide.md), [Infeed straight in](../../library/threading/infeedStraight.md)  
+**Source:** [LinuxCNC G-code reference](https://linuxcnc.org/docs/html/gcode/g-code.html), `G76`. [All manuals](../../library/manuals.md)
 
 ## What the machine does
 

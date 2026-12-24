@@ -10,7 +10,8 @@
 
 ![A box like box turning, but the long side is a thread and the tool pulls out on a slope at the end.](threadingBox.svg)
 
-**Steps and makers:** [One thread pass](../../library/threading/threadingBox.md), [One thread pass, taper](../../library/threading/threadingBoxTaper.md), [Thread with several starts](../../library/threading/threadMultiStart.md)
+**Steps and makers:** [One thread pass](../../library/threading/threadingBox.md), [One thread pass, taper](../../library/threading/threadingBoxTaper.md), [Thread with several starts](../../library/threading/threadMultiStart.md)  
+**Source:** Haas lathe operator's manual, NGC, 2022, p. 355. [All manuals](../../library/manuals.md)
 
 ## What the machine does
 

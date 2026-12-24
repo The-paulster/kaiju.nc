@@ -5,6 +5,7 @@ const os = require("node:os");
 const path = require("node:path");
 const { makeDocument, configurationValues, vscode } = require("./helpers");
 const machine = require("../src/MetaMachineMode");
+const { getMachinePresets } = require("../src/MetaMachinePresets");
 const { buildExecutionTrace, getDetailedExecutionTrace, getLineOccurrence, getPathStep, readProgramFlow } = require("../src/MetaExecutionTrace");
 const { readCall, findPrograms, areProgramFilesCurrent } = require("../src/MetaSubprograms");
 const { analyzeVisionRange, analyzeChronobladeRange } = require("../src/MetaMotionEngine");
@@ -107,11 +108,19 @@ test("machine settings: long P numbers, and M97", () => {
 	useMachine({ subprogramNumbers: "repeatsFirst" });
 	assert.deepEqual(linesRun(source), [1, 2, 4, 5, 4, 5, 3]);
 	assert.deepEqual(linesRun("O1\nM98 P20007 L1\nM30\nO20007\nM99"), [1, 2, 4, 5, 3], "with an L, P is only the program");
+	assert.match(problemOf("M98 P20007\nM30")[2], /This machine reads P20007 as O7, 2 times\. For O20007, write L1 after it\./);
 	assert.deepEqual(linesRun("M97 P5\nM30\nN5\nM99"), [1, 2]);
 	useMachine({ m97LocalCall: true });
 	assert.deepEqual(linesRun("M97 P5\nM30\nN5\nM99"), [1, 3, 4, 2]);
 	assert.throws(() => machine.normalizeMachineProfiles([{ ...machine.GENERIC_MACHINE_PROFILE, id: "bad", label: "Bad", m97LocalCall: "yes" }]));
 	assert.throws(() => machine.normalizeMachineProfiles([{ ...machine.GENERIC_MACHINE_PROFILE, id: "bad", label: "Bad", subprogramNumbers: "other" }]));
+});
+
+// FANUC B-64484EN/03, p. 274-275. Haas's P is only the program.
+test("only the FANUC presets read the count from a long P", () => {
+	const repeatsFirst = getMachinePresets().filter(({ machine }) => machine.subprogramNumbers === "repeatsFirst");
+	assert.deepEqual(repeatsFirst.map(({ preset }) => preset.id).sort(), ["dn-lynx-lathe", "fanuc-lathe-a", "fanuc-lathe-b", "fanuc-lathe-c", "fanuc-mill"]);
+	assert.ok(repeatsFirst.every(({ machine }) => /FANUC/.test(machine.control)));
 });
 
 test("each program in a file has its own N numbers", () => {

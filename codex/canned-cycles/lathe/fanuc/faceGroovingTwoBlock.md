@@ -10,7 +10,8 @@
 
 ![The tool pecks into the end of the part, steps over in X, and does it again.](facePeck.svg)
 
-**Steps and makers:** [Face drilling or grooving in pecks](../../library/turning/facePeck.md)
+**Steps and makers:** [Face drilling or grooving in pecks](../../library/turning/facePeck.md)  
+**Source:** FANUC 0i-F lathe manual, B-64604EN-1/01, p. 78. [All manuals](../../library/manuals.md)
 
 ## What the machine does
 

@@ -6,6 +6,8 @@
 **Machine mode:** Lathe  
 **KAIJU support:** Not supported
 
+**Source:** NUM Flexium programming manual, M00018EN-03, p. 210-250. [All manuals](../../library/manuals.md)
+
 ## The cycles
 
 | Code | What it does | Pictures |

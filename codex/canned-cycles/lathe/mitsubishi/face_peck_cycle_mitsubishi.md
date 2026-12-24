@@ -10,7 +10,8 @@
 
 ![Three stages of a G83 hole: each peck feeds down by Q, rapids back to R, then rapids down to just above the last depth.](peckDrilling.svg)
 
-**Steps and makers:** [Peck drilling, full retract](../../library/holes/peckDrilling.md), [Holes in the face, off center](../../library/turning/liveToolFace.md)
+**Steps and makers:** [Peck drilling, full retract](../../library/holes/peckDrilling.md), [Holes in the face, off center](../../library/turning/liveToolFace.md)  
+**Source:** Mitsubishi M800/M80 lathe manual, IB-1501275-U, p. 440. [All manuals](../../library/manuals.md)
 
 ## What the machine does
 

@@ -58,7 +58,10 @@ function getOwner(file) {
 	return feature ? feature[1].replace(/(?!^)([A-Z])/g, "-$1").toLowerCase() : "meta";
 }
 
+// The manifest's texts: { "command.sense.toggle": "..." }.
+const readManifestEnglish = () => JSON.parse(readText(path.join(root, "package.nls.json")));
+
 // The languages with a folder here, such as ["ja"].
 const getLanguages = () => fs.readdirSync(__dirname, { withFileTypes: true }).filter(entry => entry.isDirectory()).map(entry => entry.name).sort();
 
-module.exports = { collectStrings, getLanguages, getOwner, l10nCalls, metaTextCalls, pageStrings, readText, root, sourceFiles };
+module.exports = { collectStrings, getLanguages, getOwner, l10nCalls, metaTextCalls, pageStrings, readManifestEnglish, readText, root, sourceFiles };

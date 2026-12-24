@@ -77,7 +77,7 @@ async function announceCurrentMachineMigration() {
 		);
 		if (choice) await vscode.commands.executeCommand("kaijuNC.machine.select");
 	} catch (error) {
-		vscode.window.showWarningMessage(vscode.l10n.t("KAIJU couldn't update machine selections: {0}", error instanceof Error ? error.message : String(error)));
+		vscode.window.showWarningMessage(vscode.l10n.t("KAIJU couldn't update machine selections: {0}", localizeMetaText(error instanceof Error ? error.message : String(error), vscode.l10n.bundle)));
 	}
 }
 
@@ -152,7 +152,7 @@ function describeMachineStatus(document) {
 	if (machineMode.profileError) {
 		return {
 			text: vscode.l10n.t("$(error) KAIJU: machine unavailable"),
-			tooltip: vscode.l10n.t("{0}\nClick to repair it. Analysis is unavailable until then.", machineMode.profileError),
+			tooltip: vscode.l10n.t("{0}\nClick to repair it. Analysis is unavailable until then.", localizeMetaText(machineMode.profileError, vscode.l10n.bundle)),
 			command: "kaijuNC.machineProfiles.manage",
 			background: "statusBarItem.errorBackground",
 			profileId: profile.id

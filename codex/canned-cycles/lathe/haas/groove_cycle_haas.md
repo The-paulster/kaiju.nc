@@ -10,7 +10,8 @@
 
 ![The blade pecks toward the center, moves along Z, and does it again.](groovePeck.svg)
 
-**Steps and makers:** [Grooving in pecks](../../library/turning/groovePeck.md)
+**Steps and makers:** [Grooving in pecks](../../library/turning/groovePeck.md)  
+**Source:** Haas lathe operator's manual, NGC, 2022, p. 338. [All manuals](../../library/manuals.md)
 
 ## What the machine does
 

@@ -164,7 +164,7 @@ const GUIDE = {
 	"kaijuNC.sense.enabled": { title: "Sense", core: true, summary: vscode.l10n.t("Hovers over moves and macros, N-label links and the modal status on the left of the bottom bar.") },
 	"kaijuNC.sense.stickySections.enabled": {
 		title: vscode.l10n.t("Sticky tool and N code"), core: true,
-		summary: vscode.l10n.t("Keeps the tool and N code you're in pinned at the top of the editor while you scroll, which helps in long CAM programs. It uses VS Code's own Sticky Scroll, so that must be on too (it is by default). The same list fills Outline and Ctrl+Shift+O."),
+		summary: vscode.l10n.t("Keeps the tool and N code you're in pinned at the top of the editor while you scroll, which helps in long CAM programs. It uses VS Code's own Sticky Scroll, so that must be on too (it is by default). Outline and Ctrl+Shift+O list them either way."),
 		example: vscode.l10n.t("T0202 (FINISH TURN)\nN200 (PROFILE)   ← stay in view while the moves scroll under them")
 	},
 	"kaijuNC.sense.statusBarVerbose": { title: vscode.l10n.t("Explain modal codes"), summary: vscode.l10n.t("Shows \"G00 (Rapid)\" instead of just \"G00\" in the bottom bar."), picture: "statusBar" },

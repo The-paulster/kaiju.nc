@@ -158,7 +158,7 @@
 	"Shows times without trailing zeros.": "時間を表示するときに末尾のゼロを省略します。",
 	"Hovers over moves and macros, N-label links and the modal status on the left of the bottom bar.": "移動やマクロのホバー表示、Nラベルへのリンク、ステータスバー左側のモーダル状態を表示します。",
 	"Sticky tool and N code": "工具とNコードの固定表示",
-	"Keeps the tool and N code you're in pinned at the top of the editor while you scroll, which helps in long CAM programs. It uses VS Code's own Sticky Scroll, so that must be on too (it is by default). The same list fills Outline and Ctrl+Shift+O.": "スクロール中も現在の工具とNコードをエディター上部に固定するため、長いCAMプログラムで現在位置を把握しやすくなります。VS Codeの「スティッキー スクロール」を使用するため、こちらも有効にしてください（既定で有効です）。アウトラインとCtrl+Shift+Oにも同じ一覧が表示されます。",
+	"Keeps the tool and N code you're in pinned at the top of the editor while you scroll, which helps in long CAM programs. It uses VS Code's own Sticky Scroll, so that must be on too (it is by default). Outline and Ctrl+Shift+O list them either way.": "スクロール中、現在の工具と N コードをエディターの上端に固定表示します。長い CAM プログラムで便利です。VS Code の固定スクロールを使うため、そちらもオンにしてください（既定でオン）。アウトラインと Ctrl+Shift+O には、この設定に関係なく一覧表示されます。",
 	"T0202 (FINISH TURN)\nN200 (PROFILE)   ← stay in view while the moves scroll under them": "T0202 (FINISH TURN)\nN200 (PROFILE)   ← 下の移動ブロックをスクロールしても表示されます。",
 	"Explain modal codes": "モーダルコードの説明",
 	"Shows \"G00 (Rapid)\" instead of just \"G00\" in the bottom bar.": "ステータスバーで「G00」を「G00（早送り）」と表示します。",

@@ -5,12 +5,12 @@
 // de, es, fr, it, ko, pl, pt-br, ru, tr, zh-cn, zh-tw, ...
 const fs = require("node:fs");
 const path = require("node:path");
-const { collectStrings, getOwner, readText, root } = require("./strings");
+const { collectStrings, getOwner, readManifestEnglish, readText } = require("./strings");
 
 function updateLanguage(language) {
 	const directory = path.join(__dirname, language);
 	fs.mkdirSync(directory, { recursive: true });
-	const wanted = new Map([["manifest", Object.keys(JSON.parse(readText(path.join(root, "package.nls.json"))))]]);
+	const wanted = new Map([["manifest", Object.values(readManifestEnglish())]]);
 	for (const [english, file] of collectStrings()) {
 		const owner = getOwner(file);
 		if (!wanted.has(owner)) wanted.set(owner, []);

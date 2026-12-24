@@ -10,7 +10,8 @@
 
 ![The spindle stands still. The tool is pushed down like a chisel, one thin slice after another, to cut a keyway or a slot with square corners.](broaching.svg)
 
-**Steps and makers:** [Broaching](../../library/milling/broaching.md)
+**Steps and makers:** [Broaching](../../library/milling/broaching.md)  
+**Source:** Haas lathe operator's manual, NGC, 2022, p. 366. [All manuals](../../library/manuals.md)
 
 ## What the machine does
 

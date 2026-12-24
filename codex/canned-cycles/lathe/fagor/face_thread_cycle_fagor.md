@@ -10,7 +10,8 @@
 
 ![The tool feeds toward the center in step with the spindle, so the thread is a spiral on the face of the part.](faceThreading.svg)
 
-**Steps and makers:** [Thread on the face (scroll)](../../library/threading/faceThreading.md), [Infeed along one side, shrinking passes](../../library/threading/infeedOneSide.md), [Infeed on both sides in turn, shrinking passes](../../library/threading/infeedAlternate.md), [Thread with several starts](../../library/threading/threadMultiStart.md)
+**Steps and makers:** [Thread on the face (scroll)](../../library/threading/faceThreading.md), [Infeed along one side, shrinking passes](../../library/threading/infeedOneSide.md), [Infeed on both sides in turn, shrinking passes](../../library/threading/infeedAlternate.md), [Thread with several starts](../../library/threading/threadMultiStart.md)  
+**Source:** Fagor 8055 T programming manual, soft V01.3x, p. 193. [All manuals](../../library/manuals.md)
 
 ## What the machine does
 

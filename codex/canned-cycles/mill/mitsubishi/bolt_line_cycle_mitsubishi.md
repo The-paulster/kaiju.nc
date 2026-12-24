@@ -10,7 +10,8 @@
 
 ![Evenly spaced holes on a straight line at an angle.](patternLine.svg)
 
-**Steps and makers:** [Holes on a line](../../library/patterns/patternLine.md)
+**Steps and makers:** [Holes on a line](../../library/patterns/patternLine.md)  
+**Source:** Mitsubishi M800/M80 mill manual, IB-1501277-T, p. 431. [All manuals](../../library/manuals.md)
 
 ## What the machine does
 

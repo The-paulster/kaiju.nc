@@ -1164,13 +1164,13 @@ function applyWorkOffsetWrite(words, match, previousFrame, state, options) {
 	const pWord = lastWord(words, "P");
 	const instruction = `${match.word.letter}${match.code} L${lWord.raw}${pWord ? ` P${pWord.raw}` : ""}`;
 	if (!Number.isFinite(lWord.value) || (lWord.value === 20 && write.l !== 20)) {
-		return { instruction, warnings: ["Work offset was not applied. The L value is unresolved or unsupported."] };
+		return { instruction, warnings: [metaText("Work offset was not applied. The L value is unresolved or unsupported.")] };
 	}
 	if (lWord.value !== write.l) return;
 
 	const frame = write.targets[pWord?.value];
-	if (pWord?.value === 0) return { instruction, warnings: ["Work offset was not applied. The P0 common shift is unsupported."] };
-	if (!frame) return { instruction, warnings: ["Work offset was not applied. P must identify a supported work frame."] };
+	if (pWord?.value === 0) return { instruction, warnings: [metaText("Work offset was not applied. The P0 common shift is unsupported.")] };
+	if (!frame) return { instruction, warnings: [metaText("Work offset was not applied. P must identify a supported work frame.")] };
 
 	const latheAddresses = write.rule === "latheAddresses";
 	const axes = latheAddresses ? { X: "x", Z: "z", U: "x", W: "z" } : { X: "x", Y: "y", Z: "z" };
@@ -1182,17 +1182,17 @@ function applyWorkOffsetWrite(words, match, previousFrame, state, options) {
 		const axis = axes[word.letter];
 		if (!axis || !Number.isFinite(word.value) || writtenAxes.has(axis)) {
 			if (axis) noteSetOffset(frame, axis, false, state);
-			return { instruction, warnings: [`Work offset was not applied. Invalid or unsupported axis word ${word.letter}${word.raw}.`] };
+			return { instruction, warnings: [metaText("Work offset was not applied. Invalid or unsupported axis word {0}.", word.letter + word.raw)] };
 		}
 		const incremental = latheAddresses ? word.letter === "U" || word.letter === "W"
 			: write.rule === "modal" && state.distanceMode === "incremental";
 		nextOffset[axis] = word.value + (incremental ? previousOffset[axis] ?? 0 : 0);
 		if (!Number.isFinite(nextOffset[axis])) {
-			return { instruction, warnings: [`Work offset was not applied. The resulting ${axis.toUpperCase()} offset is out of range.`] };
+			return { instruction, warnings: [metaText("Work offset was not applied. The resulting {0} offset is out of range.", axis.toUpperCase())] };
 		}
 		writtenAxes.add(axis);
 	}
-	if (!writtenAxes.size) return { instruction, warnings: ["Work offset was not applied. No supported axis values were specified."] };
+	if (!writtenAxes.size) return { instruction, warnings: [metaText("Work offset was not applied. No supported axis values were specified.")] };
 
 	setWorkOffset(frame, nextOffset, previousFrame, state, options);
 	for (const axis of writtenAxes) noteSetOffset(frame, axis, true, state);
@@ -1207,17 +1207,17 @@ function describeToolOffsetWrite(words, match, lWord, write) {
 	const instruction = `${match.word.letter}${match.code} L${lWord.raw}${pWord ? ` P${pWord.raw}` : ""}`;
 	const kind = lWord.value === write.wearL ? "tool wear offset" : "tool offset";
 	if (!pWord || !Number.isSafeInteger(pWord.value) || pWord.value < 0) {
-		return { instruction, warnings: [`${kind[0].toUpperCase()}${kind.slice(1)} write was not read. P must give the offset number.`] };
+		return { instruction, warnings: [lWord.value === write.wearL ? metaText("Tool wear offset write was not read. P must give the offset number.") : metaText("Tool offset write was not read. P must give the offset number.")] };
 	}
 	const parts = [];
 	const warnings = [];
 	const axes = [["X", "X"], ["Y", "Y"], ["Z", "Z"], ["U", "U", " (adds to X)"], ["W", "W", " (adds to Z)"]]
 		.filter(([letter]) => letter !== write.radius && letter !== write.direction);
-	for (const [letter, name, suffix = ""] of [...axes, [write.radius, "nose radius"], [write.direction, "tip direction"]]) {
+	for (const [letter, name, suffix = ""] of [...axes, [write.radius, metaText("nose radius")], [write.direction, metaText("tip direction")]]) {
 		const word = lastWord(words, letter);
 		if (!word) continue;
 		if (Number.isFinite(word.value)) parts.push(`${name} ${word.value}${suffix}`);
-		else warnings.push(`The ${name.length === 1 ? "value" : name} (${letter}${word.raw}) is unresolved.`);
+		else warnings.push(name.length === 1 ? metaText("The value ({0}) is unresolved.", letter + word.raw) : metaText("The {0} ({1}) is unresolved.", name, letter + word.raw));
 	}
 	return { instruction: `${instruction} writes ${kind} ${pWord.value}${parts.length ? `: ${parts.join(", ")}` : ""}`, warnings };
 }
@@ -1279,7 +1279,7 @@ function applyFrameShift(words, match, previousFrame, state, options) {
 		const axis = axes[word.letter];
 		if (!axis) continue;
 		if (!Number.isFinite(word.value)) {
-			return { instruction, warnings: [`${instruction} was not applied: ${word.letter}${word.raw} couldn't be resolved.`] };
+			return { instruction, warnings: [metaText("{0} was not applied: {1} couldn't be resolved.", instruction, word.letter + word.raw)] };
 		}
 		if (axis === "c" && !Number.isFinite(state.position.c)) {
 			// As everywhere, a C that was never given is at 0.
@@ -1299,7 +1299,7 @@ function applyFrameShift(words, match, previousFrame, state, options) {
 		}
 	}
 	const named = Object.keys(placed).map(axis => axis.toUpperCase()).join(" and ");
-	const warnings = named ? [`${instruction} sets ${named} but can't shift the work frames: the current ${named} position isn't known yet.`] : [];
+	const warnings = named ? [metaText("{0} sets {1} but can't shift the work frames: the current {1} position isn't known yet.", instruction, named)] : [];
 	state.position = { ...state.position, ...placed };
 	if (!Object.keys(deltas).length) {
 		// FANUC G52 with no axes leaves the local system as it is.
@@ -2397,11 +2397,11 @@ function estimateMotion(words, motionCode, state, passOptions, measureCssRpm = f
 	const unitSwitch = describeUnitSwitch(state, options);
 	if (unitSwitch) warnings.push(unitSwitch);
 	const cycleLeftOn = machineCoordinate && (state.cannedCycle ? `G${state.cannedCycle.code}` : getModalCycleKind(state.recognisedCycle) && formatMatchedWord(state.recognisedCycle));
-	if (cycleLeftOn) warnings.push(`${cycleLeftOn} is still on. KAIJU draws this as a move without a hole, but doesn't know what the control does with it: put ${getGCodeWordForOperation(G_CODE_OPERATIONS.CYCLE_CANCEL, options) || "a cancel"} before it.`);
-	if (state.extendedWorkOffset && !machineCoordinate) warnings.push(`KAIJU doesn't know where ${state.extendedWorkOffset} is: this move is drawn in ${state.coordinateSystem}.`);
+	if (cycleLeftOn) warnings.push(metaText("{0} is still on. KAIJU draws this as a move without a hole, but doesn't know what the control does with it: put {1} before it.", cycleLeftOn, getGCodeWordForOperation(G_CODE_OPERATIONS.CYCLE_CANCEL, options) || metaText("a cancel")));
+	if (state.extendedWorkOffset && !machineCoordinate) warnings.push(metaText("KAIJU doesn't know where {0} is: this move is drawn in {1}.", state.extendedWorkOffset, state.coordinateSystem));
 	if (crossedAxes.length) {
-		const from = state.extendedAxes?.[crossedAxes[0]] || (startCoordinateSystem === "G53" ? "machine coordinates" : startCoordinateSystem);
-		warnings.push(`The distance from ${from} to ${machineCoordinate ? "machine coordinates" : state.extendedWorkOffset || endCoordinateSystem} isn't known.`);
+		const from = state.extendedAxes?.[crossedAxes[0]] || (startCoordinateSystem === "G53" ? metaText("machine coordinates") : startCoordinateSystem);
+		warnings.push(metaText("The distance from {0} to {1} isn't known.", from, machineCoordinate ? metaText("machine coordinates") : state.extendedWorkOffset || endCoordinateSystem));
 	}
 	if (cornerPlan && cornerPlan.reason) warnings.push(cornerPlan.reason);
 	if (options.machineMode !== "mill" && motionCode === 1 && !threading && !skip) warnings.push(...describeLatheShapeWords(words, state));
@@ -2416,7 +2416,7 @@ function estimateMotion(words, motionCode, state, passOptions, measureCssRpm = f
 	if (unsureStart) warnings.push(unsureStart);
 	else if (isUnknownArc) {
 		const isShapeUnknown = words.some(word => "IJKR".includes(word.letter) && !Number.isFinite(word.value));
-		if (!cylinder || Number.isFinite(cylinder.radius)) warnings.push(`This arc's ${isShapeUnknown ? "radius or centre" : "start or end"} isn't known, so it's shown as a straight line.`);
+		if (!cylinder || Number.isFinite(cylinder.radius)) warnings.push(isShapeUnknown ? metaText("This arc's radius or centre isn't known, so it's shown as a straight line.") : metaText("This arc's start or end isn't known, so it's shown as a straight line."));
 	} else if (cylinder && path.usedArcFallback) {
 		if (validation && validation.valid === false) warnings.push(metaText("Illegal arc: {0} It's shown as a straight line. The control would alarm.", validation.message));
 	} else if (validation && path.usedArcFallback) {
@@ -2571,9 +2571,9 @@ function isPlainCorner(word, words, state, options) {
 function describeLatheShapeWords(words, state) {
 	const notes = [];
 	const angle = words.find(({ letter }) => letter === "A" || letter === ",A");
-	if (angle) notes.push(`${angle.letter}${angle.raw} isn't followed: KAIJU doesn't work out a line from its angle, or turn an A axis on a lathe.`);
+	if (angle) notes.push(metaText("{0} isn't followed: KAIJU doesn't work out a line from its angle, or turn an A axis on a lathe.", angle.letter + angle.raw));
 	const chamfer = !state.cutterCompensation && words.find(({ letter }) => letter === "I" || letter === "K");
-	if (chamfer) notes.push(`${chamfer.letter}${chamfer.raw} isn't followed: KAIJU reads a chamfer on a straight move only as C. The sharp corner is drawn and timed.`);
+	if (chamfer) notes.push(metaText("{0} isn't followed: KAIJU reads a chamfer on a straight move only as C. The sharp corner is drawn and timed.", chamfer.letter + chamfer.raw));
 	return notes;
 }
 
@@ -3946,8 +3946,10 @@ function describeUnsureArcStart(validation, path, state) {
 	const axes = [...state.unsureAxes].filter(axis => axis === plane.primaryAxis || axis === plane.secondaryAxis || axis === "c" && (state.cylinder || state.polarInterpolation));
 	if (!axes.length) return undefined;
 	const names = axes.map(axis => axis.toUpperCase()).join(" and ");
-	return `This arc doesn't fit the start it's drawn from, but ${names} there ${axes.length > 1 ? "aren't" : "isn't"} certain: ${state.lostFlow
-		? "as written, jumps, loops and calls aren't followed. Trace shows where it starts." : "a value before it couldn't be worked out."}${path.usedArcFallback ? " It's shown as a straight line." : ""}`;
+	const reason = state.lostFlow ? metaText("as written, jumps, loops and calls aren't followed. Trace shows where it starts.") : metaText("a value before it couldn't be worked out.");
+	const shown = path.usedArcFallback ? metaText("{0} It's shown as a straight line.", reason) : reason;
+	return axes.length > 1 ? metaText("This arc doesn't fit the start it's drawn from, but {0} there aren't certain: {1}", names, shown)
+		: metaText("This arc doesn't fit the start it's drawn from, but {0} there isn't certain: {1}", names, shown);
 }
 
 function describeLostAxes(position, state) {
@@ -4092,7 +4094,7 @@ function analyzeChronobladeRange(document, range, options) {
 			rows.push(attachChronobladeLineData({
 				type: "other", lineNumber: lineNumber + 1, instruction: `Wait for ${executionEntry.clockWait}`,
 				start: "", end: "", distance: NaN, timeSeconds: NaN, feed: NaN, feedMode: "", spindle: "", rpmUsed: "", toolColor: getToolColor(toolRange),
-				warnings: ["The loop repeats until the control's clock gets there. KAIJU runs it once, so the rest of its time isn't in the total."]
+				warnings: [metaText("The loop repeats until the control's clock gets there. KAIJU runs it once, so the rest of its time isn't in the total.")]
 			}, lineNumber, executionEntry));
 		}
 
@@ -4154,7 +4156,7 @@ function analyzeChronobladeRange(document, range, options) {
 						type: "other", lineNumber: lineNumber + 1, instruction: `G${state.cannedCycle.code}`,
 						start: "", end: "", distance: NaN, timeSeconds: NaN, feed: NaN,
 						feedMode: "", spindle: "", rpmUsed: "", toolColor: getToolColor(tool), ...(state.cannedCycle.lathe ? { notSimulated: true } : {}),
-						warnings: state.cannedCycle.warnings || ["Cycle pass expansion and time are not implemented."]
+						warnings: state.cannedCycle.warnings || [metaText("Cycle pass expansion and time are not implemented.")]
 					}, lineNumber, executionEntry));
 				}
 			}
@@ -4177,7 +4179,7 @@ function analyzeChronobladeRange(document, range, options) {
 			hasSeenProgramMotion = true;
 			if (!isFirstProgramMotion && inRange) {
 				const motionRow = makeMotionReportRow(lineNumber, activeMotionCode, estimate, options, toolRange);
-				if (state.rotaryMove && !rotaryRow) motionRow.warnings = [...motionRow.warnings, `${Number.isFinite(estimate.timeSeconds) ? `${state.rotaryMove.text} is timed, but ` : ""}KAIJU doesn't draw rotary axes (A, B, C) on a mill yet.`];
+				if (state.rotaryMove && !rotaryRow) motionRow.warnings = [...motionRow.warnings, Number.isFinite(estimate.timeSeconds) ? metaText("{0} is timed, but KAIJU doesn't draw rotary axes (A, B, C) on a mill yet.", state.rotaryMove.text) : ROTARY_NOT_DRAWN];
 				rows.push(attachChronobladeLineData(motionRow, lineNumber, executionEntry));
 				if (estimate.corner) {
 					const row = makeMotionReportRow(lineNumber, estimate.corner.motionCode, estimate.corner, options, toolRange);
@@ -4647,7 +4649,9 @@ function runCycleBlocks(blocks, state, options, shape) {
 	const entry = getCannedCycle(state.cannedCycle.id);
 	const isLathe = entry.mode === "lathe";
 	const own = { ...state, cannedCycle: isLathe ? undefined : state.cannedCycle.outer, recognisedCycle: undefined, motionCode: 0,
-		...(isLathe ? { distanceMode: "absolute", arcCenterMode: "incremental", arcPlane: "xz" } : {}),
+		// A macro starts in G90, whatever the program is in.
+		distanceMode: "absolute",
+		...(isLathe ? { arcCenterMode: "incremental", arcPlane: "xz" } : {}),
 		...(state.feedMode === "inverseTime" ? { feed: undefined } : {}) };
 	// KAIJU's own lathe macros are in FANUC's codes, whatever the machine's are.
 	if (isLathe && entry.library) options = { ...options, gCodeDialectId: "fanucIso" };
@@ -4704,7 +4708,7 @@ function runActiveCycle(words, state, options, readShapeBlocks) {
 	const repeats = (!isLathe || entry.repeats) && findStoringRepeat(words, (entry.letters || "").split("").filter(letter => !entry.repeats?.includes(letter)).join(""));
 	if (repeats) {
 		if (!words.some(word => (isLathe ? getSiteLetters(entry) : "XYUV").includes(word.letter))) return [];
-		cycle.warnings = [`${repeats.letter}${repeats.raw} drills no hole. KAIJU can't tell whether the tool goes to this position.`];
+		cycle.warnings = [metaText("{0} drills no hole. KAIJU can't tell whether the tool goes to this position.", repeats.letter + repeats.raw)];
 		return undefined;
 	}
 	if (!entry.expand) return undefined;
@@ -4820,9 +4824,9 @@ function makeShapeBlockReader(document, executionEntries, macroAliases, options)
 		// Finishing uses the lines its roughing used, not a later shape with the same numbers.
 		let start = findLabel(first, entryIndex, Boolean(isFinish), file);
 		if (start < 0) start = findLabel(first, entryIndex, !isFinish, file);
-		if (start < 0) return { problem: `N${first}, the first line of the shape, isn't in the program.` };
+		if (start < 0) return { problem: metaText("{0}, the first line of the shape, isn't in the program.", `N${first}`) };
 		const end = first === last ? start : findLabel(last, start, false, file);
-		if (end < 0 || end - start >= MAX_SHAPE_BLOCKS) return { problem: `N${last}, the last line of the shape, isn't after N${first}.` };
+		if (end < 0 || end - start >= MAX_SHAPE_BLOCKS) return { problem: metaText("{0}, the last line of the shape, isn't after {1}.", `N${last}`, `N${first}`) };
 		const values = new Map(macroValues);
 		const blocks = [];
 		for (let index = start; index <= end; index++) {
@@ -4847,38 +4851,38 @@ function readCycleShape(first, last, state, options, readShapeBlocks) {
 		state.shapeAhead = undefined;
 		return { problem };
 	};
-	if (!readShapeBlocks) return { problem: "The shape isn't read here." };
-	if (![first, last].every(Number.isInteger)) return fail("P and Q must name the first and last line of the shape.");
+	if (!readShapeBlocks) return { problem: metaText("The shape isn't read here.") };
+	if (![first, last].every(Number.isInteger)) return fail(metaText("P and Q must name the first and last line of the shape."));
 	const found = readShapeBlocks(first, last);
 	if (found.problem) return fail(found.problem);
-	if (state.arcPlane !== "xz") return { problem: "The cycle needs G18, the X-Z plane." };
+	if (state.arcPlane !== "xz") return { problem: metaText("The cycle needs G18, the X-Z plane.") };
 	const ghost = cloneWalkValue({ ...state, cannedCycle: undefined, recognisedCycle: undefined, shapeAhead: undefined, shape: undefined, cornerStart: undefined, cornerPlan: undefined });
 	const start = toShapePoint(ghost.position, options);
 	const moves = [];
 	const warnings = new Set();
 	let movesBoth;
 	for (const [index, { words }] of found.blocks.entries()) {
-		const name = lastWord(words, "N") ? `N${lastWord(words, "N").value}` : `line ${index + 1} of the shape`;
+		const name = lastWord(words, "N") ? `N${lastWord(words, "N").value}` : metaText("line {0} of the shape", index + 1);
 		const motionCode = getMotionCode(words, options);
 		applyModalState(words, motionCode, ghost, options);
 		if (isDwellLine(words, options) || isCoordinateSettingLine(words, options)) continue;
-		if (findReferenceMove(words, options) || isNonMotionBlock(words, options) || getCannedCycleCode(words, options) !== undefined) return { problem: `${name} can't be part of a shape.` };
+		if (findReferenceMove(words, options) || isNonMotionBlock(words, options) || getCannedCycleCode(words, options) !== undefined) return { problem: metaText("{0} can't be part of a shape.", name) };
 		const activeMotionCode = getActiveMotionCode(words, motionCode, ghost, options);
 		if (!REPORT_MOTION_CODES.has(activeMotionCode) || !hasMotionAxisWords(words, options, ghost)) continue;
 		if (movesBoth === undefined) {
-			if (activeMotionCode > 1) return { problem: `The shape must begin with G0 or G1, in ${name}.` };
+			if (activeMotionCode > 1) return { problem: metaText("The shape must begin with G0 or G1, in {0}.", name) };
 			movesBoth = words.some(word => "XU".includes(word.letter)) && words.some(word => "ZW".includes(word.letter));
 		}
 		planCornerAhead(words, activeMotionCode, ghost, options, index + 1, found.blocks.length, next => found.blocks[next].words);
 		const estimate = estimateMotion(words, activeMotionCode, ghost, options);
 		for (const part of [estimate, estimate.corner]) {
 			if (!part) continue;
-			if (!Number.isFinite(part.distance) || part.usedArcFallback) return { problem: `KAIJU can't work out ${name} of the shape. ${part.warnings[0] || ""}`.trim() };
+			if (!Number.isFinite(part.distance) || part.usedArcFallback) return { problem: part.warnings[0] ? metaText("KAIJU can't work out {0} of the shape. {1}", name, part.warnings[0]) : metaText("KAIJU can't work out {0} of the shape.", name) };
 			if (part.distance > 0) moves.push(toShapeMove(part, ghost, options));
 		}
 		for (const warning of estimate.warnings) if (!/^(Feed|Fixed RPM|CSS|No RPM|Move distance|Rapid rate)/.test(warning)) warnings.add(warning);
 	}
-	if (moves.length < 2) return { problem: `There is no shape from N${first} to N${last}.` };
+	if (moves.length < 2) return { problem: metaText("There is no shape from {0} to {1}.", `N${first}`, `N${last}`) };
 	return { start, moves, movesBoth, warnings: [...warnings] };
 }
 
@@ -4934,7 +4938,8 @@ const LATHE_INCREMENTAL_AXES = Object.freeze({ U: "x", V: "y", W: "z" });
 const LATHE_ROTARY_AXES = Object.freeze({ C: "c", H: "c" });
 const REFERENCE_RETURNS = new Set([G_CODE_OPERATIONS.REFERENCE_RETURN, G_CODE_OPERATIONS.REFERENCE_RETURN_OTHER]);
 const REFERENCE_MOVES = new Set([...REFERENCE_RETURNS, G_CODE_OPERATIONS.RETURN_FROM_REFERENCE, G_CODE_OPERATIONS.REFERENCE_CHECK]);
-const REFERENCE_POSITION_NAMES = Object.freeze({ 2: "2nd", 3: "3rd", 4: "4th" });
+const ROTARY_NOT_DRAWN = metaText("KAIJU doesn't draw rotary axes (A, B, C) on a mill yet.");
+const REFERENCE_POSITION_NAMES = Object.freeze({ 2: metaText("2nd reference position"), 3: metaText("3rd reference position"), 4: metaText("4th reference position") });
 
 // The block's G27, G28, G29 or G30, if any.
 function findReferenceMove(words, options) {
@@ -5023,10 +5028,11 @@ function expandReferenceReturn(words, state, options) {
 			state.position = { ...state.position, ...Object.fromEntries(linear.map(axis => [axis, NaN])) };
 			state.positionLostAt = code;
 			const named = linear.map(axis => axis.toUpperCase()).join(" and ");
-			reasons.push(`${home.missing || `This machine's ${home.name} isn't set for ${named} (machine page, Offsets tab)`}, so ${named} ${linear.length > 1 ? "aren't" : "isn't"} known from here.`);
+			const missing = home.missing || metaText("This machine's {0} isn't set for {1} (machine page, Offsets tab)", home.name, named);
+			reasons.push(linear.length > 1 ? metaText("{0}, so {1} aren't known from here.", missing, named) : metaText("{0}, so {1} isn't known from here.", missing, named));
 		}
 		// The machine page has no reference position for C, and an unknown C isn't tracked.
-		if (lost.includes("c")) reasons.push(`KAIJU doesn't follow C to a reference position: the next C move is drawn from where C was.`);
+		if (lost.includes("c")) reasons.push(metaText("KAIJU doesn't follow C to a reference position: the next C move is drawn from where C was."));
 		const frame = state.positionCoordinateSystem;
 		const estimate = { ...makeUnavailableEstimate(0, start, clonePosition(state.position)), warnings: reasons };
 		steps.push({ words: [], motionCode: 0, estimate: { ...estimate, lost: true, coordinateSystem: frame, startCoordinateSystem: frame, endCoordinateSystem: frame }, phase: "lost", to: home.name });
@@ -5037,12 +5043,12 @@ function expandReferenceReturn(words, state, options) {
 // Where a G28 or G30 ends, in machine coordinates. An axis the machine doesn't
 // have set is missing.
 function readReferencePosition(match, words, options) {
-	if (match.operation === G_CODE_OPERATIONS.REFERENCE_RETURN) return { name: "machine zero", position: { x: 0, y: 0, z: 0, c: 0 } };
+	if (match.operation === G_CODE_OPERATIONS.REFERENCE_RETURN) return { name: metaText("machine zero"), position: { x: 0, y: 0, z: 0, c: 0 } };
 	const pWord = lastWord(words, "P");
-	if (pWord && !Number.isFinite(pWord.value)) return { name: "a reference position", position: {}, missing: `P${pWord.raw} couldn't be resolved` };
+	if (pWord && !Number.isFinite(pWord.value)) return { name: metaText("a reference position"), position: {}, missing: metaText("{0} couldn't be resolved", `P${pWord.raw}`) };
 	// No P, or another number, is the 2nd.
 	const number = pWord && REFERENCE_POSITION_NAMES[pWord.value] ? pWord.value : 2;
-	const name = `${REFERENCE_POSITION_NAMES[number]} reference position`;
+	const name = REFERENCE_POSITION_NAMES[number];
 	return { name, position: options.referencePositions?.[number] || {} };
 }
 
@@ -5278,40 +5284,42 @@ function formatMatchedWord(match) {
 }
 
 const TRANSFORM_LABELS = Object.freeze({
-	rotation: "Coordinate rotation",
-	tiltedPlane: "Tilted working plane",
-	scaling: "Scaling",
-	mirror: "Mirror image",
-	polarCoordinates: "Polar coordinates"
+	rotation: word => metaText("Coordinate rotation ({0})", word),
+	tiltedPlane: word => metaText("Tilted working plane ({0})", word),
+	scaling: word => metaText("Scaling ({0})", word),
+	mirror: word => metaText("Mirror image ({0})", word),
+	polarCoordinates: word => metaText("Polar coordinates ({0})", word)
 });
 
 // KAIJU draws the programmed path; the control offsets the tool by its radius.
 function describeCutterCompensation(state, options) {
 	if (!state.cutterCompensation) return undefined;
 	return options.machineMode === "mill"
-		? `${state.cutterCompensation} cutter compensation is on: the programmed path is drawn, not the tool centre.`
-		: `${state.cutterCompensation} nose radius compensation is on: the programmed path is drawn, not the tool nose centre.`;
+		? metaText("{0} cutter compensation is on: the programmed path is drawn, not the tool centre.", state.cutterCompensation)
+		: metaText("{0} nose radius compensation is on: the programmed path is drawn, not the tool nose centre.", state.cutterCompensation);
 }
 
 // A code the machine's tables don't have: its words are still read as the move that is on.
 function describeUnknownCode(words, options) {
 	const codes = words.filter(word => word.letter === "G" && Number.isFinite(word.value) && !isGCodeBound(word.value, options)).map(word => `G${word.raw}`);
 	if (!codes.length) return undefined;
-	return `KAIJU doesn't know ${codes.join(" and ")} on this machine, so what ${codes.length === 1 ? "it does" : "they do"} isn't drawn. The rest of the block is drawn as a plain move.`;
+	return codes.length === 1 ? metaText("KAIJU doesn't know {0} on this machine, so what it does isn't drawn. The rest of the block is drawn as a plain move.", codes[0])
+		: metaText("KAIJU doesn't know {0} on this machine, so what they do isn't drawn. The rest of the block is drawn as a plain move.", codes.join(" and "));
 }
 
 function describeUnitSwitch(state, options) {
 	const { positionUnits, programUnits } = state;
 	if (!positionUnits || positionUnits === programUnits) return undefined;
-	const name = units => `${units === "inch" ? "inches" : "mm"} (${getGCodeWordForOperation(units === "inch" ? G_CODE_OPERATIONS.UNITS_INCH : G_CODE_OPERATIONS.UNITS_METRIC, options)})`;
-	return `The program changes from ${name(positionUnits)} to ${name(programUnits)}. KAIJU doesn't convert the positions and offsets from before, so moves from here on can be drawn and timed wrong.`;
+	const name = units => units === "inch" ? metaText("inches ({0})", getGCodeWordForOperation(G_CODE_OPERATIONS.UNITS_INCH, options)) : `mm (${getGCodeWordForOperation(G_CODE_OPERATIONS.UNITS_METRIC, options)})`;
+	return metaText("The program changes from {0} to {1}. KAIJU doesn't convert the positions and offsets from before, so moves from here on can be drawn and timed wrong.", name(positionUnits), name(programUnits));
 }
 
 function describeActiveTransforms(state) {
 	const active = Object.entries(state.activeTransforms || {});
 	if (!active.length) return undefined;
-	const names = active.map(([kind, word]) => `${TRANSFORM_LABELS[kind] || kind} (${word})`).join(", ");
-	return `${names} ${active.length === 1 ? "is" : "are"} on, but KAIJU doesn't apply ${active.length === 1 ? "it" : "them"} yet: this move is drawn as programmed, without the transform.`;
+	const names = active.map(([kind, word]) => TRANSFORM_LABELS[kind] ? TRANSFORM_LABELS[kind](word) : `${kind} (${word})`).join(", ");
+	return active.length === 1 ? metaText("{0} is on, but KAIJU doesn't apply it yet: this move is drawn as programmed, without the transform.", names)
+		: metaText("{0} are on, but KAIJU doesn't apply them yet: this move is drawn as programmed, without the transform.", names);
 }
 
 // For editor diagnostics: why this block isn't simulated, or undefined.
@@ -5354,7 +5362,7 @@ function formatMachineCommand(command) {
 }
 
 function describeMachineCommand(code, name) {
-	return `${code} ${name || "Machine command"}: recognised, but not simulated. KAIJU draws no motion for it and does not estimate its time.`;
+	return metaText("{0} {1}: recognised, but not simulated. KAIJU draws no motion for it and does not estimate its time.", code, name || metaText("Machine command"));
 }
 
 // The turret position the machine's settings give after this command.
@@ -5364,9 +5372,9 @@ function describeSetPosition(words, command, options) {
 	const { machine, shift, unresolved } = word.setPosition;
 	const list = (values, sign) => Object.entries(values).map(([axis, value]) => `${axis.toUpperCase()} ${sign && value > 0 ? "+" : ""}${value}`).join(", ");
 	return [
-		...(Object.keys(machine).length ? [`The next move starts from machine ${list(machine)}, as set on the machine page.`] : []),
-		...(Object.keys(shift).length ? [`The next move starts shifted by ${list(shift, true)}, as set on the machine page.`] : []),
-		...unresolved.map(axis => `The ${axis} position after it couldn't be resolved, so that axis stays where it was.`)
+		...(Object.keys(machine).length ? [metaText("The next move starts from machine {0}, as set on the machine page.", list(machine))] : []),
+		...(Object.keys(shift).length ? [metaText("The next move starts shifted by {0}, as set on the machine page.", list(shift, true))] : []),
+		...unresolved.map(axis => metaText("The {0} position after it couldn't be resolved, so that axis stays where it was.", axis))
 	];
 }
 
@@ -5463,15 +5471,15 @@ function makeRotaryRow(lineNumber, words, motionCode, state, options, toolRange)
 		start: "", end: "", distance: NaN, timeSeconds, feed: timing ? state.feed : NaN, feedMode: timing ? state.feedMode : "",
 		feedModeWord: timing ? getFeedModeWord(state.feedMode, options) : "", spindle: "", rpmUsed: "",
 		toolColor: getToolColor(toolRange),
-		warnings: [...(Number.isNaN(timeSeconds) ? [describeRotaryTime()] : []), "KAIJU doesn't draw rotary axes (A, B, C) on a mill yet."]
+		warnings: [...(Number.isNaN(timeSeconds) ? [describeRotaryTime()] : []), ROTARY_NOT_DRAWN]
 	};
 
 	function describeRotaryTime() {
 		if ((inverseTime || timing) && !(state.feed > 0)) return inverseTime ? metaText("Feed is unknown or zero: {0} needs an F in each block.", getFeedModeWord(state.feedMode, options)) : metaText("Feed is unknown or zero.");
 		if (timing) return length === 0 ? metaText("Linear-only rotary feed needs linear travel to estimate time.") : metaText("Fixed RPM is unknown or zero.");
-		if (isFeedMove) return Number.isNaN(state.rotaryMove.degrees) ? "Its time isn't known, because the angle it starts or ends at isn't."
-			: "Its time isn't known: on this machine F is the speed at the part's surface, and KAIJU doesn't know the radius it turns at. On the machine page, set Rotary feed interpretation to Scaled degrees.";
-		return motionCode === 2 || motionCode === 3 ? "KAIJU doesn't time an arc that turns a rotary axis as well." : "Its time isn't known: KAIJU doesn't know how fast this machine turns it.";
+		if (isFeedMove) return Number.isNaN(state.rotaryMove.degrees) ? metaText("Its time isn't known, because the angle it starts or ends at isn't.")
+			: metaText("Its time isn't known: on this machine F is the speed at the part's surface, and KAIJU doesn't know the radius it turns at. On the machine page, set Rotary feed interpretation to Scaled degrees.");
+		return motionCode === 2 || motionCode === 3 ? metaText("KAIJU doesn't time an arc that turns a rotary axis as well.") : metaText("Its time isn't known: KAIJU doesn't know how fast this machine turns it.");
 	}
 }
 
@@ -5745,7 +5753,7 @@ function makeDwellReportRow(lineNumber, words, toolRange) {
 		feedMode: "",
 		spindle: "",
 		rpmUsed: "",
-		warnings: Number.isFinite(timeSeconds) ? [] : ["Dwell time is unknown."]
+		warnings: Number.isFinite(timeSeconds) ? [] : [metaText("Dwell time is unknown.")]
 	};
 }
 
@@ -5799,7 +5807,7 @@ function makeVisionCycleRow(lineNumber, state, words, options, toolRange) {
 	const site = makeCycleSitePosition(state.position, words, state.distanceMode);
 	const top = clonePosition(site);
 	const bottom = clonePosition(site);
-	const warnings = [...(cycle.warnings || ["Depth marker only; cycle passes and time are not implemented."]), ...collectUnresolvedWordWarnings(words, ["X", "Y", "Z", "R", "Q", "P", "U", "V", "F"])];
+	const warnings = [...(cycle.warnings || [metaText("Depth marker only; cycle passes and time are not implemented.")]), ...collectUnresolvedWordWarnings(words, ["X", "Y", "Z", "R", "Q", "P", "U", "V", "F"])];
 	const topZ = getCannedCycleTopZ(cycle, state.position);
 
 	if (Number.isFinite(topZ)) {

@@ -10,7 +10,8 @@
 
 ![The tool feeds in and feeds back out with the spindle turning, so it leaves no line in the bore.](boring.svg)
 
-**Steps and makers:** [Bore or ream, feed out](../../library/holes/boring.md), [Holes in the face, off center](../../library/turning/liveToolFace.md)
+**Steps and makers:** [Bore or ream, feed out](../../library/holes/boring.md), [Holes in the face, off center](../../library/turning/liveToolFace.md)  
+**Source:** Mitsubishi M800/M80 lathe manual, IB-1501275-U, p. 501. [All manuals](../../library/manuals.md)
 
 ## What the machine does
 

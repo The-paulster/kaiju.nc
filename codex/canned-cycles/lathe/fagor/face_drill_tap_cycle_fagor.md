@@ -10,7 +10,8 @@
 
 ![A driven tool drills, taps or bores along Z at a distance from the center, while the spindle holds the part still.](liveToolFace.svg)
 
-**Steps and makers:** [Holes in the face, off center](../../library/turning/liveToolFace.md), [Peck drilling, full retract](../../library/holes/peckDrilling.md), [Peck drilling, each peck smaller](../../library/holes/peckShrinking.md), [Tapping, right hand](../../library/holes/tapping.md), [Holes on a circle](../../library/patterns/patternCircle.md)
+**Steps and makers:** [Holes in the face, off center](../../library/turning/liveToolFace.md), [Peck drilling, full retract](../../library/holes/peckDrilling.md), [Peck drilling, each peck smaller](../../library/holes/peckShrinking.md), [Tapping, right hand](../../library/holes/tapping.md), [Holes on a circle](../../library/patterns/patternCircle.md)  
+**Source:** Fagor 8055 T programming manual, soft V01.3x, p. 204. [All manuals](../../library/manuals.md)
 
 ## What the machine does
 

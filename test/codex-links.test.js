@@ -28,6 +28,17 @@ test("every cycle opens its own Codex page, and the page exists", () => {
 	assert.notEqual(getCycleCodexPage("cycle.mill.haas.peckDrilling"), getCycleCodexPage("cycle.mill.fanuc.peckDrilling"));
 });
 
+test("every cycle page says which manual it comes from, and the page", () => {
+	const pages = ["mill", "lathe"].flatMap(mode => markdownFiles(path.join(CODEX_ROOT, "canned-cycles", mode)));
+	assert.ok(pages.length >= CANNED_CYCLES.length);
+	for (const page of pages) {
+		const source = fs.readFileSync(page, "utf8").match(/^\*\*Source:\*\* (.*)$/m);
+		assert.ok(source, `${page} names its source`);
+		// A manual that is a web page has a link instead of a page number.
+		assert.match(source[1], /\bp\. \d|\]\(https:/, page);
+	}
+});
+
 test("every Codex topic and every relative link in the Codex points at a packaged file", () => {
 	for (const [topic, page] of Object.entries(CODEX_TOPICS)) assert.ok(fs.existsSync(path.join(CODEX_ROOT, page)), `topic ${topic} -> ${page}`);
 	const broken = [];

@@ -7,6 +7,7 @@ const { maskCodeLine, parseWords } = require("./MetaMotionEngine");
 const { buildMacroAliasMap } = require("./MetaMacroEngine");
 const { G_CODE_OPERATIONS, getGCodeWordForOperation } = require("./MetaGCodeDialect");
 const { setCycleMacroRunner, CYCLE_MACRO_EXTENSION } = require("./MetaCannedCycles/cards");
+const { metaText } = require("./MetaText");
 
 // Far more than any cycle needs, so only a macro that never ends gets here.
 const MAX_MACRO_STEPS = 50000;
@@ -73,7 +74,7 @@ function runOnce(entry, macro, values, position, options) {
 		if (!words.length) return;
 		blocks.push({ words });
 		const word = words.find(({ value }) => !Number.isFinite(value));
-		if (word && !unknown) unknown = `${entry.name}${CYCLE_MACRO_EXTENSION} line ${lineNumber}: KAIJU can't work out ${word.letter}${word.raw}.`;
+		if (word && !unknown) unknown = metaText("{0} line {1}: {2}", entry.name + CYCLE_MACRO_EXTENSION, lineNumber, metaText("KAIJU can't work out {0}.", word.letter + word.raw));
 	};
 	const trace = buildExecutionTrace(document, { visitLine, maxExecutionSteps: MAX_MACRO_STEPS, localMacros: values, motionOptions: options });
 	const problem = describeProblem(entry, trace) || unknown;
@@ -84,11 +85,11 @@ function runOnce(entry, macro, values, position, options) {
 function describeProblem(entry, trace) {
 	const file = entry.name + CYCLE_MACRO_EXTENSION;
 	// A cycle's own alarm can be something only KAIJU can't do, so it isn't said to be the control's.
-	if (trace.stop) return `${file} line ${trace.stop.line}: ${trace.stop.message.replace(": the control would alarm and stop here.", ".")}`;
+	if (trace.stop) return metaText("{0} line {1}: {2}", file, trace.stop.line, trace.stop.message.replace(": the control would alarm and stop here.", "."));
 	const [assumed] = [...trace.assumptions.keys()];
-	if (assumed) return `${file} uses ${assumed}, which it doesn't set.`;
+	if (assumed) return metaText("{0} uses {1}, which it doesn't set.", file, assumed);
 	const [problem] = trace.problems;
-	return problem ? `${file} line ${problem.lineNumber}: ${problem.message}` : undefined;
+	return problem ? metaText("{0} line {1}: {2}", file, problem.lineNumber, problem.message) : undefined;
 }
 
 setCycleMacroRunner(runCycleMacro);

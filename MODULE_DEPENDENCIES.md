@@ -309,6 +309,9 @@ flowchart TD
 	cycleFiles --> metaText
 	nMapModel --> metaText
 	traceStatus --> metaText
+	machineProfileEditor --> metaText
+	machineCommands --> metaText
+	cycleMacro --> metaText
 	trace --> text
 	trace --> macro
 	trace --> machine

@@ -10,7 +10,8 @@
 
 ![A driven end mill cuts a slot in the face, the spindle turns to the next angle, and it cuts the next one.](slotsInFace.svg)
 
-**Steps and makers:** [Slots in the face of the part](../../library/turning/slotsInFace.md)
+**Steps and makers:** [Slots in the face of the part](../../library/turning/slotsInFace.md)  
+**Source:** Fagor 8055 T programming manual, soft V01.3x, p. 215. [All manuals](../../library/manuals.md)
 
 ## What the machine does
 

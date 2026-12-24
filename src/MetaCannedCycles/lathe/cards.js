@@ -2,6 +2,7 @@
 // has, a cycle's words from block to block, and one block turned into steps. The moves
 // come from its macro, as on a mill (../cards.js reads the files and runs the macro).
 const { last, getRepeats, readDwellMilliseconds } = require('../mill/common');
+const { metaText } = require('../../MetaText');
 
 const RUNS = Object.freeze({
 	// At every position until G80 or a motion code. KAIJU goes to the place and to R before
@@ -181,11 +182,12 @@ function checkBlock(entry, cycle, words, state) {
 		|| !cycle.isFirstLine && Object.entries(DISTANCES).some(([place, distance]) => letter === distance && known.includes(place));
 	const unknown = [...new Set(words.map(({ letter }) => letter))].filter(letter => CYCLE_LETTERS.includes(letter) && !isKnown(letter));
 	const warnings = [];
-	if (unknown.length) warnings.push(`${unknown.join(', ')} ${unknown.length > 1 ? "aren't words" : "isn't a word"} ${entry.name} reads${cycle.isFirstLine ? ' in its first line' : ''}.`);
+	if (unknown.length > 1) warnings.push(cycle.isFirstLine ? metaText("{0} aren't words {1} reads in its first line.", unknown.join(', '), entry.name) : metaText("{0} aren't words {1} reads.", unknown.join(', '), entry.name));
+	else if (unknown.length) warnings.push(cycle.isFirstLine ? metaText("{0} isn't a word {1} reads in its first line.", unknown[0], entry.name) : metaText("{0} isn't a word {1} reads.", unknown[0], entry.name));
 	const lost = [...Object.entries(cycle.own).filter(([, value]) => !Number.isFinite(value)), ...Object.entries(cycle.targets).filter(([, { value }]) => !Number.isFinite(value))].map(([letter]) => letter);
-	if (lost.length) warnings.push(`KAIJU can't work out the value of ${lost.join(', ')}.`);
-	if (state.polarInterpolation || state.cylinder) warnings.push('KAIJU doesn\'t run a cycle in polar or cylindrical interpolation.');
-	if (cycle.coordinateSystem !== (state.extendedWorkOffset || state.coordinateSystem)) warnings.push('Cancel and restart the cycle after changing work coordinates.');
+	if (lost.length) warnings.push(metaText("KAIJU can't work out the value of {0}.", lost.join(', ')));
+	if (state.polarInterpolation || state.cylinder) warnings.push(metaText("KAIJU doesn't run a cycle in polar or cylindrical interpolation."));
+	if (cycle.coordinateSystem !== (state.extendedWorkOffset || state.coordinateSystem)) warnings.push(metaText('Cancel and restart the cycle after changing work coordinates.'));
 	return warnings;
 }
 
@@ -205,7 +207,7 @@ function expandLathe(entry, cycle, words, state, options, { run, makeValues, mac
 	const warnings = checkBlock(entry, cycle, words, state);
 	if (cycle.isFirstLine || entry.runs !== RUNS.once && !hasPosition(entry, words)) return { steps: [], warnings };
 	const { x, z } = state.position;
-	if (!Number.isFinite(x) || !Number.isFinite(z)) warnings.push('Cycle needs a known X and Z to start from.');
+	if (!Number.isFinite(x) || !Number.isFinite(z)) warnings.push(metaText('Cycle needs a known X and Z to start from.'));
 	if (warnings.length) return { steps: [], warnings };
 	return entry.runs === RUNS.hole ? expandHole(entry, cycle, words, state, options, { run, makeValues, machineValues })
 		: expandPass(entry, cycle, words, state, options, { run, makeValues, machineValues, readShape });
@@ -218,16 +220,16 @@ function expandHole(entry, cycle, words, state, options, { run, makeValues, mach
 	const start = cycle.startLevel;
 	const { R } = cycle.own;
 	const target = cycle.targets[entry.along];
-	if (!target) return fail(`The cycle needs ${entry.along}, the depth of the hole.`);
+	if (!target) return fail(metaText('The cycle needs {0}, the depth of the hole.', entry.along));
 	// Toward the hole, whatever R's sign, on a control that ignores it.
 	const distance = entry.ignoresSign.includes('R') ? Math.abs(R) * Math.sign(target.isDistance ? target.value : target.value - start) : R;
 	const level = R === undefined ? start : cycle.rIs === 'place' ? R : start + distance * (isSide && cycle.rIs === 'radius' ? getXPerRadius(options) : 1);
 	const depth = target.isDistance ? level + target.value : target.value;
-	if (![start, level, depth].every(Number.isFinite)) return fail(`The cycle needs a known ${entry.along} to start from.`);
-	if (depth === level) return fail(`The hole has no depth: ${entry.along} is where drilling starts.`);
+	if (![start, level, depth].every(Number.isFinite)) return fail(metaText('The cycle needs a known {0} to start from.', entry.along));
+	if (depth === level) return fail(metaText('The hole has no depth: {0} is where drilling starts.', entry.along));
 	const repeats = [...entry.repeats || ''].find(letter => cycle.own[letter] !== undefined);
 	const count = repeats ? cycle.own[repeats] : 1;
-	if (!Number.isInteger(count) || count < 1 || count > MAX_REPEATS) return fail(`${repeats} must be a whole number of holes.`);
+	if (!Number.isInteger(count) || count < 1 || count > MAX_REPEATS) return fail(metaText('{0} must be a whole number of holes.', repeats));
 	const end = cycle.retractMode === 'r' ? level : start;
 	const site = words.filter(({ letter }) => getSiteLetters(entry).includes(letter));
 	const other = isSide ? 'Z' : 'X', place = cycle.targets[other];
@@ -249,11 +251,11 @@ function expandPass(entry, cycle, words, state, options, { run, makeValues, mach
 	const { x, z } = state.position;
 	const places = {};
 	for (const [letter, { value, isDistance }] of Object.entries(cycle.targets)) places[letter] = isDistance ? (letter === 'X' ? x : z) + value : value;
-	if (entry.runs === RUNS.pass && !('X' in places && 'Z' in places)) return fail('The cycle needs both X and Z.');
+	if (entry.runs === RUNS.pass && !('X' in places && 'Z' in places)) return fail(metaText('The cycle needs both X and Z.'));
 	const values = { ...makeValues({ ...cycle.own, ...places }, machineValues(state, options)), ...makeExtras(state, options) };
 	const firstLine = state.cycleFirstLines?.[entry.id] || {};
 	const lost = entry.firstLine && entry.firstLine.letters.find(letter => firstLine[letter] !== undefined && !Number.isFinite(firstLine[letter]));
-	if (lost) return fail(`KAIJU can't work out the value of ${lost} in the cycle's first line.`);
+	if (lost) return fail(metaText("KAIJU can't work out the value of {0} in the cycle's first line.", lost));
 	// A first-line word that isn't given is empty, like any other.
 	for (const letter of entry.firstLine ? entry.firstLine.letters : []) values[`#${FIRST_LINE_MACRO + letter.charCodeAt(0) - 64}`] = firstLine[letter] ?? null;
 	const shape = entry.shape && readShape(cycle.own.P, cycle.own.Q);

@@ -14,6 +14,7 @@
     "control": "FANUC 0i-TF / 30i-TB, G-code system B",
     "machineMode": "latheDiameter",
     "gCodeDialectId": "fanucIso",
+    "subprogramNumbers": "repeatsFirst",
     "description": "FANUC turning center in G-code system B: G90/G91 distance modes, G94/G95 feed modes, G92 for the spindle limit, G33 threads, two-block G70-G76, G77/G78/G79 single passes, and G98/G99 return heights in drilling cycles.",
     "source": "FANUC Series 0i-F lathe operator's manual, B-64604EN-1 (G-code list, table 2 (a); multiple repetitive cycles)",
     "bindings": {

@@ -69,7 +69,7 @@ for (const entry of CANNED_CYCLES) {
 		const lines = cycleLines(example, entry.commonCode);
 		assert.ok(lines.length > 0, `the example uses G${entry.commonCode}`);
 
-		if (entry.support === "Simulated (G17, G90)") {
+		if (entry.support.startsWith("Simulated (G17")) {
 			for (const line of lines) {
 				const moves = vision.filter(row => row.type === "motion" && row.lineNumber === line && row.cycleId === entry.id);
 				assert.ok(moves.some(row => row.instruction === "G1"), `line ${line} feeds into the hole`);
@@ -77,7 +77,7 @@ for (const entry of CANNED_CYCLES) {
 			}
 			assert.equal(chronoblade.unknownTimeRows, 0, "every move of a simulated cycle is timed");
 			assert.ok(chronoblade.cuttingTimeSeconds > 0);
-			assert.ok(!vision.some(row => row.notSimulated || /Depth marker only/.test((row.warnings || []).join(" "))), "nothing is marked as not simulated");
+			assert.ok(!vision.some(row => row.notSimulated || row.type === "cycle"), "nothing is marked as not simulated");
 		} else if (entry.support === "Simulated") {
 			// Lathe: every block of the cycle moves, except a first line that only sets values.
 			const source = example.trimEnd().split("\n");
@@ -88,9 +88,6 @@ for (const entry of CANNED_CYCLES) {
 			assert.equal(chronoblade.unknownTimeRows, 0, "every move of a simulated cycle is timed");
 			assert.ok(!vision.some(row => row.notSimulated), "nothing is marked as not simulated");
 			assert.deepEqual(vision.flatMap(row => row.warnings || []), [], "and nothing is warned about");
-		} else if (entry.support === "Depth marker only") {
-			assert.ok(vision.some(row => row.type === "cycle" && row.instruction === `G${entry.commonCode}` && /Depth marker only/.test(row.warnings.join(" "))), "a depth marker with its reason");
-			assert.ok(chronoblade.unknownTimeRows >= 1, "the cycle's time is unknown, never guessed");
 		} else if (entry.support === "Recognised") {
 			// Only the blocks carrying the code run it, or for a cycle that stays on also
 			// the positions after it.

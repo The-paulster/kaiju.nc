@@ -4,7 +4,8 @@
 // into steps. Running the macro is the installed runner's job (MetaCycleMacro).
 const fs = require('fs');
 const path = require('path');
-const { last, getRepeats, createState, updateState, checkCycle, makeApproach, getFinalZ, readDwellMilliseconds } = require('./mill/common');
+const { metaText } = require('../MetaText');
+const { last, getRepeats, createState, updateState, checkCycle, drillSites, makeApproach, getFinalZ, readDwellMilliseconds } = require('./mill/common');
 const { readLatheCard, createLatheState, updateLatheState, expandLathe } = require('./lathe/cards');
 
 const CYCLE_FILE_FORMAT = 'kaiju-cycle/1';
@@ -38,7 +39,7 @@ const RUNS = Object.freeze({
 	// cycle that is on stays on, so each position in the macro is a hole.
 	once: 'once'
 });
-const SUPPORT = Object.freeze({ hole: 'Simulated (G17, G90)', once: 'Simulated (G17, G90)', lathe: 'Simulated', missing: 'Not found' });
+const SUPPORT = Object.freeze({ hole: 'Simulated (G17)', once: 'Simulated (G17, G90)', lathe: 'Simulated', missing: 'Not found' });
 
 let runMacro;
 // The runner: ({ entry, values, position }, options) => { blocks } or { problem }.
@@ -130,7 +131,7 @@ function makeMissingEntry(id, reason) {
 		id, name, label: name, mode: undefined, commonCode: undefined, support: SUPPORT.missing, recognised: true, shared: false, missing: true,
 		// Later positions may be its holes too, so they aren't drawn as moves.
 		modal: 'face',
-		reason: reason || `${name}${CYCLE_FILE_EXTENSION} wasn't found, so this cycle isn't simulated.`
+		reason: reason || metaText("{0} wasn't found, so this cycle isn't simulated.", name + CYCLE_FILE_EXTENSION)
 	};
 }
 
@@ -167,14 +168,16 @@ function updateCardState(entry, cycle, words, state) {
 // ---- One block of the cycle ---------------------------------------------------------
 
 function checkWords(entry, words) {
-	const checked = entry.runs === RUNS.once ? CYCLE_LETTERS + PLACE_LETTERS : CYCLE_LETTERS;
+	// A mill's drilling cycle repeats with K or L, whatever its card says.
+	const checked = entry.runs === RUNS.once ? CYCLE_LETTERS + PLACE_LETTERS : entry.mode === 'lathe' ? CYCLE_LETTERS : CYCLE_LETTERS.replace(/[KL]/g, '');
 	const unknown = [...new Set(words.map(word => word.letter))].filter(letter => checked.includes(letter) && !entry.letters.includes(letter));
-	return unknown.length ? [`${unknown.join(', ')} ${unknown.length > 1 ? "aren't words" : "isn't a word"} ${entry.name} reads.`] : [];
+	if (!unknown.length) return [];
+	return [unknown.length > 1 ? metaText("{0} aren't words {1} reads.", unknown.join(', '), entry.name) : metaText("{0} isn't a word {1} reads.", unknown[0], entry.name)];
 }
 
 function checkValues(own) {
 	const unknown = Object.keys(own).filter(letter => !Number.isFinite(own[letter]));
-	return unknown.length ? [`KAIJU can't work out the value of ${unknown.join(', ')}.`] : [];
+	return unknown.length ? [metaText("KAIJU can't work out the value of {0}.", unknown.join(', '))] : [];
 }
 
 function makeValues(own, extras) {
@@ -185,7 +188,7 @@ function makeValues(own, extras) {
 }
 
 function run(entry, values, position, options) {
-	if (!runMacro) return { problem: "KAIJU can't run this cycle's macro here." };
+	if (!runMacro) return { problem: metaText("KAIJU can't run this cycle's macro here.") };
 	return runMacro({ entry, values, position }, options);
 }
 
@@ -199,23 +202,29 @@ function machineValues(state, options = {}) {
 }
 
 function expandHole(entry, cycle, words, state, options) {
-	const { warnings, site } = checkCycle(cycle, words, state, 'Cycle', entry.letters);
+	const { warnings, sites } = checkCycle(cycle, words, state, 'Cycle', { ownLetters: entry.letters });
 	warnings.push(...checkValues(cycle.own));
 	warnings.push(...checkWords(entry, words));
 	if (warnings.length) return { steps: [], warnings };
 	const endZ = getFinalZ(cycle);
 	// Z and R as positions, whatever the distance mode they were given in.
 	const values = makeValues({ ...cycle.own, Z: cycle.z, R: cycle.r }, { ...machineValues(state, options), startZ: cycle.initialZ, endZ });
-	const result = run(entry, values, { x: site.x, y: site.y, z: cycle.r }, options);
-	if (result.problem) return { steps: [], warnings: [result.problem] };
-	return { steps: [...makeApproach(cycle, site, state), { blocks: result.blocks }, { motionCode: 0, end: { z: endZ }, unlessThere: true }], warnings };
+	const steps = drillSites(cycle, sites, state, (site, position) => {
+		const result = run(entry, values, { x: site.x, y: site.y, z: cycle.r }, options);
+		if (result.problem) {
+			warnings.push(result.problem);
+			return [];
+		}
+		return [...makeApproach(cycle, site, position), { blocks: result.blocks }, { motionCode: 0, end: { z: endZ }, unlessThere: true }];
+	});
+	return { steps: warnings.length ? [] : steps, warnings: [...new Set(warnings)] };
 }
 
 function expandOnce(entry, cycle, words, state, options) {
 	const warnings = [...checkValues(cycle.own), ...checkWords(entry, words)];
-	if (state.arcPlane !== 'xy' || state.distanceMode !== 'absolute') warnings.push('Cycle expansion currently requires G17 and G90.');
-	if (state.recognisedCycle) warnings.push("The cycle that is on isn't simulated, so its holes can't be drawn here.");
-	if (![state.position.x, state.position.y, state.position.z].every(Number.isFinite)) warnings.push('Cycle needs a known X, Y and Z to start from.');
+	if (state.arcPlane !== 'xy' || state.distanceMode !== 'absolute') warnings.push(metaText('Cycle expansion currently requires G17 and G90.'));
+	if (state.recognisedCycle) warnings.push(metaText("The cycle that is on isn't simulated, so its holes can't be drawn here."));
+	if (![state.position.x, state.position.y, state.position.z].every(Number.isFinite)) warnings.push(metaText('Cycle needs a known X, Y and Z to start from.'));
 	if (warnings.length) return { steps: [], warnings };
 	const values = makeValues(cycle.own, { ...machineValues(state, options), startZ: state.position.z });
 	const result = run(entry, values, { x: state.position.x, y: state.position.y, z: state.position.z }, options);

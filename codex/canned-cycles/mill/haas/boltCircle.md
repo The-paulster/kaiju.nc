@@ -10,7 +10,8 @@
 
 ![The circle's center is wherever the tool is when the block runs.](patternCircleHere.svg)
 
-**Steps and makers:** [Holes on a circle around the tool](../../library/patterns/patternCircleHere.md)
+**Steps and makers:** [Holes on a circle around the tool](../../library/patterns/patternCircleHere.md)  
+**Source:** Haas mill operator's manual, NGC, 2022, p. 348. [All manuals](../../library/manuals.md)
 
 ## What the machine does
 

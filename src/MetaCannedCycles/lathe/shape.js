@@ -5,6 +5,7 @@
 // A shape is { start, moves }: `start` is where the tool is when the cycle begins (A in
 // the manuals), and the first move goes from there to the shape itself (A'). A move is
 // { motionCode, from, to, center, turn, sweep, modes }; the last three only for an arc.
+const { metaText } = require('../../MetaText');
 
 const SAME = 1e-6;
 // More layers than any real depth of cut makes.
@@ -74,21 +75,21 @@ function splitMoves(moves) {
 function roughShape(shape, { along, depth, escape, follows, skipsHollows, escapesAlong }) {
 	const across = along === "z" ? "x" : "z";
 	const [first, ...rest] = shape.moves;
-	if (!first || !rest.length) return { problem: "The shape needs at least two moves." };
+	if (!first || !rest.length) return { problem: metaText("The shape needs at least two moves.") };
 	const down = Math.sign(first.to[across] - shape.start[across]) || Math.sign(first.to[across] - (shape.tool || shape.start)[across]);
-	if (!down) return { problem: `The first line of the shape must move ${across.toUpperCase()}.` };
-	if (!(depth > 0)) return { problem: "The depth of cut must be more than zero." };
+	if (!down) return { problem: metaText("The first line of the shape must move {0}.", across.toUpperCase()) };
+	if (!(depth > 0)) return { problem: metaText("The depth of cut must be more than zero.") };
 	const pieces = splitMoves(rest);
 	// As the program has it, without the stock.
 	const showPlace = ({ z }) => `Z${Number((z - (shape.movedZ || 0)).toFixed(3)) + 0}`;
 	const forward = Math.sign(pieces.at(-1).to[along] - first.to[along]);
-	if (!forward) return { problem: `The shape must end somewhere else along ${along.toUpperCase()}.` };
+	if (!forward) return { problem: metaText("The shape must end somewhere else along {0}.", along.toUpperCase()) };
 	const wrongWay = pieces.find(({ from, to }) => (to[along] - from[along]) * forward < -SAME);
-	if (wrongWay) return { problem: `The shape goes back along ${along.toUpperCase()}, at ${showPlace(wrongWay.from)}. The control would alarm.` };
+	if (wrongWay) return { problem: metaText("The shape goes back along {0}, at {1}. The control would alarm.", along.toUpperCase(), showPlace(wrongWay.from)) };
 	const depthOf = point => (point[across] - shape.start[across]) * down;
 	if (!follows && !skipsHollows) {
 		const hollow = pieces.find(({ from, to }) => depthOf(to) - depthOf(from) > SAME);
-		if (hollow) return { problem: `The shape has a hollow, at ${showPlace(hollow.from)}. Give both X and Z in its first line (W0 will do) to rough hollows.` };
+		if (hollow) return { problem: metaText("The shape has a hollow, at {0}. Give both X and Z in its first line (W0 will do) to rough hollows.", showPlace(hollow.from)) };
 	}
 	const levelOf = value => shape.start[across] + down * value;
 	const begin = shape.start[along];
@@ -116,7 +117,7 @@ function roughShape(shape, { along, depth, escape, follows, skipsHollows, escape
 		for (let place = Math.ceil(from); place <= to; place++) most = Math.max(most, depthAt(place));
 		return most;
 	};
-	if (deepest(0, end) / depth > MAX_LAYERS) return { problem: `The depth of cut would take more than ${MAX_LAYERS} layers.` };
+	if (deepest(0, end) / depth > MAX_LAYERS) return { problem: metaText("The depth of cut would take more than {0} layers.", MAX_LAYERS) };
 
 	// One layer: in, along, and out again.
 	const cutLayer = ([from, to], level, above) => {
