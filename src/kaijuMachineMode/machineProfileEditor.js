@@ -337,7 +337,10 @@ function registerMachineProfileEditor(context) {
 			return inspected?.workspaceFolderValue !== undefined ? "Workspace Folder" : inspected?.workspaceValue !== undefined ? "Workspace" : "User";
 		};
 		const panel = vscode.window.createWebviewPanel("kaijuMachineProfiles", vscode.l10n.t("KAIJU Machines"), vscode.ViewColumn.Beside, { enableScripts: true, retainContextWhenHidden: true });
-		const getMachines = () => ({ profiles: getMachineProfiles(document), defaultId: getDefaultMachineProfileId(document), currentId: currentMachineId() });
+		// KAIJU's own machines go by the same name here as in the bottom bar. They are never saved.
+		const nameBuiltIn = profile => isBuiltInMachineId(profile.id)
+			? { ...profile, label: localizeMetaText(profile.label, vscode.l10n.bundle), description: localizeMetaText(profile.description, vscode.l10n.bundle) } : profile;
+		const getMachines = () => ({ profiles: getMachineProfiles(document).map(nameBuiltIn), defaultId: getDefaultMachineProfileId(document), currentId: currentMachineId() });
 		let busy = false, shown = JSON.stringify(getMachines());
 		// Machines also change elsewhere: another page, the picker, an import or Settings.
 		const refresh = () => {
@@ -351,7 +354,7 @@ function registerMachineProfileEditor(context) {
 		panels.set(key, { panel, refresh });
 		context.subscriptions.push(panel);
 		panel.onDidDispose(() => panels.delete(key));
-		panel.webview.html = renderMachineProfilesHtml({ profiles, dialects: getBuiltInGCodeDialectProfiles().map(({ id, label }) => ({ id, label })),
+		panel.webview.html = renderMachineProfilesHtml({ profiles: profiles.map(nameBuiltIn), dialects: getBuiltInGCodeDialectProfiles().map(({ id, label }) => ({ id, label })),
 			defaultId: getDefaultMachineProfileId(document), currentId: currentMachineId(), tab: options.tab, scope: getScope("customProfiles"),
 			notice: mode.exampleMachine ? vscode.l10n.t("This KAIJU example brings its own machine, {0}. Changes here are to your machines, not the example's.", mode.machineProfile.label) : undefined,
 			bindings: getBindingTableData() });
@@ -393,8 +396,8 @@ function registerMachineProfileEditor(context) {
 				if (message.type === "use" || message.type === "default") {
 					const selected = await setCurrentMachine(document, message.selectedId);
 					notice = getScope("defaultProfile") === "User"
-						? selected ? vscode.l10n.t("{0} is now the current machine for every program.", selected.label) : vscode.l10n.t("This machine is now the current machine for every program.")
-						: selected ? vscode.l10n.t("{0} is now the current machine for every program in this workspace.", selected.label) : vscode.l10n.t("This machine is now the current machine for every program in this workspace.");
+						? selected ? vscode.l10n.t("{0} is now the current machine for every program.", localizeMetaText(selected.label, vscode.l10n.bundle)) : vscode.l10n.t("This machine is now the current machine for every program.")
+						: selected ? vscode.l10n.t("{0} is now the current machine for every program in this workspace.", localizeMetaText(selected.label, vscode.l10n.bundle)) : vscode.l10n.t("This machine is now the current machine for every program in this workspace.");
 				}
 				if (changedTwice.length) notice += vscode.l10n.t(" Also changed somewhere else meanwhile: {0}. Check that both changes fit together.", changedTwice.join(", "));
 				const saved = getMachines();

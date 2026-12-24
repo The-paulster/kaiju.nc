@@ -115,6 +115,7 @@
 	"Click the ends of two moves for the distance between them. Esc clears.": "2つの移動の端点をクリックすると距離を測ります。Esc で解除します。",
 	"Measure": "測定",
 	"Zoom": "ズーム",
+	"Fit": "全体",
 	"Fit View: show the whole path": "全体表示: 経路全体を表示",
 	"Zoom out": "縮小",
 	"Zoom in": "拡大",

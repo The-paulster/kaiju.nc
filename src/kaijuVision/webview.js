@@ -1056,6 +1056,7 @@ const VISION_STRINGS = Object.freeze([
 	"Click the ends of two moves for the distance between them. Esc clears.",
 	"Measure",
 	"Zoom",
+	"Fit",
 	"Fit View: show the whole path",
 	"Zoom out",
 	"Zoom in",
