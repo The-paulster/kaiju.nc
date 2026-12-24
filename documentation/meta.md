@@ -296,6 +296,11 @@ Lathe polar interpolation is also dialect-owned: built-in lathe profiles map
 `MetaMotionEngine` maps authored `X/C` (and incremental `U/H`) motion into its
 Cartesian point stream, including sampled I/J and R arcs; Vision and
 Chronoblade consume that same geometry.
+On a Haas lathe (`isHaasLathe`: its table has Haas's own cycles) `state.polarInterpolation` is
+`"haas"` instead of `true`: the program has X as a radius and Y as the second axis.
+`readHaasAxes` turns those words into the lathe's own X and C where a position is made, so
+positions keep the lathe's X mode throughout. The axis a lathe doesn't use there (Y, or C on
+a Haas) gives a warning (`describeOtherPolarAxis`).
 Centre offsets (`I`/`J`/`K`) are radius values on FANUC-family lathes, even when
 X is programmed as a diameter, so `toArcOffsetDistance` uses them as written.
 An omitted in-plane I/J/K centre offset is zero, including NLX-style polar
@@ -320,7 +325,9 @@ maps its points back to C; a line is an ordinary rotary move. `getCylinderFeedDi
 is the length `F` is along. `withCylinderAxes` keeps C unwrapped and direct, and
 `validateCylinderArc` serves the report warnings and Alert. Such an arc's geometry has
 plane `CZ` and no centre or angles. Vision points on the cylinder also have `s`, the
-distance around it.
+distance around it. Haas's `G107` (`setHaasCylinder`, `cylinder.isHaas`) has its size in Q or R
+and ends on its own; it changes neither plane nor feed mode. Its Y is the distance around, which
+`readHaasAxes` turns into C, and its arcs are always in Y-Z and may use J and K.
 
 A live tool (`liveTool.*`, bound to M13/M14 in the DMG MORI lathe table) keeps its code in
 `state.liveTool` while it was started last. Its S goes to `state.liveToolRpm`, and

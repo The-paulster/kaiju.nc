@@ -128,7 +128,7 @@ const G_CODE_OPERATION_DEFINITIONS = {
 	[G_CODE_OPERATIONS.POLAR_INTERPOLATION_ENABLE]: operationDefinition({ statusGroup: "polarInterpolation", label: metaText("Polar coordinate interpolation on"), shortLabel: metaText("Polar interp. on") }),
 	[G_CODE_OPERATIONS.POLAR_INTERPOLATION_DISABLE]: operationDefinition({ statusGroup: "polarInterpolation", statusOff: true, label: metaText("Polar coordinate interpolation off"), shortLabel: metaText("Polar interp. off") }),
 	// C is the cylinder's radius, and C0 turns it off.
-	[G_CODE_OPERATIONS.CYLINDRICAL_INTERPOLATION]: operationDefinition({ mode: "lathe", statusGroup: "cylindricalInterpolation", statusWord: "C", statusOffAtZero: true, label: metaText("Cylindrical interpolation (C = radius, C0 = off)"), shortLabel: metaText("Cyl. interp."), nonMotion: true, codexTopic: "millTurn" }),
+	[G_CODE_OPERATIONS.CYLINDRICAL_INTERPOLATION]: operationDefinition({ mode: "lathe", statusGroup: "cylindricalInterpolation", statusWord: "C", statusOffAtZero: true, label: metaText("Cylindrical interpolation (C = radius, C0 = off; on a Haas, R or Q)"), shortLabel: metaText("Cyl. interp."), nonMotion: true, codexTopic: "millTurn" }),
 	[G_CODE_OPERATIONS.C_AXIS_ENABLE]: operationDefinition({ wordLetter: "M", statusGroup: "cAxisMode", label: metaText("C-axis mode on"), shortLabel: metaText("C-axis on") }),
 	[G_CODE_OPERATIONS.C_AXIS_DISABLE]: operationDefinition({ wordLetter: "M", statusGroup: "cAxisMode", statusOff: true, label: metaText("C-axis mode off"), shortLabel: metaText("C-axis off") }),
 	[G_CODE_OPERATIONS.SPINDLE_CLOCKWISE]: operationDefinition({ wordLetter: "M", statusGroup: "spindleDirection", label: metaText("Spindle on, CW"), shortLabel: metaText("Spindle CW") }),

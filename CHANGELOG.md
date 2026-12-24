@@ -21,7 +21,7 @@ All notable changes to the "KAIJU.NC" extension will be documented in this file.
   - `G53 Z0.` without its own motion code is a rapid, whatever was on before. For a Mitsubishi, set **G53 without G0 or G1** on the machine page (**Machine** tab) and it uses the one that is on.
   - `G4`, `G52`, `G92` and `G68` between the holes of a cycle no longer drill a hole or change its dwell or R plane. `K0` and `L0` draw no hole. `G53` inside a cycle is drawn as a move with a warning, not as a hole.
   - On a lathe, `G1 X40. C-1.` and `G1 Z-20. R2.` are a chamfer and a rounded corner, as with the comma. `C` turned the C axis there and added minutes. It still does in C-axis mode, and wherever the program is using C.
-  - `G107`, `G112` and `G113` are read as `G7.1`, `G12.1` and `G13.1`. On a Haas mill, `G28` with no axis sends every axis home.
+  - `G107`, `G112` and `G113` are read as `G7.1`, `G12.1` and `G13.1`. On a Haas lathe they work Haas's way: after `G112` moves are in `X` (a radius) and `Y`, and `G107` takes the cylinder from `Q` or `R`, with `Y` as the distance around it. On a Haas mill, `G28` with no axis sends every axis home.
   - `G97` without an `S` keeps the speed that `G96` had reached, instead of an older `S`.
   - After a cycle given in `G91`, the tool is at the cycle's own R plane, past all its repeats. `G83` and `G73` no longer get an extra peck from rounding.
   - On a mill program with `M6`, a `T` on its own only selects the next tool: Vision, Chronoblade, tool stripes, Rangefinder and N Map change tools at `M6`. On a lathe, `T0` and offset changes such as `T0101` to `T0102` take no tool change time.

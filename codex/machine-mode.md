@@ -179,7 +179,7 @@ Besides motion, planes and work offsets, the tables bind a few more functions:
 | Additional work coordinate systems | `G54.1`, `G154` | Shown on the bottom bar. KAIJU doesn't know where they are: moves are drawn in the last of `G54`–`G59` and say so, and the travel into, out of and between them has no time |
 | Path modes | `G61`, `G61.1`, `G62`, `G63`, `G64` | Shown on the bottom bar |
 | Spindle and coolant | `M03`, `M04`, `M05`, `M19`, `M07`, `M08`, `M09` | Shown on the bottom bar |
-| Cylindrical interpolation | `G7.1` (lathe only) | [Moves on the surface of a cylinder](mill-turn.md#cylindrical-interpolation) until `G7.1 C0` |
+| Cylindrical interpolation | `G7.1` (lathe only) | [Moves on the surface of a cylinder](mill-turn.md#cylindrical-interpolation) until `G7.1 C0`. [Haas's `G107`](mill-turn.md#on-a-haas-lathe) has other words |
 | Live tool CW, CCW, stop | `M13`/`M14` on DMG MORI lathes, otherwise unbound | [`S` is the live tool's RPM](mill-turn.md#live-tool) while it's on |
 | Absolute / incremental arc centres | unbound (`G90.1`/`G91.1` on controls that have them) | Under absolute, `I`/`J`/`K` name the arc centre itself rather than its offset from the start (mills only) |
 

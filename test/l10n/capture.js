@@ -198,7 +198,7 @@ async function capture({ quick = false } = {}) {
 	}
 	// A view has followed the cursor once it has said nothing new for a while.
 	const settle = async sent => {
-		for (let quiet = 0, count = sent.length; quiet < 200; quiet += 25) {
+		for (let quiet = 0, count = sent.length; quiet < (quick ? 200 : 600); quiet += 25) {
 			await new Promise(resolve => setTimeout(resolve, 25));
 			if (sent.length !== count) { count = sent.length; quiet = 0; }
 		}

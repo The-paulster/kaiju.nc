@@ -15,7 +15,7 @@ shows it in a move's tooltip, and in the playback readout.
 | Turning | None of the below |
 | Live tool | The live tool was started last, and the C axis isn't engaged |
 | C-axis | The C axis is engaged (`M45`) |
-| Polar | Polar interpolation is on (`G12.1`) |
+| Polar | Polar interpolation is on (`G12.1`, `G112`) |
 | Cylinder R20 | Cylindrical interpolation is on, with its radius |
 
 A program that only turns shows no mode.
@@ -31,6 +31,27 @@ The DMG MORI codes have `M13` and `M14`; the FANUC / ISO codes have none.
 - `M05` stops the live tool too, unless a live tool stop has a code of its own.
 
 **Not yet checked in a manual:** `M13`/`M14`, `M05` and feed per revolution on DMG MORI lathes.
+
+## Polar interpolation
+
+`G12.1` (or `G112`) lets the face of the part be programmed as a flat X-Y shape, until
+`G13.1` (or `G113`). The X and C axes move together to cut it.
+
+| | Most lathes | Haas lathe |
+| --- | --- | --- |
+| Codes | `G12.1` and `G13.1`, or `G112` and `G113` | `G112` and `G113` |
+| Second axis | `C` (a length here, not degrees) | `Y` |
+| `X` | As the lathe has it, usually a diameter | A radius |
+
+- KAIJU reads it Haas's way when the machine has Haas's lathe codes, such as the Haas lathe
+  preset. With another lathe, a `Y` there isn't followed, and the move has a note.
+- The reports and the hover keep showing `X` the way the lathe has it, so `X20.` after a Haas
+  `G112` is shown as X40 on a diameter lathe.
+- A compensated path (`G41`, `G42`) is drawn as programmed.
+
+**Source:** Haas lathe operator's manual (NGC, 2022), pages 223-224 and 362-364, and FANUC's
+0i-F lathe manual (B-64604EN-1). KAIJU draws Haas's example `o51120` with its exact shape.
+**Not yet checked on a machine.**
 
 ## Cylindrical interpolation
 
@@ -68,8 +89,35 @@ M46
 
 **How sure we are:** this is from Mitsubishi's M700V Series lathe programming manual,
 section 6.9, and the arcs match the examples there. **Not yet checked on a machine**, or in
-a FANUC manual. Not every lathe has `G07.1`. On FANUC, `G107` is the same code, and so are
-`G112` for `G12.1` and `G113` for `G13.1`: KAIJU reads both.
+a FANUC manual. Not every lathe has `G07.1`. On FANUC, `G107` is the same code: KAIJU reads
+both.
+
+### On a Haas lathe
+
+Haas's `G107` does the same job with other words:
+
+```gcode
+G20 G98
+G00 X4.2 Z-3. C0
+G107 Y0 C0 Q4. (4 INCH DIAMETER)
+G01 X3.5 F40.
+Y-1.
+Z-4.5
+G03 Z-5. Y-0.5 J0.5
+G01 Y0
+G00 X4.2
+G107 (OFF)
+```
+
+- **`Q`** is the cylinder's diameter, or **`R`** its radius. One of them is needed.
+- **`Y`** is the distance around the cylinder, from `C0`. KAIJU shows it as the angle `C`
+  turns.
+- **Arcs** are in `Y` and `Z`, with `R`, or `J` and `K`. No plane code is needed.
+- **`G107`** on its own ends it. The feed mode stays as it was.
+
+**Source:** Haas lathe operator's manual (NGC, 2022), pages 361-362. Its two examples, one
+with `J` and `K` and one with `R`, come out as the same shape. **Not yet checked on a
+machine.**
 
 ## Vision
 
