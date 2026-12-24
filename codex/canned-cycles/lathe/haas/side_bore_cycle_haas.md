@@ -10,7 +10,8 @@
 
 ![The tool feeds in and feeds back out with the spindle turning, so it leaves no line in the bore.](boring.svg)
 
-**Steps and makers:** [Bore or ream, feed out](../../library/holes/boring.md), [Holes in the side of the part](../../library/turning/liveToolSide.md)
+**Steps and makers:** [Bore or ream, feed out](../../library/holes/boring.md), [Holes in the side of the part](../../library/turning/liveToolSide.md)  
+**Source:** Haas lathe operator's manual, NGC, 2022, p. 388. [All manuals](../../library/manuals.md)
 
 ## What the machine does
 

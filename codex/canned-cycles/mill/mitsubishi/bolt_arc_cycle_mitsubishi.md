@@ -10,7 +10,8 @@
 
 ![Holes on an arc: the first angle, the angle between holes, and how many.](patternArc.svg)
 
-**Steps and makers:** [Holes on part of a circle](../../library/patterns/patternArc.md)
+**Steps and makers:** [Holes on part of a circle](../../library/patterns/patternArc.md)  
+**Source:** Mitsubishi M800/M80 mill manual, IB-1501277-T, p. 432. [All manuals](../../library/manuals.md)
 
 ## What the machine does
 

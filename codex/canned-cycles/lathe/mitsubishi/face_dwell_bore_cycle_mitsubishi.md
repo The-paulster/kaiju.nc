@@ -10,7 +10,8 @@
 
 ![The tool feeds in, waits at the bottom, then feeds back out.](dwellBoring.svg)
 
-**Steps and makers:** [Bore, wait, feed out](../../library/holes/dwellBoring.md), [Holes in the face, off center](../../library/turning/liveToolFace.md)
+**Steps and makers:** [Bore, wait, feed out](../../library/holes/dwellBoring.md), [Holes in the face, off center](../../library/turning/liveToolFace.md)  
+**Source:** Mitsubishi M800/M80 lathe manual, IB-1501275-U, p. 502. [All manuals](../../library/manuals.md)
 
 ## What the machine does
 

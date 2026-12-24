@@ -10,7 +10,8 @@
 
 ![A driven tool drills, taps or bores toward the center while the spindle holds the part still.](liveToolSide.svg)
 
-**Steps and makers:** [Holes in the side of the part](../../library/turning/liveToolSide.md), [Peck drilling, full retract](../../library/holes/peckDrilling.md)
+**Steps and makers:** [Holes in the side of the part](../../library/turning/liveToolSide.md), [Peck drilling, full retract](../../library/holes/peckDrilling.md)  
+**Source:** FANUC 0i-F lathe manual, B-64604EN-1/01, p. 93. [All manuals](../../library/manuals.md)
 
 ## What the machine does
 

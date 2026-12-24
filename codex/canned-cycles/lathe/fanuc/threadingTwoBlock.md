@@ -10,7 +10,8 @@
 
 ![The control cuts the whole thread by itself, a little deeper each pass.](threadingPasses.svg)
 
-**Steps and makers:** [Threading in passes](../../library/threading/threadingPasses.md), [Threading in passes, taper](../../library/threading/threadingTaperPasses.md), [Infeed along one side, shrinking passes](../../library/threading/infeedOneSide.md)
+**Steps and makers:** [Threading in passes](../../library/threading/threadingPasses.md), [Threading in passes, taper](../../library/threading/threadingTaperPasses.md), [Infeed along one side, shrinking passes](../../library/threading/infeedOneSide.md)  
+**Source:** FANUC 0i-F lathe manual, B-64604EN-1/01, p. 82. [All manuals](../../library/manuals.md)
 
 ## What the machine does
 

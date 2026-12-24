@@ -10,7 +10,8 @@
 
 ![One rectangle: rapid in, feed along Z, feed out, rapid back.](boxTurning.svg)
 
-**Steps and makers:** [Box turning](../../library/turning/boxTurning.md), [Box turning, taper](../../library/turning/boxTurningTaper.md)
+**Steps and makers:** [Box turning](../../library/turning/boxTurning.md), [Box turning, taper](../../library/turning/boxTurningTaper.md)  
+**Source:** Haas lathe operator's manual, NGC, 2022, p. 354. [All manuals](../../library/manuals.md)
 
 ## What the machine does
 

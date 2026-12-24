@@ -8,7 +8,8 @@
 
 ![The shape is followed a few times, each time closer.](finishingSteps.svg)
 
-**Steps and makers:** [Finishing in several passes](../../library/turning/finishingSteps.md)
+**Steps and makers:** [Finishing in several passes](../../library/turning/finishingSteps.md)  
+**Source:** [LinuxCNC G-code reference](https://linuxcnc.org/docs/html/gcode/g-code.html), `G70`. [All manuals](../../library/manuals.md)
 
 ## What the machine does
 

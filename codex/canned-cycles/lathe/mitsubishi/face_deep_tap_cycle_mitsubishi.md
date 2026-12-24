@@ -10,7 +10,8 @@
 
 ![A driven tool drills, taps or bores along Z at a distance from the center, while the spindle holds the part still.](liveToolFace.svg)
 
-**Steps and makers:** [Holes in the face, off center](../../library/turning/liveToolFace.md), [Peck tapping, full retract](../../library/holes/peckTapFullRetract.md)
+**Steps and makers:** [Holes in the face, off center](../../library/turning/liveToolFace.md), [Peck tapping, full retract](../../library/holes/peckTapFullRetract.md)  
+**Source:** Mitsubishi M800/M80 lathe manual, IB-1501275-U, p. 442. [All manuals](../../library/manuals.md)
 
 ## What the machine does
 

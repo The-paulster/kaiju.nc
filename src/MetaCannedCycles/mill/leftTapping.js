@@ -4,4 +4,4 @@ module.exports = simulatedCycle({
   "id": "cycle.mill.fanuc.leftTapping",
   "label": "Left-hand tapping - FANUC",
   "commonCode": 74
-}, { dwell: true, exit: 'feed' });
+}, { dwell: true, dwellAtR: true, exit: 'feed' });

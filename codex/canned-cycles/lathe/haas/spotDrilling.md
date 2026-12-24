@@ -10,7 +10,8 @@
 
 ![The drill feeds to Z, waits there for P, then rapids out.](drillDwell.svg)
 
-**Steps and makers:** [Drill, wait at the bottom](../../library/holes/drillDwell.md), [Holes in the face, off center](../../library/turning/liveToolFace.md)
+**Steps and makers:** [Drill, wait at the bottom](../../library/holes/drillDwell.md), [Holes in the face, off center](../../library/turning/liveToolFace.md)  
+**Source:** Haas lathe operator's manual, NGC, 2022, p. 345. [All manuals](../../library/manuals.md)
 
 ## What the machine does
 

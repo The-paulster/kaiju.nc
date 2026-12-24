@@ -10,7 +10,8 @@
 
 ![The blade pecks toward the center, moves along Z, and does it again.](groovePeck.svg)
 
-**Steps and makers:** [Grooving in pecks](../../library/turning/groovePeck.md), [Parting off, slower near the center](../../library/turning/partingOff.md)
+**Steps and makers:** [Grooving in pecks](../../library/turning/groovePeck.md), [Parting off, slower near the center](../../library/turning/partingOff.md)  
+**Source:** FANUC 0i-F lathe manual, B-64604EN-1/01, p. 80. [All manuals](../../library/manuals.md)
 
 ## What the machine does
 

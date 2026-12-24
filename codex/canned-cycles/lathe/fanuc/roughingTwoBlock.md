@@ -10,7 +10,8 @@
 
 ![Layer after layer is cut along Z down to a shape, then one pass follows the shape and leaves stock for finishing.](roughingAlongZ.svg)
 
-**Steps and makers:** [Roughing along Z](../../library/turning/roughingAlongZ.md), [Roughing along Z, with hollows](../../library/turning/roughingPockets.md)
+**Steps and makers:** [Roughing along Z](../../library/turning/roughingAlongZ.md), [Roughing along Z, with hollows](../../library/turning/roughingPockets.md)  
+**Source:** FANUC 0i-F lathe manual, B-64604EN-1/01, p. 52. [All manuals](../../library/manuals.md)
 
 ## What the machine does
 

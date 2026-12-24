@@ -5,11 +5,12 @@
 **Common associated command:** `G81`  
 **Machine mode:** Mill  
 **Entry ID:** `cycle.mill.fanuc.drilling`  
-**KAIJU support:** Simulated (G17, G90)
+**KAIJU support:** Simulated (G17)
 
 ![The drill rapids to R, feeds to Z in one go, then rapids out.](drill.svg)
 
-**Steps and makers:** [Drill](../../library/holes/drill.md)
+**Steps and makers:** [Drill](../../library/holes/drill.md)  
+**Source:** FANUC 0i-F mill manual, B-64604EN-2/01, p. 48. [All manuals](../../library/manuals.md)
 
 ## What the machine does
 
@@ -31,9 +32,9 @@ Feeds to depth, then rapids out.
 
 ## What KAIJU draws and times
 
-**Simulated (G17, G90).** Vision draws every move of the cycle from the hole's position, with each move linked to its source line and Trace occurrence. Chronoblade times feeds at F, rapids at the machine's rapid rate. Modal holes repeat the cycle at each new X/Y until `G80`.
+**Simulated (G17).** Vision draws every move of the cycle from the hole's position, with each move linked to its source line and Trace occurrence. Chronoblade times feeds at F, rapids at the machine's rapid rate. Modal holes repeat the cycle at each new X/Y until `G80`.
 
-Not simulated yet: incremental (`G91`) cycles, `K`/`L` repeats, and cycles in the G18/G19 planes. Those blocks show a depth marker with the reason, and their time is counted as unknown, never guessed. `K0` or `L0` only stores the cycle: nothing is drawn or timed.
+`G91` and `K` or `L` repeats work: each repeat takes the X and Y step again, and in `G90` it drills the same place again. `K0` or `L0` only stores the cycle: nothing is drawn or timed. Cycles in the G18/G19 planes aren't simulated. Those blocks show a depth marker with the reason, and their time is counted as unknown, never guessed.
 
 ```gcode
 G17 G90 G94
@@ -54,7 +55,7 @@ G80
 
 Bind the code your control uses on the machine page → **Cycles**. Built-in presets already do this for these controls.
 
-Sources: FANUC Series 0i-F machining-centre operator's manual (B-64604EN-2) and FANUC Series 30i/31i/32i-B operator's manual (B-64484EN), canned cycle chapter; [Haas mill G-codes](https://haascnc.com/service/online-operator-s-manuals/mill-operator-s-manual/mill---g-codes.html); [Hurco NC G-code table](https://support.hurco.com/wp-content/uploads/hurco_mill/NC_Programming/G_Code_Table.htm); [LinuxCNC G-code reference](https://linuxcnc.org/docs/html/gcode/g-code.html).
+The other makers' codes: [Haas mill G-codes](https://haascnc.com/service/online-operator-s-manuals/mill-operator-s-manual/mill---g-codes.html); [Hurco NC G-code table](https://support.hurco.com/wp-content/uploads/hurco_mill/NC_Programming/G_Code_Table.htm); [LinuxCNC G-code reference](https://linuxcnc.org/docs/html/gcode/g-code.html).
 
 ## Variant ownership
 

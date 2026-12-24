@@ -10,7 +10,8 @@
 
 ![Full-width plunges first, with ridges left between them, then the ridges are cleared.](grooveMultiPlunge.svg)
 
-**Steps and makers:** [Wide groove in separate plunges](../../library/turning/grooveMultiPlunge.md)
+**Steps and makers:** [Wide groove in separate plunges](../../library/turning/grooveMultiPlunge.md)  
+**Source:** Fagor 8055 T programming manual, soft V01.3x, p. 202. [All manuals](../../library/manuals.md)
 
 ## What the machine does
 

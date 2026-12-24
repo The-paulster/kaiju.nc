@@ -9,7 +9,8 @@
 
 ![The spindle and Z are locked together, so the tap follows its thread exactly in and out.](rigidTapping.svg)
 
-**Steps and makers:** [Rigid tapping](../../library/holes/rigidTapping.md)
+**Steps and makers:** [Rigid tapping](../../library/holes/rigidTapping.md)  
+**Source:** Hurco WinMax mill manual, 704-0116-501, PDF p. 456. [All manuals](../../library/manuals.md)
 
 ## Controller purpose
 

@@ -8,7 +8,8 @@
 
 ![The part turns slowly and never stops. The end mill moves in and out in time with it, so the cut comes out flat.](flatsTurning.svg)
 
-**Steps and makers:** [Flats milled while the part turns](../../library/turning/flatsTurning.md)
+**Steps and makers:** [Flats milled while the part turns](../../library/turning/flatsTurning.md)  
+**Source:** Haas SL-Series lathe operator's manual, June 2005, p. 152. [All manuals](../../library/manuals.md)
 
 ## What the machine does
 

@@ -78,18 +78,23 @@ Here `N100` has one incoming reference from `GOTO 100`, while `N200` has one fro
 
 KAIJU marks the lines belonging to each tool range with a consistent colour in the editor gutter. The colours follow tool identity across the program, helping relate distant blocks to the same tool. These markers are controlled by `kaijuNC.syntax.toolDecorations.enabled`; [Syntax](syntax.md) describes the editor's other colour categories.
 
+## Outline
+
+VS Code's **Outline**, in the Explorer, lists the program's tools with their N codes
+under them. Click one to go to it. **Ctrl+Shift+O** (Cmd+Shift+O on macOS) searches the
+same list.
+
+An N line just before a tool change belongs to the new tool. In a program that
+numbers every line, only N lines that are a `GOTO` target, start a tool, stand
+alone or have a comment are used.
+
 ## Sticky tool and N code
 
 Turn on **Sticky tool and N code** in KAIJU Settings
 (`kaijuNC.sense.stickySections.enabled`, off by default) to keep the tool and N
 code you're in pinned above the program while you scroll. It uses VS Code's
 Sticky Scroll, so **Editor > Sticky Scroll** must be on too, as it is by default.
-The same list fills Outline, and **Ctrl+Shift+O** (Cmd+Shift+O on macOS) jumps to
-any of them.
-
-An N line just before a tool change belongs to the new tool. In a program that
-numbers every line, only N lines that are a `GOTO` target, start a tool, stand
-alone or have a comment are used.
+The lines are the ones in the outline.
 
 ## Cursor modal status
 

@@ -10,7 +10,8 @@
 
 ![Layer after layer is cut along Z down to a shape, then one pass follows the shape and leaves stock for finishing.](roughingAlongZ.svg)
 
-**Steps and makers:** [Roughing along Z](../../library/turning/roughingAlongZ.md), [Roughing along Z, with hollows](../../library/turning/roughingPockets.md)
+**Steps and makers:** [Roughing along Z](../../library/turning/roughingAlongZ.md), [Roughing along Z, with hollows](../../library/turning/roughingPockets.md)  
+**Source:** Mitsubishi M800/M80 lathe manual, IB-1501275-U, p. 386. [All manuals](../../library/manuals.md)
 
 ## What the machine does
 

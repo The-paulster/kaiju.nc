@@ -1,0 +1,17 @@
+{
+  "format": "kaiju-cycle/1",
+  "id": "cycle.mill.fanuc.manualBoring",
+  "builtIn": true,
+  "label": "Boring, manual return - FANUC",
+  "code": "G88",
+  "runs": "hole",
+  "words": {
+    "Z": "depth of the hole",
+    "R": "where drilling starts",
+    "P": "wait at the bottom, in milliseconds",
+    "F": "feed"
+  },
+  "makers": {
+    "FANUC": "G88"
+  }
+}

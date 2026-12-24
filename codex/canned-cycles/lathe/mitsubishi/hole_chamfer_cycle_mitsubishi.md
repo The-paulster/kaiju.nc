@@ -8,7 +8,8 @@
 
 ![A ball end mill follows the edge of a hole in the side of a round bar, moving up and down with the curve so the chamfer stays even.](crossHoleChamfer.svg)
 
-**Steps and makers:** [Chamfer a hole in a round part](../../library/holes/crossHoleChamfer.md)
+**Steps and makers:** [Chamfer a hole in a round part](../../library/holes/crossHoleChamfer.md)  
+**Source:** Mitsubishi M800/M80 lathe manual, IB-1501275-U, p. 468. [All manuals](../../library/manuals.md)
 
 ## What the machine does
 

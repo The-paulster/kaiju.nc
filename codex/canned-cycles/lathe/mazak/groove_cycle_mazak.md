@@ -10,7 +10,8 @@
 
 ![The blade pecks toward the center, moves along Z, and does it again.](groovePeck.svg)
 
-**Steps and makers:** [Grooving in pecks](../../library/turning/groovePeck.md), [Parting off, slower near the center](../../library/turning/partingOff.md)
+**Steps and makers:** [Grooving in pecks](../../library/turning/groovePeck.md), [Parting off, slower near the center](../../library/turning/partingOff.md)  
+**Source:** Mazak Mazatrol Matrix EIA/ISO manual, H740PB0030E, p. 14-24. [All manuals](../../library/manuals.md)
 
 ## What the machine does
 

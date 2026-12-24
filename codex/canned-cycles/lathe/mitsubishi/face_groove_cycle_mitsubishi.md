@@ -10,7 +10,8 @@
 
 ![The tool pecks into the end of the part, steps over in X, and does it again.](facePeck.svg)
 
-**Steps and makers:** [Face drilling or grooving in pecks](../../library/turning/facePeck.md)
+**Steps and makers:** [Face drilling or grooving in pecks](../../library/turning/facePeck.md)  
+**Source:** Mitsubishi M800/M80 lathe manual, IB-1501275-U, p. 412. [All manuals](../../library/manuals.md)
 
 ## What the machine does
 

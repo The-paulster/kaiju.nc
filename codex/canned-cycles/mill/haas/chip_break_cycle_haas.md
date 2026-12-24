@@ -6,11 +6,12 @@
 **Machine mode:** Mill  
 **Entry ID:** `cycle.chip_break_cycle_haas`  
 **Cycle files:** `chip_break_cycle_haas`  
-**KAIJU support:** Simulated (G17, G90)
+**KAIJU support:** Simulated (G17)
 
 ![The drill stays in the hole and backs off a little after each peck, just enough to break the chip.](highSpeedPeck.svg)
 
-**Steps and makers:** [Peck drilling, chip break](../../library/holes/highSpeedPeck.md), [Chip break, each peck smaller](../../library/holes/chipBreakShrinking.md), [Chip break, with a full retract now and then](../../library/holes/chipBreakThenClear.md)
+**Steps and makers:** [Peck drilling, chip break](../../library/holes/highSpeedPeck.md), [Chip break, each peck smaller](../../library/holes/chipBreakShrinking.md), [Chip break, with a full retract now and then](../../library/holes/chipBreakThenClear.md)  
+**Source:** Haas mill operator's manual, NGC, 2022, p. 350. [All manuals](../../library/manuals.md)
 
 ## What the machine does
 
@@ -31,9 +32,9 @@ Drills in pecks, backing off a little after each one to break the chip. `Q` alon
 
 ## What KAIJU draws and times
 
-**Simulated (G17, G90).** Vision draws every move and Chronoblade times it. The small back-off is **G73 chip-break retract** on the machine page (Haas setting 22).
+**Simulated (G17).** Vision draws every move and Chronoblade times it. The small back-off is **G73 chip-break retract** on the machine page (Haas setting 22).
 
-Not simulated yet: incremental (`G91`) cycles and cycles in the G18/G19 planes. Those blocks say why, and their time is counted as unknown, never guessed.
+In `G91`, `L` makes that many holes, each one X and Y step further. Cycles in the G18/G19 planes aren't simulated: those blocks say why, and their time is counted as unknown, never guessed.
 
 ```gcode
 G17 G21 G90 G94

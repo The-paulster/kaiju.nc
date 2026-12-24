@@ -35,7 +35,7 @@ Match the document number against your own copy before relying on a detail.
 
 | Maker | Manual |
 | --- | --- |
-| FANUC | 0i-F mill B-64604EN-2/01, 0i-F lathe B-64604EN-1/01, 0i-F parameters B-64610EN/01, MANUAL GUIDE i B-63874EN/05 |
+| FANUC | 0i-F mill B-64604EN-2/01, 0i-F lathe B-64604EN-1/01, 0i-F parameters B-64610EN/01, MANUAL GUIDE i B-63874EN/05, 30i/31i/32i-B common volume B-64484EN/03 (macros, subprograms, coordinates; no drilling cycles) |
 | Mazak | Mazatrol Matrix EIA/ISO, H740PB0030E |
 | Syntec | Mill programming manual 8.20, Lathe programming guide |
 | NUM | 1020/1040/1050/1060 M operator manual, 938821/2 |
@@ -45,7 +45,7 @@ Match the document number against your own copy before relying on a detail.
 | Roland | MDX-40A NC code reference |
 
 Pictures of the cycle pages, grouped by cycle type, are kept locally in
-`private-notes/canned-cycle-pages/index.html`. That folder isn't in git, because the manuals
+`private-references/canned-cycle-pages/index.html`. That folder isn't in git, because the manuals
 belong to their makers.
 
 KAIJU's own drawings of every cycle style found, each with its steps and the controls known to use it,
@@ -514,13 +514,12 @@ LinuxCNC accepts `G87` and `G88` but doesn't implement them, and calls its own `
 
 ## Not built yet in KAIJU
 
-At version 0.9.8, compared with the FANUC and Haas manuals:
+Compared with the FANUC, Haas and Mitsubishi manuals:
 
-- `G87` back boring on a mill.
-- Repeats: `K`, `L` and `K0`.
-- Dwells on a mill: `P` in `G76`, the second dwell at R in `G84`/`G74`, and Haas seconds.
-- `P` or `Q` in a block that drills nothing shouldn't be kept for the next hole (FANUC mill p. 47, 52).
-- Hole patterns, pocket cycles and variable pecks.
+- The shifts by `Q` in `G76` and `G87`, whose direction is a machine setting.
+- Mitsubishi's dwell at the bottom in `G73` and `G86` (mill p. 360, the table of cycles).
+- Drilling along Y or X in `G18`/`G19`, with FANUC parameter 5101 bit 0 on.
+- Tapping in pecks on a mill (`G84` with `Q`), and pocket cycles.
 
 ## Still open
 

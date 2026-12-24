@@ -9,7 +9,8 @@
 
 ![Each stroke of each letter is cut in one go, with a lift between strokes.](engraveLine.svg)
 
-**Steps and makers:** [Engrave text in a line](../../library/milling/engraveLine.md)
+**Steps and makers:** [Engrave text in a line](../../library/milling/engraveLine.md)  
+**Source:** Haas mill operator's manual, NGC, 2022, p. 332. [All manuals](../../library/manuals.md)
 
 ## Controller purpose
 

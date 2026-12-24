@@ -10,7 +10,8 @@
 
 ![Three stages of a G83 hole: each peck feeds down by Q, rapids back to R, then rapids down to just above the last depth.](peckDrilling.svg)
 
-**Steps and makers:** [Peck drilling, full retract](../../library/holes/peckDrilling.md), [Peck drilling, each peck smaller](../../library/holes/peckShrinking.md), [Tapping, right hand](../../library/holes/tapping.md), [Peck drilling, first peck its own size](../../library/holes/peckFirstDifferent.md)
+**Steps and makers:** [Peck drilling, full retract](../../library/holes/peckDrilling.md), [Peck drilling, each peck smaller](../../library/holes/peckShrinking.md), [Tapping, right hand](../../library/holes/tapping.md), [Peck drilling, first peck its own size](../../library/holes/peckFirstDifferent.md)  
+**Source:** Fagor 8055 T programming manual, soft V01.3x, p. 176. [All manuals](../../library/manuals.md)
 
 ## What the machine does
 

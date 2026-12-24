@@ -10,7 +10,8 @@
 
 ![The drill stays in the hole and backs off a little after each peck, just enough to break the chip.](highSpeedPeck.svg)
 
-**Steps and makers:** [Peck drilling, chip break](../../library/holes/highSpeedPeck.md), [Chip break by waiting](../../library/holes/chipBreakDwell.md), [Holes in the face, off center](../../library/turning/liveToolFace.md)
+**Steps and makers:** [Peck drilling, chip break](../../library/holes/highSpeedPeck.md), [Chip break by waiting](../../library/holes/chipBreakDwell.md), [Holes in the face, off center](../../library/turning/liveToolFace.md)  
+**Source:** Mitsubishi M800/M80 lathe manual, IB-1501275-U, p. 491. [All manuals](../../library/manuals.md)
 
 ## What the machine does
 

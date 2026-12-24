@@ -4,7 +4,7 @@
 // into steps. Running the macro is the installed runner's job (MetaCycleMacro).
 const fs = require('fs');
 const path = require('path');
-const { last, getRepeats, createState, updateState, checkCycle, makeApproach, getFinalZ, readDwellMilliseconds } = require('./mill/common');
+const { last, getRepeats, createState, updateState, checkCycle, drillSites, makeApproach, getFinalZ, readDwellMilliseconds } = require('./mill/common');
 const { readLatheCard, createLatheState, updateLatheState, expandLathe } = require('./lathe/cards');
 
 const CYCLE_FILE_FORMAT = 'kaiju-cycle/1';
@@ -38,7 +38,7 @@ const RUNS = Object.freeze({
 	// cycle that is on stays on, so each position in the macro is a hole.
 	once: 'once'
 });
-const SUPPORT = Object.freeze({ hole: 'Simulated (G17, G90)', once: 'Simulated (G17, G90)', lathe: 'Simulated', missing: 'Not found' });
+const SUPPORT = Object.freeze({ hole: 'Simulated (G17)', once: 'Simulated (G17, G90)', lathe: 'Simulated', missing: 'Not found' });
 
 let runMacro;
 // The runner: ({ entry, values, position }, options) => { blocks } or { problem }.
@@ -167,7 +167,8 @@ function updateCardState(entry, cycle, words, state) {
 // ---- One block of the cycle ---------------------------------------------------------
 
 function checkWords(entry, words) {
-	const checked = entry.runs === RUNS.once ? CYCLE_LETTERS + PLACE_LETTERS : CYCLE_LETTERS;
+	// A mill's drilling cycle repeats with K or L, whatever its card says.
+	const checked = entry.runs === RUNS.once ? CYCLE_LETTERS + PLACE_LETTERS : entry.mode === 'lathe' ? CYCLE_LETTERS : CYCLE_LETTERS.replace(/[KL]/g, '');
 	const unknown = [...new Set(words.map(word => word.letter))].filter(letter => checked.includes(letter) && !entry.letters.includes(letter));
 	return unknown.length ? [`${unknown.join(', ')} ${unknown.length > 1 ? "aren't words" : "isn't a word"} ${entry.name} reads.`] : [];
 }
@@ -199,16 +200,22 @@ function machineValues(state, options = {}) {
 }
 
 function expandHole(entry, cycle, words, state, options) {
-	const { warnings, site } = checkCycle(cycle, words, state, 'Cycle', entry.letters);
+	const { warnings, sites } = checkCycle(cycle, words, state, 'Cycle', { ownLetters: entry.letters });
 	warnings.push(...checkValues(cycle.own));
 	warnings.push(...checkWords(entry, words));
 	if (warnings.length) return { steps: [], warnings };
 	const endZ = getFinalZ(cycle);
 	// Z and R as positions, whatever the distance mode they were given in.
 	const values = makeValues({ ...cycle.own, Z: cycle.z, R: cycle.r }, { ...machineValues(state, options), startZ: cycle.initialZ, endZ });
-	const result = run(entry, values, { x: site.x, y: site.y, z: cycle.r }, options);
-	if (result.problem) return { steps: [], warnings: [result.problem] };
-	return { steps: [...makeApproach(cycle, site, state), { blocks: result.blocks }, { motionCode: 0, end: { z: endZ }, unlessThere: true }], warnings };
+	const steps = drillSites(cycle, sites, state, (site, position) => {
+		const result = run(entry, values, { x: site.x, y: site.y, z: cycle.r }, options);
+		if (result.problem) {
+			warnings.push(result.problem);
+			return [];
+		}
+		return [...makeApproach(cycle, site, position), { blocks: result.blocks }, { motionCode: 0, end: { z: endZ }, unlessThere: true }];
+	});
+	return { steps: warnings.length ? [] : steps, warnings: [...new Set(warnings)] };
 }
 
 function expandOnce(entry, cycle, words, state, options) {

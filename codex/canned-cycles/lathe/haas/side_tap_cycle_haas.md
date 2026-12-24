@@ -10,7 +10,8 @@
 
 ![The spindle and Z are locked together, so the tap follows its thread exactly in and out.](rigidTapping.svg)
 
-**Steps and makers:** [Rigid tapping](../../library/holes/rigidTapping.md), [Holes in the side of the part](../../library/turning/liveToolSide.md)
+**Steps and makers:** [Rigid tapping](../../library/holes/rigidTapping.md), [Holes in the side of the part](../../library/turning/liveToolSide.md)  
+**Source:** Haas lathe operator's manual, NGC, 2022, p. 375. [All manuals](../../library/manuals.md)
 
 ## What the machine does
 

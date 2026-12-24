@@ -10,7 +10,8 @@
 
 ![One rectangle: rapid in, feed along Z, feed out, rapid back.](boxTurning.svg)
 
-**Steps and makers:** [Box turning](../../library/turning/boxTurning.md), [Box turning, taper](../../library/turning/boxTurningTaper.md)
+**Steps and makers:** [Box turning](../../library/turning/boxTurning.md), [Box turning, taper](../../library/turning/boxTurningTaper.md)  
+**Source:** FANUC 0i-F lathe manual, B-64604EN-1/01, p. 35. [All manuals](../../library/manuals.md)
 
 ## What the machine does
 

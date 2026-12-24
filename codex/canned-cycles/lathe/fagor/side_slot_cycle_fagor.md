@@ -10,7 +10,8 @@
 
 ![A driven end mill cuts a slot along the part, the spindle turns to the next angle, and it cuts the next one.](slotsAroundPart.svg)
 
-**Steps and makers:** [Slots around the side of the part](../../library/turning/slotsAroundPart.md)
+**Steps and makers:** [Slots around the side of the part](../../library/turning/slotsAroundPart.md)  
+**Source:** Fagor 8055 T programming manual, soft V01.3x, p. 212. [All manuals](../../library/manuals.md)
 
 ## What the machine does
 

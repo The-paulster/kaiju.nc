@@ -10,7 +10,8 @@
 
 ![No written shape: just the two corners of the area. Fillets, chamfers and slopes are optional.](cornerRoughing.svg)
 
-**Steps and makers:** [Rough out a corner](../../library/turning/cornerRoughing.md)
+**Steps and makers:** [Rough out a corner](../../library/turning/cornerRoughing.md)  
+**Source:** Fagor 8055 T programming manual, soft V01.3x, p. 168. [All manuals](../../library/manuals.md)
 
 ## What the machine does
 

@@ -73,7 +73,7 @@ const GENERIC_MACHINE_PROFILE = Object.freeze({
 	requireCssLimit: false, warnMillSpindleStopped: false, warnLatheSpindleStopped: false, warnLiveToolStopped: false,
 	// The macros a program can use, such as "1-33, 100-199, 1001-"; empty is not checked.
 	usableMacros: "",
-	// M98 P31000: program O31000, or (older FANUC) O1000 three times. And
+	// M98 P31000 without an L: program O31000, or (FANUC, B-64484EN/03 p. 274) O1000 three times. And
 	// whether M97 P calls an N number in the same program (Haas).
 	subprogramNumbers: "program", m97LocalCall: false,
 	// Searched for a called program that isn't in the program's own folder.

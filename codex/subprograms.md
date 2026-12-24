@@ -258,7 +258,7 @@ On the machine page's **Machine** tab:
 
 | Setting | What it does |
 | --- | --- |
-| **Subprogram numbers** | `M98 P31000` runs `O31000`, or on older FANUC controls `O1000` three times. It only matters for a `P` of five digits or more. With an `L`, `L` is the count. |
+| **Subprogram numbers** | `M98 P31000` runs `O31000`, or on a FANUC `O1000` three times: the last four digits are the program, the ones before them the count. It only matters for a `P` of five digits or more. With an `L`, `L` is the count and `P` is only the program. The FANUC presets are set the FANUC way. |
 | **Empty macros** | Whether an empty macro is [the same as 0](conditionals.md#macro-math-kaiju-evaluates). Normally it isn't. |
 | **Signed angles** | Whether `ASIN` and `ATAN[a]/[b]` give [negative angles](conditionals.md#macro-math-kaiju-evaluates) (FANUC NAT). Off by default. |
 | **ROUND in a position** | Whether `X[ROUND[12.3456]]` is [X12.346 or X12](conditionals.md#round-in-a-position). FANUC and Haas give X12.346, the default. |

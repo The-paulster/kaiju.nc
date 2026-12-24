@@ -8,7 +8,8 @@
 
 ![The whole shape is cut several times, each time a little closer.](patternRepeating.svg)
 
-**Steps and makers:** [Roughing by repeating the shape](../../library/turning/patternRepeating.md), [Roughing parallel to the shape](../../library/turning/contourParallel.md)
+**Steps and makers:** [Roughing by repeating the shape](../../library/turning/patternRepeating.md), [Roughing parallel to the shape](../../library/turning/contourParallel.md)  
+**Source:** Fagor 8055 T programming manual, soft V01.3x, p. 148. [All manuals](../../library/manuals.md)
 
 ## What the machine does
 

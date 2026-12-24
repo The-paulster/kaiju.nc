@@ -10,7 +10,8 @@
 
 ![A driven tool drills, taps or bores toward the center while the spindle holds the part still.](liveToolSide.svg)
 
-**Steps and makers:** [Holes in the side of the part](../../library/turning/liveToolSide.md), [Tapping, right hand](../../library/holes/tapping.md), [Peck tapping, chip break](../../library/holes/peckTapChipBreak.md)
+**Steps and makers:** [Holes in the side of the part](../../library/turning/liveToolSide.md), [Tapping, right hand](../../library/holes/tapping.md), [Peck tapping, chip break](../../library/holes/peckTapChipBreak.md)  
+**Source:** Mitsubishi M800/M80 lathe manual, IB-1501275-U, p. 442. [All manuals](../../library/manuals.md)
 
 ## What the machine does
 

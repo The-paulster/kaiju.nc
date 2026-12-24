@@ -15,6 +15,7 @@
     "control": "FANUC 0i-TF Plus",
     "machineMode": "latheDiameter",
     "gCodeDialectId": "fanucIso",
+    "subprogramNumbers": "repeatsFirst",
     "description": "DN Solutions (Doosan) Lynx lathes with FANUC 0i-TF Plus: FANUC lathe bindings, G-code system A. Check the G-code system parameter and turret size on your machine.",
     "source": "Modern Machine Shop, Doosan Lynx 2600SY uses FANUC 0i-TF Plus",
     "bindings": {

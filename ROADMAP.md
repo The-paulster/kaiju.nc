@@ -12,7 +12,6 @@ Stages are in intended order. Sizes: **S** small, **M** medium, **L** large.
   Ask for the control model, a sample program and manual references.
 - [x] Sticky Scroll showing the current tool and N code (S)
   - Optional, and off by default.
-  - The same switch also fills VS Code's Outline and Ctrl+Shift+O.
   - An N line just before a tool change belongs to the new tool.
 - [x] N map (M): a tab showing N blocks and the jumps between them
   - One box per N block: comment, tool, lines and how often it ran. Each `GOTO`
@@ -34,8 +33,9 @@ Stages are in intended order. Sizes: **S** small, **M** medium, **L** large.
 
 - [x] `G30`, then `G27`/`G29` (S–M). `G27` is drawn but not checked.
 - [x] Lathe `G50` axis reset (S–M)
-- [ ] Check in a FANUC manual: `G50 U W`, `G50 X Z S` in one block, and the `G28`/`G30`
-  intermediate point after a work offset change (S)
+- [x] `G50 U W` adds to the current position (FANUC B-64484EN/03, p. 158), and the
+  `G28`/`G30` intermediate point moves with a new work offset (p. 149)
+- [ ] Check in a FANUC manual: `G50 X Z S` in one block (S). Not in B-64484EN/03.
 
 ## 3. Sense
 
@@ -45,7 +45,8 @@ Stages are in intended order. Sizes: **S** small, **M** medium, **L** large.
   - Names are set beside each keybinding. `kaijuNC.sense.modalNames` still names codes
     the machine has no name for.
 - [x] Hover definitions for codes (M): what the code is on this machine and a Codex link
-- [ ] Check in a FANUC manual whether the unit of `G96 S` follows `G20`/`G21` (S)
+- [x] The unit of `G96 S`: m/min or feet/min, set by the machine builder (FANUC
+  B-64484EN/03, p. 187)
 
 ## 4. Usable macros per machine
 
@@ -58,20 +59,25 @@ Stages are in intended order. Sizes: **S** small, **M** medium, **L** large.
 
 - [x] `M98` (L): N blocks in the same program, then programs in the current file,
   then files in the same folder by O-number
-- [ ] Check `M98 Q` and older FANUC `P31000` numbers in a FANUC manual (S)
+- [x] `M98 Q` starts, and repeats, at that N number, with parameter 6005 bit 0 on (FANUC
+  B-64484EN/03, p. 277)
+- [x] `M98 P31000` without `L` is O1000 three times on FANUC (p. 274-275), and with the
+  FANUC presets
 - [x] `G65` with local scope for `#1`–`#33` (M). A missing program is skipped with
   a warning.
 - [ ] Check in a FANUC manual whether each `G65 L` pass starts with the same
-  arguments (S)
+  arguments (S). B-64484EN/03 doesn't say (p. 457-461).
 - [x] `G66`/`G67` modal macro calls, and `G66.1` (M)
 - [x] System variables in macro programs (M): modal codes (`#4001`…) and positions
   (`#5001`…)
-- [ ] Check in a FANUC manual: whether `G66` keeps its local macros between calls, the
-  lathe `#4001`… groups, and what `#5041` includes (S)
+- [x] `G66` keeps its local macros between calls (FANUC B-64484EN/03, p. 465), and `#5041`
+  is the work position with tool compensation (p. 421)
+- [ ] Check the lathe `#4001`… groups against FANUC's G-code list (S)
 - [x] Work offsets as macros (S–M): reading and writing `#5221`… and `#5201`…
 - [x] Ctrl+click a call to open its subprogram (S)
-- [ ] Check in a FANUC manual the lathe order of `#5221`…, and when a new offset takes
-  effect (S)
+- [x] `#5221`… go by the control's axis numbers: first axis, second axis (FANUC
+  B-64484EN/03, p. 425-426)
+- [ ] Check in a FANUC manual when a new offset takes effect (S). Not in B-64484EN/03.
 - [x] Show calls in the N map (S)
 - [x] Subprogram folder per machine (S): searched after the file and its folder, for
   stand-ins for macros in the control
@@ -80,7 +86,8 @@ Stages are in intended order. Sizes: **S** small, **M** medium, **L** large.
   block stops the move and sets `#5061`…
 - [ ] Starter stand-ins for probing cycles (S), once the probe's manual is here
 - [ ] Check `#5061`… on the machine (S), once the probes are here
-- [ ] Check in a FANUC manual whether `F` in a `G31` block is kept (S)
+- [ ] Check in a FANUC manual whether `F` in a `G31` block is kept (S). B-64484EN/03 doesn't
+  say (p. 115).
 
 ## 6. Canned cycles
 
@@ -88,7 +95,11 @@ Each version of a cycle has its own entry, stating its control, manual, section
 and confidence, and is tested against an example from that source. Unchecked
 cycles are marked as less certain.
 
-- [ ] Source and check the 13 existing mill cycles (M)
+- [x] Source and check the FANUC mill cycles (M): there are 12, from the 0i-F mill manual,
+  B-64604EN-2/01, p. 38-70. All are simulated, with `G91` and `K`/`L` repeats.
+- [x] A source with its page on every cycle page in the Codex
+- [ ] Mill cycles in the G18/G19 planes (S)
+- [ ] Mitsubishi's waits in `G73` and `G86` (S)
 - [x] Lathe `G70`–`G76` (L): FANUC, Haas, Mitsubishi, Mazak, Syntec, Centroid, Mach4, EMCO
 - [x] Fagor lathe `G60`–`G63` and `G81`–`G89`; LinuxCNC and grblHAL `G76`
 - [ ] Fagor `G66`, `G68` and `G69`, LinuxCNC `G70`–`G72`, and NUM's lathe cycles, which need two-letter words (M)
@@ -136,7 +147,8 @@ mill-turn mode.
   cylinder (S)
 - [ ] Check in the machine's manual: `M13`/`M14`, whether `M05` stops the live tool, and
   feed per revolution with it (S)
-- [ ] Check in a FANUC manual: `G07.1` arcs and which feed comes back after it (S)
+- [x] `G07.1` arcs take `R`, never `I`, `J` or `K` (FANUC B-64484EN/03, p. 67)
+- [ ] Check in a FANUC manual which feed comes back after `G07.1` (S). Not in B-64484EN/03.
 
 ## 10. Warpaint strip-down
 
@@ -150,7 +162,9 @@ mill-turn mode.
 - [ ] Codex (L), once features settle
 
 ## 12. Restore outline
-- put the outline back in
+
+- [x] VS Code's Outline always lists the tools and N codes; the sticky setting only
+  pins them (S)
 
 Deferred:
 

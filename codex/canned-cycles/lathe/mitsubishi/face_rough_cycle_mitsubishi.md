@@ -10,7 +10,8 @@
 
 ![Layers are cut toward the center instead of along the part.](roughingAlongX.svg)
 
-**Steps and makers:** [Roughing along X](../../library/turning/roughingAlongX.md)
+**Steps and makers:** [Roughing along X](../../library/turning/roughingAlongX.md)  
+**Source:** Mitsubishi M800/M80 lathe manual, IB-1501275-U, p. 404. [All manuals](../../library/manuals.md)
 
 ## What the machine does
 

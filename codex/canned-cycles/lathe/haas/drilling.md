@@ -10,7 +10,8 @@
 
 ![The drill rapids to R, feeds to Z in one go, then rapids out.](drill.svg)
 
-**Steps and makers:** [Drill](../../library/holes/drill.md), [Holes in the face, off center](../../library/turning/liveToolFace.md)
+**Steps and makers:** [Drill](../../library/holes/drill.md), [Holes in the face, off center](../../library/turning/liveToolFace.md)  
+**Source:** Haas lathe operator's manual, NGC, 2022, p. 345. [All manuals](../../library/manuals.md)
 
 ## What the machine does
 

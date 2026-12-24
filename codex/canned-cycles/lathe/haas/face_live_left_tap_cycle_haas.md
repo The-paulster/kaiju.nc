@@ -10,7 +10,8 @@
 
 ![The same moves as right-hand tapping with the spindle turning the other way.](leftTapping.svg)
 
-**Steps and makers:** [Tapping, left hand](../../library/holes/leftTapping.md), [Holes in the face, off center](../../library/turning/liveToolFace.md)
+**Steps and makers:** [Tapping, left hand](../../library/holes/leftTapping.md), [Holes in the face, off center](../../library/turning/liveToolFace.md)  
+**Source:** Haas lathe operator's manual, NGC, 2022, p. 374. [All manuals](../../library/manuals.md)
 
 ## What the machine does
 

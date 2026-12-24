@@ -10,7 +10,8 @@
 
 ![Layers are cut toward the center instead of along the part.](roughingAlongX.svg)
 
-**Steps and makers:** [Roughing along X](../../library/turning/roughingAlongX.md)
+**Steps and makers:** [Roughing along X](../../library/turning/roughingAlongX.md)  
+**Source:** Haas lathe operator's manual, NGC, 2022, p. 329. [All manuals](../../library/manuals.md)
 
 ## What the machine does
 

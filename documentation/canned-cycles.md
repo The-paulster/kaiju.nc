@@ -31,19 +31,24 @@ word parsing, macro evaluation, protected-text masking, or control-flow executio
 - Registry catalog entries do not import MetaGCodeDialect. The dialect imports registry
   metadata/defaults; the motion engine imports behavior, preventing dependency cycles.
 
-Mill cycles G73, G74, G76, G81-G86 and G89 are **simulated** through one shared
-engine (`common.js` `expandDrillFamily`, `simulatedCycle`): G17/G90 along Z,
-without repetitions or parallel axes. A rotary word (A, B, C) drills another hole at the same X and
+Mill cycles G73, G74, G76 and G81-G89 are **simulated** through one shared
+engine (`common.js` `expandDrillFamily`, `simulatedCycle`): G17 along Z, without
+parallel axes. The sequences are FANUC's (0i-F mill manual, B-64604EN-2/01, p. 38-70).
+`checkCycle` gives the block's holes as `sites`: `K` or `L` of them, each a step further in G91 and at the
+same place in G90, 1,000 at most. `drillSites` runs a cycle at each, from where the last one left the tool;
+cycles made of files use it too. A rotary word (A, B, C) drills another hole at the same X and
 Y, and Chronoblade adds the index as unknown time. A behaviour selects the descent
 (straight, `peck: 'full'` for G83, `peck: 'chip'` for G73), an optional dwell
 (P milliseconds, or seconds when it's written with a decimal point:
 `readDwellMilliseconds`, which `G4` uses too; dwell steps are `{ dwellSeconds }`, timed by Chronoblade and
 skipped by Vision), and the exit (`'rapid'`, or `'feed'` back to R for boring
-and tapping). `expand(cycle, words, state, options)` receives the motion
+and tapping, which dwells again at R: `dwellAtR`). `isBackBoring` is G87: past the part to R, up to Z, and
+always out to the initial level. The shifts by Q in G76 and G87 aren't drawn, because a machine setting chooses
+their direction. G88 leaves out the operator's time. `expand(cycle, words, state, options)` receives the motion
 options, including the machine's `peckClearance` and `chipBreakRetract`. Peck
 cycles need a positive Q and at most 1,000 pecks; each bottom is worked out from R, so a
-depth that Q divides gets no extra peck from rounding. G87 (back boring) and G88
-(manual return) keep the schematic depth marker with unknown-time rows.
+depth that Q divides gets no extra peck from rounding. A block that can't be worked out keeps the
+schematic depth marker with the reason, and an unknown-time row.
 **Lathe cycles are all cards** (see [below](#lathe-cards)). Built-in entries come by maker, FANUC's first, then by code.
 `shared: false`, a card's default, keeps a code out of the built-in tables, where it means something else on other
 lathes; the presets bind it.
@@ -118,6 +123,9 @@ between blocks and expands a block; the user's page on them is `codex/canned-cyc
 - A cycle that can't be worked out moves nothing. The tool is then where the control would leave it, where that is
   known (`applyUnsimulatedCycleEnd`).
 - `startsSpindle` is for Alert: the control starts the spindle for the cycle.
+
+Every cycle page in the Codex has a **Source** line: the manual, and the page where that code is described.
+`test/codex-links.test.js` checks that it's there. Look the code up on the page before citing it.
 
 Every card's `example` has its moves worked out by hand from the maker's manual, and `test/cycle-files.test.js` compares
 them. `test/lathe-cycles.test.js` runs them again under every lathe preset, with that preset's codes. What a maker's manual leaves open is on the entry's

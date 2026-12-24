@@ -5,36 +5,37 @@
 **Common associated command:** `G88`  
 **Machine mode:** Mill  
 **Entry ID:** `cycle.mill.fanuc.manualBoring`  
-**KAIJU support:** Depth marker only
+**KAIJU support:** Simulated (G17)
 
 ![The spindle stops at the bottom and the machine waits for you to move the tool out by hand.](manualBoring.svg)
 
-**Steps and makers:** [Bore, stop, moved out by hand](../../library/holes/manualBoring.md)
+**Steps and makers:** [Bore, stop, moved out by hand](../../library/holes/manualBoring.md)  
+**Source:** FANUC 0i-F mill manual, B-64604EN-2/01, p. 67. [All manuals](../../library/manuals.md)
 
-## Controller purpose
+## What the machine does
 
-Bores, dwells, stops spindle; withdrawal is manual.
+Bores in and waits at the bottom for you to move the tool out by hand.
 
-The FANUC machining-center cycle family is described in the FANUC Series 30i/31i/32i-B operator's manual (B-64484EN), drilling canned-cycle chapter. This entry identifies the basic family; controller options and parameter-dependent variants need separate implementations.
+1. Position and rapid to R.
+2. Feed to Z.
+3. Dwell for P milliseconds, if given.
+4. Stop the spindle and hold. You move the tool out by hand.
+5. At cycle start, rapid to R (G99) or the starting height (G98), and start the spindle.
 
-## Binding and current behavior
+## Words
 
-This entry appears on the machine page's **Cycles** tab. FANUC / ISO pre-binds
-its common command; type another code there to rebind it, or clear it. The mill
-binding is independent of the lathe table. Its **Codex** link opens this page.
+| Word | Meaning |
+| --- | --- |
+| X, Y, Z, R, F | As for G81 |
+| P | Optional dwell at the bottom in milliseconds |
 
-The current behavior script retains authored Z depth, R retract plane, Q and P,
-and the initial plane. Vision shows a schematic R-to-Z depth marker at each
-recognized hole site. It does not generate the controller sequence described above.
-Chronoblade emits an unknown-time row instead of estimating the cycle as an ordinary move.
+## What KAIJU draws and times
 
-Peck/re-entry clearances, dwell duration, spindle reversal/orientation, tool shift,
-and manual return are not simulated by this entry. The marker must not be read
-as a complete cutting path. Expanded motion requires a future behavior implementation.
+**Simulated (G17).** Vision draws every move the program makes, with each move linked to its source line and Trace occurrence. The way out is drawn as a rapid. Chronoblade times feeds at F, rapids at the machine's rapid rate, and the dwell at P. **The time you take to move the tool out by hand isn't counted.**
 
-## Example
+`G91` and `K` or `L` repeats work: each repeat takes the X and Y step again, and in `G90` it drills the same place again. `K0` or `L0` only stores the cycle: nothing is drawn or timed. Cycles in the G18/G19 planes aren't simulated. Those blocks show a depth marker with the reason, and their time is counted as unknown, never guessed.
 
-The tool feeds to `Z-20.`, dwells 2 s (`P2000`) and the spindle stops; the operator jogs it out, then cycle start returns it to `R2.`.
+The tool feeds to `Z-20.` and dwells 2 s (`P2000`). You move it out, then cycle start takes it to `R2.`.
 
 ```gcode
 G17 G90 G94
@@ -45,10 +46,15 @@ G80
 M30
 ```
 
-Vision shows a depth marker at the hole and Chronoblade counts the cycle's time as unknown.
+## Commands by machine
+
+| Control | Code for this behaviour |
+| --- | --- |
+| FANUC 0i-MF / 30i-MB | G88 |
+| Mitsubishi M800/M80 | G88 |
+
+Bind the code your control uses on the machine page → **Cycles**. Built-in presets already do this for the FANUC and Haas codes.
 
 ## Variant ownership
 
-A different controller behavior gets a new entry ID and behavior script. Rebinding
-this entry changes its trigger word; it does not change its parameter format or
-algorithm. New implementations must keep this page and their support label aligned.
+A different controller behavior gets a new entry ID and behavior script. Rebinding this entry changes its trigger word; it does not change its parameter format or algorithm. New implementations must keep this page and their support label aligned.

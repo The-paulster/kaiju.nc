@@ -4,7 +4,7 @@
 
 ## Canned cycles
 
-Profile-bound basic G17/G90 mill drilling uses shared generated rapid/feed/retract moves and existing timing calculations. Marker-only or unsupported drilling formats produce explicit unknown-time rows. Documented-only lathe cycles have no cycle-time implementation.
+Profile-bound G17 mill drilling uses shared generated rapid/feed/retract moves and existing timing calculations. Marker-only or unsupported drilling formats produce explicit unknown-time rows. Documented-only lathe cycles have no cycle-time implementation.
 
 ## Responsibility
 

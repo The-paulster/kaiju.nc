@@ -99,15 +99,15 @@ test('G0 cancels active drilling and lathe G73/G74/G76 never use mill depth mark
 });
 
 test('partial cycles produce an explicit unknown-time report and a depth marker', () => {
-	const doc = makeDocument('G0 X0 Y0 Z10\nG87 Z-10 R2 Q2 F100');
+	const doc = makeDocument('G0 X0 Y0 Z10\nG18 G81 Z-10 R2 F100');
 	const chrono = motion.analyzeChronobladeRange(doc, undefined, options);
 	assert.equal(chrono.summary.unknownTimeRows, 1);
-	assert.match(chrono.rows.at(-1).warnings[0], /not implemented/);
+	assert.match(chrono.rows.at(-1).warnings[0], /requires G17/);
 	assert.equal(motion.analyzeVisionRange(doc, undefined, options).rows.at(-1).type, 'cycle');
 });
 
-test('unsupported G81 plane, repetition and unresolved words never produce estimated cutting time', () => {
-	for (const line of ['G18 G81 Z-10 R2 F100', 'G81 Z-10 R2 F100 K2', 'G81 Z-10 R2 F#999', 'G81 Z-10 R#999 F100']) {
+test('unsupported G81 plane, parallel axes and unresolved words never produce estimated cutting time', () => {
+	for (const line of ['G18 G81 Z-10 R2 F100', 'G81 W-10 Z-10 R2 F100', 'G81 Z-10 R2 F#999', 'G81 Z-10 R#999 F100']) {
 		const chrono = motion.analyzeChronobladeRange(makeDocument(`G0 X0 Y0 Z10\n${line}`), undefined, options);
 		assert.equal(chrono.summary.unknownTimeRows, 1, line);
 		assert.equal(chrono.rows.some(row => row.cycleId), false, line);

@@ -10,7 +10,8 @@
 
 ![The box turned on its side: rapid along Z, feed toward the center, feed back, rapid out.](boxFacing.svg)
 
-**Steps and makers:** [Box facing](../../library/turning/boxFacing.md), [Box facing, taper](../../library/turning/boxFacingTaper.md)
+**Steps and makers:** [Box facing](../../library/turning/boxFacing.md), [Box facing, taper](../../library/turning/boxFacingTaper.md)  
+**Source:** FANUC 0i-F lathe manual, B-64604EN-1/01, p. 43. [All manuals](../../library/manuals.md)
 
 ## What the machine does
 

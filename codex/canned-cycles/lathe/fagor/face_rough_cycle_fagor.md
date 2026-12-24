@@ -8,7 +8,8 @@
 
 ![Layers are cut toward the center instead of along the part.](roughingAlongX.svg)
 
-**Steps and makers:** [Roughing along X](../../library/turning/roughingAlongX.md)
+**Steps and makers:** [Roughing along X](../../library/turning/roughingAlongX.md)  
+**Source:** Fagor 8055 T programming manual, soft V01.3x, p. 161. [All manuals](../../library/manuals.md)
 
 ## What the machine does
 

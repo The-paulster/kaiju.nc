@@ -9,7 +9,8 @@
 
 ![The cutter goes around the shape first, then clears the middle back and forth, and ends with a finish pass.](pocketZigzagAnyShape.svg)
 
-**Steps and makers:** [Any-shape pocket, outline then zigzag](../../library/milling/pocketZigzagAnyShape.md)
+**Steps and makers:** [Any-shape pocket, outline then zigzag](../../library/milling/pocketZigzagAnyShape.md)  
+**Source:** Haas mill operator's manual, NGC, 2022, p. 378. [All manuals](../../library/manuals.md)
 
 ## Controller purpose
 

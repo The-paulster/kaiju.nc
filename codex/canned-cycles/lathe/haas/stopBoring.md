@@ -10,7 +10,8 @@
 
 ![The spindle stops at the bottom and the tool rapids out.](stopBoring.svg)
 
-**Steps and makers:** [Bore, stop, rapid out](../../library/holes/stopBoring.md), [Holes in the face, off center](../../library/turning/liveToolFace.md)
+**Steps and makers:** [Bore, stop, rapid out](../../library/holes/stopBoring.md), [Holes in the face, off center](../../library/turning/liveToolFace.md)  
+**Source:** Haas lathe operator's manual, NGC, 2022, p. 353. [All manuals](../../library/manuals.md)
 
 ## What the machine does
 

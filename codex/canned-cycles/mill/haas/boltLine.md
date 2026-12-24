@@ -10,7 +10,8 @@
 
 ![Evenly spaced holes on a straight line at an angle.](patternLine.svg)
 
-**Steps and makers:** [Holes on a line](../../library/patterns/patternLine.md)
+**Steps and makers:** [Holes on a line](../../library/patterns/patternLine.md)  
+**Source:** Haas mill operator's manual, NGC, 2022, p. 349. [All manuals](../../library/manuals.md)
 
 ## What the machine does
 

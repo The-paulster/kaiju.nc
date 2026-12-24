@@ -10,7 +10,8 @@
 
 ![A driven tool drills, taps or bores toward the center while the spindle holds the part still.](liveToolSide.svg)
 
-**Steps and makers:** [Holes in the side of the part](../../library/turning/liveToolSide.md), [Tapping, right hand](../../library/holes/tapping.md)
+**Steps and makers:** [Holes in the side of the part](../../library/turning/liveToolSide.md), [Tapping, right hand](../../library/holes/tapping.md)  
+**Source:** Mach4 lathe G-code manual, PDF p. 43. [All manuals](../../library/manuals.md)
 
 ## What the machine does
 

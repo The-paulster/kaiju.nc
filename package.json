@@ -393,7 +393,8 @@
       },
       "[gcode]": {
         "editor.colorDecorators": false,
-        "editor.defaultColorDecorators": "never"
+        "editor.defaultColorDecorators": "never",
+        "editor.stickyScroll.defaultModel": "foldingProviderModel"
       },
       "files.associations": {
         "*.nc": "gcode",
@@ -739,7 +740,7 @@
           "kaijuNC.sense.stickySections.enabled": {
             "type": "boolean",
             "default": false,
-            "description": "Keep the current tool and N code pinned above the program while scrolling, using VS Code's Sticky Scroll (Editor > Sticky Scroll must be on). Also lists them in Outline and Go to Symbol in Editor (Ctrl+Shift+O).",
+            "description": "Keep the current tool and N code pinned above the program while scrolling, using VS Code's Sticky Scroll (Editor > Sticky Scroll must be on). Outline and Go to Symbol in Editor (Ctrl+Shift+O) list them either way.",
             "scope": "window"
           },
           "kaijuNC.sense.statusBarVerbose": {
@@ -1231,7 +1232,7 @@
                     "repeatsFirst"
                   ],
                   "default": "program",
-                  "description": "What M98 P31000 means: program O31000, or O1000 three times (older FANUC controls)."
+                  "description": "What M98 P31000 means without an L: program O31000, or O1000 three times (FANUC controls)."
                 },
                 "m97LocalCall": {
                   "type": "boolean",

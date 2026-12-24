@@ -2078,7 +2078,8 @@ function callSubprogram(call, lineNumber, program, context) {
 	const called = long.number === undefined ? program : findCalledProgram(long.number, lineNumber, context);
 	if (!called) {
 		const hint = values.program >= 10000 && context.callSettings.longNumbers === "program"
-			? ` If this machine reads it as O${values.program % 10000}, ${Math.floor(values.program / 10000)} times, change Subprogram numbers on its machine page.` : "";
+			? ` If this machine reads it as O${values.program % 10000}, ${Math.floor(values.program / 10000)} times, change Subprogram numbers on its machine page.`
+			: long.number !== values.program ? ` This machine reads P${values.program} as O${long.number}, ${long.repeats} time${long.repeats === 1 ? "" : "s"}. For O${values.program}, write L1 after it.` : "";
 		return blocked(`Could not find program O${long.number} ${context.programFinder.describeSearch()}${hint}`);
 	}
 	const startLine = values.sequence === undefined ? called.startLine : findLabel(values.sequence, called, context);

@@ -10,7 +10,8 @@
 
 ![The spindle and Z are locked together, so the tap follows its thread exactly in and out.](rigidTapping.svg)
 
-**Steps and makers:** [Rigid tapping](../../library/holes/rigidTapping.md), [Peck tapping, chip break](../../library/holes/peckTapChipBreak.md), [Holes in the face, off center](../../library/turning/liveToolFace.md)
+**Steps and makers:** [Rigid tapping](../../library/holes/rigidTapping.md), [Peck tapping, chip break](../../library/holes/peckTapChipBreak.md), [Holes in the face, off center](../../library/turning/liveToolFace.md)  
+**Source:** Mitsubishi M800/M80 lathe manual, IB-1501275-U, p. 496. [All manuals](../../library/manuals.md)
 
 ## What the machine does
 

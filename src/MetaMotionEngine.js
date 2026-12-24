@@ -4644,7 +4644,9 @@ function runCycleBlocks(blocks, state, options, shape) {
 	const entry = getCannedCycle(state.cannedCycle.id);
 	const isLathe = entry.mode === "lathe";
 	const own = { ...state, cannedCycle: isLathe ? undefined : state.cannedCycle.outer, recognisedCycle: undefined, motionCode: 0,
-		...(isLathe ? { distanceMode: "absolute", arcCenterMode: "incremental", arcPlane: "xz" } : {}),
+		// A macro starts in G90, whatever the program is in.
+		distanceMode: "absolute",
+		...(isLathe ? { arcCenterMode: "incremental", arcPlane: "xz" } : {}),
 		...(state.feedMode === "inverseTime" ? { feed: undefined } : {}) };
 	// KAIJU's own lathe macros are in FANUC's codes, whatever the machine's are.
 	if (isLathe && entry.library) options = { ...options, gCodeDialectId: "fanucIso" };

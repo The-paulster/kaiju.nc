@@ -10,7 +10,8 @@
 
 ![One pass follows the written shape at its own feeds and speeds, then returns to the start.](finishing.svg)
 
-**Steps and makers:** [Finishing the shape](../../library/turning/finishing.md)
+**Steps and makers:** [Finishing the shape](../../library/turning/finishing.md)  
+**Source:** FANUC 0i-F lathe manual, B-64604EN-1/01, p. 74. [All manuals](../../library/manuals.md)
 
 ## What the machine does
 

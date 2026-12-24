@@ -10,7 +10,8 @@
 
 ![The box turned on its side: rapid along Z, feed toward the center, feed back, rapid out.](boxFacing.svg)
 
-**Steps and makers:** [Box facing](../../library/turning/boxFacing.md), [Box facing, taper](../../library/turning/boxFacingTaper.md)
+**Steps and makers:** [Box facing](../../library/turning/boxFacing.md), [Box facing, taper](../../library/turning/boxFacingTaper.md)  
+**Source:** Mitsubishi M800/M80 lathe manual, IB-1501275-U, p. 380, where it is `G79`. [All manuals](../../library/manuals.md)
 
 ## What the machine does
 

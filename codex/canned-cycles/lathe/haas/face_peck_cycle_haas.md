@@ -10,7 +10,8 @@
 
 ![Three stages of a G83 hole: each peck feeds down by Q, rapids back to R, then rapids down to just above the last depth.](peckDrilling.svg)
 
-**Steps and makers:** [Peck drilling, full retract](../../library/holes/peckDrilling.md), [Peck drilling, each peck smaller](../../library/holes/peckShrinking.md), [Holes in the face, off center](../../library/turning/liveToolFace.md)
+**Steps and makers:** [Peck drilling, full retract](../../library/holes/peckDrilling.md), [Peck drilling, each peck smaller](../../library/holes/peckShrinking.md), [Holes in the face, off center](../../library/turning/liveToolFace.md)  
+**Source:** Haas lathe operator's manual, NGC, 2022, p. 347. [All manuals](../../library/manuals.md)
 
 ## What the machine does
 
