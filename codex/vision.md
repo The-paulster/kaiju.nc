@@ -355,7 +355,7 @@ and can draw simultaneous X/Z/C movement. C remains an angle in node
 details and playback coordinates.
 
 With a polar interpolation profile, `G12.1` instead makes X/C a virtual
-Cartesian face path until `G13.1` cancels it. X-Y shows that shape.
+Cartesian face path until `G13.1` cancels it (X/Y with `G112` on a [Haas lathe](mill-turn.md#polar-interpolation)). X-Y shows that shape.
 [C axis and polar interpolation](../examples/05-c-axis-and-polar.nc) compares
 physical rotary sweeps, an expanding X/Z/C path, and a polar
 rectangle in the same program.

@@ -145,9 +145,9 @@ function describeShape(estimate, geometry) {
 		.join(" · ");
 }
 
-// Polar interpolation's second axis is programmed as C.
+// Polar interpolation's second axis is programmed as C, except on a Haas.
 function getAxisName(estimate, axis) {
-	return estimate.polarInterpolation && axis === "y" ? "c" : axis;
+	return estimate.polarInterpolation === true && axis === "y" ? "c" : axis;
 }
 
 // The arrow points as in Vision: a plane's first axis to the right, its second up.

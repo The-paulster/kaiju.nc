@@ -23,7 +23,7 @@ The badge is the motion word in its editor colour, and each axis, feed and spind
 | Start, End, Change | Resolved positions before and after the move, and the signed change, one row per axis. An axis the program hasn't set is left out, and C is shown when the move turns it. If the move starts and ends in different frames, as with `G53`, the headings name them. |
 | Path length | Distance used for the move estimate. |
 | Time | Time calculated for this move, not a measured machine time. |
-| Angle | On a mill, the angle from each axis of the working plane (`G17`, `G18` or `G19`) when both move. The arrow shows the way the move goes, with the first axis to the right and the second up. Polar interpolation (`G12.1` or your profile's code) is shown this way too, with C as the second axis, and so is a lathe move along Y. |
+| Angle | On a mill, the angle from each axis of the working plane (`G17`, `G18` or `G19`) when both move. The arrow shows the way the move goes, with the first axis to the right and the second up. Polar interpolation (`G12.1` or your profile's code) is shown this way too, with C as the second axis (Y on a Haas lathe), and so is a lathe move along Y. |
 | Ramp | The angle out of the working plane when the tool axis moves as well, also on a helix, and whether it goes up or down. |
 | Taper | On a lathe, the angle from Z and from X when both move, measured as cut: a diameter X counts as its radius. The arrow has Z to the right and X up. A rapid calls it *Angle*. |
 | Arc direction, plane, center, radius, sweep | Arc geometry when the corresponding values can be resolved. The center is in the plane of the arc. *Circle length* is added when it differs from the path, as on a helix. |

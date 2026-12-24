@@ -194,3 +194,55 @@ test("polar control blocks do not create motion rows", () => {
 	assert.equal(rows.length, 1);
 	assert.equal(rows[0].lineNumber, 3);
 });
+
+// ---- Haas lathes: G112 with X and Y, G107 with Q or R -------------------------
+// The programs and what the codes mean are from Haas's lathe operator's manual (NGC,
+// 2022), pages 223-224 and 361-364.
+const { getMachinePresets } = require("../src/MetaMachinePresets");
+const haasLathe = (() => {
+	const { machine } = getMachinePresets().find(({ preset }) => preset.id === "haas-ngc-lathe");
+	return { ...OPTIONS, gCodeDialectId: dialect.compileMachineCodes(machine.gCodeDialectId, machine.bindings, machine.label).profile.id };
+})();
+const drawn = (source, options = haasLathe) => motionRows(motion.analyzeVisionRange(makeDocument(source), undefined, options));
+const lastPoint = row => { const { x, y, z } = row.points.at(-1); return [x, y, z].map(value => Number(value.toFixed(6))); };
+
+test("on a Haas lathe G112 moves in X and Y, with X as a radius", () => {
+	const rows = drawn("G20 G97 G98\nG00 X2.35 C0. Z0.1\nG112\nG0 X-.75 Y.5\nG01 Z0 F10.\nG01 X0.45\nG02 X0.5 Y0.45 R0.05\nG01 Y-0.45\nG02 X0.45 Y-0.5 I-0.05\nG113\nG0 X4.").slice(-7);
+	assert.deepEqual(rows.map(lastPoint), [[-0.75, 0.5, 0.1], [-0.75, 0.5, 0], [0.45, 0.5, 0], [0.5, 0.45, 0], [0.5, -0.45, 0], [0.45, -0.5, 0], [2, 0, 0]]);
+	for (const row of [rows[3], rows[5]]) closeTo(row.distance, 0.05 * Math.PI / 2, 1e-4);
+	assert.deepEqual(rows.flatMap(row => row.warnings), []);
+	// X as a diameter before it is the same place as X as a radius after it.
+	assert.equal(drawn("G98 G0 X40. Z0. C0.\nG112\nG1 X20. Y5. F100.").at(-1).distance, 5);
+	assert.deepEqual(lastPoint(drawn("G98 G0 X40. Z0. C0.\nG112\nG1 U-5. V5. F100.\nV-3.").at(-1)), [15, 2, 0], "U and V are steps");
+});
+
+test("in polar interpolation the axis a lathe doesn't use is said, not dropped silently", () => {
+	const source = "G98 G0 X40. Z0. C0.\nG112\nG1 X20. F100.\nY5.\nC5.\nG113";
+	const notes = options => drawn(source, options).flatMap(row => row.warnings.filter(warning => /isn't followed/.test(warning)).map(warning => [row.lineNumber, warning]));
+	assert.deepEqual(notes(haasLathe), [[5, "C5. isn't followed: a Haas lathe uses X and Y here, not C."]]);
+	assert.deepEqual(notes(OPTIONS), [[4, "Y5. isn't followed: in polar interpolation this machine uses C, not Y. If this program is for a Haas lathe, choose a Haas lathe as the machine."]]);
+	assert.deepEqual(lastPoint(drawn(source, OPTIONS).at(-1)), [10, 5, 0], "C is the second axis elsewhere");
+});
+
+test("on a Haas lathe G107 takes the cylinder from Q or R, and Y is the distance around it", () => {
+	const program = (size, arcs) => `G20 G98 G97\nG0 X4.2 Z-3. C0.\nG107 Y0 C0 ${size}\nG1 X4. F40.\nY-1.\nZ-4.5\nG3 Z-5. Y-0.5 ${arcs[0]}\nG1 Y0.5\nG3 Z-4.5 Y1. ${arcs[1]}\nG1 Z-1.5\nG107\nG0 Z1.`;
+	const rows = drawn(program("Q4.", ["J0.5", "K0.5"]));
+	assert.deepEqual(rows.flatMap(row => row.warnings), []);
+	const around = row => Number(row.points.at(-1).s.toFixed(6));
+	const onCylinder = rows.filter(row => row.lineNumber > 3 && row.lineNumber < 11);
+	assert.deepEqual(onCylinder.map(row => [around(row), row.points.at(-1).z]), [[0, -3], [-1, -3], [-1, -4.5], [-0.5, -5], [0.5, -5], [1, -4.5], [1, -1.5]]);
+	closeTo(onCylinder[1].end.c, -1 / 2 * 180 / Math.PI);
+	closeTo(onCylinder[1].timeSeconds, 1.5);
+	closeTo(onCylinder[3].timeSeconds, 0.5 * Math.PI / 2 / 40 * 60, 1e-3);
+	assert.equal(onCylinder[1].machiningMode, "Cylinder R2");
+	assert.equal(rows.at(-1).points.at(-1).s, undefined, "G107 on its own ends it");
+	const plain = list => JSON.stringify(list.map(row => [row.lineNumber, lastPoint(row), Number(row.timeSeconds.toFixed(6)), row.warnings]));
+	assert.equal(plain(drawn(program("R2.", ["R0.5", "R0.5"]))), plain(rows), "the manual gives the same shape with R");
+	assert.match(drawn(program("", ["R0.5", "R0.5"])).find(row => row.lineNumber === 5).warnings.join(" "), /G107 needs an R or Q KAIJU can work out/);
+});
+
+test("the bottom bar shows a Haas G107 with its size until G107 on its own", () => {
+	const document = makeDocument("G98 G0 X40. Z0. C0.\nG107 C0. Q40.\nG1 Y5. F100.\nG107\nG0 X50.");
+	const shown = line => motion.getModalStateAtLine(document, line, haasLathe).modalGroups.find(({ key }) => key === "cylindricalInterpolation")?.code;
+	assert.deepEqual([shown(1), shown(2), shown(3), shown(4)], ["G107 Q40", "G107 Q40", undefined, undefined]);
+});

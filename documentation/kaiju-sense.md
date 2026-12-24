@@ -76,7 +76,7 @@ writes tooltip HTML.
 - Angles come from `geometry.angles` in the Motion Engine's estimate: `plane` (the
   angle from each axis of the working plane, or none unless both move), `ramp` (out
   of that plane) and `turning` (a lathe's Z-X plane). Sense words them as Angle,
-  Taper and Ramp, and names polar interpolation's second axis C.
+  Taper and Ramp, and names polar interpolation's second axis C (Y on a Haas lathe).
 - VS Code sanitises hover HTML. Only a `<span>` may have a style, in the order
   `color:…;background-color:…;display:inline-block;border-radius:…;`; anything else
   loses its whole style. `test/sense-tooltips.test.js` checks every tooltip against those rules.

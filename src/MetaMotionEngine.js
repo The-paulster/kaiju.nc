@@ -1053,7 +1053,7 @@ function applyModalWords(words, motionCode, state, options) {
 			case G_CODE_OPERATIONS.PLANE_XY: state.arcPlane = "xy"; break;
 			case G_CODE_OPERATIONS.PLANE_XZ: state.arcPlane = "xz"; break;
 			case G_CODE_OPERATIONS.PLANE_YZ: state.arcPlane = "yz"; break;
-			case G_CODE_OPERATIONS.POLAR_INTERPOLATION_ENABLE: enablePolarInterpolation(state); break;
+			case G_CODE_OPERATIONS.POLAR_INTERPOLATION_ENABLE: enablePolarInterpolation(state, options); break;
 			case G_CODE_OPERATIONS.POLAR_INTERPOLATION_DISABLE: disablePolarInterpolation(state); break;
 			case G_CODE_OPERATIONS.CYLINDRICAL_INTERPOLATION: setCylindricalInterpolation(words, match, state, options); break;
 			case G_CODE_OPERATIONS.LIVE_TOOL_CLOCKWISE:
@@ -1318,13 +1318,16 @@ function applyFrameShift(words, match, previousFrame, state, options) {
 	return { instruction: `${instruction} shifts work frames ${described}`, warnings };
 }
 
-function enablePolarInterpolation(state) {
+// Haas's G112 isn't FANUC's: the second axis is Y instead of C, and X is a radius.
+const HAAS_POLAR = "haas";
+
+function enablePolarInterpolation(state, options) {
 	if (state.polarInterpolation) return;
 	state.polarPreviousArcPlane = state.arcPlane;
 	state.polarPreviousY = state.position.y;
 	state.polarPreviousC = state.position.c;
 	delete state.position.c;
-	state.polarInterpolation = true;
+	state.polarInterpolation = isHaasLathe(options) ? HAAS_POLAR : true;
 	state.arcPlane = "xy";
 	state.position.y = 0;
 }
@@ -1341,9 +1344,26 @@ function disablePolarInterpolation(state) {
 	state.polarPreviousC = undefined;
 }
 
+// Haas's G107 has the cylinder in R (radius) or Q (diameter), and Y is the distance
+// around it. On its own it's the end.
+function endsHaasCylinder(words) { return !words.some(word => ["R", "Q", "Y", "C"].includes(word.letter)); }
+function getHaasCylinderSize(words) { return lastWord(words, "R") || lastWord(words, "Q"); }
+
+function setHaasCylinder(words, match, state, options) {
+	if (endsHaasCylinder(words)) {
+		state.cylinder = undefined;
+		state.position = normalizeRotaryPosition(state.position, options, state.polarInterpolation);
+		return;
+	}
+	const size = getHaasCylinderSize(words);
+	const radius = size && size.value > 0 ? size.value / (size.letter === "Q" ? 2 : 1) : NaN;
+	state.cylinder = { radius, word: formatMatchedWord(match), isHaas: true };
+}
+
 // Feed per minute is forced while it's on. Its end brings back the plane, and the
 // feed if that was per revolution.
 function setCylindricalInterpolation(words, match, state, options) {
+	if (isHaasLathe(options)) return setHaasCylinder(words, match, state, options);
 	const radius = lastWord(words, "C");
 	if (radius && radius.value === 0) {
 		if (!state.cylinder) return;
@@ -1376,13 +1396,34 @@ function getMachiningMode(state, options = {}) {
 // In cylindrical interpolation C is an angle along the programmed path: never the
 // shorter way round, and not wrapped between moves.
 function withCylinderAxes(options, state) {
-	return state.cylinder ? { ...options, cAxisTravel: "direct", cAxisCoordinates: "continuous" } : options;
+	if (!state.cylinder) return options;
+	const { isHaas, radius } = state.cylinder;
+	return { ...options, cAxisTravel: "direct", cAxisCoordinates: "continuous", ...(isHaas && Number.isFinite(radius) ? { haasCylinderRadius: radius } : {}) };
+}
+
+// Haas's words as FANUC has them, which is how the engine keeps a position: X as this
+// lathe has it, and the second axis as C.
+function readHaasAxes(words, options, polarInterpolation) {
+	const { haasCylinderRadius } = options;
+	if (polarInterpolation !== HAAS_POLAR && !haasCylinderRadius) return words;
+	const toC = haasCylinderRadius ? value => value / haasCylinderRadius * 180 / Math.PI : value => value;
+	const toX = value => !haasCylinderRadius && options.xAxisMode === "diameter" ? value * 2 : value;
+	return words.filter(word => haasCylinderRadius || word.letter !== "C" && word.letter !== "H").map(word => {
+		if (word.letter === "Y") return { ...word, letter: "C", value: toC(word.value) };
+		if (word.letter === "V") return { ...word, letter: "H", value: toC(word.value) };
+		return word.letter === "X" || word.letter === "U" ? { ...word, value: toX(word.value) } : word;
+	});
+}
+
+// Haas's arcs on the cylinder are in Y-Z, whatever the plane.
+function getCylinderPlane(state) {
+	return state.cylinder.isHaas ? "yz" : state.arcPlane;
 }
 
 // The move on the unrolled surface: C's distance around it takes the place of the
 // plane's own axis (X in X-Z, Y in Y-Z). Undefined in X-Y, which has no Z.
 function unrollMove(start, end, state) {
-	const axis = { xz: "x", yz: "y" }[state.arcPlane];
+	const axis = { xz: "x", yz: "y" }[getCylinderPlane(state)];
 	if (!axis || !Number.isFinite(state.cylinder.radius)) return undefined;
 	const unroll = position => ({ [axis]: getDistanceAround(position.c ?? 0, state.cylinder.radius), z: position.z });
 	return { axis, start: unroll(start), end: unroll(end) };
@@ -1395,7 +1436,8 @@ function getDistanceAround(degrees, radius) {
 function buildCylinderPath(motionCode, start, end, words, state, options) {
 	if (motionCode !== 2 && motionCode !== 3) return buildPathPoints(motionCode, start, end, words, state.arcPlane, options);
 	const move = unrollMove(start, end, state);
-	const arc = move && buildArcPathPoints(motionCode, move.start, move.end, words.filter(word => !"IJK".includes(word.letter)), state.arcPlane, { ...options, xAxisMode: "radius" });
+	const arcWords = state.cylinder.isHaas ? words : words.filter(word => !"IJK".includes(word.letter));
+	const arc = move && buildArcPathPoints(motionCode, move.start, move.end, arcWords, getCylinderPlane(state), { ...options, xAxisMode: "radius" });
 	if (!arc || arc.usedArcFallback) return { ...buildPathPoints(1, start, end, words, state.arcPlane, options), usedArcFallback: true };
 	const count = arc.points.length - 1;
 	const points = arc.points.map((point, index) => ({
@@ -1415,10 +1457,10 @@ function getCylinderFeedDistance(start, end, path, state, options) {
 }
 
 function validateCylinderArc(words, start, end, state, options) {
-	if (words.some(word => "IJK".includes(word.letter))) return makeInvalidArc("cylinderCentre", "In cylindrical interpolation an arc needs R: I, J and K can't be used.");
+	if (!state.cylinder.isHaas && words.some(word => "IJK".includes(word.letter))) return makeInvalidArc("cylinderCentre", "In cylindrical interpolation an arc needs R: I, J and K can't be used.");
 	const move = unrollMove(start, end, state);
 	if (!move && Number.isFinite(state.cylinder.radius)) return makeInvalidArc("cylinderPlane", "In cylindrical interpolation an arc needs the Z-C plane: G18 or G19 before it.");
-	return move ? validateArcGeometry(words, move.start, move.end, state.arcPlane, { ...options, xAxisMode: "radius" }) : { valid: undefined };
+	return move ? validateArcGeometry(words, move.start, move.end, getCylinderPlane(state), { ...options, xAxisMode: "radius" }) : { valid: undefined };
 }
 
 // Shared, non-UI arc geometry read model. Consumers decide whether and how to
@@ -2080,6 +2122,8 @@ function findFeedMoveWord(words, motionCode, state, options) {
 // interpolation, and isn't followed on a mill.
 function getPositionAxis(word, state, options) {
 	const axis = LATHE_CYCLE_AXES[word.letter];
+	if (state.polarInterpolation === HAAS_POLAR) return axis === "c" ? undefined : axis;
+	if (state.cylinder?.isHaas && axis === "y") return "c";
 	if (state.polarInterpolation) return axis === "c" ? "y" : axis === "y" ? undefined : axis;
 	return axis === "c" && options.machineMode === "mill" ? undefined : axis;
 }
@@ -2204,9 +2248,14 @@ function applyStatusModalState(words, statusState, options = {}) {
 		if (Number.isFinite(definition.motionCode) && !definition.oneBlock || definition.isPass) statusState.delete("cycle");
 		if (match.operation === G_CODE_OPERATIONS.SPINDLE_STOP && stopsLiveTool(options)) statusState.delete("liveTool");
 		const offWord = definition.statusOffAtZero && lastWord(words, definition.statusWord);
-		if (definition.statusOff || (offWord && offWord.value === 0)) statusState.delete(definition.statusGroup);
+		const isOff = isHaasCylinder(match, options) ? endsHaasCylinder(words) : offWord && offWord.value === 0;
+		if (definition.statusOff || isOff) statusState.delete(definition.statusGroup);
 		else setStatusModalEntry(statusState, match, words, options);
 	}
+}
+
+function isHaasCylinder(match, options) {
+	return match.operation === G_CODE_OPERATIONS.CYLINDRICAL_INTERPOLATION && isHaasLathe(options);
 }
 
 function setStatusModalEntry(statusState, match, words, options) {
@@ -2215,7 +2264,7 @@ function setStatusModalEntry(statusState, match, words, options) {
 	if (!group) return;
 
 	const argument = match.argumentWord ? { letter: match.argumentWord, value: match.argument }
-		: definition.statusWord ? lastWord(words, definition.statusWord) : undefined;
+		: isHaasCylinder(match, options) ? getHaasCylinderSize(words) : definition.statusWord ? lastWord(words, definition.statusWord) : undefined;
 	statusState.set(group.key, {
 		key: group.key,
 		order: group.order,
@@ -2383,11 +2432,11 @@ function estimateMotion(words, motionCode, state, passOptions, measureCssRpm = f
 		&& ["x", "y", "z"].every(axis => Number.isFinite(start[axis]) === Number.isFinite(end[axis]));
 	if (usedUp || staysPut) timing = { ...timing, timeSeconds: 0 };
 	if (isUnknownLength && (motionCode === 0 || feedMode !== "inverseTime")) timing = { ...timing, timeSeconds: NaN };
-	const warnings = collectUnresolvedWordWarnings(words, [...(state.polarInterpolation
+	const warnings = collectUnresolvedWordWarnings(words, [...(state.polarInterpolation === true
 		? ["X", "C", "Z", "U", "H", "W", "F"]
 		: ["X", "Y", "Z", "C", "U", "V", "W", "H", "F"]), ...(validation ? ["I", "J", "K", "R"] : [])]);
 
-	if (cylinder && !Number.isFinite(cylinder.radius)) warnings.push(`The cylinder's radius isn't known: ${cylinder.word} needs a C KAIJU can work out.`);
+	if (cylinder && !Number.isFinite(cylinder.radius)) warnings.push(`The cylinder's radius isn't known: ${cylinder.word} needs ${cylinder.isHaas ? "an R or Q" : "a C"} KAIJU can work out.`);
 	else if (path.rotaryMotion && !isUnknownLength && !Number.isFinite(timing.timeSeconds)) warnings.push(motionCode === 1 && options.rotaryFeedRule === "linearOnly" ? "Linear-only rotary feed needs linear travel to estimate time." : "Rotary C timing requires a known rate and supported interpolation rule.");
 	const unknownCode = describeUnknownCode(words, options);
 	if (unknownCode) warnings.push(unknownCode);
@@ -2404,6 +2453,8 @@ function estimateMotion(words, motionCode, state, passOptions, measureCssRpm = f
 	}
 	if (cornerPlan && cornerPlan.reason) warnings.push(cornerPlan.reason);
 	if (options.machineMode !== "mill" && motionCode === 1 && !threading && !skip) warnings.push(...describeLatheShapeWords(words, state));
+	const polarNote = describeOtherPolarAxis(words, state);
+	if (polarNote) warnings.push(polarNote);
 	const compensationNote = describeCutterCompensation(state, options);
 	if (compensationNote) warnings.push(compensationNote);
 	const motionWord = getMotionWord(motionCode, options, words, threading);
@@ -2563,6 +2614,15 @@ function isPlainCorner(word, words, state, options) {
 	if (words.filter(({ letter }) => "XUZW".includes(letter)).length !== 1 || words.some(({ letter }) => "YVHIJKR".includes(letter) && letter !== word.letter)) return false;
 	const { element } = makeCornerElement(words.map(other => other === word ? { ...word, letter: `,${word.letter}` } : other), 1, state, options);
 	return Boolean(element) && Math.abs(word.value) <= element.length + 1e-9;
+}
+
+// The second axis of polar interpolation is C, or Y on a Haas. The other one isn't followed.
+function describeOtherPolarAxis(words, state) {
+	if (!state.polarInterpolation) return undefined;
+	const isHaas = state.polarInterpolation === HAAS_POLAR;
+	const word = words.find(({ letter }) => (isHaas ? ["C", "H"] : ["Y", "V"]).includes(letter));
+	return word && `${word.letter}${word.raw} isn't followed: ${isHaas ? "a Haas lathe uses X and Y here, not C."
+		: "in polar interpolation this machine uses C, not Y. If this program is for a Haas lathe, choose a Haas lathe as the machine."}`;
 }
 
 // The other ways a lathe's straight move can give its shape: A as the line's angle, and I
@@ -2976,6 +3036,7 @@ function makeEndPosition(start, words, distanceMode, options = {}, polarInterpol
 
 function makeProgrammedEnd(start, words, distanceMode = "absolute", options = {}, polarInterpolation = false) {
 	const end = clonePosition(start);
+	words = readHaasAxes(words, options, polarInterpolation);
 	const axisWords = [
 		{ position: "X", incremental: "U", key: "x" },
 		polarInterpolation ? { position: "C", incremental: "H", key: "y" } : { position: "Y", incremental: "V", key: "y" },
@@ -5477,9 +5538,7 @@ function makeRotaryRow(lineNumber, words, motionCode, state, options, toolRange)
 function hasMotionAxisWords(words, options, state) {
 	if (isCoordinateSettingLine(words, options) || isPolarInterpolationControlLine(words, options)) return false;
 	if (isNonMotionBlock(words, options) || findRecognisedCycle(words, state, options)) return false;
-	const letters = state && state.polarInterpolation
-		? ["X", "C", "Z", "U", "H", "W"]
-		: ["X", "Y", "Z", "U", "V", "W", ...(options.machineMode !== "mill" ? ["C", "H"] : [])];
+	const letters = ["X", "Y", "Z", "U", "V", "W", ...(options.machineMode !== "mill" || state && state.polarInterpolation ? ["C", "H"] : [])];
 	if (words.some(word => letters.includes(word.letter))) return true;
 
 	// A centre-defined full circle has no endpoint axis word. Treat it as
