@@ -98,6 +98,9 @@ const GENERIC_MACHINE_PROFILE = Object.freeze({
 	// The unit of the rapid rates: the program's own units per minute (as
 	// before), or fixed mm/min or in/min converted for G20/G21 programs.
 	rapidRateUnits: "program",
+	// How a multi-axis G00 travels: "straight" (axes arrive together) or
+	// "independent" (each axis at its own rapid rate, bending as axes arrive).
+	rapidPath: "straight",
 	startupFeedMode: "machine", startupPlane: "xy", startupDistanceMode: "absolute", startupSpindleMode: "fixed"
 });
 // Generic with a fixed type, for programs automatic detection reads wrongly.
@@ -170,7 +173,7 @@ function normalizeMachineProfiles(value, { validateGCodeProfiles = true } = {}) 
 			startupFeedMode: ["machine", "perMinute", "perRev"], startupPlane: ["xy", "xz", "yz"],
 			startupDistanceMode: ["absolute", "incremental"], startupSpindleMode: ["fixed", "css"],
 			toolChangeZFrame: ["work", "G54", "G55", "G56", "G57", "G58", "G59", "machine"], cuttingFeedUnits: ["mm", "inch"],
-			semicolonMode: ["endOfBlock", "comment"], emptyMacros: ["empty", "zero"], roundInWords: ["inputStep", "wholeNumber"], g53Motion: ["rapid", "modal"], subprogramNumbers: ["program", "repeatsFirst"], rapidRateUnits: ["program", "mm", "inch"]
+			semicolonMode: ["endOfBlock", "comment"], emptyMacros: ["empty", "zero"], roundInWords: ["inputStep", "wholeNumber"], g53Motion: ["rapid", "modal"], subprogramNumbers: ["program", "repeatsFirst"], rapidRateUnits: ["program", "mm", "inch"], rapidPath: ["straight", "independent"]
 		};
 		for (const [key, values] of Object.entries(choices)) {
 			profile[key] = raw[key] === undefined ? GENERIC_MACHINE_PROFILE[key] : raw[key];
@@ -201,6 +204,9 @@ function normalizeMachineProfiles(value, { validateGCodeProfiles = true } = {}) 
 		if (profile.rotaryFeedRule === "scaledDegrees" && profile.rotaryFeedScale <= 0) throw new Error(metaText("Angular feed scale must be greater than zero."));
 		if (raw.rapidRates !== undefined && (!raw.rapidRates || typeof raw.rapidRates !== "object" || Array.isArray(raw.rapidRates))) throw new Error("Rapid rates must contain axis rates.");
 		profile.rapidRates = {};
+		if (Array.isArray(raw.rotaryAxes)) profile.rotaryAxes = raw.rotaryAxes;
+		if (raw.scaling && typeof raw.scaling === "object" && !Array.isArray(raw.scaling)) profile.scaling = raw.scaling;
+		if (raw.tiltedPlane && typeof raw.tiltedPlane === "object" && !Array.isArray(raw.tiltedPlane)) profile.tiltedPlane = raw.tiltedPlane;
 		profile.workOffsets = normalizeMachineWorkOffsets(raw.workOffsets);
 		profile.workReferenceShift = normalizeWorkReferenceShift(raw.workReferenceShift);
 		profile.referencePositions = normalizeReferencePositions(raw.referencePositions);
@@ -786,7 +792,10 @@ function getMachineModeForDocument(document) {
 			blockDelete: getBlockDeleteEnabled(document),
 			g53Motion, wordRounding: getWordRounding(roundInWords, documentUnits, profile.id !== "mill"),
 			...(useMachineSettings ? {
-			rapidRates: machineProfile.rapidRates, turretStationCount: machineProfile.turretStationCount, turretIndexing: machineProfile.turretIndexing,
+			rapidRates: machineProfile.rapidRates, rapidPath: machineProfile.rapidPath, turretStationCount: machineProfile.turretStationCount, turretIndexing: machineProfile.turretIndexing,
+			...(Array.isArray(machineProfile.rotaryAxes) && machineProfile.rotaryAxes.length ? { rotaryAxes: machineProfile.rotaryAxes } : {}),
+			...(machineProfile.scaling ? { scaling: machineProfile.scaling } : {}),
+			...(machineProfile.tiltedPlane ? { tiltedPlane: machineProfile.tiltedPlane } : {}),
 			cAxisTravel: machineProfile.cAxisTravel, rotaryFeedRule: machineProfile.rotaryFeedRule, rotaryFeedScale: machineProfile.rotaryFeedScale,
 			maxSpindleRpm: machineProfile.maxSpindleRpm, cssSurfaceSpeedUnit: machineProfile.cssSurfaceSpeedUnit,
 			referencePositions: lengths.referencePositions, toolChangeZ: lengths.toolChangeZ, toolChangeMaxZ: lengths.toolChangeMaxZ,

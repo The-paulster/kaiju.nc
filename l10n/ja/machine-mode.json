@@ -1,5 +1,4 @@
 {
-	"Recognised": "認識のみ",
 	"Mill": "マシニング（ミル）",
 	"Machines": "機械一覧",
 	"New": "新規",
@@ -250,6 +249,7 @@
 	"Reset cycles to defaults": "固定サイクルを既定値に戻す",
 	"Like a game's controls menu: each row is something KAIJU understands, and you type the code your machine uses for it. Leave a cell empty if your machine doesn't have it; KAIJU then treats that code as not on this machine. Taking a code from another row moves it, and you can undo. {0} is what the bottom bar and Sense hovers call the code on this machine.": "ゲームの操作設定と同じように、各行には KAIJU が認識する機能が並びます。その機能に機械が使うコードを入力してください。機械にその機能がない場合は、対応するセルを空欄にしてください。別の行に割り当て済みのコードを入力すると、その割り当てが移動します。この操作は元に戻せます。{0}は、ステータスバーと Sense のホバーに表示される、この機械でのコード名です。",
 	"Canned cycles and their codes. {0} cycles are drawn and timed move by move; {1} cycles are never drawn as moves, but aren't simulated yet. Each cycle's Codex page explains what KAIJU does. Bind the code your control uses for each behaviour. If none fits, {2}: a small macro and a card that explains its words.": "固定サイクルと対応するコードを設定します。{0}のサイクルは、移動ごとに描画し、所要時間を計算します。{1}のサイクルは認識できますが、シミュレーションに未対応のため移動として描画しません。KAIJU の動作は各サイクルの Codex ページで説明しています。NC装置で使うコードを各動作に割り当ててください。合うものがなければ{2}できます。小さなマクロと、アドレスを説明するカードで作ります。",
+	"Recognised": "認識のみ",
 	"make your own": "自作",
 	"KAIJU: {0}": "KAIJU: {0}",
 	"KAIJU or another folder already has a cycle with this name. Rename both of its files.": "同じ名前のサイクルが KAIJU または別のフォルダーに既にあります。2つのファイルの名前を両方とも変更してください。",

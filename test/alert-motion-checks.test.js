@@ -123,15 +123,15 @@ test("a G2 or G3 on its own is no arc: the next block's is", () => {
 	assert.deepEqual(illegalArcs("G17 G90 G0 X0. Y0.\nG2 R5."), [2], "a circle can't be given by R");
 });
 
-test("under G16 only an arc's definition can be illegal", () => {
+test("under G16 arcs are checked against their Cartesian polar endpoints", () => {
 	const polar = block => illegalArcs(`G17 G90 G16\nG0 X10. Y0.\n${block} F100.`);
 	assert.deepEqual(polar("G3 X10. Y90. R10."), [], "a quarter circle: Y is an angle");
 	assert.deepEqual(polar("G3 X10. Y90. R10. I5."), [3]);
 	assert.deepEqual(polar("G3 X10. Y90."), [3]);
 	assert.deepEqual(illegalArcs("G17 G90 G16\nG0 X10. Y0.\nG15\nG3 X10. Y90. R10. F100."), [4], "after G15 Y is a length");
 	const row = motion.analyzeVisionRange(makeDocument("G17 G90 G16\nG0 X10. Y0.\nG3 X10. Y90. R10. F100."), undefined, MILL).rows.findLast(item => item.type === "motion");
-	assert.doesNotMatch(row.warnings.join(), /would alarm/);
-	assert.match(row.warnings.join(), /start or end isn't known/);
+	assert.deepEqual(row.warnings, []);
+	assert.ok(Math.abs(row.end.x) < 1e-6 && Math.abs(row.end.y - 10) < 1e-6);
 });
 
 test("live, motion findings come from the one passive trace", async () => {

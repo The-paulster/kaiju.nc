@@ -42,25 +42,30 @@ G0 X100.`;
 	assert.equal(report.summary.unknownTimeRows, 0);
 });
 
-test("G68, G51, G51.1 and G16 are recognised: no phantom move, and moves while on are flagged", () => {
-	for (const [on, off, label] of [["G68 X50. Y50. R90.", "G69", "Coordinate rotation"], ["G51 X0. Y0. P2000", "G50", "Scaling"], ["G51.1 X0.", "G50.1", "Mirror image"], ["G16", "G15", "Polar coordinates"]]) {
+test("G68, G51, G51.1 and G16 are applied: no phantom move, and valid moves have no unapplied warning", () => {
+	for (const [on, off] of [["G68 X50. Y50. R90.", "G69"], ["G51 X0. Y0. P50000", "G50"], ["G51.1 X0.", "G50.1 X0."], ["G16", "G15"]]) {
 		const rows = vision(`G90 G54 G0 X0. Y0. Z5.\n${on}\nG1 X10. Y0. F100.\n${off}\nG1 X20. Y0.`);
 		assert.ok(!rows.some(row => row.lineNumber === 2 && row.type === "motion"), `${on} doesn't move`);
-		assert.equal(rows.find(row => row.lineNumber === 2).markerKind, "notSimulated");
 		const during = rows.find(row => row.lineNumber === 3 && row.type === "motion");
-		assert.match(during.warnings.join(" "), new RegExp(`${label} \\(G[\\d.]+\\) is on`), on);
+		assert.doesNotMatch(during.warnings.join(" "), /doesn't apply it yet/, on);
 		const afterOff = rows.find(row => row.lineNumber === 5 && row.type === "motion");
 		assert.doesNotMatch(afterOff.warnings.join(" "), /is on/, `${off} turns it off`);
 	}
 });
 
-test("a tilted plane (G68.2) is no move, and G69 ends it", () => {
-	const rows = vision("G90 G54 G0 X50. Y50. Z100.\nG68.2 X0. Y0. Z40. I0. J45. K0.\nG53.1\nG0 X10. Y10.\nG69\nG0 X20.");
-	assert.deepEqual(rows.filter(row => row.type === "motion").map(row => [row.lineNumber, row.end.x, row.end.y, row.end.z]), [[4, 10, 10, 100], [6, 20, 10, 100]]);
+test("a tilted plane (G68.2) is no move, maps Vision points into 3D, and G69 ends it", () => {
+	const rows = vision("G90 G54 G0 X50. Y50. Z100.\nG68.2 X0. Y0. Z40. I0. J45. K0.\nG53.1\nG0 X10. Y10. Z0.\nG69\nG0 X20.");
+	const moves = rows.filter(row => row.type === "motion");
+	assert.equal(moves[0].lineNumber, 4);
+	// P0 I0 J45 K0 rotates about X by 45 deg around (0,0,40), plus G54 offset (-200, -100, -300)
+	const s = Math.SQRT1_2 * 10;
+	assert.ok(Math.abs(moves[0].points.at(-1).x - (-200 + 10)) < 1e-6);
+	assert.ok(Math.abs(moves[0].points.at(-1).y - (-100 + s)) < 1e-6);
+	assert.ok(Math.abs(moves[0].points.at(-1).z - (-300 + 40 + s)) < 1e-6);
+	assert.equal(moves[1].lineNumber, 6);
+	assert.equal(moves[1].end.x, 20);
 	const notes = line => rows.filter(row => row.lineNumber === line).flatMap(row => row.warnings).join(" ");
-	assert.match(notes(2), /G68\.2 Tilted working plane on: recognised, but not applied yet/);
-	assert.match(notes(4), /Tilted working plane \(G68\.2\) is on/);
-	assert.doesNotMatch(notes(6), /is on/);
+	assert.doesNotMatch(notes(4), /doesn't apply it yet/);
 	const status = line => motion.getModalStateAtLine(makeDocument("G68.2 X0. Y0. Z40.\nG69"), line, mill).modalGroups.find(group => group.key === "rotation")?.shortLabel;
 	assert.deepEqual([status(0), status(1)], ["Tilted plane", undefined]);
 });
@@ -153,23 +158,24 @@ test("profiles bind the transforms only on mills; shared operations on both", ()
 	assert.equal(profile.bindings.mill[ops.POSITION_SET].code, 92);
 });
 
-async function notes(source, mode = "mill") {
+async function notes(source, mode = "mill", dialectId = "fanucIso") {
 	const document = makeDocument(source, { uri: `recognised-${Math.random()}.nc` });
 	await machine.setMachineMode(document, mode);
-	await machine.setGCodeDialect(document, "fanucIso");
+	await machine.setGCodeDialect(document, dialectId);
 	let warnings = [];
 	updateDiagnostics(document, { set(_uri, values) { warnings = values; }, delete() {} });
 	return warnings.filter(warning => warning.code === "notSimulated");
 }
 
 test("Alert notes recognised-but-not-simulated blocks as a hint (no squiggle), and can be turned off", async () => {
-	const found = await notes("G90 G0 X0. Y0. Z5.\nG68 X0. Y0. R45.\nG52 X10.\nM98 P1000");
+	const haasDialect = millPreset("haas-ngc-mill").gCodeDialectId;
+	const found = await notes("G90 G0 X0. Y0. Z5.\nG12 I5. Z-2. F100.\nG52 X10.\nM98 P1000", "mill", haasDialect);
 	assert.deepEqual(found.map(note => note.range.start.line), [1], "G52 is simulated and Trace follows M98, so they get no note");
 	assert.equal(found[0].severity, 3, "a Hint: the message shows on hover without a squiggle");
 	assert.deepEqual(await notes("G71 U2. R1.\nG71 P10 Q20 U0.5 W0.1 F0.25", "latheDiameter"), [], "a lathe's cycles are simulated");
 	configurationValues.set("kaijuNC.alerts.notSimulated.enabled", false);
 	try {
-		assert.deepEqual(await notes("G68 X0. Y0. R45."), []);
+		assert.deepEqual(await notes("G12 I5. Z-2. F100.", "mill", haasDialect), []);
 	} finally {
 		configurationValues.delete("kaijuNC.alerts.notSimulated.enabled");
 	}

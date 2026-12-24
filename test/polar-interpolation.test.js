@@ -138,7 +138,8 @@ test("polar interpolation does not rotate its virtual C coordinates", () => {
 	const rows = motionRows(motion.analyzeVisionRange(makeDocument("G0 X40 C90\nG12.1\nG1 C10 F100\nG13.1\nG1 C180"), undefined, OPTIONS));
 	closeTo(rows[0].points.at(-1).x, 20);
 	closeTo(rows[0].points.at(-1).y, 10);
-	closeTo(rows[1].points.at(-1).x, -20);
+	// After G13.1 the slide stays at hypot(20, 10) and C at 90 + atan2(10, 20), so C180 lands at -hypot(20, 10).
+	closeTo(rows[1].points.at(-1).x, -Math.hypot(20, 10));
 });
 
 test("H is incremental motion on the polar C axis", () => {
@@ -208,8 +209,10 @@ const lastPoint = row => { const { x, y, z } = row.points.at(-1); return [x, y, 
 
 test("on a Haas lathe G112 moves in X and Y, with X as a radius", () => {
 	const rows = drawn("G20 G97 G98\nG00 X2.35 C0. Z0.1\nG112\nG0 X-.75 Y.5\nG01 Z0 F10.\nG01 X0.45\nG02 X0.5 Y0.45 R0.05\nG01 Y-0.45\nG02 X0.45 Y-0.5 I-0.05\nG113\nG0 X4.").slice(-7);
-	assert.deepEqual(rows.map(lastPoint), [[-0.75, 0.5, 0.1], [-0.75, 0.5, 0], [0.45, 0.5, 0], [0.5, 0.45, 0], [0.5, -0.45, 0], [0.45, -0.5, 0], [2, 0, 0]]);
-	for (const row of [rows[3], rows[5]]) closeTo(row.distance, 0.05 * Math.PI / 2, 1e-4);
+	const exitAngle = Math.atan2(-0.5, 0.45);
+	const exitPoint = [2 * Math.cos(exitAngle), 2 * Math.sin(exitAngle), 0].map(value => Number(value.toFixed(6)));
+	assert.deepEqual(rows.map(lastPoint), [[-0.75, 0.5, 0.1], [-0.75, 0.5, 0], [0.45, 0.5, 0], [0.5, 0.45, 0], [0.5, -0.45, 0], [0.45, -0.5, 0], exitPoint]);
+	for (const row of [rows[3], rows[5]]) closeTo(row.distance, 0.05 * Math.PI / 2, 1e-6);
 	assert.deepEqual(rows.flatMap(row => row.warnings), []);
 	// X as a diameter before it is the same place as X as a radius after it.
 	assert.equal(drawn("G98 G0 X40. Z0. C0.\nG112\nG1 X20. Y5. F100.").at(-1).distance, 5);

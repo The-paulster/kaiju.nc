@@ -3,6 +3,11 @@
 // product UI belong in the KAIJU feature modules. Status-bar modal definitions
 // are MetaGCodeDialect's, shown in MetaModalDefs' order.
 const { getSettingDefault } = require("./MetaSettingDefaults");
+const { createTransformState, cloneTransformState, transformBlockWords } = require("./MetaMotionTransforms");
+const {
+	createKinematics, buildTiltedP0, buildTiltedP1, buildTiltedP2, buildTiltedP3, buildTiltedP4,
+	tiltedToFrame, tiltedFromFrame, composeTilted
+} = require("./MetaKinematics");
 const { metaText } = require("./MetaText");
 const {
 	getCommentRanges,
@@ -438,8 +443,14 @@ function makeInitialState(options = {}) {
 		rpm: undefined,
 		cssSurfaceSpeed: undefined,
 		rpmLimit: undefined,
-		// Recognised-but-unapplied modal transforms (rotation, scaling, ...).
+		// Active modal transforms (rotation, scaling, mirror, polarCoordinates, tiltedPlane).
 		activeTransforms: {},
+		transformState: createTransformState(),
+		transformMotionCode: undefined,
+		lastTransformWarnings: [],
+		tcp: false,
+		tiltedPlane: null,
+		tiltingPlane: null,
 		// G52 local coordinate shift currently applied to every work frame.
 		localShift: {},
 		// The G41/G42 word while cutter (or nose radius) compensation is on.
@@ -947,6 +958,7 @@ function getMotionCode(words, options = {}) {
 // `g53Motion` at "modal" (Mitsubishi) it moves at the rapid or cutting feed that is on,
 // and never on an arc.
 function getActiveMotionCode(words, motionCode, state, options) {
+	if (Number.isFinite(state && state.transformMotionCode)) return state.transformMotionCode;
 	if (Number.isFinite(motionCode)) return motionCode;
 	if (!hasGCodeOperation(words, G_CODE_OPERATIONS.MACHINE_COORDINATE, options)) return state.motionCode;
 	return options.g53Motion !== "modal" ? 0 : state.motionCode === 2 || state.motionCode === 3 ? 1 : state.motionCode;
@@ -993,10 +1005,222 @@ function getFeedModeWord(feedMode, options) {
 
 function applyModalState(words, motionCode, state, options = {}) {
 	enterShape(words, state);
-	const workOffsetEvent = applyModalWords(words, motionCode, state, options);
-	if (options.machineMode === "mill") noteRotaryMove(words, motionCode, state, options);
+	state.transformMotionCode = undefined;
+	state.lastTransformWarnings = [];
+	const preMatches = resolveGCodeOperations(words, options);
+	applyTiltedPlaneBlock(words, preMatches, state, options);
+	const tx = transformBlockWords(words, motionCode, preMatches, state, options, {
+		isRuntimeCycle: operation => Boolean(getRuntimeCycle(operation))
+	});
+	state.transformMotionCode = tx.transformMotionCode;
+	if (tx.warnings.length) state.lastTransformWarnings.push(...tx.warnings);
+	const effectiveMotionCode = Number.isFinite(tx.transformMotionCode) ? tx.transformMotionCode : motionCode;
+	const workOffsetEvent = applyModalWords(words, effectiveMotionCode, state, options);
+	if (options.machineMode === "mill") noteRotaryMove(words, effectiveMotionCode, state, options);
 	else readPlainCorner(words, state, options);
 	return workOffsetEvent;
+}
+
+function getKinematics(options) {
+	if (!options || options.machineMode !== "mill" || !Array.isArray(options.rotaryAxes) || !options.rotaryAxes.length) return null;
+	return createKinematics(options.rotaryAxes);
+}
+
+function getRotaryAngleArray(anglesObj, kinematics) {
+	const letters = ["A", "B", "C"];
+	return letters.map((letter, idx) => {
+		if (kinematics && !kinematics.hasIndex(idx)) return 0;
+		const v = anglesObj && anglesObj[letter];
+		return Number.isFinite(v) ? v : NaN;
+	});
+}
+
+function getFrameOriginOffset(frame, options) {
+	const offset = getWorkFrameDisplayOffset(frame, options);
+	const machine = getWorkFrameDisplayOffset("G53", options);
+	return [(offset.x || 0) - (machine.x || 0), (offset.y || 0) - (machine.y || 0), (offset.z || 0) - (machine.z || 0)];
+}
+
+function switchTcpMode(targetTcp, state, options) {
+	if (Boolean(state.tcp) === targetTcp) return;
+	const kinematics = getKinematics(options);
+	const angles = getRotaryAngleArray(state.rotaryAngles, kinematics);
+	if (kinematics && kinematics.isTurned(angles) && Number.isFinite(state.position.x) && Number.isFinite(state.position.y) && Number.isFinite(state.position.z)) {
+		const origin = getFrameOriginOffset(state.coordinateSystem, options);
+		const pos = [state.position.x + origin[0], state.position.y + origin[1], state.position.z + origin[2]];
+		const converted = targetTcp
+			? kinematics.partFromSlides(pos, angles, undefined)
+			: kinematics.slidesFromPart(pos, angles, undefined);
+		if (converted) {
+			state.position.x = converted[0] - origin[0];
+			state.position.y = converted[1] - origin[1];
+			state.position.z = converted[2] - origin[2];
+		}
+	}
+	state.tcp = targetTcp;
+}
+
+function applyTiltedPlaneBlock(words, matches, state, options) {
+	if (options.machineMode !== "mill") return;
+	const hasOp = op => matches.some(m => m.operation === op);
+	const isTiltOn = hasOp(G_CODE_OPERATIONS.TILTED_PLANE_ON);
+	const isTiltCompose = hasOp(G_CODE_OPERATIONS.TILTED_PLANE_COMPOSE);
+	const isOrient = hasOp(G_CODE_OPERATIONS.TOOL_AXIS_TO_PLANE);
+	const isOrientTcp = hasOp(G_CODE_OPERATIONS.TOOL_AXIS_KEEPING_TIP);
+
+	const readVal = letter => {
+		const w = lastWord(words, letter);
+		return w && Number.isFinite(w.value) ? w.value : undefined;
+	};
+
+	if (isTiltOn || isTiltCompose) {
+		const compose = isTiltCompose;
+		const cfg = { multiple: true, workOffsetChange: true, untilted: true, ...(options.tiltedPlane || {}) };
+		const form = readVal("P") ?? 0;
+		const q = readVal("Q");
+		const r = readVal("R");
+		const xyz = [readVal("X") ?? 0, readVal("Y") ?? 0, readVal("Z") ?? 0];
+		const ijk = [readVal("I") ?? 0, readVal("J") ?? 0, readVal("K") ?? 0];
+		const pending = state.tiltingPlane;
+		state.tiltingPlane = null;
+
+		if (!pending) {
+			if (compose && !state.tiltedPlane) {
+				state.lastTransformWarnings.push(metaText("G68.4 requires an active tilted working plane (G68.2)."));
+				return;
+			}
+			if (state.tiltedPlane && !cfg.multiple) {
+				state.lastTransformWarnings.push(metaText("New tilted working plane while one is active requires FANUC MTW."));
+				return;
+			}
+		}
+
+		let turn;
+		let origin = xyz;
+		if (form === 0) {
+			if (!cfg.untilted && ijk[0] === 0 && ijk[1] === 0 && ijk[2] === 0) {
+				state.lastTransformWarnings.push(metaText("G68.2 with I0 J0 K0 requires FANUC ATW."));
+				return;
+			}
+			turn = buildTiltedP0(ijk);
+		} else if (form === 1) {
+			const res = buildTiltedP1(q, ijk);
+			if (res.warning) { state.lastTransformWarnings.push(res.warning); return; }
+			turn = res.turn;
+		} else if (form === 2) {
+			const t = pending && pending.form === 2 ? pending : { compose, form: 2, next: 0, shift: [0, 0, 0], r: undefined, points: [] };
+			if (r !== undefined) t.r = r;
+			if (q === 0) t.shift = xyz;
+			else if (q === 1 || q === 2 || q === 3) t.points.push(xyz);
+			else { state.lastTransformWarnings.push(metaText("G68.2 P2 expects Q0 to Q3.")); return; }
+			if (q < 3) { state.tiltingPlane = t; return; }
+			const res = buildTiltedP2(t.points, t.r);
+			if (res.warning) { state.lastTransformWarnings.push(res.warning); return; }
+			turn = res.turn;
+			origin = [
+				t.points[0][0] + turn[0][0] * t.shift[0] + turn[1][0] * t.shift[1] + turn[2][0] * t.shift[2],
+				t.points[0][1] + turn[0][1] * t.shift[0] + turn[1][1] * t.shift[1] + turn[2][1] * t.shift[2],
+				t.points[0][2] + turn[0][2] * t.shift[0] + turn[1][2] * t.shift[1] + turn[2][2] * t.shift[2]
+			];
+		} else if (form === 3) {
+			if (q === 1) {
+				state.tiltingPlane = { compose, form: 3, origin: xyz, xDir: ijk };
+				return;
+			}
+			if (q === 2 && pending && pending.form === 3) {
+				const res = buildTiltedP3(pending.xDir, ijk);
+				if (res.warning) { state.lastTransformWarnings.push(res.warning); return; }
+				turn = res.turn;
+				origin = pending.origin;
+			} else {
+				state.lastTransformWarnings.push(metaText("G68.2 P3 expects Q1 followed by Q2."));
+				return;
+			}
+		} else if (form === 4) {
+			const res = buildTiltedP4(ijk);
+			if (res.warning) { state.lastTransformWarnings.push(res.warning); return; }
+			turn = res.turn;
+		} else {
+			state.lastTransformWarnings.push(metaText("G68.2 P{0} is not a supported form (P0 to P4).", form));
+			return;
+		}
+
+		const nextPlane = { origin, turn, frame: state.coordinateSystem };
+		const oldPlane = state.tiltedPlane;
+		const hasPos = Number.isFinite(state.position.x) && Number.isFinite(state.position.y) && Number.isFinite(state.position.z);
+		let tipInFrame;
+		if (hasPos) {
+			if (oldPlane) {
+				tipInFrame = tiltedToFrame(oldPlane, [state.position.x, state.position.y, state.position.z]);
+			} else {
+				const kinematics = getKinematics(options);
+				const angles = getRotaryAngleArray(state.rotaryAngles, kinematics);
+				if (kinematics && !state.tcp && kinematics.isTurned(angles)) {
+					const frameOrig = getFrameOriginOffset(state.coordinateSystem, options);
+					const tipM = kinematics.partFromSlides([state.position.x + frameOrig[0], state.position.y + frameOrig[1], state.position.z + frameOrig[2]], angles, undefined);
+					tipInFrame = tipM ? [tipM[0] - frameOrig[0], tipM[1] - frameOrig[1], tipM[2] - frameOrig[2]] : [NaN, NaN, NaN];
+				} else {
+					tipInFrame = [state.position.x, state.position.y, state.position.z];
+				}
+			}
+		}
+		const finalPlane = compose && oldPlane ? composeTilted(oldPlane, nextPlane) : nextPlane;
+		if (tipInFrame) {
+			const local = tiltedFromFrame(finalPlane, tipInFrame);
+			state.position.x = local[0];
+			state.position.y = local[1];
+			state.position.z = local[2];
+		}
+		state.tiltedPlane = finalPlane;
+		return;
+	}
+
+	if (isOrient || isOrientTcp) {
+		if (!state.tiltedPlane) {
+			state.lastTransformWarnings.push(metaText("{0} requires an active tilted working plane (G68.2).", isOrientTcp ? "G53.6" : "G53.1"));
+			return;
+		}
+		const kinematics = getKinematics(options);
+		if (!kinematics) return;
+		const current = getRotaryAngleArray(state.rotaryAngles, kinematics).map(v => (Number.isFinite(v) ? v : 0));
+		const solved = kinematics.orient(state.tiltedPlane.turn[2], current);
+		if (solved.error) {
+			state.lastTransformWarnings.push(metaText("{0} could not orient the rotary axes to the tilted plane.", isOrientTcp ? "G53.6" : "G53.1"));
+			return;
+		}
+		const letters = ["A", "B", "C"];
+		const nextAngles = { ...(state.rotaryAngles || {}) };
+		for (let i = 0; i < 3; i++) {
+			if (kinematics.hasIndex(i)) nextAngles[letters[i]] = solved.angles[i];
+		}
+		state.rotaryAngles = nextAngles;
+		return;
+	}
+
+	if (state.tiltedPlane && hasOp(G_CODE_OPERATIONS.ROTATION_OFF)) {
+		const oldPlane = state.tiltedPlane;
+		state.tiltedPlane = null;
+		if (Number.isFinite(state.position.x) && Number.isFinite(state.position.y) && Number.isFinite(state.position.z)) {
+			const w = tiltedToFrame(oldPlane, [state.position.x, state.position.y, state.position.z]);
+			const kinematics = getKinematics(options);
+			const angles = getRotaryAngleArray(state.rotaryAngles, kinematics);
+			if (kinematics && !state.tcp && kinematics.isTurned(angles)) {
+				const frameOrig = getFrameOriginOffset(oldPlane.frame, options);
+				const s = kinematics.slidesFromPart([w[0] + frameOrig[0], w[1] + frameOrig[1], w[2] + frameOrig[2]], angles, undefined);
+				if (s) {
+					state.position.x = s[0] - frameOrig[0];
+					state.position.y = s[1] - frameOrig[1];
+					state.position.z = s[2] - frameOrig[2];
+				} else {
+					state.position.x = state.position.y = state.position.z = NaN;
+				}
+			} else {
+				state.position.x = w[0];
+				state.position.y = w[1];
+				state.position.z = w[2];
+			}
+		}
+	}
 }
 
 function applyModalWords(words, motionCode, state, options) {
@@ -1026,7 +1250,13 @@ function applyModalWords(words, motionCode, state, options) {
 		if (definition.extendedWorkOffset) state.extendedWorkOffset = [formatMatchedWord(match), ...words.filter(word => word.letter === "P").map(word => `P${Number.isFinite(word.value) ? word.value : word.raw}`)].join(" ");
 		if (definition.programUnits) changeProgramUnits(definition.programUnits, state);
 		if (definition.compensation) state.cutterCompensation = definition.compensation === "on" ? formatMatchedWord(match) : undefined;
-		if (definition.toolLength) state.toolLengthCode = match.code;
+		if (definition.toolLength) {
+			state.toolLengthCode = match.code;
+			if (options.machineMode === "mill") {
+				const isTcp = match.operation === G_CODE_OPERATIONS.TOOL_CENTRE_POINT_1 || match.operation === G_CODE_OPERATIONS.TOOL_CENTRE_POINT_2;
+				switchTcpMode(isTcp, state, options);
+			}
+		}
 		if (getRuntimeCycle(match.operation)) cycleMatch = match;
 		if (definition.oneBlock) modalMotionCode = getMotionCode(words.filter(word => word !== match.word), options);
 		else if (Number.isFinite(definition.motionCode)) state.threading = match.operation === G_CODE_OPERATIONS.MOTION_THREADING;
@@ -1055,7 +1285,7 @@ function applyModalWords(words, motionCode, state, options) {
 			case G_CODE_OPERATIONS.PLANE_XZ: state.arcPlane = "xz"; break;
 			case G_CODE_OPERATIONS.PLANE_YZ: state.arcPlane = "yz"; break;
 			case G_CODE_OPERATIONS.POLAR_INTERPOLATION_ENABLE: enablePolarInterpolation(state, options); break;
-			case G_CODE_OPERATIONS.POLAR_INTERPOLATION_DISABLE: disablePolarInterpolation(state); break;
+			case G_CODE_OPERATIONS.POLAR_INTERPOLATION_DISABLE: disablePolarInterpolation(state, options); break;
 			case G_CODE_OPERATIONS.CYLINDRICAL_INTERPOLATION: setCylindricalInterpolation(words, match, state, options); break;
 			case G_CODE_OPERATIONS.LIVE_TOOL_CLOCKWISE:
 			case G_CODE_OPERATIONS.LIVE_TOOL_COUNTERCLOCKWISE:
@@ -1333,16 +1563,25 @@ function enablePolarInterpolation(state, options) {
 	state.position.y = 0;
 }
 
-function disablePolarInterpolation(state) {
+function disablePolarInterpolation(state, options = {}) {
 	if (!state.polarInterpolation) return;
 	state.polarInterpolation = false;
 	state.arcPlane = state.polarPreviousArcPlane || "xy";
+	const scale = options.xAxisMode === "diameter" ? 2 : 1;
+	const physX = Number.isFinite(state.position.x) ? state.position.x / scale : NaN;
+	const physY = Number.isFinite(state.position.y) ? state.position.y : 0;
 	if (Number.isFinite(state.polarPreviousY)) state.position.y = state.polarPreviousY;
 	else delete state.position.y;
 	state.polarPreviousArcPlane = undefined;
 	state.polarPreviousY = undefined;
 	if (Number.isFinite(state.polarPreviousC)) state.position.c = state.polarPreviousC;
 	state.polarPreviousC = undefined;
+	if (Number.isFinite(physX) && (physY !== 0 || physX < 0)) {
+		state.position.x = Math.hypot(physX, physY) * scale;
+		const baseC = Number.isFinite(state.position.c) ? state.position.c : 0;
+		state.position.c = baseC + radiansToDegrees(Math.atan2(physY, physX));
+		state.position = normalizeRotaryPosition(state.position, options, false);
+	}
 }
 
 // Haas's G107 has the cylinder in R (radius) or Q (diameter), and Y is the distance
@@ -2234,10 +2473,7 @@ function validateArc(words, start, end, state, options) {
 		if (axis) end[axis] = NaN;
 	}
 	if (state.cylinder) return validateCylinderArc(words, start, end, state, options);
-	// Under G16, X and Y are a radius and an angle, which KAIJU doesn't work out: only
-	// how the arc is defined can be wrong for certain.
-	const isPlaced = !state.activeTransforms.polarCoordinates;
-	return validateArcGeometry(words, isPlaced ? start : {}, isPlaced ? end : {}, state.arcPlane, options, state.polarInterpolation);
+	return validateArcGeometry(words, start, end, state.arcPlane, options, state.polarInterpolation);
 }
 
 // The bottom bar's entries, by status group. A code that turns its group off has
@@ -2374,8 +2610,14 @@ function estimateMotion(words, motionCode, state, passOptions, measureCssRpm = f
 
 	const arcWords = motionCode === 2 || motionCode === 3 ? toArcOffsetWords(words, start, state, options) : words;
 	const arcOptions = withProgramUnitArcTolerance(options, state, DEFAULT_ARC_RADIUS_TOLERANCE);
+	const kinematics = getKinematics(options);
+	const rotaryBefore = kinematics ? getRotaryAngleArray(state.previousRotaryAngles || state.rotaryAngles, kinematics) : undefined;
+	const rotaryAfter = kinematics ? getRotaryAngleArray(state.rotaryAngles, kinematics) : undefined;
+	const pathOptions = kinematics
+		? { ...arcOptions, _kinematics: kinematics, _tcp: Boolean(state.tcp), _rotaryFrom: rotaryBefore, _rotaryTo: rotaryAfter, _tiltedPlane: state.tiltedPlane, _frameOrigin: getFrameOriginOffset(endCoordinateSystem, options) }
+		: { ...arcOptions, _tiltedPlane: state.tiltedPlane };
 	let path = cylinder ? buildCylinderPath(motionCode, start, end, arcWords, state, arcOptions)
-		: buildPathPoints(motionCode, start, end, arcWords, state.arcPlane, arcOptions, state.polarInterpolation);
+		: buildPathPoints(motionCode, start, end, arcWords, state.arcPlane, pathOptions, state.polarInterpolation);
 	const corner = cornerPlan && cornerPlan.corner;
 	const trimmed = Boolean(corner || cornerStart);
 	if (trimmed) {
@@ -2442,8 +2684,9 @@ function estimateMotion(words, motionCode, state, passOptions, measureCssRpm = f
 	else if (path.rotaryMotion && !isUnknownLength && !Number.isFinite(timing.timeSeconds)) warnings.push(motionCode === 1 && options.rotaryFeedRule === "linearOnly" ? metaText("Linear-only rotary feed needs linear travel to estimate time.") : metaText("Rotary C timing requires a known rate and supported interpolation rule."));
 	const unknownCode = describeUnknownCode(words, options);
 	if (unknownCode) warnings.push(unknownCode);
-	const transformWarning = describeActiveTransforms(state);
+	const transformWarning = describeActiveTransforms(state, options);
 	if (transformWarning) warnings.push(transformWarning);
+	if (state.lastTransformWarnings && state.lastTransformWarnings.length) warnings.push(...state.lastTransformWarnings);
 	const unitSwitch = describeUnitSwitch(state, options);
 	if (unitSwitch) warnings.push(unitSwitch);
 	const cycleLeftOn = machineCoordinate && (state.cannedCycle ? `G${state.cannedCycle.code}` : getModalCycleKind(state.recognisedCycle) && formatMatchedWord(state.recognisedCycle));
@@ -2540,6 +2783,8 @@ function estimateMotion(words, motionCode, state, passOptions, measureCssRpm = f
 		pathPoints: path.points,
 		usedArcFallback: path.usedArcFallback,
 		...(crossedAxes.length ? { crossesUnknownFrame: true } : {}),
+		...(!machineCoordinate && state.tiltedPlane ? { tiltedPlane: state.tiltedPlane } : {}),
+		...(kinematics && rotaryAfter ? { toolAxis: kinematics.toolAxis(rotaryAfter), rotary: { from: rotaryBefore, to: rotaryAfter, tcp: Boolean(state.tcp) } } : {}),
 		warnings
 	};
 	// The corner is cut at the end of this block, at this block's feed.
@@ -2670,7 +2915,7 @@ function notePendingCorner(words, motionCode, state, lineNumber, effectiveCodeLi
 	state.pendingCorner = {
 		words, lineNumber, effectiveCodeLine, place,
 		motionCode: Number.isFinite(motionCode) ? motionCode : state.motionCode,
-		state: { ...state, position: clonePosition(state.position), pendingCorner: undefined }
+		state: { ...state, position: clonePosition(state.position), transformState: cloneTransformState(state.transformState), pendingCorner: undefined }
 	};
 }
 
@@ -2701,7 +2946,7 @@ function planCorner(words, motionCode, state, nextWords, options) {
 	const first = makeCornerElement(words, motionCode, state, options);
 	if (first.why) return refuse(metaText("this block {0}", first.why));
 	if (!nextWords) return refuse(metaText("no move follows it"));
-	const nextState = { ...state, position: clonePosition(state.position), cornerStart: undefined };
+	const nextState = { ...state, position: clonePosition(state.position), transformState: cloneTransformState(state.transformState), cornerStart: undefined };
 	applyPositionUpdate(words, nextState, options);
 	const nextMotionCode = getMotionCode(nextWords, options);
 	const coordinateSystem = nextState.coordinateSystem;
@@ -3100,6 +3345,44 @@ function buildPathPoints(motionCode, start, end, words, arcPlane, options, polar
 		// With C held still it's the base arc or line, and keeps its shape.
 		return { ...(sweep === 0 && base), points, kind: "rotary", rotaryMotion: sweep !== 0, usedArcFallback: Boolean(base && base.usedArcFallback) };
 	}
+	if (motionCode === 0 && options.rapidPath === "independent" && !polarInterpolation && !options._tiltedPlane && !(options._kinematics && options._kinematics.isTurned(options._rotaryTo || [0, 0, 0]))) {
+		const bends = computeRapidBends(start, end, options);
+		if (bends && bends.length) {
+			return {
+				points: [clonePosition(start), ...bends.map(bend => bend.point), clonePosition(end)],
+				kind: "linear",
+				rapidBends: bends,
+				usedArcFallback: false
+			};
+		}
+	}
+	if ((motionCode === 0 || motionCode === 1) && options._kinematics && !options._tcp && options._rotaryFrom && options._rotaryTo) {
+		const k = options._kinematics;
+		const a0 = options._rotaryFrom;
+		const a1 = options._rotaryTo;
+		const maxDeg = Math.max(Math.abs((a1[0] || 0) - (a0[0] || 0)), Math.abs((a1[1] || 0) - (a0[1] || 0)), Math.abs((a1[2] || 0) - (a0[2] || 0)));
+		if (maxDeg > 1e-9 && k.table.length && Number.isFinite(start.x) && Number.isFinite(start.y) && Number.isFinite(start.z) && Number.isFinite(end.x) && Number.isFinite(end.y) && Number.isFinite(end.z)) {
+			const origin = options._frameOrigin || [0, 0, 0];
+			const steps = Math.min(512, Math.max(2, Math.ceil(maxDeg / 2)));
+			const points = [];
+			for (let i = 0; i <= steps; i++) {
+				const t = i / steps;
+				const slides = [
+					interpolateAxis(start.x, end.x, t) + origin[0],
+					interpolateAxis(start.y, end.y, t) + origin[1],
+					interpolateAxis(start.z, end.z, t) + origin[2]
+				];
+				const ang = [
+					interpolateAxis(a0[0] || 0, a1[0] || 0, t),
+					interpolateAxis(a0[1] || 0, a1[1] || 0, t),
+					interpolateAxis(a0[2] || 0, a1[2] || 0, t)
+				];
+				const part = k.partFromSlides(slides, ang, undefined);
+				if (part) points.push({ x: part[0] - origin[0], y: part[1] - origin[1], z: part[2] - origin[2] });
+			}
+			if (points.length >= 2) return { points, kind: "linear", usedArcFallback: false };
+		}
+	}
 	if (motionCode === 0 || motionCode === 1) {
 		return buildLinearPathPoints(start, end, options);
 	}
@@ -3443,13 +3726,76 @@ function getArcSweep(motionCode, startAngle, endAngle) {
 	return sweep;
 }
 
+function getExactArcLength(path, options) {
+	if (!path || path.kind !== "arc" || path.usedArcFallback || !Number.isFinite(path.arcLength)) return NaN;
+	if (path.plane === "CZ") return path.arcLength;
+	const points = path.points;
+	if (!Array.isArray(points) || points.length < 2) return path.arcLength;
+	const start = toPhysicalPoint(points[0], options);
+	const end = toPhysicalPoint(points[points.length - 1], options);
+	const axialAxis = path.plane === "XY" ? "z" : path.plane === "XZ" ? "y" : path.plane === "YZ" ? "x" : undefined;
+	const axial = axialAxis ? (end[axialAxis] || 0) - (start[axialAxis] || 0) : 0;
+	return Math.hypot(path.arcLength, axial);
+}
+
+function estimateArcCssFeedPerRevTime(path, distance, state, options) {
+	if (!Number.isFinite(state.feed) || state.feed <= 0 || !Number.isFinite(distance) || distance <= 0) return NaN;
+	const cssRpmConstant = getCssRpmConstant(state, options);
+	if (!Number.isFinite(cssRpmConstant) || cssRpmConstant <= 0) return NaN;
+	const rpmLimit = getEffectiveRpmLimit(state, options);
+	const hasLimit = Number.isFinite(rpmLimit) && rpmLimit > 0;
+	const points = path.points;
+	const start = points[0];
+	const end = points[points.length - 1];
+	const scale = options.xAxisMode === "diameter" ? 2 : 1;
+	const centerPhys = path.center ? toPhysicalPoint(path.center, options) : undefined;
+	const usesArcX = path.plane && path.plane[0] === "X" && centerPhys && Number.isFinite(centerPhys.x)
+		&& Number.isFinite(path.radius) && Number.isFinite(path.startAngle) && Number.isFinite(path.sweepRadians);
+	const sign = path.sweepMotionCode === 2 ? -1 : 1;
+	const n = 256;
+	let sum = 0;
+
+	for (let index = 0; index <= n; index++) {
+		const fraction = index / n;
+		const programmedX = usesArcX
+			? (centerPhys.x + path.radius * Math.cos(path.startAngle + sign * path.sweepRadians * fraction)) * scale
+			: interpolateAxis(start.x, end.x, fraction);
+		const absX = Math.abs(programmedX);
+		if (!Number.isFinite(absX)) return NaN;
+		const unclampedInverse = absX / cssRpmConstant;
+		const inverse = hasLimit && unclampedInverse < 1 / rpmLimit ? 1 / rpmLimit : unclampedInverse;
+		const weight = index === 0 || index === n ? 1 : index % 2 === 1 ? 4 : 2;
+		sum += inverse * weight;
+	}
+
+	const meanInverse = sum / (3 * n);
+	return meanInverse > 0 ? distance * 60 / state.feed * meanInverse : NaN;
+}
+
 function estimatePathTime(path, state, options) {
 	if (path && path.kind === "linear") {
 		return estimateLinearPathTime(path, state, options);
 	}
 
-	let timeSeconds = 0;
 	const rpmRange = estimatePathRpmRange(path, state, options);
+	const exactArcLength = getExactArcLength(path, options);
+
+	if (Number.isFinite(exactArcLength) && exactArcLength > 0 && path.plane !== "CZ") {
+		let timeSeconds;
+		if (state.feedMode === "perMinute") {
+			const feedRate = getFeedRatePerMinute(state.feed, NaN, state.feedMode);
+			timeSeconds = Number.isFinite(feedRate) && feedRate > 0 ? exactArcLength / feedRate * 60 : NaN;
+		} else if (state.spindleMode === "css") {
+			timeSeconds = estimateArcCssFeedPerRevTime(path, exactArcLength, state, options);
+		} else {
+			const rpm = getEffectiveRpm({}, state, options);
+			const feedRate = getFeedRatePerMinute(state.feed, rpm, state.feedMode);
+			timeSeconds = Number.isFinite(feedRate) && feedRate > 0 ? exactArcLength / feedRate * 60 : NaN;
+		}
+		return { timeSeconds, minRpm: rpmRange.minRpm, maxRpm: rpmRange.maxRpm };
+	}
+
+	let timeSeconds = 0;
 
 	for (let index = 1; index < path.points.length; index++) {
 		const start = path.points[index - 1];
@@ -3826,9 +4172,61 @@ function withProgramUnitArcTolerance(options, state, fallback) {
 	return { ...options, arcTolerance: state.programUnits === "inch" ? tolerance / MM_PER_INCH : tolerance };
 }
 
+function computeRapidBends(start, end, options = {}) {
+	if (!start || !end) return undefined;
+	const from = toPhysicalPoint(start, options);
+	const to = toPhysicalPoint(end, options);
+	const axes = ["x", "y", "z"];
+	const travel = {};
+	let movingCount = 0;
+	for (const axis of axes) {
+		const delta = Number.isFinite(from[axis]) && Number.isFinite(to[axis]) ? Math.abs(to[axis] - from[axis]) : 0;
+		travel[axis] = delta;
+		if (delta > 0) movingCount++;
+	}
+	if (movingCount < 2) return [];
+	const rates = options.rapidRates || {};
+	const minutes = { x: 0, y: 0, z: 0 };
+	let whole = 0;
+	for (const axis of axes) {
+		if (travel[axis] <= 0) continue;
+		const rate = Number.isFinite(rates[axis]) ? rates[axis] : options.rapidRate;
+		if (!Number.isFinite(rate) || rate <= 0) return undefined;
+		minutes[axis] = travel[axis] / rate;
+		if (minutes[axis] > whole) whole = minutes[axis];
+	}
+	if (!(whole > 0)) return [];
+	const TOGETHER = 1e-9;
+	const rawTimes = axes
+		.map(axis => minutes[axis] / whole)
+		.filter(t => t > 0 && t < 1 - TOGETHER)
+		.sort((a, b) => a - b);
+	const times = [];
+	for (const t of rawTimes) {
+		if (!times.length || t - times[times.length - 1] >= TOGETHER) times.push(t);
+	}
+	return times.map(time => {
+		const elapsed = time * whole;
+		const physical = {};
+		for (const axis of axes) {
+			if (!Number.isFinite(from[axis]) || !Number.isFinite(to[axis])) {
+				if (Number.isFinite(to[axis])) physical[axis] = to[axis];
+				else if (Number.isFinite(from[axis])) physical[axis] = from[axis];
+				continue;
+			}
+			physical[axis] = minutes[axis] <= elapsed
+				? to[axis]
+				: from[axis] + (to[axis] - from[axis]) * (elapsed / minutes[axis]);
+		}
+		const point = fromPhysicalPoint(physical, options);
+		if (Number.isFinite(start.c)) point.c = start.c;
+		return { point, time };
+	});
+}
+
 function estimateRapidTime(distance, options, start, end, rotaryMotion = false) {
 	const rates = options.rapidRates || {};
-	if (rotaryMotion || ["x", "y", "z"].some(axis => Number.isFinite(rates[axis]))) {
+	if (rotaryMotion || options.rapidPath === "independent" || ["x", "y", "z"].some(axis => Number.isFinite(rates[axis]))) {
 		const times = [];
 		for (const axis of ["x", "y", "z", ...(rotaryMotion ? ["c"] : [])]) {
 			const travel = Math.abs(toPhysicalAxisDistance(axis, (end[axis] || 0) - (start[axis] || 0), options));
@@ -3919,6 +4317,8 @@ function getFeedRatePerMinute(feed, rpm, feedMode) {
 }
 
 function sumPathDistance(path, options) {
+	const exactArcLength = getExactArcLength(path, options);
+	if (Number.isFinite(exactArcLength) && path.plane !== "CZ") return exactArcLength;
 	let distance = 0;
 
 	for (let index = 1; index < path.points.length; index++) {
@@ -5245,11 +5645,14 @@ function isNonMotionBlock(words, options) {
 // A bound operation KAIJU recognises but doesn't simulate yet. Returns
 // { match, definition } for the first one, if any. With the state, also the cycle an
 // earlier block left on when this one only gives a position.
+const APPLIED_MILL_TRANSFORMS = new Set(["rotation", "scaling", "mirror", "polarCoordinates", "tiltedPlane"]);
+
 function getNotSimulatedOperation(words, options, state) {
 	for (const match of resolveGCodeOperations(words, options)) {
 		const definition = G_CODE_OPERATION_DEFINITIONS[match.operation];
 		// A G90 without a position only turns the cycle on.
 		if (definition.modalCycle && !hasCyclePosition(words)) continue;
+		if (definition && definition.transform && options && options.machineMode === "mill" && APPLIED_MILL_TRANSFORMS.has(definition.transform)) continue;
 		if (definition && (definition.notSimulated || definition.transform)) return { match, definition };
 	}
 	const match = findRecognisedCycle(words, state, options);
@@ -5377,8 +5780,9 @@ function describeUnitSwitch(state, options) {
 	return metaText("The program changes from {0} to {1}. KAIJU doesn't convert the positions and offsets from before, so moves from here on can be drawn and timed wrong.", name(positionUnits), name(programUnits));
 }
 
-function describeActiveTransforms(state) {
-	const active = Object.entries(state.activeTransforms || {});
+function describeActiveTransforms(state, options = {}) {
+	const active = Object.entries(state.activeTransforms || {})
+		.filter(([kind]) => !(options.machineMode === "mill" && APPLIED_MILL_TRANSFORMS.has(kind)));
 	if (!active.length) return undefined;
 	const names = active.map(([kind, word]) => TRANSFORM_LABELS[kind] ? TRANSFORM_LABELS[kind](word) : `${kind} (${word})`).join(", ");
 	return active.length === 1 ? metaText("{0} is on, but KAIJU doesn't apply it yet: this move is drawn as programmed, without the transform.", names)
@@ -5491,6 +5895,7 @@ function hasCycleSiteAxisWords(words, options) {
 // is the block's own: its words, and how far they turn (NaN where that isn't known).
 function noteRotaryMove(words, motionCode, state, options) {
 	state.rotaryMove = undefined;
+	state.previousRotaryAngles = state.rotaryAngles ? { ...state.rotaryAngles } : undefined;
 	if (state.rotaryAngles && homesAllAxes(words, options)) state.rotaryAngles = undefined;
 	const rotary = words.filter(word => word.letter.length === 1 && "ABC".includes(word.letter));
 	if (!rotary.length || isDwellLine(words, options) || isCoordinateSettingLine(words, options) || isNonMotionBlock(words, options)) return;
@@ -5498,12 +5903,20 @@ function noteRotaryMove(words, motionCode, state, options) {
 	if (!reference && !state.cannedCycle && !REPORT_MOTION_CODES.has(getActiveMotionCode(words, motionCode, state, options))) return;
 	const inMachine = reference || hasGCodeOperation(words, G_CODE_OPERATIONS.MACHINE_COORDINATE, options);
 	const angles = { ...state.rotaryAngles };
+	const kinematics = getKinematics(options);
+	const letters = ["A", "B", "C"];
 	const turns = [];
 	for (const word of rotary) {
 		const before = angles[word.letter];
 		const step = state.distanceMode === "incremental" && !inMachine;
 		const after = inMachine || !Number.isFinite(word.value) ? undefined : step ? before === undefined ? undefined : before + word.value : word.value;
 		angles[word.letter] = after;
+		if (kinematics && Number.isFinite(after)) {
+			const joint = kinematics.jointByIndex(letters.indexOf(word.letter));
+			if (joint && ((Number.isFinite(joint.min) && after < joint.min - 1e-9) || (Number.isFinite(joint.max) && after > joint.max + 1e-9))) {
+				state.lastTransformWarnings.push(metaText("{0} angle {1} is beyond the axis travel limits.", word.letter, after));
+			}
+		}
 		if (step ? word.value === 0 : after !== undefined && after === before) continue;
 		// A#100 as the angle it is this time.
 		const text = `${word.letter}${!Number.isFinite(word.value) || /^[-+\d.]+$/.test(word.raw) ? word.raw : formatCodeNumber(word.value)}`;
@@ -5852,11 +6265,15 @@ function makeVisionMotionRow(lineNumber, words, motionCode, estimate, options, t
 			...toVisionPoint(
 				point,
 				options,
-				estimate.pathCoordinateSystem || (index === 0 ? startCoordinateSystem : coordinateSystem)
+				estimate.pathCoordinateSystem || (index === 0 ? startCoordinateSystem : coordinateSystem),
+				false,
+				estimate.tiltedPlane
 			),
 			// The distance around the cylinder, for the unrolled view.
 			...(Number.isFinite(estimate.cylinderRadius) ? { s: getDistanceAround(point.c || 0, estimate.cylinderRadius) } : {})
 		})),
+		...(estimate.toolAxis ? { toolAxis: estimate.toolAxis } : {}),
+		...(estimate.rotary ? { rotary: estimate.rotary } : {}),
 		markerClass: marker.className,
 		markerKind: marker.kind,
 		warnings: estimate.warnings || []
@@ -6007,8 +6424,13 @@ function getProgramStopLabel(words) {
 	return "Stop";
 }
 
-function toVisionPoint(point, options, coordinateSystem, machineCoordinate = false) {
-	const displayPoint = shiftVisionPosition(point, coordinateSystem, options, machineCoordinate);
+function toVisionPoint(point, options, coordinateSystem, machineCoordinate = false, tiltedPlane = null) {
+	let sourcePoint = point;
+	if (tiltedPlane && !machineCoordinate && coordinateSystem !== "G53") {
+		const mapped = tiltedToFrame(tiltedPlane, [point.x || 0, point.y || 0, point.z || 0]);
+		sourcePoint = { ...point, x: mapped[0], y: mapped[1], z: mapped[2] };
+	}
+	const displayPoint = shiftVisionPosition(sourcePoint, coordinateSystem, options, machineCoordinate);
 	// Turning is inspected on the C0 plane even when the controller retains C.
 	// Apply this after frame offsets so a C work offset cannot rotate that plane.
 	if (options.visionLathePlane) displayPoint.c = 0;
@@ -6251,6 +6673,7 @@ module.exports = {
 	formatModalStateStatus,
 	analyzeChronobladeRange,
 	analyzeVisionRange,
+	computeRapidBends,
 	getWorkFrameDisplayOffset,
 	summarizeVisionRows,
 	formatPosition,

@@ -4,6 +4,12 @@ All notable changes to the "KAIJU.NC" extension will be documented in this file.
 
 ## [Unreleased]
 
+- **Motion engine accuracy, transforms, dogleg rapids, and 5-axis / tilted planes.**
+  - Mill coordinate transforms (`G68`/`G69` rotation, `G51`/`G50` scaling, `G51.1`/`G50.1` mirror image with `G2`/`G3` and `G41`/`G42` reversal, and `G16`/`G15` polar coordinates) are now applied directly to toolpath geometry and arcs.
+  - 5-axis mill kinematics (`rotaryAxes`, `G43.4`/`G43.5` TCP) and FANUC tilted working planes (`G68.2` forms P0–P4, `G68.4` composition, `G53.1`/`G53.6` orientation) project moves into 3D Vision space and track the tool axis.
+  - Independent-axis ("dogleg") rapids (`rapidPath: "independent"`) draw bend points in Vision and use slowest-axis timing in Chronoblade.
+  - Arc distances and fixed-RPM/per-minute times use exact planar/helical arc lengths, CSS arc feed-per-revolution timing uses 256-step Simpson integration independent of sampling, and `G13.1`/`G113` polar cancel keeps the slide and C axis at their actual physical position.
+
 - **Vision has a new, quieter look.** The controls are one thin row, and View, Offsets and Macro open as compact panels, one at a time, that leave the drawing most of its height. Each tool has a box in its color: click it to hide the tool, double-click it to show only that one. Work frames your program doesn't use are folded away. The mouse pointer is an arrow, so nodes are easier to pick.
 
 - **Vision's drawing is easier to read.** Labels no longer cover each other, and dots and arrows make room for the path where points crowd together. Work coordinate numbers sit on a small plate, so no path runs through them.
