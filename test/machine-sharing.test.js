@@ -115,6 +115,17 @@ test("importing the same machine again adds a copy or updates it in place", asyn
 	const updated = await machine.saveMachineFromFile(document, newer, { replaceId: saved.id });
 	assert.equal(updated.id, saved.id);
 	assert.equal(updated.rapidRate, 30000);
+	// Offsets the file leaves out stay as they are here; those it has replace them.
+	const update = async values => {
+		const { workOffsets, workReferenceShift, ...rest } = updated;
+		const next = await machine.saveMachineFromFile(document, machine.parseMachineFile({ format: MACHINE_FILE_FORMAT, machine: { ...rest, ...values } }), { replaceId: saved.id });
+		return [next.workOffsets.G54?.z, next.workReferenceShift.z];
+	};
+	const shift = z => ({ x: 0, y: 0, z });
+	assert.deepEqual(await update({ workOffsets: { G54: { z: -220.5 } }, workReferenceShift: shift(320) }), [-220.5, 320]);
+	assert.deepEqual(await update({}), [-220.5, 320]);
+	assert.deepEqual(await update({ workReferenceShift: shift(100) }), [-220.5, 100]);
+	assert.deepEqual(await update({ workOffsets: {} }), [undefined, 100]);
 	assert.equal(machine.getMachineProfiles(document).filter(entry => entry.label === "VF-2").length, 2);
 });
 
@@ -131,6 +142,7 @@ test("bad machine files are refused with a plain reason", () => {
 		["x".repeat(1024 * 1024 + 1), /too large/]
 	];
 	for (const [input, reason] of cases) assert.throws(() => machine.parseMachineFile(input), reason);
+	assert.equal(machine.parseMachineFile("\uFEFF" + JSON.stringify({ format: "kaiju-machine/1", machine: { label: "PowerShell" } })).machine.label, "PowerShell", "a byte order mark is ignored");
 	const warned = machine.parseMachineFile({ format: "kaiju-machine/1", extra: 1, machine: { label: "Old", gCodeDialectId: "gone" } });
 	assert.match(warned.warnings.join(" "), /Ignored unknown fields: extra/);
 	assert.match(warned.warnings.join(" "), /isn't installed here, so it will use FANUC/);
@@ -226,7 +238,7 @@ test("codes belong to one machine: changing a duplicate's codes leaves the origi
 	const document = makeDocument("G0 X0", { uri: "own-codes.nc" });
 	const codes = { mill: { "transform.rotationOn": { code: 168 } } };
 	await machine.saveMachineProfiles(document, [profile("one", { bindings: codes }), profile("two", { bindings: { mill: { "transform.rotationOn": { code: 268 } } } }), profile("plain")]);
-	const [, one, two, plain] = machine.getMachineProfiles(document);
+	const [one, two, plain] = machine.getMachineProfiles(document).filter(item => !machine.isBuiltInMachineId(item.id));
 	assert.equal(machine.getMachineCodes(one).bindings.mill["transform.rotationOn"].code, 168);
 	assert.equal(machine.getMachineCodes(two).bindings.mill["transform.rotationOn"].code, 268);
 	assert.equal(machine.getMachineCodes(plain).bindings.mill["transform.rotationOn"].code, 68);
@@ -264,7 +276,7 @@ test("a machine whose codes are gone doesn't block saving others, and is kept as
 	assert.deepEqual(stored()[0], legacy, "untouched, byte for byte");
 
 	// The machine page sends the whole list back, through a message.
-	const page = () => JSON.parse(JSON.stringify(machine.getMachineProfiles(document).slice(1)));
+	const page = () => JSON.parse(JSON.stringify(machine.getMachineProfiles(document).filter(item => !machine.isBuiltInMachineId(item.id))));
 	let list = page();
 	list[1].rapidRate = 12345;
 	await machine.saveMachineProfiles(document, list);

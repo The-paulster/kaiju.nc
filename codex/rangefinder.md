@@ -54,7 +54,10 @@ With the caret on `G01 Z-0.5 F200.`:
 
 A tool section begins on a detected `T` call. Its last line is immediately
 before the next detected `T` call; the final tool section extends to the end
-of the file. Lines before the first tool call are outside every tool section,
+of the file. On a mill whose program uses `M6`, `T` only selects the next tool,
+so the section begins at the `M6` block instead: after `T1 M6`, a `T2` on its
+own stays in T1's section until `M6`. Vision, Chronoblade, the tool stripes and
+N Map follow the same rule. Lines before the first tool call are outside every tool section,
 so **Current Tool Range** has no range to select there. If there are no tool
 calls, **Tool Range...** has no entries.
 

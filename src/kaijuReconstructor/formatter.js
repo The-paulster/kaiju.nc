@@ -3,8 +3,11 @@
 const vscode = require("vscode");
 const { getSettingDefault } = require("../MetaSettingDefaults");
 const { getMachineModeForDocument } = require("../MetaMachineMode");
-const { getCycleRepeatWordRanges } = require("../MetaMotionEngine");
+const { G_CODE_OPERATIONS, getPreferredGCodeBinding, resolveGCodeOperations } = require("../MetaGCodeDialect");
+const { getWholeNumberWordRanges, createActiveCycleReader, maskCodeLine, parseWords } = require("../MetaMotionEngine");
+const { readCall } = require("../MetaSubprograms");
 const {
+	findBlockSemicolon,
 	getCommentRanges,
 	getAngleBracketRanges,
 	isInsideRange,
@@ -29,14 +32,7 @@ function registerFormatter(context) {
 					return [];
 				}
 
-				const fullRange = new vscode.Range(
-					document.positionAt(0),
-					document.positionAt(originalText.length)
-				);
-
-				return [
-					vscode.TextEdit.replace(fullRange, formattedText)
-				];
+				return makeFormatEdits(document, formattedText).map(({ range, text }) => vscode.TextEdit.replace(range, text));
 			}
 		}
 	);
@@ -52,6 +48,7 @@ function getFormattingOptions(document, overrides = {}) {
 		// Word meanings that depend on the machine (canned-cycle repeat counts).
 		machineMode: machineMode.profile && machineMode.profile.id,
 		gCodeDialectId: machineMode.gCodeDialectId,
+		semicolonMode: (machineSettings && machineSettings.semicolonMode) || "endOfBlock",
 		enabled: config.get("enabled", getSettingDefault("kaijuNC.format.enabled")),
 		decimalPlaces: clampNumber(config.get("decimalPlaces", getSettingDefault("kaijuNC.format.decimalPlaces")), 0, 9),
 		addMissingDecimal: config.get("addMissingDecimal", getSettingDefault("kaijuNC.format.addMissingDecimal")),
@@ -72,6 +69,30 @@ function getFormattingOptions(document, overrides = {}) {
 	};
 }
 
+// The program's lines are replaced one for one, and added % lines are edits of their own,
+// so that whatever follows a line (a report on a selection, a pinned line) stays on it.
+function makeFormatEdits(document, formattedText) {
+	const originalText = document.getText();
+	const newline = originalText.includes("\r\n") ? "\r\n" : "\n";
+	const before = originalText.split(/\r?\n/), after = formattedText.split(/\r?\n/);
+	const range = (startLine, startCharacter, endLine, endCharacter) => new vscode.Range(startLine, startCharacter, endLine, endCharacter);
+	const lastLine = before.length - 1;
+	const whole = [{ range: range(0, 0, lastLine, before[lastLine].length), text: formattedText }];
+	const first = before.findIndex(line => line.trim());
+	const last = before.findLastIndex(line => line.trim());
+	// Only addPercentDelimiters moves lines: it drops blank ones at both ends and starts with %.
+	const added = isPercentDelimiter(before[first] || "") ? 0 : 1;
+	if (first < 0 || after[0] !== "%" || (before.length === after.length && added === first)) return whole;
+	const body = after.slice(added, added + last - first + 1);
+	const rest = after.slice(added + body.length);
+	if (body.length !== last - first + 1 || !["", "%"].includes(rest.filter(Boolean).join())) return whole;
+	return [
+		{ range: range(0, 0, first, 0), text: added ? `%${newline}` : "" },
+		{ range: range(first, 0, last, before[last].length), text: body.join(newline) },
+		{ range: range(last, before[last].length, lastLine, before[lastLine].length), text: rest.map(line => newline + line).join("") }
+	].filter(edit => edit.text || !edit.range.isEmpty);
+}
+
 function formatDocumentText(text, options) {
 	options = {
 		...options,
@@ -81,7 +102,7 @@ function formatDocumentText(text, options) {
 
 	let formattedText = text;
 
-	formattedText = normalizeNestedCommentParentheses(formattedText);
+	formattedText = normalizeNestedCommentParentheses(formattedText, options);
 
 	// Built-in KAIJU.NC Formatting Standard.
 	formattedText = applyFormattingStandard(formattedText, options);
@@ -98,18 +119,19 @@ function formatDocumentText(text, options) {
 	formattedText = formatMacroMathNumbers(
 		formattedText,
 		options.decimalPlaces,
-		options.addMissingDecimal
+		options.addMissingDecimal,
+		options
 	);
 
 	if (options.addPercentDelimiters) {
 		formattedText = addPercentDelimiters(formattedText);
 	}
 
-	if (options.autoSemicolon) {
+	if (options.autoSemicolon && options.semicolonMode !== "comment") {
 		formattedText = addSemicolonsBeforeComments(formattedText);
 	}
 
-	formattedText = indentLoopBlocks(formattedText, options.leadingWhitespace, options.softTabSize);
+	formattedText = indentLoopBlocks(formattedText, options.leadingWhitespace, options.softTabSize, options);
 	if (options.addPercentDelimiters && formattedText && /\r?\n$/.test(text)) {
 		formattedText += text.includes("\r\n") ? "\r\n" : "\n";
 	}
@@ -117,22 +139,28 @@ function formatDocumentText(text, options) {
 	return formattedText;
 }
 
-function normalizeNestedCommentParentheses(text) {
+function normalizeNestedCommentParentheses(text, options) {
 	const newline = text.includes("\r\n") ? "\r\n" : "\n";
 
 	return text
 		.split(/\r?\n/)
-		.map(normalizeNestedCommentParenthesesInLine)
+		.map(line => normalizeNestedCommentParenthesesInLine(line, options))
 		.join(newline);
 }
 
-function normalizeNestedCommentParenthesesInLine(line) {
+function normalizeNestedCommentParenthesesInLine(line, options) {
+	const semicolonComment = options && options.semicolonMode === "comment";
 	let result = "";
 	let commentDepth = 0;
 	let insideAngleBrackets = false;
 
 	for (let index = 0; index < line.length; index++) {
 		const character = line[index];
+
+		if (semicolonComment && character === ";" && commentDepth === 0 && !insideAngleBrackets) {
+			result += line.slice(index);
+			break;
+		}
 
 		if (character === "<" && commentDepth === 0) {
 			insideAngleBrackets = true;
@@ -166,7 +194,8 @@ function normalizeNestedCommentParenthesesInLine(line) {
 		result += character;
 	}
 
-	return result;
+	// An unclosed "(" has no pair: the first ")" already ends the comment.
+	return commentDepth > 0 ? line : result;
 }
 
 function applyFormattingStandard(text, options) {
@@ -183,18 +212,25 @@ function formatStandardLine(line, options) {
 	const body = line.slice(leadingWhitespace.length);
 	const protectedRanges = [
 		...getCommentRanges(body),
-		...getAngleBracketRanges(body)
+		...getAngleBracketRanges(body),
+		...getSemicolonCommentRanges(body, options)
 	];
 	const segments = splitLineByProtectedRanges(body, protectedRanges);
 	let result = "";
 
 	for (const segment of segments) {
 		if (!segment.protected) {
-			result += formatCodeSegment(segment.text, options);
+			const formattedSegment = formatCodeSegment(segment.text, options);
+
+			if (formattedSegment && result.endsWith(")") && !formattedSegment.startsWith(";")) {
+				result += " ";
+			}
+
+			result += formattedSegment;
 			continue;
 		}
 
-		if (segment.text.startsWith("(")) {
+		if (segment.text.startsWith("(") || (options && options.semicolonMode === "comment" && segment.text.startsWith(";"))) {
 			const trimmedResult = result.trimEnd();
 
 			if (trimmedResult) {
@@ -215,7 +251,8 @@ function formatStandardLine(line, options) {
 }
 
 function formatCodeSegment(text, options) {
-	const protectedAliases = protectNamedMacroAliases(text);
+	const protectedOutput = protectDataOutput(text);
+	const protectedAliases = protectNamedMacroAliases(protectedOutput.text);
 	let result = protectedAliases.text.toUpperCase();
 
 	result = normalizeControlWordSpacing(result);
@@ -226,13 +263,29 @@ function formatCodeSegment(text, options) {
 		result = normalizeToolCodes(result);
 	}
 
-	result = spaceMacroOperators(result);
+	result = normalizeOptionalBlockSkipSpacing(result);
+	// The number in N10 /2 is a skip level, not a divisor.
+	const blockSkip = (result.match(BLOCK_SKIP_PREFIX) || [""])[0];
+	result = blockSkip + spaceMacroOperators(result.slice(blockSkip.length));
 	result = result.replace(/[ \t]+/g, " ");
 	result = normalizeControlWordSpacing(result);
-	result = normalizeOptionalBlockSkipSpacing(result);
-	result = restoreNamedMacroAliases(result, protectedAliases.tokens);
+	result = restoreNamedMacroAliases(result, [...protectedAliases.tokens, ...protectedOutput.tokens]);
 
 	return result.trim();
+}
+
+function protectDataOutput(text) {
+	const tokens = [];
+	const protectedText = splitLineByProtectedRanges(text, getDataOutputRanges(text))
+		.map(segment => {
+			if (!segment.protected) return segment.text;
+			const token = `__KAIJU_OUTPUT_${tokens.length}__`;
+			tokens.push({ token, macro: segment.text });
+			return token;
+		})
+		.join("");
+
+	return { text: protectedText, tokens };
 }
 
 function protectNamedMacroAliases(text) {
@@ -248,7 +301,7 @@ function protectNamedMacroAliases(text) {
 
 function restoreNamedMacroAliases(text, tokens) {
 	return tokens.reduce((result, item) => {
-		return result.replace(item.token, item.macro);
+		return result.replace(item.token, () => item.macro);
 	}, text);
 }
 
@@ -269,7 +322,7 @@ function normalizeControlWordSpacing(text) {
 }
 
 function normalizeOptionalBlockSkipSpacing(text) {
-	return text.replace(/^\/\s+/, "/");
+	return text.replace(/^((?:N\s*\d+\s*)?\/)\s+/, "$1");
 }
 
 function normalizeGAndMCodes(text) {
@@ -296,7 +349,7 @@ function addSpacesBetweenAddressWords(text) {
 	let result = "";
 
 	for (let i = 0; i < text.length; i++) {
-		if (shouldInsertSpaceBeforeAddressWord(text, i, result)) {
+		if (shouldInsertSpaceBeforeCommaAddress(text, i, result) || shouldInsertSpaceBeforeAddressWord(text, i, result)) {
 			result += " ";
 		}
 
@@ -304,6 +357,22 @@ function addSpacesBetweenAddressWords(text) {
 	}
 
 	return result;
+}
+
+function shouldInsertSpaceBeforeCommaAddress(text, index, outputText) {
+	if (text[index] !== ",") {
+		return false;
+	}
+
+	if (text[index + 1] !== "R" && text[index + 1] !== "C") {
+		return false;
+	}
+
+	if (!startsAddressValue(text, index + 2)) {
+		return false;
+	}
+
+	return Boolean(outputText) && !/\s$/.test(outputText) && !outputText.endsWith("/");
 }
 
 function shouldInsertSpaceBeforeAddressWord(text, index, outputText) {
@@ -319,11 +388,16 @@ function shouldInsertSpaceBeforeAddressWord(text, index, outputText) {
 		return false;
 	}
 
+	if (outputText.endsWith(",") && (text[index] === "R" || text[index] === "C")) {
+		return false;
+	}
+
 	return !/[A-Z]$/.test(outputText);
 }
 
 function isAddressLetter(character) {
-	return /^[GMXYZUVWABCIJKRFLPQTSH]$/.test(character);
+	// Not E: packed after a number it is an exponent, 1.5E-2.
+	return /^[GMXYZUVWABCDIJKRFLNPQTSH]$/.test(character);
 }
 
 function startsAddressValue(text, index) {
@@ -338,7 +412,7 @@ function startsAddressValue(text, index) {
 	}
 
 	if (character === "+" || character === "-") {
-		return /^[\d.]$/.test(text[index + 1] || "");
+		return /^[\d.#[]$/.test(text[index + 1] || "");
 	}
 
 	return /^[\d.]$/.test(character);
@@ -346,7 +420,7 @@ function startsAddressValue(text, index) {
 
 function spaceMacroOperators(text) {
 	let result = text;
-	const functionStart = "(?:SIN|COS|TAN|ASIN|ACOS|ATAN|SQRT|ABS|ROUND|FIX|FUP|LN|EXP)(?=\\[)";
+	const functionStart = "(?:SIN|COS|TAN|ASIN|ACOS|ATAN|ATN|SQRT|SQR|ABS|ROUND|RND|FIX|FUP|LN|EXP|POW)(?=\\[)";
 	const operandEnd = "(?:#\\d+|__KAIJU_ALIAS_\\d+__|\\]|(?:\\d+(?:\\.\\d*)?|\\.\\d+))";
 	const operandStart = `(?:#|__KAIJU_ALIAS_\\d+__|\\[|\\d|\\.|${functionStart})`;
 
@@ -357,20 +431,30 @@ function spaceMacroOperators(text) {
 	return result;
 }
 
-function formatMacroMathNumbers(text, decimalPlaces, addMissingDecimal) {
+function formatMacroMathNumbers(text, decimalPlaces, addMissingDecimal, options) {
 	const newline = text.includes("\r\n") ? "\r\n" : "\n";
+	const readActiveCycle = createActiveCycleReader(options);
 
 	return text
 		.split(/\r?\n/)
-		.map(line => formatMacroMathNumbersInLine(line, decimalPlaces, addMissingDecimal))
+		.map(line => formatMacroMathNumbersInLine(line, decimalPlaces, addMissingDecimal, options, readActiveCycle(line)))
 		.join(newline);
 }
 
-function formatMacroMathNumbersInLine(line, decimalPlaces, addMissingDecimal) {
+function formatMacroMathNumbersInLine(line, decimalPlaces, addMissingDecimal, options, activeCycle) {
+	if (!line.includes("#")) {
+		return line;
+	}
+
 	const protectedRanges = [
 		...getCommentRanges(line),
 		...getAngleBracketRanges(line),
-		...getToolLengthOffsetWordRanges(line)
+		...getSemicolonCommentRanges(line, options),
+		...getDataOutputRanges(line),
+		...getToolLengthOffsetWordRanges(line, options),
+		...getSubprogramSequenceWordRanges(line, options),
+		...getWholeNumberWordRanges(line, options, activeCycle),
+		...getBlockSkipPrefixRanges(line)
 	];
 	const segments = splitLineByProtectedRanges(line, protectedRanges);
 
@@ -384,7 +468,8 @@ function formatMacroMathNumbersInLine(line, decimalPlaces, addMissingDecimal) {
 			const formattedText = formatNumbersInsideExpression(
 				protectedGotoTargets.text,
 				decimalPlaces,
-				addMissingDecimal
+				addMissingDecimal,
+				options.decimalAddressLetters
 			);
 
 			return restoreGotoTargets(formattedText, protectedGotoTargets.targets);
@@ -424,21 +509,23 @@ function normalizeGotoTarget(target) {
 
 function formatDecimalPlaces(text, decimalPlaces, addMissingDecimal, addressLetters, wordOptions = {}) {
 	const newline = text.includes("\r\n") ? "\r\n" : "\n";
+	const readActiveCycle = createActiveCycleReader(wordOptions);
 
 	return text
 		.split(/\r?\n/)
-		.map(line => formatLineDecimals(line, decimalPlaces, addMissingDecimal, addressLetters, wordOptions))
+		.map(line => formatLineDecimals(line, decimalPlaces, addMissingDecimal, addressLetters, wordOptions, readActiveCycle(line)))
 		.join(newline);
 }
 
-function formatLineDecimals(line, decimalPlaces, addMissingDecimal, addressLetters, wordOptions = {}) {
-	// Canned-cycle repeat counts (K) stay whole numbers.
-	const repeatCountRanges = getCycleRepeatWordRanges(line, wordOptions);
+function formatLineDecimals(line, decimalPlaces, addMissingDecimal, addressLetters, wordOptions = {}, activeCycle = undefined) {
 	let protectedRanges = [
 		...getCommentRanges(line),
 		...getAngleBracketRanges(line),
-		...getToolLengthOffsetWordRanges(line),
-		...repeatCountRanges
+		...getSemicolonCommentRanges(line, wordOptions),
+		...getDataOutputRanges(line),
+		...getToolLengthOffsetWordRanges(line, wordOptions),
+		...getSubprogramSequenceWordRanges(line, wordOptions),
+		...getWholeNumberWordRanges(line, wordOptions, activeCycle)
 	];
 
 	const addressClass = escapeForCharClass(addressLetters);
@@ -463,62 +550,131 @@ function formatLineDecimals(line, decimalPlaces, addMissingDecimal, addressLette
 
 		return address + formatNumberLiteral(numberText, decimalPlaces, addMissingDecimal);
 	});
+	if (!line.includes("[")) return line;
 	protectedRanges = [
 		...getCommentRanges(line),
 		...getAngleBracketRanges(line),
-		...getToolLengthOffsetWordRanges(line),
-		...getCycleRepeatWordRanges(line, wordOptions)
+		...getSemicolonCommentRanges(line, wordOptions),
+		...getDataOutputRanges(line),
+		...getToolLengthOffsetWordRanges(line, wordOptions),
+		...getSubprogramSequenceWordRanges(line, wordOptions),
+		...getWholeNumberWordRanges(line, wordOptions, activeCycle)
 	];
 
 	// Case 2:
-	// Address bracket expressions:
-	// X[#100 + 0.06] -> X[#100 + 0.060]
-	// X[#100 + 1]    -> X[#100 + 1.000]
+	// Address bracket expressions (including nested brackets):
+	// X[#100 + 0.06]      -> X[#100 + 0.060]
+	// X[SIN[30] + COS[60]] -> X[SIN[30.000] + COS[60.000]]
 	//
 	// Does not touch macro variable IDs:
 	// #100 stays #100
-	const bracketAddressRegex = new RegExp(
-		`\\b([${addressClass}])\\[([^\\]]*)\\]`,
+	const bracketAddressStartRegex = new RegExp(
+		`\\b([${addressClass}])[-+]?\\[`,
 		"gi"
 	);
+	let result = "";
+	let cursor = 0;
+	let match;
 
-	line = line.replace(bracketAddressRegex, (fullMatch, address, expression, offset) => {
-		if (line[offset - 1] === "#" || isInsideRange(offset, protectedRanges)) {
-			return fullMatch;
+	while ((match = bracketAddressStartRegex.exec(line)) !== null) {
+		const addressStart = match.index;
+		const openBracketIndex = addressStart + match[0].length - 1;
+
+		if (line[addressStart - 1] === "#" || isInsideRange(addressStart, protectedRanges)) {
+			continue;
 		}
 
-		const formattedExpression = formatNumbersInsideExpression(
-			expression,
-			decimalPlaces,
-			addMissingDecimal
-		);
+		const closeBracketIndex = findMatchingBracketEnd(line, openBracketIndex);
+		if (closeBracketIndex === -1) {
+			continue;
+		}
 
-		return `${address}[${formattedExpression}]`;
-	});
+		const innerStart = openBracketIndex + 1;
+		const innerRanges = protectedRanges
+			.filter(range => range.end >= innerStart && range.start < closeBracketIndex)
+			.map(range => ({
+				start: Math.max(range.start, innerStart) - innerStart,
+				end: Math.min(range.end, closeBracketIndex - 1) - innerStart
+			}));
+		const expression = line.slice(innerStart, closeBracketIndex);
+		const formattedExpression = splitLineByProtectedRanges(expression, innerRanges)
+			.map(segment => segment.protected
+				? segment.text
+				: formatNumbersInsideExpression(segment.text, decimalPlaces, addMissingDecimal))
+			.join("");
 
-	return line;
+		result += line.slice(cursor, innerStart) + formattedExpression + "]";
+		cursor = closeBracketIndex + 1;
+		bracketAddressStartRegex.lastIndex = cursor;
+	}
+
+	return cursor === 0 ? line : result + line.slice(cursor);
 }
 
-function getToolLengthOffsetWordRanges(line) {
-	const code = maskProtectedRanges(line);
-	const toolLengthCodes = [...code.matchAll(/(?<![#A-Za-z0-9_])[Gg]0*4(?:3(?:\.[12])?|4)(?![\d.A-Za-z_])/g)];
-	if (!toolLengthCodes.length) return [];
+function getSemicolonCommentRanges(line, options) {
+	if (!options || options.semicolonMode !== "comment") {
+		return [];
+	}
 
+	const semicolonIndex = findBlockSemicolon(line);
+	return semicolonIndex === -1 ? [] : [{ start: semicolonIndex, end: line.length - 1 }];
+}
+
+const BLOCK_SKIP_PREFIX = /^\s*(?:N\s*\d+\s*)?\/\s*[1-9]?(?![.\d])/i;
+
+function getBlockSkipPrefixRanges(line) {
+	const match = maskProtectedRanges(line).match(BLOCK_SKIP_PREFIX);
+	return match ? [{ start: match[0].indexOf("/"), end: match[0].length - 1 }] : [];
+}
+
+// DPRNT[X#100[53]] and BPRNT[...] send their text out as written, with digit
+// counts in the inner brackets.
+function getDataOutputRanges(line) {
+	if (!/PRNT/i.test(line)) return [];
+	const code = maskProtectedRanges(line);
+	return [...code.matchAll(/(?<![#A-Za-z_])[BD]PRNT\s*\[/gi)].map(match => {
+		const start = match.index + match[0].length - 1;
+		const closeIndex = findMatchingBracketEnd(code, start);
+		return { start, end: closeIndex === -1 ? line.length - 1 : closeIndex };
+	});
+}
+
+// M98 H21 starts at N21: that H is a whole number too.
+function getSubprogramSequenceWordRanges(line, options = {}) {
+	const code = maskCodeLine(line, options);
+	if (!/H/i.test(code)) return [];
+	const callCode = getPreferredGCodeBinding(G_CODE_OPERATIONS.SUBPROGRAM_CALL, options)?.code;
+	return readCall(code, { callCode })?.kind === "call" ? getHWordRanges(code) : [];
+}
+
+const MACRO_CALLS = [G_CODE_OPERATIONS.MACRO_CALL, G_CODE_OPERATIONS.MODAL_MACRO_CALL, G_CODE_OPERATIONS.BLOCK_MACRO_CALL];
+
+// On a mill every H names an offset, except as a macro argument: G49 H0, G37 Z-200. H08, or H1 on its own
+// line. On a lathe H is a C move, except after a tool-length code.
+function getToolLengthOffsetWordRanges(line, options = {}) {
+	const code = maskProtectedRanges(line);
+	if (options.machineMode === "mill") {
+		const macroCallStart = findMacroCallStart(code, options);
+		return getHWordRanges(code).filter(range => range.start < macroCallStart);
+	}
+	const toolLengthCode = code.match(/(?<![#A-Za-z0-9_])[Gg]\s*0*4(?:3(?:\.[1245])?|4)(?![\d.A-Za-z_])/);
+	return toolLengthCode ? getHWordRanges(code).filter(range => range.start > toolLengthCode.index) : [];
+}
+
+// Everything after G65 or G66 is an argument.
+function findMacroCallStart(code, options) {
+	const call = resolveGCodeOperations(parseWords(code), options).find(match => MACRO_CALLS.includes(match.operation));
+	return call ? call.word.start : Infinity;
+}
+
+function getHWordRanges(code) {
 	const ranges = [];
-	for (const match of code.matchAll(/(?<![#A-Za-z0-9_])[Hh](?=[-+#.\d\[])/g)) {
-		if (!toolLengthCodes.some(codeMatch => codeMatch.index < match.index)) continue;
-		const valueStart = match.index + 1;
+	for (const match of code.matchAll(/(?<![#A-Za-z0-9_])[Hh]\s*(?=[-+#.\d\[])/g)) {
+		const valueStart = match.index + match[0].length;
 		let end;
 		if (code[valueStart] === "[") {
-			let depth = 0;
-			for (let index = valueStart; index < code.length; index++) {
-				if (code[index] === "[") depth++;
-				if (code[index] === "]" && --depth === 0) {
-					end = index + 1;
-					break;
-				}
-			}
-			end ??= code.length;
+			const closeIndex = findMatchingBracketEnd(code, valueStart);
+			end = closeIndex === -1 ? code.length : closeIndex + 1;
 		} else {
 			const value = code.slice(valueStart).match(/^(?:[-+]?(?:\d+(?:\.\d*)?|\.\d+)|[-+]?#(?:\d+|[A-Za-z_][A-Za-z0-9_]*))/);
 			if (!value) continue;
@@ -529,10 +685,26 @@ function getToolLengthOffsetWordRanges(line) {
 	return ranges;
 }
 
-function formatNumbersInsideExpression(expression, decimalPlaces, addMissingDecimal) {
-	const numberRegex = /(^|[^#A-Za-z0-9_.])([-+]?(?:\d+(?:\.\d*)?|\.\d+))(?![.\dA-Za-z_])/g;
+// `addressLetters` are given where the text can hold words: the ones that get
+// decimals.
+function formatNumbersInsideExpression(expression, decimalPlaces, addMissingDecimal, addressLetters) {
+	const numberRegex = /(^|[^#A-Za-z0-9_.])([-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?)(?![.\dA-Za-z_])/g;
 
-	return expression.replace(numberRegex, (fullMatch, prefix, numberText) => {
+	return expression.replace(numberRegex, (fullMatch, prefix, numberText, offset) => {
+		if (/[eE]/.test(numberText)) {
+			return fullMatch;
+		}
+
+		if (prefix && (prefix === "+" || prefix === "-") && /(?:\d+(?:\.\d*)?|\.\d+)[eE]$/.test(expression.slice(0, offset))) {
+			return fullMatch;
+		}
+
+		// P 9010 is a word typed with a space, not a macro number.
+		const address = addressLetters !== undefined && expression.slice(0, offset + prefix.length).match(/(?<![#A-Za-z_])([A-Za-z])\s+$/);
+		if (address && !addressLetters.toUpperCase().includes(address[1].toUpperCase())) {
+			return fullMatch;
+		}
+
 		return prefix + formatNumberLiteral(numberText, decimalPlaces, addMissingDecimal);
 	});
 }
@@ -580,6 +752,11 @@ function getNumberSign(numberText, value) {
 	return "";
 }
 
+// Accept an old formatter's %; at the boundaries; it becomes a standalone %.
+function isPercentDelimiter(line) {
+	return /^\s*%\s*;?\s*$/.test(line);
+}
+
 function addPercentDelimiters(text) {
 	const newline = text.includes("\r\n") ? "\r\n" : "\n";
 	const lines = text.split(/\r?\n/);
@@ -589,11 +766,9 @@ function addPercentDelimiters(text) {
 	while (last >= first && !lines[last].trim()) last--;
 	if (first > last) return "";
 	const program = lines.slice(first, last + 1);
-	// Accept an old formatter's %; at the boundaries and restore standalone %.
-	const isDelimiter = line => /^\s*%\s*;?\s*$/.test(line);
-	if (isDelimiter(program[0])) program[0] = "%";
+	if (isPercentDelimiter(program[0])) program[0] = "%";
 	else program.unshift("%");
-	if (program.length > 1 && isDelimiter(program[program.length - 1])) program[program.length - 1] = "%";
+	if (program.length > 1 && isPercentDelimiter(program[program.length - 1])) program[program.length - 1] = "%";
 	else program.push("%");
 	return program.join(newline);
 }
@@ -639,15 +814,15 @@ function addSemicolonToLine(line) {
 	return line.slice(0, code.length) + ";" + line.slice(code.length);
 }
 
-function indentLoopBlocks(text, leadingWhitespaceMode, softTabSize) {
+function indentLoopBlocks(text, leadingWhitespaceMode, softTabSize, options) {
 	if (leadingWhitespaceMode === "normalize") {
-		return indentLoopBlocksFromZero(text, softTabSize);
+		return indentLoopBlocksFromZero(text, softTabSize, options);
 	}
 
-	return indentLoopBlocksPreservingManualIndent(text, leadingWhitespaceMode, softTabSize);
+	return indentLoopBlocksPreservingManualIndent(text, leadingWhitespaceMode, softTabSize, options);
 }
 
-function indentLoopBlocksFromZero(text, softTabSize) {
+function indentLoopBlocksFromZero(text, softTabSize, options) {
 	const newline = text.includes("\r\n") ? "\r\n" : "\n";
 	const indentUnit = detectIndentUnit(text, softTabSize);
 	let depth = 0;
@@ -661,7 +836,7 @@ function indentLoopBlocksFromZero(text, softTabSize) {
 				return "";
 			}
 
-			const codeLine = stripLineComments(trimmedLine);
+			const codeLine = stripLineComments(trimmedLine, options);
 
 			if (startsWithLoopEnd(codeLine)) {
 				depth = Math.max(0, depth - 1);
@@ -678,7 +853,7 @@ function indentLoopBlocksFromZero(text, softTabSize) {
 		.join(newline);
 }
 
-function indentLoopBlocksPreservingManualIndent(text, leadingWhitespaceMode, softTabSize) {
+function indentLoopBlocksPreservingManualIndent(text, leadingWhitespaceMode, softTabSize, options) {
 	const newline = text.includes("\r\n") ? "\r\n" : "\n";
 	const indentUnit = detectIndentUnit(text, softTabSize);
 	const loopIndentStack = [];
@@ -693,11 +868,11 @@ function indentLoopBlocksPreservingManualIndent(text, leadingWhitespaceMode, sof
 				return "";
 			}
 
-			const codeLine = stripLineComments(trimmedLine);
+			const codeLine = stripLineComments(trimmedLine, options);
 			let nextLeadingWhitespace = formatLeadingWhitespace(leadingWhitespace, leadingWhitespaceMode, softTabSize);
 
 			if (startsWithLoopEnd(codeLine)) {
-				nextLeadingWhitespace = loopIndentStack.pop() || nextLeadingWhitespace;
+				nextLeadingWhitespace = loopIndentStack.pop() ?? nextLeadingWhitespace;
 			} else if (loopIndentStack.length > 0) {
 				nextLeadingWhitespace = loopIndentStack[loopIndentStack.length - 1] + indentUnit;
 			}
@@ -785,13 +960,18 @@ function normalizeSoftTabSize(value) {
 	return Math.max(1, Math.min(16, Math.round(number)));
 }
 
-function stripLineComments(line) {
+function stripLineComments(line, options) {
+	const semicolonComment = options && options.semicolonMode === "comment";
 	let result = "";
 	let insideComment = false;
 	let insideAngleBrackets = false;
 
 	for (let i = 0; i < line.length; i++) {
 		const character = line[i];
+
+		if (semicolonComment && character === ";" && !insideComment && !insideAngleBrackets) {
+			break;
+		}
 
 		if (character === "<" && !insideComment) {
 			insideAngleBrackets = true;
@@ -826,11 +1006,40 @@ function stripLineComments(line) {
 }
 
 function startsLoopBlock(codeLine) {
-	return /\bWHILE\s*\[[^\]]*\]\s*DO\d+\b/i.test(codeLine);
+	if (/^(?:(?:\/[1-9]?|N\d+)\s*)*DO\d+\b/i.test(codeLine)) return true;
+	const whileRegex = /\bWHILE\s*\[/gi;
+	let match;
+
+	while ((match = whileRegex.exec(codeLine)) !== null) {
+		const openIndex = match.index + match[0].length - 1;
+		const closeIndex = findMatchingBracketEnd(codeLine, openIndex);
+		if (closeIndex !== -1 && /^\s*DO\d+\b/i.test(codeLine.slice(closeIndex + 1))) {
+			return true;
+		}
+	}
+
+	return false;
 }
 
 function startsWithLoopEnd(codeLine) {
-	return /^\/?\s*END\d+\b/i.test(codeLine);
+	return /^(?:(?:\/[1-9]?|N\d+)\s*)*END\d+\b/i.test(codeLine);
+}
+
+function findMatchingBracketEnd(text, openIndex) {
+	if (text[openIndex] !== "[") {
+		return -1;
+	}
+
+	let depth = 0;
+	for (let index = openIndex; index < text.length; index++) {
+		if (text[index] === "[") {
+			depth++;
+		} else if (text[index] === "]" && --depth === 0) {
+			return index;
+		}
+	}
+
+	return -1;
 }
 
 function splitLineByProtectedRanges(line, ranges) {
@@ -908,5 +1117,6 @@ module.exports = {
 	registerFormatter,
 	getFormattingOptions,
 	formatDocumentText,
+	makeFormatEdits,
 	addSemicolonToLine
 };

@@ -38,6 +38,8 @@ Click a program to open it in the editor. Each example includes comments explain
 ## Canned cycles
 
 - [Canned cycles](canned-cycles/README.md) - Common G commands, behavior, bindings, and implementation status.
+- [Pictures of every style](canned-cycles/library/README.md) - How each kind of cycle moves, and the makers known to use it.
+- [Make your own canned cycle](canned-cycles/make-your-own.md) - Build one step by step, and send it in if it's a standard one.
 
 ## Advanced
 

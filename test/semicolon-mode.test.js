@@ -40,6 +40,19 @@ test("as a comment (LinuxCNC), words after ';' never move the tool", () => {
 	assert.equal(row.end.x, 10);
 	const status = motion.getModalStateAtLine(makeDocument("G0 X0 Y0 Z0 ; G91 here\nX1."), 1, { ...MILL, semicolonMode: "comment" });
 	assert.equal(status.modalGroups.find(group => group.key === "distanceMode"), undefined, "a G91 in the comment isn't read");
+	const tools = options => getToolRanges(makeDocument("T1 M6\nG0 X1. ; T5 M6 is next"), options).map(range => range.tool);
+	assert.deepEqual([tools({ ...MILL, semicolonMode: "comment" }), tools(MILL)], [["T1"], ["T1", "T5"]]);
+});
+
+test("as a comment, Sense takes no GOTO or assignment from it", () => {
+	const { buildLabelReferenceDecorations } = require("../src/kaijuSense/nLabels");
+	const { provideMacroDefinition } = require("../src/kaijuSense/macro");
+	const document = makeDocument("N10 G1 X1. F100. ;was GOTO 10\nG0 X1. ;#2=4.\nG0 X#2");
+	assert.equal(onMachine("endOfBlock", () => buildLabelReferenceDecorations(document)).length, 1);
+	onMachine("comment", () => {
+		assert.deepEqual(buildLabelReferenceDecorations(document), [], "also when only the machine changed");
+		assert.equal(provideMacroDefinition(document, { line: 2, character: 5 }), undefined);
+	});
 });
 
 test("as the end of a block (FANUC, the default), Alert says the rest is a second block", () => {
@@ -71,7 +84,11 @@ test("the setting is validated, defaults to FANUC, and can be a comment", () => 
 });
 
 const trace = require("../src/MetaExecutionTrace");
+const { getToolRanges } = require("../src/MetaToolModel");
 const { getVisionOptions } = require("../src/kaijuVision/options");
+const { getAliasModeState, getUndefinedAliasOccurrences } = require("../src/kaijuAlias");
+const { buildMacroAliasMap } = require("../src/MetaMacroEngine");
+const { inspectOrphanMacros } = require("../src/MetaMacroInspection");
 
 function tracedEnds(document) {
 	const executionTrace = trace.getDetailedExecutionTrace(document, { includeExecutionEntries: true });
@@ -104,6 +121,21 @@ test("Trace: assignments, jumps, loops and conditionals after ';' don't run in a
 	});
 });
 
+test("header names, macro checks and tools skip the comment, and a name in it still counts", () => {
+	const header = makeDocument("; WORK OFFSET G54 IS THE TOP\n(#100 = DEPTH [@5.])\n#101=2. ; (WIDTH)\nG0 X#100\nM30", { uri: "semicolon-header.nc" });
+	const body = makeDocument("(#100 = DEPTH)\n#100=1.\nT1 M6\n; T9 M6 before\n#101=2. ; #102 was #100 or #old, G65 P1 A3.\nG0 X#101 Y#1 Z#depth\nM30\nO1\nM99", { uri: "semicolon-body.nc" });
+	const read = () => [
+		[...buildMacroAliasMap(header).keys()],
+		tracedEnds(header),
+		getToolRanges(body, machine.getMotionOptions(body)).map(range => range.tool),
+		inspectOrphanMacros(body, { semicolonComments: machine.getSemicolonMode(body) === "comment" }).undefinedUses.map(item => item.macro),
+		getUndefinedAliasOccurrences(body).map(use => use.text),
+		getAliasModeState(body).numericOccurrences.map(use => use.lineNumber)
+	];
+	onMachine("comment", () => assert.deepEqual(read(), [["#DEPTH", "#100", "#WIDTH", "#101"], [5], ["T1"], ["#1"], [], [1]]));
+	onMachine("endOfBlock", () => assert.deepEqual(read(), [[], [0], ["T1", "T9"], ["#102", "#OLD"], ["#old"], [1, 4]]));
+});
+
 test("Trace: changing the machine's ';' setting retraces the open program", async () => {
 	const listeners = [];
 	const { vscode } = require("./helpers");
@@ -124,7 +156,7 @@ test("Trace: changing the machine's ';' setting retraces the open program", asyn
 	const saved = { window: vscode.window, workspace: vscode.workspace };
 	const none = () => ({ dispose() {} });
 	vscode.window = { ...saved.window, activeTextEditor: { document }, onDidChangeActiveTextEditor: none };
-	vscode.workspace = { ...saved.workspace, textDocuments: [document], onDidChangeTextDocument: none, onDidCloseTextDocument: none, onDidChangeConfiguration: none };
+	vscode.workspace = { ...saved.workspace, textDocuments: [document], onDidOpenTextDocument: none, onDidChangeTextDocument: none, onDidCloseTextDocument: none, onDidSaveTextDocument: none, onDidChangeConfiguration: none };
 	try {
 		set("endOfBlock");
 		trace.registerExecutionTrace({ subscriptions: listeners });

@@ -1,0 +1,44 @@
+{
+  "format": "kaiju-cycle/1",
+  "label": "Grooving into the face - Fagor",
+  "shortLabel": "Face grooving",
+  "code": "G89",
+  "mode": "lathe",
+  "runs": "once",
+  "words": {
+    "X": "first corner of the groove",
+    "Z": "first corner of the groove",
+    "Q": "other side of the groove along X",
+    "R": "bottom of the groove along Z",
+    "C": "largest step along X, as a radius; KAIJU takes the cutter to be this wide",
+    "D": "how far above the part it starts",
+    "K": "wait at the bottom of every cut, in hundredths of a second",
+    "F": "feed"
+  },
+  "counts": [
+    "K"
+  ],
+  "ends": "start",
+  "makers": {
+    "Fagor": "G89 (8055 T)"
+  },
+  "codex": "turning/grooveMultiPlunge",
+  "example": {
+    "program": [
+      "G0 X50. Z10.",
+      "G89 X20. Z0 Q40. R-5. C4. D1. K20 F0.1"
+    ],
+    "moves": [
+      "G0 X20 Z1",
+      "G1 X20 Z-5",
+      "G0 X20 Z1",
+      "G0 X26 Z1",
+      "G1 X26 Z-5",
+      "G0 X26 Z1",
+      "G0 X32 Z1",
+      "G1 X32 Z-5",
+      "G0 X32 Z1",
+      "G0 X50 Z10"
+    ]
+  }
+}

@@ -1,0 +1,39 @@
+{
+  "format": "kaiju-cycle/1",
+  "label": "Side tapping - Mach4",
+  "shortLabel": "Side tapping",
+  "code": "G88",
+  "mode": "lathe",
+  "runs": "hole",
+  "along": "X",
+  "words": {
+    "X": "depth of the hole",
+    "R": "where the feed starts",
+    "P": "wait at the bottom, in seconds",
+    "L": "number of holes",
+    "F": "feed"
+  },
+  "counts": [
+    "L"
+  ],
+  "repeats": "L",
+  "makers": {
+    "Mach4": "G88"
+  },
+  "codex": "turning/liveToolSide",
+  "example": {
+    "program": [
+      "G0 X50. Z-10.",
+      "G88 X30. R44. P0.5 F1."
+    ],
+    "moves": [
+      "G0 X44 Z-10",
+      "G1 X30 Z-10",
+      "G1 X44 Z-10",
+      "G0 X50 Z-10"
+    ]
+  },
+  "seconds": [
+    "P"
+  ]
+}

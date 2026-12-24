@@ -1,0 +1,16 @@
+{
+  "format": "kaiju-cycle/1",
+  "id": "cycle.mill.fanuc.feedBoring",
+  "builtIn": true,
+  "label": "Boring, feed out - FANUC",
+  "code": "G85",
+  "runs": "hole",
+  "words": {
+    "Z": "depth of the hole",
+    "R": "where drilling starts",
+    "F": "feed"
+  },
+  "makers": {
+    "FANUC": "G85"
+  }
+}

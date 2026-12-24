@@ -179,6 +179,32 @@ test("Alert's motion checks use the arguments, and never guess one", () => {
 	assert.deepEqual(low(`G0 Z50.\n#1=0\nWHILE[#1LT2]DO1\nG65 P9 Z[10.-#1*5.]\nG65 P9\n#1=#1+1\nEND1\nT1 M6${macro}`), [[8, 5]], "a looped line with and without its Z");
 });
 
+test("a machine's signed-angle setting reaches Trace, motion and Decomposition", async () => {
+	const { shortName, ...base } = machine.GENERIC_MACHINE_PROFILE;
+	const normalize = changes => machine.normalizeMachineProfiles([{ ...base, id: "shop", label: "Shop", ...changes }])[0].signedAngles;
+	assert.equal(normalize({ signedAngles: undefined }), false);
+	assert.throws(() => normalize({ signedAngles: "yes" }));
+	const source = "G90 G0 X0 Y0\n#1=ASIN[-0.5]\n#2=ATAN[-1]/[-1]\nIF[#1 LT 0]GOTO9\nG0 X#1 Y#2\nN9 M30";
+	const results = async () => {
+		const document = makeDocument(source);
+		return {
+			traced: valuesAt(source, 5).map(values => [values["#1"], values["#2"]]),
+			written: analyzeVisionRange(document, undefined, machine.getMachineModeForDocument(document).motionOptions).rows.filter(row => row.lineNumber === 5 && row.end).map(row => [row.end.x, row.end.y]),
+			decomposed: (await decomposeDocument(document, { promptForUnknownMacros: false })).text.match(/#[12] = -?\d+/g)
+		};
+	};
+	const off = await results();
+	assert.deepEqual(off.traced.map(pair => pair.map(Math.round)), [[330, 225]]);
+	assert.deepEqual(off.written.map(pair => pair.map(Math.round)), [[330, 225]]);
+	assert.deepEqual(off.decomposed, ["#1 = 330", "#2 = 225"]);
+	configurationValues.set("kaijuNC.machineProfiles.customProfiles", [{ ...base, id: "shop", label: "Shop", signedAngles: true }]);
+	configurationValues.set("kaijuNC.machineProfiles.defaultProfile", "shop");
+	const on = await results();
+	assert.deepEqual(on.traced, [], "ASIN[-0.5] is -30, so the IF jumps past line 5");
+	assert.deepEqual(on.written.map(pair => pair.map(Math.round)), [[-30, -135]]);
+	assert.deepEqual(on.decomposed, ["#1 = -30", "#2 = -135"]);
+});
+
 test("arguments from a call in the same file count as defined", () => {
 	const undefinedIn = source => inspectOrphanMacros(makeDocument(source), { ignoredMacros: "" }).undefinedUses.map(item => item.macro);
 	assert.deepEqual(undefinedIn("O1\nG65 P9 X1.\nM30\nO9\nIF[#24EQ#0]GOTO1\nG1 X#24 Y#25\nN1M99"), ["#25"]);

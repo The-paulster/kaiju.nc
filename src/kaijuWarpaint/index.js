@@ -2,7 +2,7 @@
 // calculation in ../MetaToolModel.js.
 const vscode = require("vscode");
 const { TOOL_COLORS, getToolRanges } = require("../MetaToolModel");
-const { getMachineModeForDocument, onDidChangeMachineMode } = require("../MetaMachineMode");
+const { getMotionOptions, onDidChangeMachineMode } = require("../MetaMachineMode");
 const { areToolDecorationsEnabled } = require("./options");
 
 // The stripe is the left 4 px of a 10 px icon. VS Code centres gutter icons, so
@@ -21,13 +21,19 @@ function registerKaijuWarpaint(context) {
 		vscode.window.onDidChangeActiveTextEditor(scheduleUpdate),
 		onDidChangeMachineMode(scheduleUpdate),
 		vscode.window.onDidChangeVisibleTextEditors(scheduleUpdate),
+		// Changing a file's language closes it and opens it again in the same editor.
+		vscode.workspace.onDidOpenTextDocument(document => {
+			if (vscode.window.visibleTextEditors.some(editor => editor.document === document)) {
+				scheduleUpdate();
+			}
+		}),
 		vscode.workspace.onDidChangeTextDocument(event => {
 			if (vscode.window.visibleTextEditors.some(editor => editor.document === event.document)) {
 				scheduleUpdate();
 			}
 		}),
 		vscode.workspace.onDidChangeConfiguration(event => {
-			if (event.affectsConfiguration("kaijuNC.syntax.toolDecorations.enabled")) {
+			if (["syntax.toolDecorations.enabled", "machineProfiles.blockDelete"].some(key => event.affectsConfiguration(`kaijuNC.${key}`))) {
 				scheduleUpdate();
 			}
 		}),
@@ -69,7 +75,7 @@ function updateToolStripes(editor) {
 
 	const decorations = new Map();
 
-	for (const range of getToolRanges(document, getMachineModeForDocument(document).motionOptions)) {
+	for (const range of getToolRanges(document, getMotionOptions(document))) {
 		const stripeType = getStripeType(TOOL_COLORS[range.colorIndex]);
 
 		if (!decorations.has(stripeType)) {

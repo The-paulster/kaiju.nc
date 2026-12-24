@@ -7,6 +7,10 @@
 **Entry ID:** `cycle.mill.fanuc.highSpeedPeck`  
 **KAIJU support:** Simulated (G17, G90)
 
+![The drill stays in the hole and backs off a little after each peck, just enough to break the chip.](highSpeedPeck.svg)
+
+**Steps and makers:** [Peck drilling, chip break](../../library/holes/highSpeedPeck.md)
+
 ## What the machine does
 
 Drills in pecks of Q, breaking the chip with a small retract instead of leaving the hole.
@@ -26,13 +30,13 @@ Drills in pecks of Q, breaking the chip with a small retract instead of leaving 
 
 ## Machine parameter
 
-**Chip-break retract** (machine page → Cycles; FANUC parameter, default 0.5 in program units): how far the tool backs off between pecks.
+**Chip-break retract** (machine page → Cycles; FANUC parameter, default 0.5 mm; a value you enter is in program units): how far the tool backs off between pecks.
 
 ## What KAIJU draws and times
 
 **Simulated (G17, G90).** Vision draws every move of the cycle from the hole's position, with each move linked to its source line and Trace occurrence. Chronoblade times feeds at F, rapids at the machine's rapid rate. Modal holes repeat the cycle at each new X/Y until `G80`.
 
-Not simulated yet: incremental (`G91`) cycles, `K`/`L` repeats, and cycles in the G18/G19 planes. Those blocks show a depth marker with the reason, and their time is counted as unknown, never guessed.
+Not simulated yet: incremental (`G91`) cycles, `K`/`L` repeats, and cycles in the G18/G19 planes. Those blocks show a depth marker with the reason, and their time is counted as unknown, never guessed. `K0` or `L0` only stores the cycle: nothing is drawn or timed.
 
 ```gcode
 G17 G90 G94

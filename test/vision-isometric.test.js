@@ -69,8 +69,9 @@ test('isometric nodes that only coincide on screen are not merged', () => {
 });
 
 test('3D camera turns SolidWorks-style: the model follows the mouse and the camera stays orthonormal', () => {
-  const api = load(['makeIsoPlane', 'makeIsoCamera', 'makeFreePlane', 'beginIsoRotation', 'rotateIso', 'project'], {
-    isoRevision: 0, planes: {}, projectedPlaneCache: new Map(), updateIsoControl() {}, previewIsoRotation: () => true, render() {}
+  const api = load(['makeIsoPlane', 'makeIsoCamera', 'makeFreePlane', 'beginIsoRotation', 'rotateIso', 'leaveIsoCorner', 'project'], {
+    isoRevision: 0, planes: {}, projectedPlaneCache: new Map(), updateIsoControl() {}, previewIsoRotation: () => true, render() {},
+    zoom: 1, zoomLabel: {}, viewStateByKey: new Map([['primary', { bounds: { width: 4, height: 3 }, fitHeight: 3 }]]), getViewScene: () => ({})
   });
   const dot = (a, b) => a.x * b.x + a.y * b.y + a.z * b.z;
   for (const lathe of [false, true]) for (const below of [false, true]) {
@@ -96,6 +97,24 @@ test('3D camera turns SolidWorks-style: the model follows the mouse and the came
     near0(r.x * u.y - r.y * u.x - t.z);
   }
   function near0(value) { assert.ok(Math.abs(value) < 1e-9, `${value} != 0`); }
+});
+
+test('leaving a corner keeps the size on screen, and fits never crop the part', () => {
+  const api = load(['makeIsoPlane', 'makeIsoCamera', 'makeFreePlane', 'leaveIsoCorner', 'project', 'getIsoBoxCentre', 'getIsoBoxBounds', 'getFreeRotationBounds', 'makeBounds', 'getFitHeight'], {
+    isoRevision: 0, isoLathe: false, isoBelow: false, planes: {}, zoomLabel: {}, viewStateByKey: new Map(), updateIsoControl() {}
+  });
+  api.planes.iso_pn = api.makeIsoPlane('pn', false);
+  for (const size of [{ x: 200, y: 30, z: 5 }, { x: 50, y: 50, z: 50 }, { x: 0.2, y: 0.15, z: 0.05 }]) for (const aspect of [0.5, 1.8]) {
+    const worldBox = { min: { x: 0, y: 0, z: 0 }, max: size };
+    const corner = api.getIsoBoxBounds(worldBox, api.planes.iso_pn), fitHeight = api.getFitHeight(corner, aspect);
+    Object.assign(api, { zoom: 1, isoCorner: 'pn', isoCamera: api.makeIsoCamera(api.planes.iso_pn.right, api.planes.iso_pn.up), getViewScene: () => ({ worldBox }) });
+    api.planes.iso_free = api.makeFreePlane();
+    api.viewStateByKey.set('primary', { bounds: { width: fitHeight * aspect, height: fitHeight }, fitHeight });
+    api.leaveIsoCorner();
+    near(api.getFitHeight(api.getFreeRotationBounds(worldBox, api.planes.iso_free), aspect) / api.zoom, fitHeight);
+    assert.ok(api.zoom >= 1, String(api.zoom));
+    assert.equal(api.zoomLabel.textContent, Math.round(api.zoom * 100) + '%');
+  }
 });
 
 test('a saved 3D camera is restored only when it is usable', () => {

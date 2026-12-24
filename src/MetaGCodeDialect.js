@@ -1,7 +1,7 @@
 // Role: map controller-specific G/M words to stable KAIJU motion/modal
 // operations. Keep calculation and modal state updates in MetaMotionEngine.
 const { createHash } = require("crypto");
-const { getCycleOperationDefinitions, getDefaultCycleBindings } = require("./MetaCannedCycles");
+const { getCycleOperationDefinitions, getDefaultCycleBindings, setShopCycles, getShopCyclesVersion, keepMissingCycle } = require("./MetaCannedCycles");
 const { metaText } = require("./MetaText");
 const G_CODE_OPERATIONS = Object.freeze({
 	MOTION_RAPID: "motion.rapid",
@@ -71,6 +71,7 @@ const G_CODE_OPERATIONS = Object.freeze({
 	POSITION_SET: "coordinate.positionSet",
 	ROTATION_ON: "transform.rotationOn",
 	ROTATION_OFF: "transform.rotationOff",
+	TILTED_PLANE_ON: "transform.tiltedPlaneOn",
 	SCALING_ON: "transform.scalingOn",
 	SCALING_OFF: "transform.scalingOff",
 	MIRROR_ON: "transform.mirrorOn",
@@ -92,109 +93,127 @@ const G_CODE_OPERATIONS = Object.freeze({
 	WORK_COORDINATE_EXTENDED: "coordinate.extended",
 	WORK_COORDINATE_EXTENDED_OTHER: "coordinate.extendedOther"
 });
-const G_CODE_OPERATION_DEFINITIONS = Object.freeze({
+// Fixed except for the user's own canned cycles (setCustomCycles).
+const G_CODE_OPERATION_DEFINITIONS = {
 	...getCycleOperationDefinitions(),
-	[G_CODE_OPERATIONS.MOTION_RAPID]: operationDefinition({ motionCode: 0, statusGroup: "motion", label: metaText("Rapid") }),
-	[G_CODE_OPERATIONS.MOTION_LINEAR]: operationDefinition({ motionCode: 1, statusGroup: "motion", label: metaText("Linear") }),
-	[G_CODE_OPERATIONS.MOTION_ARC_CW]: operationDefinition({ motionCode: 2, statusGroup: "motion", label: metaText("CW arc") }),
-	[G_CODE_OPERATIONS.MOTION_ARC_CCW]: operationDefinition({ motionCode: 3, statusGroup: "motion", label: metaText("CCW arc") }),
+	[G_CODE_OPERATIONS.MOTION_RAPID]: operationDefinition({ motionCode: 0, statusGroup: "motion", label: metaText("Rapid positioning"), shortLabel: metaText("Rapid") }),
+	[G_CODE_OPERATIONS.MOTION_LINEAR]: operationDefinition({ motionCode: 1, statusGroup: "motion", label: metaText("Linear interpolation"), shortLabel: metaText("Linear") }),
+	[G_CODE_OPERATIONS.MOTION_ARC_CW]: operationDefinition({ motionCode: 2, statusGroup: "motion", label: metaText("Circular interpolation CW"), shortLabel: metaText("CW arc") }),
+	[G_CODE_OPERATIONS.MOTION_ARC_CCW]: operationDefinition({ motionCode: 3, statusGroup: "motion", label: metaText("Circular interpolation CCW"), shortLabel: metaText("CCW arc") }),
 	// A straight feed move whose F is the lead, per revolution in any feed mode.
-	[G_CODE_OPERATIONS.MOTION_THREADING]: operationDefinition({ motionCode: 1, statusGroup: "motion", label: metaText("Threading") }),
+	[G_CODE_OPERATIONS.MOTION_THREADING]: operationDefinition({ motionCode: 1, statusGroup: "motion", label: metaText("Thread cutting"), shortLabel: metaText("Threading") }),
 	// A feed move for its own block only, which a probe can stop early.
-	[G_CODE_OPERATIONS.MOTION_SKIP]: operationDefinition({ motionCode: 1, oneBlock: true, label: metaText("Skip move (probing)"), support: "Drawn to its touch or end", codexTopic: "subprograms" }),
-	[G_CODE_OPERATIONS.DISTANCE_ABSOLUTE]: operationDefinition({ statusGroup: "distanceMode", label: metaText("Absolute") }),
-	[G_CODE_OPERATIONS.DISTANCE_INCREMENTAL]: operationDefinition({ statusGroup: "distanceMode", label: metaText("Incremental") }),
+	[G_CODE_OPERATIONS.MOTION_SKIP]: operationDefinition({ motionCode: 1, oneBlock: true, label: metaText("Skip function (probing)"), support: metaText("Drawn to its touch or end"), codexTopic: "subprograms" }),
+	[G_CODE_OPERATIONS.DISTANCE_ABSOLUTE]: operationDefinition({ statusGroup: "distanceMode", label: metaText("Absolute programming"), shortLabel: metaText("Absolute") }),
+	[G_CODE_OPERATIONS.DISTANCE_INCREMENTAL]: operationDefinition({ statusGroup: "distanceMode", label: metaText("Incremental programming"), shortLabel: metaText("Incremental") }),
 	// G90.1/G91.1 on LinuxCNC and Mach: whether I/J/K name the arc centre itself
 	// or its offset from the start point. FANUC tables leave them unbound.
-	[G_CODE_OPERATIONS.ARC_CENTER_ABSOLUTE]: operationDefinition({ statusGroup: "arcCenterMode", label: metaText("Arc centres absolute (I/J/K)") }),
-	[G_CODE_OPERATIONS.ARC_CENTER_INCREMENTAL]: operationDefinition({ statusGroup: "arcCenterMode", label: metaText("Arc centres incremental (I/J/K)") }),
-	[G_CODE_OPERATIONS.UNITS_INCH]: operationDefinition({ statusGroup: "units", label: metaText("Inch"), programUnits: "inch" }),
-	[G_CODE_OPERATIONS.UNITS_METRIC]: operationDefinition({ statusGroup: "units", label: metaText("Metric"), programUnits: "mm" }),
-	[G_CODE_OPERATIONS.FEED_PER_MINUTE]: operationDefinition({ statusGroup: "feedMode", label: metaText("Feed/min") }),
-	[G_CODE_OPERATIONS.FEED_PER_REVOLUTION]: operationDefinition({ statusGroup: "feedMode", label: metaText("Feed/rev") }),
-	[G_CODE_OPERATIONS.FEED_INVERSE_TIME]: operationDefinition({ statusGroup: "feedMode", label: metaText("Inverse time feed") }),
-	[G_CODE_OPERATIONS.CYCLE_RETURN_INITIAL]: operationDefinition({ statusGroup: "cannedCycleReturn", label: metaText("Initial-plane return"), codexTopic: "cannedCycles" }),
-	[G_CODE_OPERATIONS.CYCLE_RETURN_R]: operationDefinition({ statusGroup: "cannedCycleReturn", label: metaText("R-plane return"), codexTopic: "cannedCycles" }),
-	[G_CODE_OPERATIONS.PLANE_XY]: operationDefinition({ statusGroup: "plane", label: metaText("X-Y plane") }),
-	[G_CODE_OPERATIONS.PLANE_XZ]: operationDefinition({ statusGroup: "plane", label: metaText("X-Z plane") }),
-	[G_CODE_OPERATIONS.PLANE_YZ]: operationDefinition({ statusGroup: "plane", label: metaText("Y-Z plane") }),
-	[G_CODE_OPERATIONS.CYCLE_CANCEL]: operationDefinition({ statusGroup: "cycle", statusOff: true, label: metaText("Cycle cancel"), codexTopic: "cannedCycles" }),
-	[G_CODE_OPERATIONS.SPINDLE_CSS]: operationDefinition({ statusGroup: "spindleSpeedMode", label: metaText("CSS") }),
-	[G_CODE_OPERATIONS.SPINDLE_FIXED_RPM]: operationDefinition({ statusGroup: "spindleSpeedMode", label: metaText("Fixed RPM") }),
-	[G_CODE_OPERATIONS.SPINDLE_RPM_LIMIT]: operationDefinition({ statusGroup: "speedLimit", label: metaText("Spindle limit"), sharesCodeWith: G_CODE_OPERATIONS.POSITION_SET }),
-	[G_CODE_OPERATIONS.POLAR_INTERPOLATION_ENABLE]: operationDefinition({ statusGroup: "polarInterpolation", label: metaText("Polar interpolation on") }),
-	[G_CODE_OPERATIONS.POLAR_INTERPOLATION_DISABLE]: operationDefinition({ statusGroup: "polarInterpolation", statusOff: true, label: metaText("Polar interpolation off") }),
+	[G_CODE_OPERATIONS.ARC_CENTER_ABSOLUTE]: operationDefinition({ statusGroup: "arcCenterMode", label: metaText("Absolute arc centres (I/J/K)"), shortLabel: metaText("Arc IJK abs") }),
+	[G_CODE_OPERATIONS.ARC_CENTER_INCREMENTAL]: operationDefinition({ statusGroup: "arcCenterMode", label: metaText("Incremental arc centres (I/J/K)"), shortLabel: metaText("Arc IJK inc") }),
+	[G_CODE_OPERATIONS.UNITS_INCH]: operationDefinition({ statusGroup: "units", label: metaText("Inch input"), shortLabel: metaText("Inch"), programUnits: "inch" }),
+	[G_CODE_OPERATIONS.UNITS_METRIC]: operationDefinition({ statusGroup: "units", label: metaText("Metric input"), shortLabel: metaText("Metric"), programUnits: "mm" }),
+	[G_CODE_OPERATIONS.FEED_PER_MINUTE]: operationDefinition({ statusGroup: "feedMode", label: metaText("Feed per minute"), shortLabel: metaText("Feed/min") }),
+	[G_CODE_OPERATIONS.FEED_PER_REVOLUTION]: operationDefinition({ statusGroup: "feedMode", label: metaText("Feed per revolution"), shortLabel: metaText("Feed/rev") }),
+	[G_CODE_OPERATIONS.FEED_INVERSE_TIME]: operationDefinition({ statusGroup: "feedMode", label: metaText("Inverse time feed"), shortLabel: metaText("Inverse time") }),
+	[G_CODE_OPERATIONS.CYCLE_RETURN_INITIAL]: operationDefinition({ statusGroup: "cannedCycleReturn", label: metaText("Return to initial plane"), shortLabel: metaText("Initial plane"), codexTopic: "cannedCycles" }),
+	[G_CODE_OPERATIONS.CYCLE_RETURN_R]: operationDefinition({ statusGroup: "cannedCycleReturn", label: metaText("Return to R plane"), shortLabel: metaText("R plane"), codexTopic: "cannedCycles" }),
+	[G_CODE_OPERATIONS.PLANE_XY]: operationDefinition({ statusGroup: "plane", label: metaText("XY plane selection"), shortLabel: metaText("XY plane") }),
+	[G_CODE_OPERATIONS.PLANE_XZ]: operationDefinition({ statusGroup: "plane", label: metaText("XZ plane selection"), shortLabel: metaText("XZ plane") }),
+	[G_CODE_OPERATIONS.PLANE_YZ]: operationDefinition({ statusGroup: "plane", label: metaText("YZ plane selection"), shortLabel: metaText("YZ plane") }),
+	[G_CODE_OPERATIONS.CYCLE_CANCEL]: operationDefinition({ statusGroup: "cycle", statusOff: true, label: metaText("Canned cycle cancel"), shortLabel: metaText("Cycle cancel"), codexTopic: "cannedCycles" }),
+	[G_CODE_OPERATIONS.SPINDLE_CSS]: operationDefinition({ statusGroup: "spindleSpeedMode", label: metaText("Constant surface speed"), shortLabel: metaText("CSS") }),
+	[G_CODE_OPERATIONS.SPINDLE_FIXED_RPM]: operationDefinition({ statusGroup: "spindleSpeedMode", label: metaText("Fixed spindle speed (CSS cancel)"), shortLabel: metaText("Fixed RPM") }),
+	// The clamp is its S value, so a code entered without the S reads it too.
+	[G_CODE_OPERATIONS.SPINDLE_RPM_LIMIT]: operationDefinition({ argumentWord: "S", statusGroup: "speedLimit", label: metaText("Maximum spindle speed clamp"), shortLabel: metaText("Max RPM"), sharesCodeWith: G_CODE_OPERATIONS.POSITION_SET }),
+	[G_CODE_OPERATIONS.POLAR_INTERPOLATION_ENABLE]: operationDefinition({ statusGroup: "polarInterpolation", label: metaText("Polar coordinate interpolation on"), shortLabel: metaText("Polar interp. on") }),
+	[G_CODE_OPERATIONS.POLAR_INTERPOLATION_DISABLE]: operationDefinition({ statusGroup: "polarInterpolation", statusOff: true, label: metaText("Polar coordinate interpolation off"), shortLabel: metaText("Polar interp. off") }),
 	// C is the cylinder's radius, and C0 turns it off.
-	[G_CODE_OPERATIONS.CYLINDRICAL_INTERPOLATION]: operationDefinition({ mode: "lathe", statusGroup: "cylindricalInterpolation", statusWord: "C", statusOffAtZero: true, label: metaText("Cylindrical interpolation (C radius, C0 off)"), nonMotion: true, codexTopic: "millTurn" }),
-	[G_CODE_OPERATIONS.C_AXIS_ENABLE]: operationDefinition({ wordLetter: "M", statusGroup: "cAxisMode", label: metaText("C-axis mode on") }),
-	[G_CODE_OPERATIONS.C_AXIS_DISABLE]: operationDefinition({ wordLetter: "M", statusGroup: "cAxisMode", statusOff: true, label: metaText("C-axis mode off") }),
-	[G_CODE_OPERATIONS.SPINDLE_CLOCKWISE]: operationDefinition({ wordLetter: "M", statusGroup: "spindleDirection", label: metaText("Spindle CW") }),
-	[G_CODE_OPERATIONS.SPINDLE_COUNTERCLOCKWISE]: operationDefinition({ wordLetter: "M", statusGroup: "spindleDirection", label: metaText("Spindle CCW") }),
+	[G_CODE_OPERATIONS.CYLINDRICAL_INTERPOLATION]: operationDefinition({ mode: "lathe", statusGroup: "cylindricalInterpolation", statusWord: "C", statusOffAtZero: true, label: metaText("Cylindrical interpolation (C = radius, C0 = off)"), shortLabel: metaText("Cyl. interp."), nonMotion: true, codexTopic: "millTurn" }),
+	[G_CODE_OPERATIONS.C_AXIS_ENABLE]: operationDefinition({ wordLetter: "M", statusGroup: "cAxisMode", label: metaText("C-axis mode on"), shortLabel: metaText("C-axis on") }),
+	[G_CODE_OPERATIONS.C_AXIS_DISABLE]: operationDefinition({ wordLetter: "M", statusGroup: "cAxisMode", statusOff: true, label: metaText("C-axis mode off"), shortLabel: metaText("C-axis off") }),
+	[G_CODE_OPERATIONS.SPINDLE_CLOCKWISE]: operationDefinition({ wordLetter: "M", statusGroup: "spindleDirection", label: metaText("Spindle on, CW"), shortLabel: metaText("Spindle CW") }),
+	[G_CODE_OPERATIONS.SPINDLE_COUNTERCLOCKWISE]: operationDefinition({ wordLetter: "M", statusGroup: "spindleDirection", label: metaText("Spindle on, CCW"), shortLabel: metaText("Spindle CCW") }),
 	[G_CODE_OPERATIONS.SPINDLE_STOP]: operationDefinition({ wordLetter: "M", statusGroup: "spindleDirection", label: metaText("Spindle stop") }),
-	[G_CODE_OPERATIONS.SPINDLE_ORIENT]: operationDefinition({ wordLetter: "M", statusGroup: "spindleDirection", label: metaText("Spindle orient") }),
+	[G_CODE_OPERATIONS.SPINDLE_ORIENT]: operationDefinition({ wordLetter: "M", statusGroup: "spindleDirection", label: metaText("Spindle orientation"), shortLabel: metaText("Spindle orient") }),
 	// With no live tool stop of its own, the spindle stop stops the live tool too.
-	[G_CODE_OPERATIONS.LIVE_TOOL_CLOCKWISE]: operationDefinition({ mode: "lathe", wordLetter: "M", statusGroup: "liveTool", label: metaText("Live tool CW"), codexTopic: "millTurn" }),
-	[G_CODE_OPERATIONS.LIVE_TOOL_COUNTERCLOCKWISE]: operationDefinition({ mode: "lathe", wordLetter: "M", statusGroup: "liveTool", label: metaText("Live tool CCW"), codexTopic: "millTurn" }),
+	[G_CODE_OPERATIONS.LIVE_TOOL_CLOCKWISE]: operationDefinition({ mode: "lathe", wordLetter: "M", statusGroup: "liveTool", label: metaText("Live tool on, CW"), shortLabel: metaText("Live tool CW"), codexTopic: "millTurn" }),
+	[G_CODE_OPERATIONS.LIVE_TOOL_COUNTERCLOCKWISE]: operationDefinition({ mode: "lathe", wordLetter: "M", statusGroup: "liveTool", label: metaText("Live tool on, CCW"), shortLabel: metaText("Live tool CCW"), codexTopic: "millTurn" }),
 	[G_CODE_OPERATIONS.LIVE_TOOL_STOP]: operationDefinition({ mode: "lathe", wordLetter: "M", statusGroup: "liveTool", statusOff: true, label: metaText("Live tool stop"), codexTopic: "millTurn" }),
-	[G_CODE_OPERATIONS.COOLANT_MIST]: operationDefinition({ wordLetter: "M", statusGroup: "coolant", label: metaText("Mist coolant") }),
-	[G_CODE_OPERATIONS.COOLANT_FLOOD]: operationDefinition({ wordLetter: "M", statusGroup: "coolant", label: metaText("Flood coolant") }),
+	[G_CODE_OPERATIONS.COOLANT_MIST]: operationDefinition({ wordLetter: "M", statusGroup: "coolant", label: metaText("Mist coolant on"), shortLabel: metaText("Mist") }),
+	[G_CODE_OPERATIONS.COOLANT_FLOOD]: operationDefinition({ wordLetter: "M", statusGroup: "coolant", label: metaText("Flood coolant on"), shortLabel: metaText("Flood") }),
 	[G_CODE_OPERATIONS.COOLANT_OFF]: operationDefinition({ wordLetter: "M", statusGroup: "coolant", label: metaText("Coolant off") }),
 	// The path is drawn as programmed under every one of these.
-	[G_CODE_OPERATIONS.COMPENSATION_OFF]: operationDefinition({ statusGroup: "cutterCompensation", compensation: "off", label: metaText("Cutter comp off"), latheLabel: metaText("Nose comp off") }),
-	[G_CODE_OPERATIONS.COMPENSATION_LEFT]: operationDefinition({ statusGroup: "cutterCompensation", compensation: "on", label: metaText("Cutter comp left"), latheLabel: metaText("Nose comp left"), support: "Noted, not applied" }),
-	[G_CODE_OPERATIONS.COMPENSATION_RIGHT]: operationDefinition({ statusGroup: "cutterCompensation", compensation: "on", label: metaText("Cutter comp right"), latheLabel: metaText("Nose comp right"), support: "Noted, not applied" }),
+	[G_CODE_OPERATIONS.COMPENSATION_OFF]: operationDefinition({ statusGroup: "cutterCompensation", compensation: "off", label: metaText("Cutter radius compensation cancel"), shortLabel: metaText("CRC off"), latheLabel: metaText("Tool nose radius compensation cancel"), latheShortLabel: metaText("TNRC off") }),
+	[G_CODE_OPERATIONS.COMPENSATION_LEFT]: operationDefinition({ statusGroup: "cutterCompensation", compensation: "on", label: metaText("Cutter radius compensation left"), shortLabel: metaText("CRC left"), latheLabel: metaText("Tool nose radius compensation left"), latheShortLabel: metaText("TNRC left"), support: metaText("Noted, not applied") }),
+	[G_CODE_OPERATIONS.COMPENSATION_RIGHT]: operationDefinition({ statusGroup: "cutterCompensation", compensation: "on", label: metaText("Cutter radius compensation right"), shortLabel: metaText("CRC right"), latheLabel: metaText("Tool nose radius compensation right"), latheShortLabel: metaText("TNRC right"), support: metaText("Noted, not applied") }),
 	// G41.1/G42.1 on LinuxCNC. On FANUC they are normal direction control.
-	[G_CODE_OPERATIONS.COMPENSATION_LEFT_DYNAMIC]: operationDefinition({ statusGroup: "cutterCompensation", compensation: "on", label: metaText("Dynamic comp left"), support: "Noted, not applied" }),
-	[G_CODE_OPERATIONS.COMPENSATION_RIGHT_DYNAMIC]: operationDefinition({ statusGroup: "cutterCompensation", compensation: "on", label: metaText("Dynamic comp right"), support: "Noted, not applied" }),
-	[G_CODE_OPERATIONS.COMPENSATION_AUTOMATIC]: operationDefinition({ mode: "lathe", statusGroup: "cutterCompensation", compensation: "on", label: metaText("Nose comp automatic"), support: "Noted, not applied" }),
-	[G_CODE_OPERATIONS.TOOL_LENGTH_PLUS]: operationDefinition({ statusGroup: "toolLengthCompensation", toolLength: "on", label: metaText("Tool length +") }),
-	[G_CODE_OPERATIONS.TOOL_LENGTH_MINUS]: operationDefinition({ statusGroup: "toolLengthCompensation", toolLength: "on", label: metaText("Tool length -") }),
-	[G_CODE_OPERATIONS.TOOL_LENGTH_DYNAMIC]: operationDefinition({ statusGroup: "toolLengthCompensation", toolLength: "on", label: metaText("Dynamic tool length") }),
-	[G_CODE_OPERATIONS.TOOL_LENGTH_ADDITIONAL]: operationDefinition({ statusGroup: "toolLengthCompensation", toolLength: "on", label: metaText("Additional tool length") }),
-	[G_CODE_OPERATIONS.TOOL_CENTRE_POINT_1]: operationDefinition({ statusGroup: "toolLengthCompensation", toolLength: "on", label: metaText("Tool centre point control, type 1") }),
-	[G_CODE_OPERATIONS.TOOL_CENTRE_POINT_2]: operationDefinition({ statusGroup: "toolLengthCompensation", toolLength: "on", label: metaText("Tool centre point control, type 2") }),
-	[G_CODE_OPERATIONS.TOOL_LENGTH_OFF]: operationDefinition({ statusGroup: "toolLengthCompensation", toolLength: "off", label: metaText("Tool length off") }),
-	[G_CODE_OPERATIONS.PATH_EXACT_STOP]: operationDefinition({ statusGroup: "pathControl", label: metaText("Exact stop mode") }),
-	[G_CODE_OPERATIONS.PATH_HIGH_ACCURACY]: operationDefinition({ statusGroup: "pathControl", label: metaText("High-accuracy or exact stop mode") }),
-	[G_CODE_OPERATIONS.PATH_CORNER_OVERRIDE]: operationDefinition({ statusGroup: "pathControl", label: metaText("Automatic corner override") }),
+	[G_CODE_OPERATIONS.COMPENSATION_LEFT_DYNAMIC]: operationDefinition({ statusGroup: "cutterCompensation", compensation: "on", label: metaText("Dynamic cutter radius compensation left"), shortLabel: metaText("Dyn. CRC left"), support: metaText("Noted, not applied") }),
+	[G_CODE_OPERATIONS.COMPENSATION_RIGHT_DYNAMIC]: operationDefinition({ statusGroup: "cutterCompensation", compensation: "on", label: metaText("Dynamic cutter radius compensation right"), shortLabel: metaText("Dyn. CRC right"), support: metaText("Noted, not applied") }),
+	[G_CODE_OPERATIONS.COMPENSATION_AUTOMATIC]: operationDefinition({ mode: "lathe", statusGroup: "cutterCompensation", compensation: "on", label: metaText("Automatic tool nose radius compensation"), shortLabel: metaText("Auto TNRC"), support: metaText("Noted, not applied") }),
+	[G_CODE_OPERATIONS.TOOL_LENGTH_PLUS]: operationDefinition({ statusGroup: "toolLengthCompensation", toolLength: "on", label: metaText("Tool length compensation +"), shortLabel: metaText("TLC +") }),
+	[G_CODE_OPERATIONS.TOOL_LENGTH_MINUS]: operationDefinition({ statusGroup: "toolLengthCompensation", toolLength: "on", label: metaText("Tool length compensation -"), shortLabel: metaText("TLC -") }),
+	[G_CODE_OPERATIONS.TOOL_LENGTH_DYNAMIC]: operationDefinition({ statusGroup: "toolLengthCompensation", toolLength: "on", label: metaText("Tool length compensation in tool axis direction"), shortLabel: metaText("TLC tool axis") }),
+	[G_CODE_OPERATIONS.TOOL_LENGTH_ADDITIONAL]: operationDefinition({ statusGroup: "toolLengthCompensation", toolLength: "on", label: metaText("Additional tool length offset"), shortLabel: metaText("Add. TLC") }),
+	[G_CODE_OPERATIONS.TOOL_CENTRE_POINT_1]: operationDefinition({ statusGroup: "toolLengthCompensation", toolLength: "on", label: metaText("Tool centre point control, type 1"), shortLabel: metaText("TCP type 1") }),
+	[G_CODE_OPERATIONS.TOOL_CENTRE_POINT_2]: operationDefinition({ statusGroup: "toolLengthCompensation", toolLength: "on", label: metaText("Tool centre point control, type 2"), shortLabel: metaText("TCP type 2") }),
+	[G_CODE_OPERATIONS.TOOL_LENGTH_OFF]: operationDefinition({ statusGroup: "toolLengthCompensation", toolLength: "off", label: metaText("Tool length compensation cancel"), shortLabel: metaText("TLC off") }),
+	[G_CODE_OPERATIONS.PATH_EXACT_STOP]: operationDefinition({ statusGroup: "pathControl", label: metaText("Exact stop mode"), shortLabel: metaText("Exact stop") }),
+	[G_CODE_OPERATIONS.PATH_HIGH_ACCURACY]: operationDefinition({ statusGroup: "pathControl", label: metaText("High-accuracy control"), shortLabel: metaText("Hi-accuracy") }),
+	[G_CODE_OPERATIONS.PATH_CORNER_OVERRIDE]: operationDefinition({ statusGroup: "pathControl", label: metaText("Automatic corner override"), shortLabel: metaText("Corner override") }),
 	[G_CODE_OPERATIONS.PATH_TAPPING]: operationDefinition({ statusGroup: "pathControl", label: metaText("Tapping mode") }),
 	[G_CODE_OPERATIONS.PATH_CUTTING]: operationDefinition({ statusGroup: "pathControl", label: metaText("Cutting mode") }),
 	[G_CODE_OPERATIONS.DWELL]: operationDefinition({ label: metaText("Dwell") }),
-	[G_CODE_OPERATIONS.MACHINE_COORDINATE]: operationDefinition({ label: metaText("Machine coordinates (this block)") }),
-	[G_CODE_OPERATIONS.REFERENCE_RETURN]: operationDefinition({ label: metaText("Reference return (via intermediate point)"), codexTopic: "machineMode" }),
-	[G_CODE_OPERATIONS.REFERENCE_RETURN_OTHER]: operationDefinition({ label: metaText("2nd, 3rd or 4th reference return (via intermediate point)"), codexTopic: "machineMode" }),
-	[G_CODE_OPERATIONS.RETURN_FROM_REFERENCE]: operationDefinition({ label: metaText("Return from reference (via intermediate point)"), codexTopic: "machineMode" }),
-	[G_CODE_OPERATIONS.REFERENCE_CHECK]: operationDefinition({ label: metaText("Reference position check"), support: "Drawn, not checked", codexTopic: "machineMode" }),
+	[G_CODE_OPERATIONS.MACHINE_COORDINATE]: operationDefinition({ label: metaText("Machine coordinate system selection (one block)") }),
+	[G_CODE_OPERATIONS.REFERENCE_RETURN]: operationDefinition({ label: metaText("Reference position return (via intermediate point)"), codexTopic: "machineMode" }),
+	[G_CODE_OPERATIONS.REFERENCE_RETURN_OTHER]: operationDefinition({ label: metaText("2nd, 3rd or 4th reference position return (via intermediate point)"), codexTopic: "machineMode" }),
+	[G_CODE_OPERATIONS.RETURN_FROM_REFERENCE]: operationDefinition({ label: metaText("Return from reference position (via intermediate point)"), codexTopic: "machineMode" }),
+	[G_CODE_OPERATIONS.REFERENCE_CHECK]: operationDefinition({ label: metaText("Reference position return check"), support: metaText("Drawn, not checked"), codexTopic: "machineMode" }),
 	// Non-motion blocks. G52/G92 shift the work frames; the transforms and calls
 	// are recognised but not simulated yet, and moves made while a transform is
 	// on are reported as drawn without it.
-	[G_CODE_OPERATIONS.LOCAL_COORDINATE_SHIFT]: operationDefinition({ label: metaText("Local coordinate shift"), nonMotion: true }),
-	// Only a block with an axis word: the same code with S alone is the spindle limit.
-	[G_CODE_OPERATIONS.POSITION_SET]: operationDefinition({ label: metaText("Position set (coordinate system setting)"), nonMotion: true, needsAxisWord: "XYZABCUVWH", sharesCodeWith: G_CODE_OPERATIONS.SPINDLE_RPM_LIMIT, codexTopic: "machineMode" }),
-	[G_CODE_OPERATIONS.ROTATION_ON]: operationDefinition({ statusGroup: "rotation", label: metaText("Coordinate rotation on"), nonMotion: true, transform: "rotation", transformOn: true, support: "Recognised" }),
-	[G_CODE_OPERATIONS.ROTATION_OFF]: operationDefinition({ statusGroup: "rotation", statusOff: true, label: metaText("Coordinate rotation off"), nonMotion: true, transform: "rotation", transformOn: false, support: "Recognised" }),
-	[G_CODE_OPERATIONS.SCALING_ON]: operationDefinition({ statusGroup: "scaling", label: metaText("Scaling on"), nonMotion: true, transform: "scaling", transformOn: true, support: "Recognised" }),
-	[G_CODE_OPERATIONS.SCALING_OFF]: operationDefinition({ statusGroup: "scaling", statusOff: true, label: metaText("Scaling off"), nonMotion: true, transform: "scaling", transformOn: false, support: "Recognised" }),
-	[G_CODE_OPERATIONS.MIRROR_ON]: operationDefinition({ statusGroup: "mirror", label: metaText("Mirror image on"), nonMotion: true, transform: "mirror", transformOn: true, support: "Recognised" }),
-	[G_CODE_OPERATIONS.MIRROR_OFF]: operationDefinition({ statusGroup: "mirror", statusOff: true, label: metaText("Mirror image off"), nonMotion: true, transform: "mirror", transformOn: false, support: "Recognised" }),
-	[G_CODE_OPERATIONS.POLAR_COORDINATES_ON]: operationDefinition({ statusGroup: "polarCoordinates", label: metaText("Polar coordinates on"), nonMotion: true, transform: "polarCoordinates", transformOn: true, support: "Recognised" }),
-	[G_CODE_OPERATIONS.POLAR_COORDINATES_OFF]: operationDefinition({ statusGroup: "polarCoordinates", statusOff: true, label: metaText("Polar coordinates off"), nonMotion: true, transform: "polarCoordinates", transformOn: false, support: "Recognised" }),
-	[G_CODE_OPERATIONS.SUBPROGRAM_CALL]: operationDefinition({ wordLetter: "M", label: metaText("Subprogram call"), nonMotion: true, notSimulated: "call", support: "Followed in Trace", codexTopic: "subprograms" }),
-	[G_CODE_OPERATIONS.MACRO_CALL]: operationDefinition({ label: metaText("Macro call"), nonMotion: true, notSimulated: "call", support: "Followed in Trace", codexTopic: "subprograms" }),
-	[G_CODE_OPERATIONS.MODAL_MACRO_CALL]: operationDefinition({ statusGroup: "modalMacro", label: metaText("Modal macro call (after each move)"), nonMotion: true, notSimulated: "call", support: "Followed in Trace", codexTopic: "subprograms" }),
-	[G_CODE_OPERATIONS.BLOCK_MACRO_CALL]: operationDefinition({ statusGroup: "modalMacro", label: metaText("Modal macro call (each block)"), nonMotion: true, notSimulated: "call", support: "Followed in Trace", codexTopic: "subprograms" }),
-	[G_CODE_OPERATIONS.MODAL_MACRO_CANCEL]: operationDefinition({ statusGroup: "modalMacro", statusOff: true, label: metaText("Modal macro call off"), support: "Followed in Trace", codexTopic: "subprograms" }),
-	[G_CODE_OPERATIONS.COORDINATE_SETTING]: operationDefinition({ label: metaText("Coordinate setting"), codexTopic: "machineMode" }),
-	[G_CODE_OPERATIONS.WORK_COORDINATE_1]: operationDefinition({ statusGroup: "coordinateSystem", label: metaText("Work coordinate system 1"), coordinateSystem: "G54" }),
-	[G_CODE_OPERATIONS.WORK_COORDINATE_2]: operationDefinition({ statusGroup: "coordinateSystem", label: metaText("Work coordinate system 2"), coordinateSystem: "G55" }),
-	[G_CODE_OPERATIONS.WORK_COORDINATE_3]: operationDefinition({ statusGroup: "coordinateSystem", label: metaText("Work coordinate system 3"), coordinateSystem: "G56" }),
-	[G_CODE_OPERATIONS.WORK_COORDINATE_4]: operationDefinition({ statusGroup: "coordinateSystem", label: metaText("Work coordinate system 4"), coordinateSystem: "G57" }),
-	[G_CODE_OPERATIONS.WORK_COORDINATE_5]: operationDefinition({ statusGroup: "coordinateSystem", label: metaText("Work coordinate system 5"), coordinateSystem: "G58" }),
-	[G_CODE_OPERATIONS.WORK_COORDINATE_6]: operationDefinition({ statusGroup: "coordinateSystem", label: metaText("Work coordinate system 6"), coordinateSystem: "G59" }),
+	[G_CODE_OPERATIONS.LOCAL_COORDINATE_SHIFT]: operationDefinition({ label: metaText("Local coordinate system setting"), nonMotion: true }),
+	// Only a block with an axis word: the same code with S alone is the maximum spindle speed clamp.
+	[G_CODE_OPERATIONS.POSITION_SET]: operationDefinition({ label: metaText("Coordinate system setting (current position)"), nonMotion: true, needsAxisWord: "XYZABCUVWH", sharesCodeWith: G_CODE_OPERATIONS.SPINDLE_RPM_LIMIT, codexTopic: "machineMode" }),
+	[G_CODE_OPERATIONS.ROTATION_ON]: operationDefinition({ statusGroup: "rotation", label: metaText("Coordinate system rotation on"), shortLabel: metaText("Rotation on"), nonMotion: true, transform: "rotation", transformOn: true, support: metaText("Recognised") }),
+	[G_CODE_OPERATIONS.ROTATION_OFF]: operationDefinition({ statusGroup: "rotation", statusOff: true, label: metaText("Coordinate system rotation off"), shortLabel: metaText("Rotation off"), nonMotion: true, transform: "rotation", transformOn: false, support: metaText("Recognised") }),
+	// Turned off by the code that turns rotation off.
+	[G_CODE_OPERATIONS.TILTED_PLANE_ON]: operationDefinition({ statusGroup: "rotation", label: metaText("Tilted working plane on"), shortLabel: metaText("Tilted plane"), nonMotion: true, transform: "tiltedPlane", transformOn: true, support: metaText("Recognised") }),
+	[G_CODE_OPERATIONS.SCALING_ON]: operationDefinition({ statusGroup: "scaling", label: metaText("Scaling on"), nonMotion: true, transform: "scaling", transformOn: true, support: metaText("Recognised") }),
+	[G_CODE_OPERATIONS.SCALING_OFF]: operationDefinition({ statusGroup: "scaling", statusOff: true, label: metaText("Scaling off"), nonMotion: true, transform: "scaling", transformOn: false, support: metaText("Recognised") }),
+	[G_CODE_OPERATIONS.MIRROR_ON]: operationDefinition({ statusGroup: "mirror", label: metaText("Programmable mirror image on"), shortLabel: metaText("Mirror on"), nonMotion: true, transform: "mirror", transformOn: true, support: metaText("Recognised") }),
+	[G_CODE_OPERATIONS.MIRROR_OFF]: operationDefinition({ statusGroup: "mirror", statusOff: true, label: metaText("Programmable mirror image off"), shortLabel: metaText("Mirror off"), nonMotion: true, transform: "mirror", transformOn: false, support: metaText("Recognised") }),
+	[G_CODE_OPERATIONS.POLAR_COORDINATES_ON]: operationDefinition({ statusGroup: "polarCoordinates", label: metaText("Polar coordinate command on"), shortLabel: metaText("Polar coords on"), nonMotion: true, transform: "polarCoordinates", transformOn: true, support: metaText("Recognised") }),
+	[G_CODE_OPERATIONS.POLAR_COORDINATES_OFF]: operationDefinition({ statusGroup: "polarCoordinates", statusOff: true, label: metaText("Polar coordinate command off"), shortLabel: metaText("Polar coords off"), nonMotion: true, transform: "polarCoordinates", transformOn: false, support: metaText("Recognised") }),
+	[G_CODE_OPERATIONS.SUBPROGRAM_CALL]: operationDefinition({ wordLetter: "M", label: metaText("Subprogram call"), nonMotion: true, notSimulated: "call", support: metaText("Followed in Trace"), codexTopic: "subprograms" }),
+	[G_CODE_OPERATIONS.MACRO_CALL]: operationDefinition({ label: metaText("Macro call"), nonMotion: true, notSimulated: "call", support: metaText("Followed in Trace"), codexTopic: "subprograms" }),
+	[G_CODE_OPERATIONS.MODAL_MACRO_CALL]: operationDefinition({ statusGroup: "modalMacro", label: metaText("Modal macro call (after each move)"), shortLabel: metaText("Modal call (moves)"), nonMotion: true, notSimulated: "call", support: metaText("Followed in Trace"), codexTopic: "subprograms" }),
+	[G_CODE_OPERATIONS.BLOCK_MACRO_CALL]: operationDefinition({ statusGroup: "modalMacro", label: metaText("Modal macro call (each block)"), shortLabel: metaText("Modal call (blocks)"), nonMotion: true, notSimulated: "call", support: metaText("Followed in Trace"), codexTopic: "subprograms" }),
+	[G_CODE_OPERATIONS.MODAL_MACRO_CANCEL]: operationDefinition({ statusGroup: "modalMacro", statusOff: true, label: metaText("Modal macro call cancel"), shortLabel: metaText("Modal call off"), support: metaText("Followed in Trace"), codexTopic: "subprograms" }),
+	[G_CODE_OPERATIONS.COORDINATE_SETTING]: operationDefinition({ label: metaText("Programmable data input (offsets)"), codexTopic: "machineMode" }),
+	[G_CODE_OPERATIONS.WORK_COORDINATE_1]: operationDefinition({ statusGroup: "coordinateSystem", label: metaText("Work coordinate system 1"), shortLabel: metaText("WCS 1"), coordinateSystem: "G54" }),
+	[G_CODE_OPERATIONS.WORK_COORDINATE_2]: operationDefinition({ statusGroup: "coordinateSystem", label: metaText("Work coordinate system 2"), shortLabel: metaText("WCS 2"), coordinateSystem: "G55" }),
+	[G_CODE_OPERATIONS.WORK_COORDINATE_3]: operationDefinition({ statusGroup: "coordinateSystem", label: metaText("Work coordinate system 3"), shortLabel: metaText("WCS 3"), coordinateSystem: "G56" }),
+	[G_CODE_OPERATIONS.WORK_COORDINATE_4]: operationDefinition({ statusGroup: "coordinateSystem", label: metaText("Work coordinate system 4"), shortLabel: metaText("WCS 4"), coordinateSystem: "G57" }),
+	[G_CODE_OPERATIONS.WORK_COORDINATE_5]: operationDefinition({ statusGroup: "coordinateSystem", label: metaText("Work coordinate system 5"), shortLabel: metaText("WCS 5"), coordinateSystem: "G58" }),
+	[G_CODE_OPERATIONS.WORK_COORDINATE_6]: operationDefinition({ statusGroup: "coordinateSystem", label: metaText("Work coordinate system 6"), shortLabel: metaText("WCS 6"), coordinateSystem: "G59" }),
 	// Which frame P means isn't known here, so positions in it aren't either.
-	[G_CODE_OPERATIONS.WORK_COORDINATE_EXTENDED]: operationDefinition({ statusGroup: "coordinateSystem", statusWord: "P", label: metaText("Extended work offset"), extendedWorkOffset: true }),
-	[G_CODE_OPERATIONS.WORK_COORDINATE_EXTENDED_OTHER]: operationDefinition({ statusGroup: "coordinateSystem", statusWord: "P", label: metaText("Extended work offset (Haas)"), extendedWorkOffset: true })
-});
+	[G_CODE_OPERATIONS.WORK_COORDINATE_EXTENDED]: operationDefinition({ statusGroup: "coordinateSystem", statusWord: "P", label: metaText("Additional work coordinate system"), shortLabel: metaText("Add. WCS"), extendedWorkOffset: true }),
+	[G_CODE_OPERATIONS.WORK_COORDINATE_EXTENDED_OTHER]: operationDefinition({ statusGroup: "coordinateSystem", statusWord: "P", label: metaText("Additional work coordinate system (Haas)"), shortLabel: metaText("Add. WCS"), extendedWorkOffset: true })
+};
+
+// The user's own canned cycles, from their card files. Replaces the ones before.
+function setCustomCycles(entries, problems) {
+	setShopCycles(entries, problems);
+	refreshCycleOperations();
+}
+
+function refreshCycleOperations() {
+	const current = getCycleOperationDefinitions();
+	for (const operation of Object.keys(G_CODE_OPERATION_DEFINITIONS)) {
+		if (G_CODE_OPERATION_DEFINITIONS[operation].cycleId && !current[operation]) delete G_CODE_OPERATION_DEFINITIONS[operation];
+	}
+	Object.assign(G_CODE_OPERATION_DEFINITIONS, current);
+}
 const resolutionCache = new WeakMap();
 
 function operationDefinition(value = {}) {
@@ -205,9 +224,9 @@ const STANDARD_WORK_OFFSET_TARGETS = Object.freeze({
 	1: "G54", 2: "G55", 3: "G56", 4: "G57", 5: "G58", 6: "G59"
 });
 const WORK_OFFSET_WRITE_RULES = Object.freeze({
-	modal: "Follow distance mode",
-	absolute: "Always replace",
-	latheAddresses: "X/Z replace, U/W add"
+	modal: metaText("Follow distance mode"),
+	absolute: metaText("Always replace"),
+	latheAddresses: metaText("X/Z replace, U/W add")
 });
 const COMMON_BINDINGS = Object.freeze({
 	[G_CODE_OPERATIONS.MOTION_RAPID]: binding(0),
@@ -269,12 +288,14 @@ const COMMON_BINDINGS = Object.freeze({
 	[G_CODE_OPERATIONS.SPINDLE_FIXED_RPM]: binding(97)
 });
 // On FANUC lathes (G-code system A) G92 is the threading cycle and G50 is both
-// the position set and the spindle limit, so the lathe table has its own row.
+// coordinate system setting and the maximum spindle speed clamp, so the lathe
+// table has its own row.
 const MILL_COMMON_BINDINGS = Object.freeze({
 	[G_CODE_OPERATIONS.MOTION_THREADING]: binding(33),
 	[G_CODE_OPERATIONS.POSITION_SET]: binding(92),
 	[G_CODE_OPERATIONS.ROTATION_ON]: binding(68),
 	[G_CODE_OPERATIONS.ROTATION_OFF]: binding(69),
+	[G_CODE_OPERATIONS.TILTED_PLANE_ON]: binding(68.2),
 	[G_CODE_OPERATIONS.SCALING_ON]: binding(51),
 	[G_CODE_OPERATIONS.SCALING_OFF]: binding(50),
 	[G_CODE_OPERATIONS.MIRROR_ON]: binding(51.1),
@@ -332,7 +353,7 @@ const BUILT_IN_G_CODE_DIALECT_PROFILES = Object.freeze({
 				[G_CODE_OPERATIONS.CYCLE_RETURN_R]: binding(99)
 			},
 			lathe: {
-				[G_CODE_OPERATIONS.COORDINATE_SETTING]: binding(10, { workOffsetWrite: { l: 2, rule: "latheAddresses" } }),
+				[G_CODE_OPERATIONS.COORDINATE_SETTING]: binding(10, { workOffsetWrite: { l: 2, rule: "latheAddresses" }, toolOffsetWrite: { l: 10, wearL: 11, radius: "R", direction: "Q" } }),
 				[G_CODE_OPERATIONS.LIVE_TOOL_CLOCKWISE]: binding(13, { letter: "M" }),
 				[G_CODE_OPERATIONS.LIVE_TOOL_COUNTERCLOCKWISE]: binding(14, { letter: "M" }),
 				[G_CODE_OPERATIONS.FEED_PER_MINUTE]: binding(98),
@@ -367,8 +388,25 @@ function binding(code, options = {}) {
 		code: numericCode,
 		requiredWords: Object.freeze(requiredWords),
 		argumentWord,
-		...(options.workOffsetWrite === undefined ? {} : { workOffsetWrite: normalizeWorkOffsetWrite(options.workOffsetWrite) })
+		...(options.workOffsetWrite === undefined ? {} : { workOffsetWrite: normalizeWorkOffsetWrite(options.workOffsetWrite) }),
+		...(options.toolOffsetWrite === undefined ? {} : { toolOffsetWrite: normalizeToolOffsetWrite(options.toolOffsetWrite, options.workOffsetWrite) })
 	});
+}
+
+// G10 tool offset data, such as G10 L10 P5 R0.8 Q3: the L value, an optional L
+// for wear offsets in the same layout, and the letters that carry the nose radius
+// and the tip direction. Read and reported, never applied.
+function normalizeToolOffsetWrite(write, workOffsetWrite) {
+	const letterOk = letter => typeof letter === "string" && /^[A-Z]$/i.test(letter) && !"GMNOPL".includes(letter.toUpperCase());
+	if (!write || !Number.isSafeInteger(write.l) || write.l < 0 || !letterOk(write.radius) || !letterOk(write.direction)
+		|| write.radius.toUpperCase() === write.direction.toUpperCase()) {
+		throw new Error("Tool-offset writes need a nonnegative integer L value and two different letters for radius and direction (not G, M, N, O, P or L).");
+	}
+	if (write.wearL !== undefined && (!Number.isSafeInteger(write.wearL) || write.wearL < 0 || write.wearL === write.l)) {
+		throw new Error("A tool-offset wear L is a nonnegative integer different from the tool-offset L.");
+	}
+	if (workOffsetWrite && [write.l, write.wearL].includes(workOffsetWrite.l)) throw new Error("Tool-offset and work-offset writes need different L values.");
+	return Object.freeze({ l: write.l, ...(write.wearL === undefined ? {} : { wearL: write.wearL }), radius: write.radius.toUpperCase(), direction: write.direction.toUpperCase() });
 }
 
 function normalizeWorkOffsetWrite(write) {
@@ -403,8 +441,8 @@ function makeBindingTable(...sources) {
 			if ((candidate.letter || "G") !== (G_CODE_OPERATION_DEFINITIONS[operation].wordLetter || "G")) {
 				throw new Error(`${operation} requires a ${(G_CODE_OPERATION_DEFINITIONS[operation].wordLetter || "G")} word.`);
 			}
-			if (candidate.workOffsetWrite && (operation !== G_CODE_OPERATIONS.COORDINATE_SETTING || candidate.requiredWords.length)) {
-				throw new Error("Work-offset writes belong on the coordinate-setting binding without companion-word requirements.");
+			if ((candidate.workOffsetWrite || candidate.toolOffsetWrite) && (operation !== G_CODE_OPERATIONS.COORDINATE_SETTING || candidate.requiredWords.length)) {
+				throw new Error("Work- and tool-offset writes belong on the coordinate-setting binding without companion-word requirements.");
 			}
 
 			const triggerKey = getBindingTriggerKey(candidate);
@@ -532,10 +570,15 @@ function normalizeCustomGCodeDialectProfiles(rawProfiles) {
 function normalizeBindingSource(source) {
 	const normalized = {};
 	for (const [operation, candidate] of Object.entries(source || {})) {
+		// A cycle whose files aren't here keeps its code, so its blocks can say so.
+		if (!Object.hasOwn(G_CODE_OPERATION_DEFINITIONS, operation) && keepMissingCycle(operation)) refreshCycleOperations();
 		if (!Object.prototype.hasOwnProperty.call(G_CODE_OPERATION_DEFINITIONS, operation)) {
 			throw new Error(`Unknown canonical G-code operation: ${operation}`);
 		}
-		normalized[operation] = candidate === null ? null : binding(candidate && candidate.code, candidate || {});
+		const { argumentWord } = G_CODE_OPERATION_DEFINITIONS[operation];
+		const options = argumentWord && candidate && !candidate.argumentWord
+			? { ...candidate, argumentWord, requiredWords: [...new Set([].concat(candidate.requiredWords || [], argumentWord))] } : candidate || {};
+		normalized[operation] = candidate === null ? null : binding(options.code, options);
 	}
 	return normalized;
 }
@@ -581,6 +624,13 @@ function getOperationLabel(operation, options = {}) {
 	return (options.machineMode !== "mill" && definition.latheLabel) || definition.label || "";
 }
 
+// The same name, short enough for a status bar. Falls back to the full name.
+function getOperationShortLabel(operation, options = {}) {
+	const definition = G_CODE_OPERATION_DEFINITIONS[operation] || {};
+	return (options.machineMode !== "mill" && (definition.latheShortLabel || definition.latheLabel))
+		|| definition.shortLabel || definition.label || "";
+}
+
 function getGCodeWordForOperation(operation, options = {}, formatOptions = {}) {
 	const candidate = getPreferredGCodeBinding(operation, options);
 	return candidate ? formatGCodeBinding(candidate, formatOptions) : undefined;
@@ -611,7 +661,6 @@ function resolveGCodeOperations(words, options = {}) {
 		if ((word.letter !== "G" && word.letter !== "M") || !Number.isFinite(word.value)) continue;
 
 		for (const [operation, candidate] of bindingIndex.get(makeBindingKey(word.letter, word.value)) || []) {
-			if (!sameCode(candidate.code, word.value)) continue;
 			if (!candidate.requiredWords.every(letter => hasFiniteWord(words, letter))) continue;
 			const { needsAxisWord } = G_CODE_OPERATION_DEFINITIONS[operation];
 			if (needsAxisWord && !words.some(item => needsAxisWord.includes(item.letter))) continue;
@@ -627,13 +676,23 @@ function resolveGCodeOperations(words, options = {}) {
 		}
 	}
 
-	const resolved = Object.freeze(matches);
+	const resolved = Object.freeze(dropOverriddenCycles(matches));
 	if (words && typeof words === "object") {
 		const byProfile = cached || new Map();
 		byProfile.set(cacheKey, resolved);
 		if (!cached) resolutionCache.set(words, byProfile);
 	}
 	return resolved;
+}
+
+// G90 G0 X40.: the last code of a group counts, and a single turning pass shares
+// the motion codes' group.
+function dropOverriddenCycles(matches) {
+	const isTurning = ({ operation }) => G_CODE_OPERATION_DEFINITIONS[operation].isPass;
+	if (!matches.some(isTurning)) return matches;
+	const isMotion = ({ operation }) => Number.isFinite(G_CODE_OPERATION_DEFINITIONS[operation].motionCode) && !G_CODE_OPERATION_DEFINITIONS[operation].oneBlock;
+	const last = matches.findLast(match => isTurning(match) || isMotion(match));
+	return matches.filter(match => match === last || !(isTurning(match) || isMotion(match)));
 }
 
 // For a copy of a block that differs only in macro-computed values its matches
@@ -647,6 +706,9 @@ function copyResolvedOperations(from, to) {
 // index keyed by table identity stays valid for that table's lifetime.
 const bindingIndexes = new WeakMap();
 
+// The second number FANUC gives these: G107 is G7.1, G112 is G12.1 and G113 is G13.1.
+const SAME_CODES = Object.freeze({ "G7.1": "G107", "G12.1": "G112", "G13.1": "G113" });
+
 function getBindingIndex(table) {
 	let index = bindingIndexes.get(table);
 	if (index) return index;
@@ -656,6 +718,9 @@ function getBindingIndex(table) {
 		const key = makeBindingKey(candidate.letter || "G", candidate.code);
 		if (!index.has(key)) index.set(key, []);
 		index.get(key).push([operation, candidate]);
+	}
+	for (const [key, other] of Object.entries(SAME_CODES)) {
+		if (index.has(key) && !index.has(other)) index.set(other, index.get(key));
 	}
 	if (table && typeof table === "object") bindingIndexes.set(table, index);
 	return index;
@@ -669,8 +734,10 @@ function hasGCodeOperation(words, operation, options) {
 	return resolveGCodeOperations(words, options).some(match => match.operation === operation);
 }
 
-function sameCode(expected, actual) {
-	return Math.abs(Number(expected) - Number(actual)) < 0.000000001;
+// Whether the machine's tables say what a G code does.
+function isGCodeBound(value, options = {}) {
+	const { bindings } = getGCodeDialectProfile(options.gCodeDialectId);
+	return getBindingIndex(bindings[options.machineMode === "mill" ? "mill" : "lathe"]).has(makeBindingKey("G", value));
 }
 
 function hasFiniteWord(words, letter) {
@@ -731,6 +798,8 @@ function validateProfiles(profiles) {
 }
 
 module.exports = {
+	setCustomCycles,
+	getCustomCyclesVersion: getShopCyclesVersion,
 	FIXED_CODES,
 	CODE_NAME_LENGTH,
 	normalizeCodeNames,
@@ -749,9 +818,11 @@ module.exports = {
 	getGCodeDialectProfiles,
 	getPreferredGCodeBinding,
 	getOperationLabel,
+	getOperationShortLabel,
 	getGCodeWordForOperation,
 	formatGCodeBinding,
 	copyResolvedOperations,
 	resolveGCodeOperations,
-	hasGCodeOperation
+	hasGCodeOperation,
+	isGCodeBound
 };

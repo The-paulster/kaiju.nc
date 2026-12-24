@@ -1,8 +1,10 @@
 # Regression and example integration tests
 
 `npm test` runs the fast Node regression suite. `npm run test:examples` runs
-only the example-program checks. These use the shared Meta interpretation and
-feature APIs with a mocked VS Code API; they do not contain another G-code parser.
+only the example-program checks. `npm run lint` runs ESLint across `src/` and
+`test/` to catch undeclared identifiers, unused variables and dead code. These
+use the shared Meta interpretation and feature APIs with a mocked VS Code API;
+they do not contain another G-code parser.
 
 `npm run test:coverage` runs the same suite with Node's coverage, writes
 `coverage/lcov.info`, prints the files with the lowest line coverage, and fails
@@ -18,17 +20,11 @@ Some suites deserve a note:
   keep files in memory (`host.files`), and read back registered commands and
   providers, status bar items, decorations and messages. Settings writes fire
   configuration events as in VS Code. Extend it there, not in `helpers.js`.
-- `english-baseline.test.js` is the English guard: it captures every text
-  KAIJU.NC shows (manifest, hovers, bottom bar, decorations, diagnostics,
-  Decomposition output, every webview page and command, the Codex) through
-  `english-baseline/capture.js` and compares it with
-  `english-baseline/baseline.json`, so a translation cannot change one English
-  character. Re-recording the baseline is a person's decision; see
-  `english-baseline/record.js` and [Localization](localization.md).
-  `japanese.test.js` runs the same capture in Japanese and holds the
-  untranslated-English ratchet (`english-baseline/untranslated-ja.json`);
-  `localization.test.js` checks the translation files and that every new
-  string has Japanese.
+- `languages.test.js` runs every screen in a made-up language where all text is
+  translated: nothing may break, code KAIJU.NC writes stays as it is, and new
+  text that isn't wrapped for translation fails. `localization.test.js` checks
+  each language's files. `npm run l10n:compare-english -- <commit>` shows what
+  changed in English since a commit. See [Localization](localization.md).
 - `extension-activation.test.js` uses it to check that every contributed
   command and menu command is registered, and drives Sense's motion and macro
   hovers, bottom bar, N-label navigation and tool marks, the Trace item, and
@@ -41,6 +37,10 @@ Some suites deserve a note:
   programs written for the edge cases with Vision's and Chronoblade's rows.
 - `subprograms.test.js` follows calls in one file and between real files in a temporary
   folder, through every consumer, including stops and retracing after a file changes.
+- `called-files.test.js` covers how a file's name and lines are told in every tool, which
+  file a number means, and retracing after edits behind a tab. `trace-flow.test.js` covers
+  jumps after THEN and ELSE, settings that change while a panel has the focus, and what a
+  stop says.
 - `macro-calls.test.js` covers G65 arguments, local macros, empty values and skipped
   calls in every consumer.
 - `modal-macros.test.js` covers G66, G66.1 and G67 in every consumer, with the Mitsubishi
@@ -70,14 +70,42 @@ Some suites deserve a note:
   show, calls, and following edits, in the page and the panel.
 - `vision-playback.test.js` checks that real-time playback's steps are Chronoblade's
   times on every example, and playing, pausing, seeking, speeds and unknown times.
+- `vision-reports.test.js` covers what a report keeps over refreshes and playback, and when
+  it no longer matches its program; `vision-panels.test.js` the Offsets panel, the playback
+  list and dot, and the numbers shown; `vision-view.test.js` sizes, zoom, the wheel and
+  pinned lists.
+- `machine-units.test.js` compares an inch program with its metric twin on one machine, and
+  checks which numbers stay as entered.
+- `shared-modules.test.js` covers the shared text, number and position helpers through the
+  features that use them.
 - `machine-picker.test.js` drives the current-machine commands as a user would:
   the picker, presets, the shop folder, export/import and copy/paste.
 - `fuzz-properties.test.js` runs 250 seeded random programs through every
-  consumer (no throws, no hangs) and checks that Format Document is idempotent
-  and keeps the toolpath of every example and several edge-case programs.
+  consumer (no throws, no hangs), runs a recursive FANUC Macro B grammar fuzzer
+  across formatter idempotency, syntax preservation, toolpaths and macro values,
+  pins nested bracket/skip/corner/scientific-notation edge cases and pathological
+  parser nesting limits, and checks that Format Document is idempotent and keeps
+  the toolpath of every example and several edge-case programs.
+- `round-and-g53.test.js` covers the machine's rules for ROUND in a word and a G53
+  without a motion code in Vision, Chronoblade, hovers, Trace, Decomposition, Coil and Alert.
+- `metamorphic-invariants.test.js` checks semantics-preserving round-trips
+  (Decomposition unrolling, Alias toggling, casing/CRLF/comments/packed words,
+  and LinuxCNC `;` comment formatting) and runs a matrix of machine settings
+  (`semicolonMode`, `emptyMacros`, `signedAngles`, `blockDelete`, and custom
+  rebound G-code bindings) across consumers.
+- `rangefinder-and-commands.test.js`, `coil-client.test.js`, and
+  `ui-coverage-gaps.test.js` drive KAIJU Rangefinder, Sense's GOTO-fork alert
+  watcher and call navigation, Reconstructor's interactive format command,
+  Trace's status bar states, `MetaHumanFormat`, KAIJU Codex, KAIJU Alias's
+  command flows, and Coil's webview client script (circle, arc, helix, spiral,
+  dragging, playback and escaping).
+- `cycle-files.test.js` runs the example of every library cycle and compares the macros of KAIJU's own
+  cycles with their scripts; `cycle-folder.test.js` loads, changes and makes a user's cycle files.
+- `lathe-cycles.test.js` checks lathe cycles against the manuals' own examples, how a `P` to `Q` shape is read,
+  and what the tool, the modes, Alert and Decomposition are like after them, as written and in Trace.
 - `codex-examples.test.js` runs the `gcode` example on every canned-cycle
   Codex page and checks it behaves as the page's support label says: every
-  hole of a *Simulated* cycle is drawn and timed, a *Depth marker* shows its
+  hole or pass of a *Simulated* cycle is drawn and timed, a *Depth marker* shows its
   reason with unknown time, and a *Recognised* cycle gets the not-simulated
   marker and is never drawn as a move.
 - `cross-feature-consistency.test.js` checks that features reading the same
@@ -105,7 +133,7 @@ from today's output or screenshots.
 
 | Example | Required default Alert results | Additional checks |
 | --- | --- | --- |
-| 01 Reconstructor | Missing decimal on the loop's `z-10` | T9/T606 normalization, documented formatting, alert cleared after formatting |
+| 01 Reconstructor | Missing decimal on each of the nine whole numbers in its packed lines, but not on `x0` | T9/T606 normalization, documented formatting, alerts cleared after formatting |
 | 02 Diagnostics | Missing GOTO999 destination, stray END2, duplicate N100, out-of-order N90, impossible R5 arc, first-use yellow #199 orphan caution | Undefined #199 and unused #190; applying all documented fixes clears both reports |
 | 03 Syntax gallery | No default alerts with Mill/FANUC | Protected text, execution/finite geometry, expected unused calculation variables; mixed snippets are not controller-validity claims |
 | 04 Rounded plate | No default alerts with Mill/FANUC | Three depths, four R5 corners per pass, R8 central circle, tools, cutting distance, one-second dwell |
@@ -195,6 +223,7 @@ the real extension. Pass a group or scene to redo part of it, for example
 | `vision` | `scrub`, `playback` | `vision_demo.webp` (Dual View scrubbing), `vision_3d_playback.webp` (1× 3D playback with a slow orbit) |
 | `macros` | `macros` | `macrohunter_demo.webp` (Sense and Macro Hunter on the same loop pass) |
 | `lathe` | `sense`, `lathe` | `kaiju_sense_example.png`, `kaiju_sense_example_2.png`, `kaiju_vision_example.png` |
+| `complex` | `complex` | `Complex_vision_example.png` |
 | `nmap` | `nmap` | `nmap_example.png` |
 | `coil` | `coil` | `coil_example.png` |
 | `format` | `format` | `reconstructor_before_after.png` |
@@ -204,8 +233,6 @@ Each group runs in its own disposable VS Code Extension Development Host
 (`test/integration/readme-media.js`), on a demo mill or lathe profile, with
 programs from `examples/` and `test/integration/fixtures/`. Animations are
 animated WebP, about a third of the size of the same clip as a GIF.
-`Complex_vision_example.png` is the one picture made by hand; its program isn't
-in the repository.
 
 The lathe Vision capture sets Assumed start to the tool-change position in
 `test/integration/fixtures/sense-demo.nc`.

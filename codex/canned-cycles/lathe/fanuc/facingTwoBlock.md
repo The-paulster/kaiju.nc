@@ -5,54 +5,68 @@
 **Common associated command:** `G72`  
 **Machine mode:** Lathe  
 **Entry ID:** `cycle.lathe.fanuc.facingTwoBlock`  
-**KAIJU support:** Recognised
+**Cycle files:** `face_rough_cycle_fanuc`  
+**KAIJU support:** Simulated
 
-## Controller purpose
+![Layers are cut toward the center instead of along the part.](roughingAlongX.svg)
 
-Roughs across X against a P/Q contour, leaving finishing stock.
+**Steps and makers:** [Roughing along X](../../library/turning/roughingAlongX.md)
 
-The entry targets the FANUC turning cycle family with conventional system-A/B words, listed in the FANUC Series 0i-D operator's manual (B-64304EN). It does not represent every FANUC G-code system or a Haas variant.
+## What the machine does
 
-## Current KAIJU behavior
+The same as `G71`, but the layers are cut along X: each one is `W` deep in Z. At the end the tool follows the shape once, leaves the finishing stock and goes back to where it started.
 
-**Recognised.** FANUC / ISO lathe tables bind this entry to its common command,
-and you can rebind or clear it on the machine page's **Cycles** tab. KAIJU knows the
-block is a cycle, so its words are never read as a move: `U` and `W` aren't
-drawn as incremental steps and the cycle's end point isn't drawn as a feed cut.
-The tool stays where the block starts, which is also where the control leaves
-it after the cycle.
+## Words
 
-The cycle itself isn't simulated yet. Vision marks the block with an orange
-**Recognised, not simulated** marker, Chronoblade counts its time as unknown,
-and Alert adds an information note. No pass expansion, finishing-stock
-calculation or thread infeed is drawn. Contour blocks between `P` and `Q` are
-drawn as written.
+First line:
 
-The controller format, parameter units and restrictions must be verified
-against the applicable turning manual before a behaviour script is added.
+| Word | Meaning |
+| --- | --- |
+| W | Depth of cut |
+| R | How far the tool pulls away after a layer |
 
-## Example
+Second line:
 
-`G72` faces in 2 mm Z steps (`W2.`) down to the contour that starts at `N100 G0 Z-6.`, then `G70` finishes it.
+| Word | Meaning |
+| --- | --- |
+| P | First line of the shape |
+| Q | Last line of the shape |
+| U | Stock left on X, as a diameter |
+| W | Stock left on Z |
+| F | Feed |
+
+## What KAIJU draws and times
+
+**Simulated.** Vision draws every move and Chronoblade times it. A word that isn't in the table is refused with the reason, and the cycle's time then counts as unknown.
+
+- The shape is written from the chuck side outward, so its first line moves Z.
+- The lines from `P` to `Q` are only the shape. Their feeds and speeds are for `G70`, and the program goes on after `Q`.
+- The last layer takes what is left, so it can be thinner than `W`.
+- The first line's values stay until the program gives others, so a later cycle can leave it out.
 
 ```gcode
-G18 G21 G99
-G97 S600 M3
-G0 X82. Z2.
+G21 G18 G99
+G97 S800 M3
+G0 X62. Z2.
 G72 W2. R0.5
 G72 P100 Q200 U0.4 W0.1 F0.25
-N100 G0 Z-6.
+N100 G0 Z-20.
 G1 X40. F0.1
+X30. Z-10.
 N200 Z2.
 G70 P100 Q200
 G0 X100. Z100.
 M30
 ```
 
-Vision marks each cycle block with the orange *Recognised, not simulated* marker and draws the contour blocks as written; Chronoblade counts the cycles' time as unknown.
+## Commands by machine
 
-## Variant ownership
+| Control | Code |
+| --- | --- |
+| FANUC | `G72` (system A), `G72` (system B), `G74` (system C) |
+| Syntec | `G72` (code types A and B), `G74` (code type C) |
+| EMCO | `G74` (WinNC for FANUC 31i, system C) |
 
-A different controller behavior gets a new entry ID and behavior script. Rebinding
-this entry changes its trigger word; it does not change its parameter format or
-algorithm. New implementations must keep this page and their support label aligned.
+FANUC / ISO lathe tables bind this entry to `G72`. Presets with this cycle: **DN Solutions Lynx 2100 / 2600 (FANUC 0i-TF Plus)**, **FANUC lathe, G-code system A (0i-TF / 30i-TB)**, **FANUC lathe, G-code system B (0i-TF / 30i-TB)**, **FANUC lathe, G-code system C (0i-TF / 30i-TB)** (`G74`), **Mach4 lathe**, **Syntec lathe, code type A**, **Syntec lathe, code type B** and **Syntec lathe, code type C** (`G74`).
+
+The moves come from a macro you can copy and change: see [Make your own cycle](../../make-your-own.md).

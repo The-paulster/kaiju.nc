@@ -92,6 +92,40 @@ test("a run cut short shows minimums and 'not reached', and large loops keep the
 	assert.equal(mapOf("N10\n#3000=1(STOP)\nN20\nM30").cutShort, undefined, "an alarm is the program's own end");
 });
 
+test("a stopped loop highlights only the outer loop's blocks, rows and arrows", () => {
+	const source = [
+		"#1 = 3",
+		"N10 (INNER)",
+		"#1 = #1 - 1",
+		"IF[#1 LE 0] GOTO 20",
+		"GOTO 10",
+		"N20 (MIDDLE)",
+		"G0 X1.",
+		"N30 (OUTER)",
+		"#1 = 3",
+		"GOTO 10",
+		"N40 M30"
+	].join("\n");
+	const map = mapOf(source);
+	const blocks = byName(map);
+	assert.deepEqual(map.cutShort.loop, {
+		top: 1,
+		back: 9,
+		blocks: [
+			{ id: 1, name: "N10", line: 1 },
+			{ id: 5, name: "N20", line: 5 },
+			{ id: 7, name: "N30", line: 7 }
+		]
+	});
+	assert.deepEqual([Boolean(blocks.Start.inStopLoop), Boolean(blocks.N10.inStopLoop), Boolean(blocks.N20.inStopLoop), Boolean(blocks.N30.inStopLoop), Boolean(blocks.N40.inStopLoop)], [false, true, true, true, false]);
+	assert.equal(blocks.N20.next.inStopLoop, true);
+	assert.equal(blocks.N10.rows[0].inStopLoop, true, "exit jump into N20 is part of the outer loop");
+	assert.equal(blocks.N10.rows[0].edges[0].inStopLoop, true);
+	assert.equal(blocks.N10.rows[1].inStopLoop, undefined, "inner self-loop is not highlighted");
+	assert.equal(blocks.N30.rows[0].inStopLoop, true, "outer back-jump into N10 is highlighted");
+	assert.equal(blocks.N30.rows[0].edges[0].inStopLoop, true);
+});
+
 test("before Trace finishes, the map shows the program as written", () => {
 	const map = buildNMap(makeDocument(PARTS), undefined);
 	assert.equal(map.traced, false);
@@ -104,6 +138,7 @@ test("before Trace finishes, the map shows the program as written", () => {
 
 test("conditions are spaced for reading", () => {
 	assert.equal(formatCondition("[#1LT3]"), "#1 LT 3");
+	assert.equal(formatCondition("[#1LTABS[#2]]"), "#1 LT ABS[#2]");
 	assert.equal(formatCondition("[[#1 EQ 0] OR [#2GE#3]]"), "[#1 EQ 0] OR [#2 GE #3]");
 	assert.equal(formatCondition("[#DEPTH LT -2.5]"), "#DEPTH LT -2.5");
 	assert.equal(formatCondition(undefined), "");
@@ -112,11 +147,11 @@ test("conditions are spaced for reading", () => {
 test("the panel follows its program's Trace, and only goes to lines of the map it shows", async () => {
 	host.activate();
 	const posted = [];
-	let receive;
+	let receive, viewStateChanged;
 	const panel = {
 		visible: true,
 		webview: { html: "", postMessage: message => posted.push(message), onDidReceiveMessage: handler => { receive = handler; } },
-		reveal() {}, onDidDispose() {}, onDidChangeViewState() {}, dispose() {}
+		reveal() {}, onDidDispose() {}, onDidChangeViewState(handler) { viewStateChanged = handler; }, dispose() {}
 	};
 	vscode.window.createWebviewPanel = () => panel;
 	const open = () => host.registered.commands.get("kaijuNC.nMap")();
@@ -132,6 +167,22 @@ test("the panel follows its program's Trace, and only goes to lines of the map i
 	await host.waitFor(() => posted.some(message => message.type === "map" && message.map.traced), "a traced map");
 	assert.equal(posted.findLast(message => message.type === "map").file, "parts.nc");
 	assert.deepEqual(posted.filter(message => message.type === "caret").at(-1), { type: "caret", line: 14 });
+	// Pressing a block gives the panel the focus: a redraw would take the block away
+	// before the click is over.
+	const maps = () => posted.filter(message => message.type === "map").length;
+	const sent = maps();
+	viewStateChanged();
+	assert.equal(maps(), sent, "the map that is up isn't sent again");
+	panel.visible = false;
+	document.version += 1;
+	await host.fire("changeDocument", { document, contentChanges: [{ range: new vscode.Range(0, 0, 0, 0), text: "" }] });
+	await new Promise(resolve => setTimeout(resolve, 600));
+	assert.equal(maps(), sent, "a hidden panel waits");
+	panel.visible = true;
+	viewStateChanged();
+	await host.waitFor(() => maps() === sent + 1, "the new map once it's visible");
+	await receive({ type: "ready" });
+	assert.equal(maps(), sent + 2, "a page that starts again gets its map");
 	let shown;
 	vscode.window.showTextDocument = async target => { shown = target; return editor; };
 	await receive({ type: "go", line: 5, version: document.version + 1 });

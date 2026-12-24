@@ -16,6 +16,7 @@ const {
 	buildMacroAliasMap,
 	buildInitialMacroDefaults,
 	evaluateNumericExpression,
+	evaluateWordValue,
 	normalizeMacro,
 	readMacroToken,
 	readNumericValueToken,
@@ -30,16 +31,19 @@ const {
 	getExpressionMacroReferences,
 	setMacroValue,
 	isVacantMacro,
-	applyEmptyMacroRule,
+	applyMachineMacroRules,
+	isMachineMacroRule,
 	evaluateAssignedValue,
-	isLocalMacro,
 	getLocalMacros,
 	replaceLocalMacros
 } = require("./MetaMacroEngine");
 const {
 	TOOL_COLORS,
-	findToolCall,
-	getToolRanges
+	changesToolOnM6,
+	createToolReader,
+	getToolKey,
+	getToolRanges,
+	hasToolChangeCode
 } = require("./MetaToolModel");
 const {
 	formatHumanNumber,
@@ -53,11 +57,14 @@ const {
 	copyResolvedOperations,
 	resolveGCodeOperations,
 	hasGCodeOperation,
+	isGCodeBound,
 	getPreferredGCodeBinding,
 	getGCodeWordForOperation,
-	getOperationLabel
+	getOperationLabel,
+	getOperationShortLabel
 } = require("./MetaGCodeDialect");
-const { getMachineCommandWords, withoutMachineCommandBlock, describeMachineCommands } = require("./MetaMachineCommands");
+const { getMachineCommandWords, withoutMachineCommandBlock, describeMachineCommands, getCommandLabel, getCommandGroupEntries } = require("./MetaMachineCommands");
+const { MM_PER_INCH, withProgramUnitRapidRates } = require("./MetaMachineUnits");
 const STATUS_MODAL_GROUPS = require("./MetaModalDefs.json");
 
 const HOVER_MOTION_CODES = new Set([0, 1, 2, 3]);
@@ -69,7 +76,9 @@ const MOTION_OPERATIONS_BY_CODE = new Map([
 	[3, G_CODE_OPERATIONS.MOTION_ARC_CCW]
 ]);
 const { getCannedCycle } = require("./MetaCannedCycles");
-const { makeCycleSitePosition, applyCannedCyclePositionUpdate, getCannedCycleTopZ } = require("./MetaCannedCycles/mill/common");
+const { endsAtStart, isFirstLine, getSiteLetters } = require("./MetaCannedCycles/lathe/cards");
+const { shiftShape, startAtShape, roughShape, followShape } = require("./MetaCannedCycles/lathe/shape");
+const { makeCycleSitePosition, applyCannedCyclePositionUpdate, getCannedCycleTopZ, getRepeats, readDwellMilliseconds } = require("./MetaCannedCycles/mill/common");
 
 // `execution` ({ path, step, readStep }, optional) reads one executed occurrence of
 // the line instead of walking source order. See advancePathWalk for long paths.
@@ -138,18 +147,25 @@ function getMacroValueAtLine(document, lineNumber, macro, options = {}, executio
 }
 
 // Position, modal state and macro values before a line, or after it, from the same
-// walk as the hover. For code to be written there; `position` is as programmed.
+// walk as the hover. For code to be written there: `position` is in the work frame in
+// effect, and undefined on an axis whose place in it isn't known.
 function getProgramStateAtLine(document, lineNumber, options = {}, execution, { after = false } = {}) {
 	if (getMotionProfileError(options)) return { profileError: getMotionProfileError(options) };
 	const line = lineNumber + (after ? 1 : 0);
-	const { state, macroValues, macroAliases } = getWalkBefore(document, line, options, "motion", execution && after ? { ...execution, step: execution.step + 1 } : execution);
+	const { state, options: walkOptions, macroValues, macroAliases } = getWalkBefore(document, line, options, "motion", execution && after ? { ...execution, step: execution.step + 1 } : execution);
+	const position = {};
+	for (const axis of ["x", "y", "z"]) {
+		const value = readWorkPosition(axis, state, walkOptions);
+		position[axis] = Number.isFinite(value) ? value : undefined;
+	}
+	rebaseVisionPositionForCoordinateSystem(state, state.coordinateSystem, walkOptions);
 	const { motionCode, arcPlane, distanceMode, coordinateSystem, feed, feedMode, rpm, programUnits, arcCenterMode, polarInterpolation } = state;
 	return {
-		position: clonePosition(state.position),
+		position: { ...clonePosition(state.position), ...position },
 		motionCode, arcPlane, distanceMode, coordinateSystem, feed, feedMode, rpm, programUnits, arcCenterMode, polarInterpolation,
 		cylindricalInterpolation: Boolean(state.cylinder),
 		cutterCompensation: state.cutterCompensation, activeTransforms: { ...state.activeTransforms },
-		cannedCycle: state.cannedCycle && `G${state.cannedCycle.code}`,
+		cannedCycle: state.cannedCycle ? `G${state.cannedCycle.code}` : state.recognisedCycle && formatMatchedWord(state.recognisedCycle),
 		macroValues, macroAliases
 	};
 }
@@ -210,7 +226,7 @@ function getWalkBefore(document, targetLineNumber, options, kind, execution) {
 // walk (whose snapshots survive edits) gives the same state. Not when macros
 // start with values, which the source walk doesn't know.
 function usesSourceWalk({ path, step }) {
-	return step <= path.straightSteps && !path.systemMacros.size && [...path.initialMacroValues.keys()].every(macro => macro === "#0");
+	return step <= path.straightSteps && !path.systemMacros.size && [...path.initialMacroValues.keys()].every(macro => macro === "#0" || isMachineMacroRule(macro));
 }
 
 // A path never changes, so its walk snapshots live as long as it does.
@@ -267,7 +283,8 @@ function runPathWalk(document, cache, execution, kind, budgetMs = Infinity) {
 }
 
 // Macros that change before this step other than by an assignment: the local
-// macros as a macro call begins or ends, and the system variables the step reads.
+// macros as a macro call begins or ends, the system variables the step reads, and
+// the macros it assumes are zero.
 function applyStepMacros(path, step, macroValues, macroAliases) {
 	applyLocalChange(path, step, macroValues, macroAliases);
 	for (const [macro, value] of path.systemMacros.get(step) || []) setMacroValue(macroValues, macro, value, macroAliases);
@@ -276,10 +293,7 @@ function applyStepMacros(path, step, macroValues, macroAliases) {
 function applyLocalChange(path, step, macroValues, macroAliases) {
 	const change = path.localChanges.get(step);
 	if (!change) return;
-	const leaving = change.kind === "leave";
-	replaceLocalMacros(macroValues, change.values, !leaving, macroAliases);
-	// What the trace assumed for the caller still holds.
-	if (leaving) for (const [macro, value] of path.initialMacroValues) if (isLocalMacro(macro) && !macroValues.has(macro)) macroValues.set(macro, value);
+	replaceLocalMacros(macroValues, change.values, change.kind !== "leave", macroAliases);
 }
 
 function readPathText(document, execution, step) {
@@ -304,7 +318,7 @@ function makeLineWalk(options, kind) {
 		options: walkOptions,
 		state: makeInitialState(walkOptions),
 		statusState: kind === "status" ? makeInitialStatusModalState(walkOptions) : undefined,
-		macroValues: applyEmptyMacroRule(new Map(), options.emptyMacros)
+		macroValues: applyMachineMacroRules(new Map(), options)
 	};
 }
 
@@ -321,12 +335,18 @@ function stepWalk(text, walk, macroAliases, kind, executed = false) {
 	const words = readMotionWords(codeLine, walk.macroValues, macroAliases, walk.options);
 	const motionCode = getMotionCode(words, walk.options);
 	if (kind === "motion") resolvePendingCorner(words, walk.state, walk.options);
+	const wasInShape = Boolean(walk.state.shape);
 	applyModalState(words, motionCode, walk.state, walk.options);
+	// The bar's modes come back after the shape too.
+	if (kind === "status" && !wasInShape && walk.state.shape) walk.state.shape.statusBefore = new Map(walk.statusState);
 	if (kind === "motion") notePendingCorner(words, motionCode, walk.state);
 	if (kind === "status") {
 		applyStatusModalState(words, walk.statusState, walk.options);
 		if (hasGCodeOperation(words, G_CODE_OPERATIONS.CYLINDRICAL_INTERPOLATION, walk.options)) showRestoredModes(walk.statusState, walk.state, walk.options);
+		applyCommandGroupState(codeLine, walk.statusState, walk.macroValues, macroAliases, walk.options);
 	} else applyPositionUpdate(words, walk.state, walk.options);
+	const left = leaveShape(walk.state);
+	if (left && left.statusBefore) walk.statusState = left.statusBefore;
 }
 
 function cloneLineWalk(walk) {
@@ -395,6 +415,8 @@ function makeInitialState(options = {}) {
 		arcPlane: getStartupPlane(options),
 		polarInterpolation: false,
 		cAxisMode: undefined,
+		// Whether the program has turned C as an axis.
+		usesCAxis: false,
 		// Cylindrical interpolation: its radius, and what its end restores.
 		cylinder: undefined,
 		// The code that started the live tool, while it is the one cutting.
@@ -408,6 +430,8 @@ function makeInitialState(options = {}) {
 		coordinateSystem: "G54",
 		cannedCycle: undefined,
 		cannedCycleRetractMode: "initial",
+		// The lathe cycle left on that KAIJU recognises but doesn't simulate.
+		recognisedCycle: undefined,
 		feed: undefined,
 		feedMode: getStartupFeedMode(options),
 		spindleMode: options.startupSpindleMode === "css" ? "css" : "fixed",
@@ -425,6 +449,8 @@ function makeInitialState(options = {}) {
 		arcCenterMode: "incremental",
 		// "inch" after G20, "mm" after G21, undefined until the program says.
 		programUnits: undefined,
+		// The units its first position was in.
+		positionUnits: undefined,
 		axisFrames: {},
 		// Work offsets the program has set, as "G54x": true, or false once one was
 		// set to something KAIJU can't work out.
@@ -473,8 +499,9 @@ function trackMacroAssignments(codeLine, macroValues, macroAliases) {
 }
 
 // A block's macros before it is read: the system variables it reads, then its
-// own assignments. `state` is the one before the block.
+// own assignments. `state` is the one before the block. Only for lines read as written.
 function trackMacros(codeLine, macroValues, macroAliases, state, options) {
+	noteWrittenFlow(codeLine, state, options);
 	refreshSystemMacros(codeLine, macroValues, macroAliases, macro => readSystemMacro(macro, state, options));
 	trackMacroAssignments(codeLine, macroValues, macroAliases);
 }
@@ -504,7 +531,7 @@ function applyOffsetMacros(codeLine, macroValues, macroAliases, state, options) 
 			if (offset.frame === 0) setExternalOffset(axis, value, previousFrame, state, options);
 			else setWorkOffset(frame, { [axis]: value }, previousFrame, state, options);
 			noteSetOffset(frame, axis, true, state);
-			instructions[instructions.length - 1] += ` ${axis.toUpperCase()}${formatNumber(value)}`;
+			instructions[instructions.length - 1] += ` ${axis.toUpperCase()}${formatNumber(value, options.humanFormat)}`;
 		}
 	}
 	return instructions.length ? { instruction: instructions.join(", "), warnings } : undefined;
@@ -582,7 +609,7 @@ function readModalCode(group, state, options) {
 	const codeOf = operation => getPreferredGCodeBinding(operation, options)?.code;
 	const mill = options.machineMode === "mill";
 	switch (group) {
-		case 1: return codeOf(state.threading ? G_CODE_OPERATIONS.MOTION_THREADING : MOTION_OPERATIONS_BY_CODE.get(state.motionCode));
+		case 1: return state.cannedCycle?.pass ? state.cannedCycle.code : codeOf(state.threading ? G_CODE_OPERATIONS.MOTION_THREADING : MOTION_OPERATIONS_BY_CODE.get(state.motionCode));
 		case 2:
 			if (!mill) return codeOf(state.spindleMode === "css" ? G_CODE_OPERATIONS.SPINDLE_CSS : G_CODE_OPERATIONS.SPINDLE_FIXED_RPM);
 			return codeOf({ xy: G_CODE_OPERATIONS.PLANE_XY, xz: G_CODE_OPERATIONS.PLANE_XZ, yz: G_CODE_OPERATIONS.PLANE_YZ }[state.arcPlane]);
@@ -633,10 +660,13 @@ function noteModalWords(words, state) {
 
 // The frame each axis was last sent to a position in: X can still be where a G54
 // move left it after a G28 of Z. UNKNOWN_FRAME for a position KAIJU couldn't read.
-function noteAxisFrames(words, matches, state) {
-	let frame = state.coordinateSystem;
+function noteAxisFrames(words, matches, state, options) {
+	if (findRecognisedCycle(words, state, options)) return;
+	let frame = state.extendedWorkOffset ? UNKNOWN_FRAME : state.coordinateSystem;
 	let sets = state.distanceMode !== "incremental";
+	let axes = AXIS_BY_LETTER;
 	for (const { operation } of matches) {
+		if (REFERENCE_RETURNS.has(operation) && options.machineMode !== "mill") axes = { ...AXIS_BY_LETTER, ...LATHE_INCREMENTAL_AXES };
 		if (REFERENCE_RETURNS.has(operation) || operation === G_CODE_OPERATIONS.RETURN_FROM_REFERENCE) sets = true;
 		if (REFERENCE_RETURNS.has(operation) || operation === G_CODE_OPERATIONS.MACHINE_COORDINATE) frame = "G53";
 		else if (operation === G_CODE_OPERATIONS.DWELL || operation === G_CODE_OPERATIONS.COORDINATE_SETTING
@@ -644,8 +674,10 @@ function noteAxisFrames(words, matches, state) {
 	}
 	for (const word of words) {
 		if (word.setPosition) for (const axis of Object.keys(word.setPosition.machine)) setAxisFrame(state, axis, "G53");
-		const axis = sets ? AXIS_BY_LETTER[word.letter] : undefined;
-		if (axis) setAxisFrame(state, axis, Number.isFinite(word.value) ? frame : UNKNOWN_FRAME);
+		const axis = axes[word.letter];
+		if (axis && sets) setAxisFrame(state, axis, Number.isFinite(word.value) ? frame : UNKNOWN_FRAME);
+		// A step from a position that was never given.
+		else if (axis && state.position[axis] === undefined) setAxisFrame(state, axis, UNKNOWN_FRAME);
 	}
 }
 
@@ -670,6 +702,7 @@ function createSystemMacroReader(options) {
 			if (!words.length) return;
 			applyModalState(words, getMotionCode(words, options), state, options);
 			applyPositionUpdate(words, state, options);
+			leaveShape(state);
 		}
 	};
 }
@@ -735,10 +768,11 @@ function parseAllWords(codeLine, macroValues = new Map(), macroAliases = new Map
 		const word = {
 			letter: (commaAddress ? "," : "") + letter.toUpperCase(),
 			raw: valueToken.text,
-			value: evaluateNumericExpression(valueToken.text, macroValues, macroAliases),
+			value: NaN,
 			start: commaAddress ? commaIndex : index,
 			end: valueToken.end
 		};
+		setWordValue(word, macroValues, macroAliases);
 		if (isEmptyValue(valueToken.text, macroValues, macroAliases)) word.empty = true;
 		words.push(word);
 
@@ -746,6 +780,13 @@ function parseAllWords(codeLine, macroValues = new Map(), macroAliases = new Map
 	}
 
 	return words;
+}
+
+// K is a length in an arc and a count in a drilling cycle, so ROUND gives it both.
+function setWordValue(word, macroValues, macroAliases) {
+	word.value = evaluateWordValue(word.letter, word.raw, macroValues, macroAliases);
+	if (word.letter === "K" && word.raw.includes("[")) word.count = evaluateNumericExpression(word.raw, macroValues, macroAliases);
+	return word;
 }
 
 function isEmptyValue(text, macroValues, macroAliases) {
@@ -774,6 +815,7 @@ function readCodeWords(codeLine, options) {
 		.map(word => ({
 			word,
 			machineCommand: commands.has(word),
+			...(commands.has(word) && getCommandLabel(`${word.letter}${word.value}`, options).name && { commandName: getCommandLabel(`${word.letter}${word.value}`, options).name }),
 			operations: resolveGCodeOperations(words, options).filter(match => match.word === word).map(match => match.operation)
 		}));
 }
@@ -809,10 +851,20 @@ function maskCodeLine(line, options = {}) {
 // A skip move's comment can say where the probe touches, (TOUCH {-3.2}) or
 // (TOUCH [@-3.2]). It stays in the masked block, as [@-3.2] where the comment was.
 function keepTouch(masked, line, options) {
-	const found = findCommentValue(line);
-	if (!found || !TOUCH_VALUE.test(found.text) || !getSkipCodeTest(options).test(masked)) return masked;
+	const found = findTouch(masked, line, options);
+	if (!found) return masked;
 	const kept = `[@${found.text}]`;
 	return masked.slice(0, found.commentEnd + 1 - kept.length) + kept + masked.slice(found.commentEnd + 1);
+}
+
+function findTouch(masked, line, options) {
+	const found = findCommentValue(line);
+	return found && TOUCH_VALUE.test(found.text) && getSkipCodeTest(options).test(masked) ? found : undefined;
+}
+
+// Where a line's touch value is written, { start, end }, for a reader of its macros.
+function getTouchRange(line, options = {}) {
+	return line.includes("(") ? findTouch(maskProtectedRanges(line), line, options) : undefined;
 }
 
 // Not a note in braces: a number, macro or expression, after an optional axis.
@@ -890,6 +942,16 @@ function getMotionCode(words, options = {}) {
 	return motionCode;
 }
 
+// The motion code a block moves at: its own, or the one still on. FANUC makes a G53
+// without its own a rapid, and the one still on is back in the next block. With
+// `g53Motion` at "modal" (Mitsubishi) it moves at the rapid or cutting feed that is on,
+// and never on an arc.
+function getActiveMotionCode(words, motionCode, state, options) {
+	if (Number.isFinite(motionCode)) return motionCode;
+	if (!hasGCodeOperation(words, G_CODE_OPERATIONS.MACHINE_COORDINATE, options)) return state.motionCode;
+	return options.g53Motion !== "modal" ? 0 : state.motionCode === 2 || state.motionCode === 3 ? 1 : state.motionCode;
+}
+
 function getMotionCodeForGCode(gCode, options = {}) {
 	if (getMotionProfileError(options)) return undefined;
 	const value = Number(gCode);
@@ -930,9 +992,20 @@ function getFeedModeWord(feedMode, options) {
 }
 
 function applyModalState(words, motionCode, state, options = {}) {
+	enterShape(words, state);
+	const workOffsetEvent = applyModalWords(words, motionCode, state, options);
+	if (options.machineMode === "mill") noteRotaryMove(words, motionCode, state, options);
+	else readPlainCorner(words, state, options);
+	return workOffsetEvent;
+}
+
+function applyModalWords(words, motionCode, state, options) {
+	settleUnsureAxes(state, options);
+	state.lastWords = words;
 	noteModalWords(words, state);
 	const sWord = lastWord(words, "S");
 	const fWord = lastWord(words, "F");
+	const feedBefore = state.feed;
 	let hasRpmLimit = false;
 	let cycleMatch;
 	let coordinateSetting;
@@ -944,12 +1017,14 @@ function applyModalState(words, motionCode, state, options = {}) {
 	const matches = resolveGCodeOperations(words, options);
 	for (const match of matches) {
 		const definition = G_CODE_OPERATION_DEFINITIONS[match.operation];
+		if (state.isWritten && definition.notSimulated === "call") state.leavesFlow = true;
 		if (definition.coordinateSystem) {
 			state.coordinateSystem = definition.coordinateSystem;
 			state.extendedWorkOffset = false;
 		}
-		if (definition.extendedWorkOffset) state.extendedWorkOffset = true;
-		if (definition.programUnits) state.programUnits = definition.programUnits;
+		// As written: G54.1 P2.
+		if (definition.extendedWorkOffset) state.extendedWorkOffset = [formatMatchedWord(match), ...words.filter(word => word.letter === "P").map(word => `P${Number.isFinite(word.value) ? word.value : word.raw}`)].join(" ");
+		if (definition.programUnits) changeProgramUnits(definition.programUnits, state);
 		if (definition.compensation) state.cutterCompensation = definition.compensation === "on" ? formatMatchedWord(match) : undefined;
 		if (definition.toolLength) state.toolLengthCode = match.code;
 		if (getRuntimeCycle(match.operation)) cycleMatch = match;
@@ -959,7 +1034,10 @@ function applyModalState(words, motionCode, state, options = {}) {
 		if (definition.transform) {
 			const active = { ...(state.activeTransforms || {}) };
 			if (definition.transformOn) active[definition.transform] = formatMatchedWord(match);
-			else delete active[definition.transform];
+			else {
+				delete active[definition.transform];
+				if (definition.transform === "rotation") delete active.tiltedPlane;
+			}
 			state.activeTransforms = active;
 		}
 		switch (match.operation) {
@@ -1001,7 +1079,10 @@ function applyModalState(words, motionCode, state, options = {}) {
 				break;
 			case G_CODE_OPERATIONS.CYCLE_CANCEL: cancelCycle = true; break;
 			case G_CODE_OPERATIONS.SPINDLE_CSS: state.spindleMode = "css"; break;
-			case G_CODE_OPERATIONS.SPINDLE_FIXED_RPM: state.spindleMode = "fixed"; break;
+			case G_CODE_OPERATIONS.SPINDLE_FIXED_RPM:
+				if (state.spindleMode === "css" && !sWord) state.rpm = getSpindleRpmHere(state, options);
+				state.spindleMode = "fixed";
+				break;
 			case G_CODE_OPERATIONS.SPINDLE_RPM_LIMIT:
 				hasRpmLimit = Number.isFinite(match.argument);
 				if (hasRpmLimit) state.rpmLimit = match.argument;
@@ -1010,7 +1091,10 @@ function applyModalState(words, motionCode, state, options = {}) {
 	}
 
 	if (state.liveTool || state.polarInterpolation || state.cylinder || state.cAxisMode) state.usesMillTurn = true;
-	noteAxisFrames(words, matches, state);
+	updateRecognisedCycle(matches, motionCode, state);
+	noteAxisFrames(words, matches, state, options);
+	// Zero is the same place in either.
+	if (state.programUnits && !state.positionUnits && words.some(word => "XYZUVW".includes(word.letter) && word.value !== 0) && !isDwellLine(words, options)) state.positionUnits = state.programUnits;
 
 	if (sWord && Number.isFinite(sWord.value) && !hasRpmLimit) {
 		if (state.liveTool) {
@@ -1032,11 +1116,23 @@ function applyModalState(words, motionCode, state, options = {}) {
 		state.motionCode = modalMotionCode;
 	}
 
+	// Haas: M24 ends G76 and G92 threads without a pull-out, until M23.
+	if ((hasMCode(words, 23) || hasMCode(words, 24)) && isHaasLathe(options)) state.threadPullOutOff = hasMCode(words, 24);
+
 	if (coordinateSetting) return applyWorkOffsetWrite(words, coordinateSetting, previousFrame, state, options);
-	const frameShift = matches.find(match =>
-		match.operation === G_CODE_OPERATIONS.LOCAL_COORDINATE_SHIFT || match.operation === G_CODE_OPERATIONS.POSITION_SET);
+	const frameShift = matches.find(match => FRAME_SHIFTS.has(match.operation));
 	if (frameShift) return applyFrameShift(words, frameShift, previousFrame, state, options);
 
+	// A cycle of one block is over; the drilling cycle it was used under is still on.
+	if (state.cannedCycle && state.cannedCycle.once) state.cannedCycle = state.cannedCycle.outer;
+	// G80 ends drilling, not a turning pass. A code for one block, such as G28, makes the
+	// pass forget its X, Z and R.
+	let isForgotten = false;
+	if (state.cannedCycle?.pass) {
+		cancelCycle = Number.isFinite(motionCode);
+		isForgotten = matches.some(({ operation, word }) => word?.letter === "G" && operation !== G_CODE_OPERATIONS.DWELL && operation !== G_CODE_OPERATIONS.CYCLE_CANCEL && !G_CODE_OPERATION_DEFINITIONS[operation].statusGroup);
+		if (isForgotten) state.cannedCycle = { ...state.cannedCycle, own: {}, targets: {} };
+	}
 	if (cancelCycle) {
 		state.cannedCycle = undefined;
 	} else if (cycleMatch) {
@@ -1044,8 +1140,15 @@ function applyModalState(words, motionCode, state, options = {}) {
 		rebaseVisionPositionForCoordinateSystem(state, state.coordinateSystem, options);
 		state.threading = false;
 		state.cannedCycle = entry.createState(entry, cycleMatch, words, state);
-	} else if (state.cannedCycle) {
-		state.cannedCycle = getCannedCycle(state.cannedCycle.id).updateState(state.cannedCycle, words, state);
+		if (entry.keepsFeed) state.feed = feedBefore;
+		if (entry.shape === "rough" && !state.cannedCycle.isFirstLine) state.shapeAhead = { first: state.cannedCycle.own.P, last: state.cannedCycle.own.Q };
+		if (!state.cannedCycle.once) state.recognisedCycle = undefined;
+	} else if (state.cannedCycle && !isForgotten) {
+		// P and Q without a hole aren't the cycle's, nor is the P of a call beside one.
+		const cycleWords = hasGCodeOperation(words, G_CODE_OPERATIONS.SUBPROGRAM_CALL, options) ? words.filter(word => word.letter !== "P") : words;
+		state.cannedCycle = hasActiveCannedCycleOperation(words, state, undefined, options)
+			? getCannedCycle(state.cannedCycle.id).updateState(state.cannedCycle, cycleWords, state)
+			: { ...state.cannedCycle, retractMode: state.cannedCycleRetractMode };
 	}
 }
 
@@ -1053,7 +1156,10 @@ function applyWorkOffsetWrite(words, match, previousFrame, state, options) {
 	const binding = getPreferredGCodeBinding(G_CODE_OPERATIONS.COORDINATE_SETTING, options);
 	const write = binding.workOffsetWrite;
 	const lWord = lastWord(words, "L");
-	if (!write || !lWord) return;
+	if (!lWord) return;
+	const toolWrite = binding.toolOffsetWrite;
+	if (toolWrite && (lWord.value === toolWrite.l || lWord.value === toolWrite.wearL)) return describeToolOffsetWrite(words, match, lWord, toolWrite);
+	if (!write) return;
 
 	const pWord = lastWord(words, "P");
 	const instruction = `${match.word.letter}${match.code} L${lWord.raw}${pWord ? ` P${pWord.raw}` : ""}`;
@@ -1093,6 +1199,29 @@ function applyWorkOffsetWrite(words, match, previousFrame, state, options) {
 	return { instruction: `${instruction} writes ${frame}`, warnings: [] };
 }
 
+// A G10 tool-offset write, such as G10 L10 P5 R0.8 Q3, or its wear form. KAIJU
+// reports the offset number, its X/Y/Z values (U/W add to X/Z), nose radius and
+// tip direction; it never offsets the path with them.
+function describeToolOffsetWrite(words, match, lWord, write) {
+	const pWord = lastWord(words, "P");
+	const instruction = `${match.word.letter}${match.code} L${lWord.raw}${pWord ? ` P${pWord.raw}` : ""}`;
+	const kind = lWord.value === write.wearL ? "tool wear offset" : "tool offset";
+	if (!pWord || !Number.isSafeInteger(pWord.value) || pWord.value < 0) {
+		return { instruction, warnings: [`${kind[0].toUpperCase()}${kind.slice(1)} write was not read. P must give the offset number.`] };
+	}
+	const parts = [];
+	const warnings = [];
+	const axes = [["X", "X"], ["Y", "Y"], ["Z", "Z"], ["U", "U", " (adds to X)"], ["W", "W", " (adds to Z)"]]
+		.filter(([letter]) => letter !== write.radius && letter !== write.direction);
+	for (const [letter, name, suffix = ""] of [...axes, [write.radius, "nose radius"], [write.direction, "tip direction"]]) {
+		const word = lastWord(words, letter);
+		if (!word) continue;
+		if (Number.isFinite(word.value)) parts.push(`${name} ${word.value}${suffix}`);
+		else warnings.push(`The ${name.length === 1 ? "value" : name} (${letter}${word.raw}) is unresolved.`);
+	}
+	return { instruction: `${instruction} writes ${kind} ${pWord.value}${parts.length ? `: ${parts.join(", ")}` : ""}`, warnings };
+}
+
 // Rewrites axes of one work offset. The tool stays where it is.
 function setWorkOffset(frame, axes, previousFrame, state, options) {
 	const previousOffset = options.workOffsets?.[frame] || {};
@@ -1126,14 +1255,18 @@ function moveHeldPosition(axis, delta, state) {
 // frame (G54-G59) by the same amount, keeping the tool's physical position, like
 // a G10 rewrite of the active frame, but leave the offsets themselves. G52 sets the local origin (absolute in G90,
 // added in G91; G52 X0 cancels on X). G92 (G50 on lathes) makes the current
-// position read as the programmed value; lathe U and W add to it. The shift is
+// position read as the programmed value; lathe U, V, W and H add to it. The shift is
 // the difference, so an axis KAIJU doesn't have a position for is only given one.
 const WORK_FRAMES = Object.freeze(["G54", "G55", "G56", "G57", "G58", "G59"]);
 
 function applyFrameShift(words, match, previousFrame, state, options) {
 	const localShift = match.operation === G_CODE_OPERATIONS.LOCAL_COORDINATE_SHIFT;
 	const instruction = formatMatchedWord(match);
-	const axes = options.machineMode === "mill" ? { X: "x", Y: "y", Z: "z" } : { X: "x", Z: "z", ...(localShift ? {} : LATHE_INCREMENTAL_AXES) };
+	const axes = { X: "x", Y: "y", Z: "z" };
+	if (options.machineMode !== "mill") {
+		if (!localShift) Object.assign(axes, LATHE_INCREMENTAL_AXES);
+		if (!state.polarInterpolation) Object.assign(axes, localShift ? { C: "c" } : LATHE_ROTARY_AXES);
+	}
 	// Left in machine coordinates by a G28, say, it's read in the work frame first.
 	if (!localShift) {
 		state.positionCoordinateSystem = previousFrame;
@@ -1148,11 +1281,16 @@ function applyFrameShift(words, match, previousFrame, state, options) {
 		if (!Number.isFinite(word.value)) {
 			return { instruction, warnings: [`${instruction} was not applied: ${word.letter}${word.raw} couldn't be resolved.`] };
 		}
+		if (axis === "c" && !Number.isFinite(state.position.c)) {
+			// As everywhere, a C that was never given is at 0.
+			state.position = { ...state.position, c: 0 };
+			if (word.value === 0) continue;
+		}
 		if (localShift) {
 			const current = state.localShift?.[axis] ?? 0;
 			const next = state.distanceMode === "incremental" ? current + word.value : word.value;
 			deltas[axis] = next - current;
-		} else if (word.letter === "U" || word.letter === "W") {
+		} else if ("UVWH".includes(word.letter)) {
 			deltas[axis] = -word.value;
 		} else {
 			const position = state.position[axis];
@@ -1177,7 +1315,7 @@ function applyFrameShift(words, match, previousFrame, state, options) {
 	if (previousFrame !== "G53") {
 		for (const [axis, delta] of Object.entries(deltas)) moveHeldPosition(axis, -delta, state);
 	}
-	const described = Object.entries(deltas).map(([axis, delta]) => `${axis.toUpperCase()}${delta >= 0 ? "+" : ""}${formatNumber(delta)}`).join(" ");
+	const described = Object.entries(deltas).map(([axis, delta]) => `${axis.toUpperCase()}${delta >= 0 ? "+" : ""}${formatNumber(delta, options.humanFormat)}`).join(" ");
 	return { instruction: `${instruction} shifts work frames ${described}`, warnings };
 }
 
@@ -1247,7 +1385,7 @@ function withCylinderAxes(options, state) {
 function unrollMove(start, end, state) {
 	const axis = { xz: "x", yz: "y" }[state.arcPlane];
 	if (!axis || !Number.isFinite(state.cylinder.radius)) return undefined;
-	const unroll = position => ({ [axis]: getDistanceAround(position.c || 0, state.cylinder.radius), z: position.z });
+	const unroll = position => ({ [axis]: getDistanceAround(position.c ?? 0, state.cylinder.radius), z: position.z });
 	return { axis, start: unroll(start), end: unroll(end) };
 }
 
@@ -1291,7 +1429,7 @@ function analyzeArcAtLine(document, targetLineNumber, options = {}) {
 	if (getMotionProfileError(options)) return undefined;
 	options = { ...options };
 	const state = makeInitialState(options);
-	const macroValues = applyEmptyMacroRule(new Map(), options.emptyMacros);
+	const macroValues = applyMachineMacroRules(new Map(), options);
 	const macroAliases = buildMacroAliasMap(document);
 
 	for (let lineNumber = 0; lineNumber <= targetLineNumber; lineNumber++) {
@@ -1327,69 +1465,100 @@ function analyzeArcsInDocument(document, options = {}) {
 // state. Macros are tracked here rather than taken from the trace, which
 // assumes unknown inputs are zero: an unknown must stay unresolved so it can't
 // cause a definite finding.
+// Findings are kept by line. For a line of a called file that is its `place`, as the trace
+// gives it: the finding then has the place, the call's line, and no word.
 // `corners` lists `,R`/`,C` corners that aren't applied, and why.
-// `arcs` is by line (an invalid run of a looped line wins). `missingFeeds` has
-// the first feed move of each stretch with no feed, or F0, once per line.
+// `arcs` is by line or place (an invalid run of a looped line wins). `missingFeeds` has
+// the first feed move of each stretch with no feed, or F0, once per line, and
+// `inverseTime` when the feed is missing because of G93.
 // `lowToolChanges` reports changes outside either of the tool change Z bounds.
 // A program that ends in M99 without M30/M02 is a subprogram or an endless
 // loop, which inherits its feed from the caller, so it gets no feed findings.
 function createMotionCheck(document, options = {}, checks = { arcs: true, feed: true, corners: true }) {
 	const arcs = new Map();
 	const corners = new Map();
+	const unitSwitches = new Map();
 	const findings = new Map();
 	const lowToolChanges = new Map();
 	const safetyFindings = new Map();
 	const lines = new Map();
 	const visited = new Uint8Array(document.lineCount);
-	if (getMotionProfileError(options)) return { visitLine() {}, finish: () => ({ arcs, missingFeeds: [], corners: [], lowToolChanges: [], safetyFindings: [] }) };
+	const visitedPlaces = new Set();
+	if (getMotionProfileError(options)) return { visitLine() {}, finish: () => ({ arcs, missingFeeds: [], corners: [], unitSwitches: [], lowToolChanges: [], safetyFindings: [] }) };
 	options = { ...options };
 	const state = makeInitialState(options);
 	const toolChanges = checks.toolChanges && (Number.isFinite(options.toolChangeZ) || Number.isFinite(options.toolChangeMaxZ))
 		? createToolChangeZCheck(state, options) : undefined;
 	const safety = checks.safety ? createMotionSafetyCheck(state, options) : undefined;
 	const macroAliases = buildMacroAliasMap(document);
-	const macroValues = applyEmptyMacroRule(new Map(buildInitialMacroDefaults(document, macroAliases)), options.emptyMacros);
+	const macroValues = applyMachineMacroRules(new Map(buildInitialMacroDefaults(document, macroAliases)), options);
 	// Per open macro call: the caller's local macros and the call's arguments.
 	const localStack = [];
 	// Per modal call (G66): the local macros its program starts with next.
 	const modalLocals = new Map();
+	// Axes last sent to a value KAIJU can't work out: an arc from or to one isn't judged.
+	const unknownAxes = new Set();
 	let feedWordSeen = false;
 	let feedResolved = false;
 	let reported = false;
+	// Whether the feed was last dropped by the end of inverse time.
+	let feedEndedWithInverse = false;
 
-	function visitLine(lineNumber, effectiveCodeLine, localChange) {
+	function visitLine(lineNumber, effectiveCodeLine, localChange, place) {
 		if (localChange) changeLocalMacros(localChange);
-		const words = readWords(lineNumber, effectiveCodeLine);
+		const key = place || lineNumber;
+		const words = readWords(lineNumber, effectiveCodeLine, place);
 		if (!words.length) return;
 		const motionCode = getMotionCode(words, options);
 		const previousLiveTool = state.liveTool;
+		const previousFeedMode = state.feedMode;
+		const previousUnits = state.programUnits;
 		if (checks.corners) noteCorner(resolvePendingCorner(words, state, options));
 		applyModalState(words, motionCode, state, options);
-		if (checks.corners) notePendingCorner(words, motionCode, state, lineNumber, effectiveCodeLine);
+		if (checks.corners) notePendingCorner(words, motionCode, state, lineNumber, effectiveCodeLine, place);
+		if (previousUnits && previousUnits !== state.programUnits && state.positionUnits) {
+			for (const axis of POSITION_AXES) unknownAxes.add(axis);
+			const message = checks.corners && describeUnitSwitch(state, options);
+			const { word } = resolveGCodeOperations(words, options).findLast(match => G_CODE_OPERATION_DEFINITIONS[match.operation].programUnits);
+			if (message && !unitSwitches.has(key)) unitSwitches.set(key, { lineNumber, place, message, word: toSourceRange(lineNumber, effectiveCodeLine, { start: word.start, end: word.end }, place) });
+		}
 
 		if (checks.arcs) {
-			const arc = analyzeArcWords(words, getArcCheckMotionCode(words, motionCode, state, options), state, options);
-			const previous = arcs.get(lineNumber);
+			const arc = analyzeArcWords(words, getArcCheckMotionCode(words, motionCode, state, options), state, options, unknownAxes);
+			const previous = arcs.get(key);
 			if (arc && (!previous || previous.validation.valid !== false)) {
-				arc.motionRange = toSourceRange(lineNumber, effectiveCodeLine, arc.motionRange);
-				arcs.set(lineNumber, arc);
+				arc.motionRange = toSourceRange(lineNumber, effectiveCodeLine, arc.motionRange, place);
+				Object.assign(arc, { lineNumber, place });
+				arcs.set(key, arc);
 			}
 		}
 
 		if (checks.feed) {
 			const feedWord = lastWord(words, "F");
+			const isInverse = state.feedMode === "inverseTime";
+			const wasInverse = previousFeedMode === "inverseTime";
+			// As applyModalState drops it: an inverse time F is for its own block only.
+			if (isInverse || wasInverse) {
+				feedWordSeen = feedResolved = false;
+				feedEndedWithInverse = !isInverse;
+				if (isInverse !== wasInverse) reported = false;
+			}
 			// An F the engine can't resolve (such as F#1 from a caller) still sets a feed.
 			if (feedWord) {
 				feedWordSeen = true;
+				feedEndedWithInverse = false;
 				feedResolved = Number.isFinite(feedWord.value);
 				reported = false;
 			}
 			const zeroFeed = feedResolved && Number.isFinite(state.feed) && state.feed <= 0;
 			if ((!feedWordSeen || zeroFeed) && !reported && isFeedMoveBlock(words, motionCode, state, options)) {
 				reported = true;
-				if (!findings.has(lineNumber)) {
+				if (!findings.has(key)) {
 					const word = findFeedMoveWord(words, motionCode, state, options);
-					findings.set(lineNumber, { lineNumber, zeroFeed, word: toSourceRange(lineNumber, effectiveCodeLine, word) });
+					findings.set(key, {
+						lineNumber, place, zeroFeed, word: toSourceRange(lineNumber, effectiveCodeLine, word, place),
+						...(!zeroFeed && (isInverse || feedEndedWithInverse) ? { inverseTime: isInverse ? "during" : "after", inverseTimeWord: getFeedModeWord("inverseTime", options) } : {})
+					});
 				}
 			}
 		}
@@ -1397,27 +1566,31 @@ function createMotionCheck(document, options = {}, checks = { arcs: true, feed: 
 		const beforeToolChange = toolChanges?.beforeMotion(words);
 		const safetyResult = safety?.visitBlock(words, motionCode, previousLiveTool);
 		safetyResult?.findings.forEach(finding => {
-			const key = `${lineNumber}:${finding.kind}:${finding.spindle || ""}`;
-			const previous = safetyFindings.get(key);
+			const findingKey = `${place ? `${place.uri} ` : ""}${(place || { lineNumber }).lineNumber}:${finding.kind}:${finding.spindle || ""}`;
+			const previous = safetyFindings.get(findingKey);
 			if (!previous || finding.value > previous.value || (previous.dependsOnEntry && !finding.dependsOnEntry)) {
-				safetyFindings.set(key, { ...finding, lineNumber, word: toSourceRange(lineNumber, effectiveCodeLine, finding.word) });
+				safetyFindings.set(findingKey, { ...finding, lineNumber, place, word: toSourceRange(lineNumber, effectiveCodeLine, finding.word, place) });
 			}
 		});
 		if (!safetyResult?.advancedPosition) applyPositionUpdate(words, state, options);
+		if (checks.arcs) noteUnknownAxes(words, state, options, unknownAxes);
 		const toolChange = toolChanges?.afterMotion(words) || beforeToolChange;
-		if (toolChange && !lowToolChanges.has(lineNumber)) {
-			lowToolChanges.set(lineNumber, { ...toolChange, lineNumber, word: toSourceRange(lineNumber, effectiveCodeLine, toolChange.word) });
+		if (toolChange && !lowToolChanges.has(key)) {
+			lowToolChanges.set(key, { ...toolChange, lineNumber, place, word: toSourceRange(lineNumber, effectiveCodeLine, toolChange.word, place) });
 		}
+		leaveShape(state);
 	}
 
 	function noteCorner(resolved) {
-		if (!resolved || !resolved.plan.reason || corners.has(resolved.pending.lineNumber)) return;
+		if (!resolved || !resolved.plan.reason) return;
 		const { pending, plan } = resolved;
+		const { place } = pending;
+		if (corners.has(place || pending.lineNumber)) return;
 		const { start, end } = pending.words.find(isCornerWord);
-		corners.set(pending.lineNumber, {
-			lineNumber: pending.lineNumber,
+		corners.set(place || pending.lineNumber, {
+			lineNumber: pending.lineNumber, place,
 			message: plan.reason,
-			word: toSourceRange(pending.lineNumber, pending.effectiveCodeLine, { start, end })
+			word: toSourceRange(pending.lineNumber, pending.effectiveCodeLine, { start, end }, place)
 		});
 	}
 
@@ -1440,14 +1613,15 @@ function createMotionCheck(document, options = {}, checks = { arcs: true, feed: 
 	}
 
 	// A looped line is masked once, and parsed once unless it reads macros.
-	function readWords(lineNumber, effectiveCodeLine) {
-		let line = lines.get(lineNumber);
+	function readWords(lineNumber, effectiveCodeLine, place) {
+		let line = lines.get(place || lineNumber);
 		if (!line || line.text !== effectiveCodeLine) {
 			const codeLine = maskCodeLine(effectiveCodeLine, options);
 			line = { text: effectiveCodeLine, codeLine, usesMacros: codeLine.includes("#"), words: undefined };
 			// Most lines run once; keep only those a loop comes back to.
-			if (visited[lineNumber]) lines.set(lineNumber, line);
-			visited[lineNumber] = 1;
+			if (place ? visitedPlaces.has(place) : visited[lineNumber]) lines.set(place || lineNumber, line);
+			if (place) visitedPlaces.add(place);
+			else visited[lineNumber] = 1;
 		}
 		if (line.usesMacros) {
 			trackMacros(line.codeLine, macroValues, macroAliases, state, options);
@@ -1483,17 +1657,17 @@ function createMotionCheck(document, options = {}, checks = { arcs: true, feed: 
 				continue;
 			}
 			if (word.letter === "G" || word.letter === "M" || isEmptyValue(word.raw, macroValues, macroAliases)) return undefined;
-			const value = evaluateNumericExpression(word.raw, macroValues, macroAliases);
-			if (Number.isFinite(value) !== Number.isFinite(word.value)) return undefined;
-			updated.push({ ...word, value });
+			const changed = setWordValue({ ...word }, macroValues, macroAliases);
+			if (Number.isFinite(changed.value) !== Number.isFinite(word.value)) return undefined;
+			updated.push(changed);
 		}
 		copyResolvedOperations(words, updated);
 		return updated;
 	}
 
 	// The executed text can be one branch of an inline IF: find it in the source.
-	function toSourceRange(lineNumber, effectiveCodeLine, range) {
-		if (!range) return undefined;
+	function toSourceRange(lineNumber, effectiveCodeLine, range, place) {
+		if (!range || place) return undefined;
 		const source = document.lineAt(lineNumber).text;
 		const text = effectiveCodeLine.slice(range.start, range.end);
 		if (source.slice(range.start, range.end) === text) return range;
@@ -1507,7 +1681,7 @@ function createMotionCheck(document, options = {}, checks = { arcs: true, feed: 
 		if (checks.corners) noteCorner(resolvePendingCorner(undefined, state, options));
 		const inheritsEntryState = (findings.size || safetyFindings.size) && inheritsFeedFromCaller();
 		return {
-			arcs, corners: [...corners.values()], lowToolChanges: [...lowToolChanges.values()],
+			arcs, corners: [...corners.values()], unitSwitches: [...unitSwitches.values()], lowToolChanges: [...lowToolChanges.values()],
 			missingFeeds: inheritsEntryState ? [] : [...findings.values()],
 			safetyFindings: [...safetyFindings.values()].filter(finding => !inheritsEntryState || !finding.dependsOnEntry)
 		};
@@ -1609,7 +1783,7 @@ function createToolChangeZCheck(state, options) {
 		if (isCoordinateSettingLine(words, options) || isDwellLine(words, options)) return;
 		const z = lastWord(words, "Z");
 		const w = lastWord(words, "W");
-		if (!z && !w) return;
+		if (!z && !w && !homesAllAxes(words, options)) return;
 		if ((z && !Number.isFinite(z.value)) || (w && !Number.isFinite(w.value))) {
 			reached = undefined;
 			return;
@@ -1642,6 +1816,8 @@ function isSkippedMotionCheckCall(words, options) {
 		operation === G_CODE_OPERATIONS.SUBPROGRAM_CALL || MACRO_CALL_OPERATIONS.has(operation));
 }
 
+const TAPPING_CYCLES = new Set(["cycle.mill.fanuc.tapping", "cycle.mill.fanuc.leftTapping", "cycle.lathe.fanuc.faceTapping", "cycle.lathe.fanuc.sideTapping"]);
+
 function createMotionSafetyCheck(state, options) {
 	const settings = options.safety;
 	const mill = options.machineMode === "mill";
@@ -1657,9 +1833,15 @@ function createMotionSafetyCheck(state, options) {
 		live: { running: false, speedKnown: false, reportedStopped: false }
 	};
 	let selectedSpindle = "main";
+	let isBackToTurning = false;
 	let feedKnown = false;
 	let limitKnown = true;
 	let reportedMissingLimit = false;
+	// M29 until G80 or a motion code: the tapping cycle starts and stops the spindle itself.
+	let rigidTapping = false;
+	// Haas's manual says the same of G84 without it.
+	const isHaas = isHaasMill(options);
+	let lastSpindleMode = state.spindleMode;
 	// A CSS speed above the warning RPM over several moves is reported once,
 	// until it drops back or the speed is commanded again.
 	let reportedCssRpm = false;
@@ -1678,6 +1860,11 @@ function createMotionSafetyCheck(state, options) {
 			setRunning("main", undefined);
 			setRunning("live", undefined);
 			selectedSpindle = undefined;
+		}
+		// A mill's spindle can't turn while its tool is changed. An M3 beside M6 comes after it.
+		if (mill && hasMCode(words, 6)) {
+			setRunning("main", false);
+			stopping.add("main");
 		}
 		for (const match of matches) {
 			switch (match.operation) {
@@ -1708,12 +1895,16 @@ function createMotionSafetyCheck(state, options) {
 					// Turning resumes on a main spindle that is still running.
 					selectedSpindle = spindles.main.running === true ? "main" : "live";
 					break;
+				case G_CODE_OPERATIONS.C_AXIS_ENABLE: isBackToTurning = false; break;
+				case G_CODE_OPERATIONS.C_AXIS_DISABLE: isBackToTurning = true; break;
 				case G_CODE_OPERATIONS.SPINDLE_CSS:
 				case G_CODE_OPERATIONS.SPINDLE_FIXED_RPM:
 					spindleWord = match.word;
 					break;
 			}
 		}
+		// With the live tool stopped and the C axis off, the next cut turns.
+		if (isBackToTurning && selectedSpindle === "live" && spindles.live.running === false) selectedSpindle = "main";
 		return { spindleWord, stopping };
 	}
 
@@ -1738,6 +1929,9 @@ function createMotionSafetyCheck(state, options) {
 			word.letter === rpmLimitBinding.letter && word.value === rpmLimitBinding.code);
 		if (limitWord) limitKnown = matches.some(match => match.operation === G_CODE_OPERATIONS.SPINDLE_RPM_LIMIT);
 		if (f) feedKnown = Number.isFinite(f.value);
+		// G97 without S keeps the speed the surface speed had reached.
+		if (lastSpindleMode === "css" && state.spindleMode === "fixed" && !s) spindles.main.speedKnown = spindles.main.cssKnown && limitKnown && Number.isFinite(state.rpm);
+		lastSpindleMode = state.spindleMode;
 		if (state.liveTool && !previousLiveTool) {
 			spindles.live.speedKnown = spindles.main.speedKnown && Number.isFinite(state.liveToolRpm);
 		}
@@ -1758,9 +1952,12 @@ function createMotionSafetyCheck(state, options) {
 		reportedMissingLimit = Boolean(noLimit);
 
 		const cycle = hasActiveCannedCycleOperation(words, state, getCannedCycleCode(words, options), options);
+		if (Number.isFinite(motionCode) || hasGCodeOperation(words, G_CODE_OPERATIONS.CYCLE_CANCEL, options)) rigidTapping = false;
+		if (hasMCode(words, 29)) rigidTapping = true;
+		const drivesSpindle = cycle && (getCannedCycle(state.cannedCycle.id).startsSpindle || (rigidTapping ? TAPPING_CYCLES.has(state.cannedCycle.id) : isHaas && state.cannedCycle.id === "cycle.mill.fanuc.tapping"));
 		const cutting = !words.some(word => word.letter === "G" && !Number.isFinite(word.value))
 			&& isFeedMoveBlock(words, motionCode, state, options);
-		const activeMotion = motionCode ?? state.motionCode;
+		const activeMotion = getActiveMotionCode(words, motionCode, state, options);
 		// C-axis cutting can need the live tool even before it has started.
 		const cutter = !mill && (state.polarInterpolation || state.cylinder || state.cAxisMode)
 			? "live" : selectedSpindle;
@@ -1772,7 +1969,7 @@ function createMotionSafetyCheck(state, options) {
 		const stopped = spindle && (spindle.running === false || (spindle.running && speedKnown
 			&& (css ? state.cssSurfaceSpeed : speed) === 0));
 		// The controller may apply a stop after the move on the same block.
-		const stopCheck = cutting && stopped && !stopping.has(cutter) && !spindle.reportedStopped
+		const stopCheck = cutting && stopped && !drivesSpindle && !stopping.has(cutter) && !spindle.reportedStopped
 			&& (cutter === "live" ? liveSwitch : spindleSwitch);
 		const estimateCss = cssRunning && main.cssKnown && limitKnown && Number.isFinite(rpmThreshold);
 		const estimateFeed = cutting && feedKnown && Number.isFinite(feedThreshold);
@@ -1830,7 +2027,8 @@ function createMotionSafetyCheck(state, options) {
 				rate = getFeedRatePerMinute(state.feed, NaN, feedMode);
 			}
 			const units = settings.cuttingFeedUnits || "mm";
-			const programUnits = state.programUnits || "mm";
+			// A program without G20 or G21 is read in the limit's unit.
+			const programUnits = state.programUnits || units;
 			if (units !== programUnits) rate *= units === "inch" ? 1 / MM_PER_INCH : MM_PER_INCH;
 			if (rate > feedThreshold) findings.push({ kind: "excessiveFeed", value: rate, limit: feedThreshold, units, word: f || moveWord() });
 		}
@@ -1846,23 +2044,26 @@ function createMotionSafetyCheck(state, options) {
 }
 
 // The block's own G2/G3, or the modal one when a block with axis words
-// continues an arc: on FANUC, G02 X10. R5. then X20. R10. cuts two arcs.
+// continues an arc: on FANUC, G02 X10. R5. then X20. R10. cuts two arcs. A G2 on
+// its own moves nothing: the arc is the next block's.
 function getArcCheckMotionCode(words, motionCode, state, options) {
-	if (Number.isFinite(motionCode)) return motionCode;
-	if (state.motionCode !== 2 && state.motionCode !== 3) return undefined;
+	if (Number.isFinite(motionCode)) return hasMotionAxisWords(words, options, state) ? motionCode : undefined;
+	const activeMotionCode = getActiveMotionCode(words, motionCode, state, options);
+	if (activeMotionCode !== 2 && activeMotionCode !== 3) return undefined;
 	if (isDwellLine(words, options) || findReferenceMove(words, options)) return undefined;
 	if (hasActiveCannedCycleOperation(words, state, getCannedCycleCode(words, options), options)) return undefined;
-	return hasMotionAxisWords(words, options, state) ? state.motionCode : undefined;
+	return hasMotionAxisWords(words, options, state) ? activeMotionCode : undefined;
 }
 
 // A block that cuts at the modal feed: G1/G2/G3 motion, or a canned cycle hole.
 function isFeedMoveBlock(words, motionCode, state, options) {
 	// Only asks; expandReferenceReturn would move the tool as a side effect.
 	if (isDwellLine(words, options) || findReferenceMove(words, options)) return false;
-	if (hasActiveCannedCycleOperation(words, state, getCannedCycleCode(words, options), options)) return true;
+	// The first line of a two-line cycle only sets values.
+	if (hasActiveCannedCycleOperation(words, state, getCannedCycleCode(words, options), options)) return !state.cannedCycle?.isFirstLine;
 	// Some controls take a skip move's feed from a parameter.
 	if (isSkipMove(words, options)) return false;
-	const activeMotionCode = Number.isFinite(motionCode) ? motionCode : state.motionCode;
+	const activeMotionCode = getActiveMotionCode(words, motionCode, state, options);
 	return activeMotionCode !== 0 && REPORT_MOTION_CODES.has(activeMotionCode) && hasMotionAxisWords(words, options, state);
 }
 
@@ -1876,7 +2077,86 @@ function findFeedMoveWord(words, motionCode, state, options) {
 	return word ? { start: word.start, end: word.end, text: `${word.letter}${word.raw}` } : undefined;
 }
 
-function analyzeArcWords(words, motionCode, state, options) {
+// Which position axis a word sends somewhere: C takes the place of Y in polar
+// interpolation, and isn't followed on a mill.
+function getPositionAxis(word, state, options) {
+	const axis = LATHE_CYCLE_AXES[word.letter];
+	if (state.polarInterpolation) return axis === "c" ? "y" : axis === "y" ? undefined : axis;
+	return axis === "c" && options.machineMode === "mill" ? undefined : axis;
+}
+
+// ---- Axes whose place isn't certain -------------------------------------------
+// The reports draw an axis they can't place where it last was, and say so. Its letter is
+// then in `state.unsureAxes`, so that an arc from there isn't called illegal.
+
+const POSITION_AXES = "xyzc";
+
+// After the block before this one.
+function settleUnsureAxes(state, options) {
+	const { lastWords, unsureAxes } = state;
+	if (!lastWords) return;
+	state.lastWords = undefined;
+	if (state.leavesFlow) loseFlow(state);
+	else if (unsureAxes || lastWords.some(word => !Number.isFinite(word.value))) {
+		const axes = new Set(unsureAxes);
+		noteUnknownAxes(lastWords, state, options, axes);
+		state.unsureAxes = [...axes].join("");
+		if (!axes.size) state.lostFlow = false;
+	}
+	state.leavesFlow = false;
+}
+
+// Positions, offsets and cycle heights from before a change of units aren't converted.
+function changeProgramUnits(units, state) {
+	if (state.positionUnits && state.programUnits !== units) state.unsureAxes = POSITION_AXES;
+	state.programUnits = units;
+}
+
+function loseFlow(state) {
+	state.unsureAxes = POSITION_AXES;
+	state.lostFlow = true;
+}
+
+// Read as written, a line after a jump, a loop's end or another program's start isn't
+// reached from the one above it.
+function noteWrittenFlow(codeLine, state, options) {
+	settleUnsureAxes(state, options);
+	state.isWritten = true;
+	if (!/[O:]\s*\d|GOTO|END|ELSE/i.test(codeLine) && !state.jumpTargets) return;
+	const label = state.jumpTargets && /^\s*\/?\s*N0*(\d+)/i.exec(codeLine);
+	const isProgramStart = /^\s*[O:]\s*\d/i.test(codeLine);
+	if (isProgramStart) state.positionUnits = undefined;
+	if (isProgramStart || label && (state.jumpTargets.includes(` ${label[1]} `) || state.jumpTargets.includes("?"))) loseFlow(state);
+	const jumps = [...codeLine.matchAll(/(?<![#A-Z_])GOTO\s*(?:0*(\d+))?/gi)];
+	if (jumps.length) state.jumpTargets = (state.jumpTargets || "") + jumps.map(match => ` ${match[1] || "?"} `).join("");
+	state.leavesFlow = jumps.length > 0 || /(?<![#A-Z_])(?:END\s*\d|ENDIF|ELSE)/i.test(codeLine);
+}
+
+// Keeps the axes that aren't known, after a block. A position the program or the machine
+// gives makes an axis known again; a step doesn't.
+function noteUnknownAxes(words, state, options, unknownAxes) {
+	if (!unknownAxes.size && words.every(word => Number.isFinite(word.value))) return;
+	const command = words.find(word => word.setPosition);
+	if (command) {
+		for (const axis of Object.keys(command.setPosition.machine)) unknownAxes.delete(axis);
+		for (const letter of command.setPosition.unresolved) unknownAxes.add(LATHE_CYCLE_AXES[letter]);
+		return;
+	}
+	const reference = findReferenceMove(words, options);
+	const isCycle = hasActiveCannedCycleOperation(words, state, getCannedCycleCode(words, options), options);
+	if (isDwellLine(words, options) || !(reference || isCycle || hasMotionAxisWords(words, options, state))) return;
+	const goesHome = reference && REFERENCE_RETURNS.has(reference.operation);
+	for (const word of words) {
+		const axis = getPositionAxis(word, state, options);
+		// A cycle's Z is its depth.
+		if (!axis || isCycle && axis === "z") continue;
+		if (goesHome) unknownAxes.delete(axis);
+		else if (!Number.isFinite(word.value)) unknownAxes.add(axis);
+		else if (state.distanceMode !== "incremental" && !"UVWH".includes(word.letter)) unknownAxes.delete(axis);
+	}
+}
+
+function analyzeArcWords(words, motionCode, state, options, unknownAxes = []) {
 	if ((motionCode !== 2 && motionCode !== 3) || isCoordinateSettingLine(words, options)) {
 		return undefined;
 	}
@@ -1888,6 +2168,7 @@ function analyzeArcWords(words, motionCode, state, options) {
 	const calculationState = { ...state, position: clonePosition(state.position) };
 	rebaseVisionPositionForCoordinateSystem(calculationState, state.coordinateSystem, options);
 	const start = calculationState.position;
+	for (const axis of unknownAxes) start[axis] = NaN;
 	const end = makeEndPosition(start, words, state.distanceMode, options, state.polarInterpolation);
 	const arcOptions = withProgramUnitArcTolerance(options, state);
 
@@ -1897,9 +2178,22 @@ function analyzeArcWords(words, motionCode, state, options) {
 		// A modal continuation has no G2/G3 word: underline the whole block.
 		motionRange: motionWord ? { start: motionWord.start, end: motionWord.end }
 			: words.length ? { start: words[0].start, end: words[words.length - 1].end } : undefined,
-		validation: state.cylinder ? validateCylinderArc(words, start, end, state, arcOptions)
-			: validateArcGeometry(toArcOffsetWords(words, start, state, options), start, end, state.arcPlane, arcOptions, state.polarInterpolation)
+		validation: validateArc(toArcOffsetWords(words, start, state, options), start, end, state, arcOptions)
 	};
+}
+
+// The check behind Alert's illegal arc and the reports' warning.
+function validateArc(words, start, end, state, options) {
+	end = clonePosition(end);
+	for (const word of words) {
+		const axis = !Number.isFinite(word.value) && getPositionAxis(word, state, options);
+		if (axis) end[axis] = NaN;
+	}
+	if (state.cylinder) return validateCylinderArc(words, start, end, state, options);
+	// Under G16, X and Y are a radius and an angle, which KAIJU doesn't work out: only
+	// how the arc is defined can be wrong for certain.
+	const isPlaced = !state.activeTransforms.polarCoordinates;
+	return validateArcGeometry(words, isPlaced ? start : {}, isPlaced ? end : {}, state.arcPlane, options, state.polarInterpolation);
 }
 
 // The bottom bar's entries, by status group. A code that turns its group off has
@@ -1908,7 +2202,7 @@ function applyStatusModalState(words, statusState, options = {}) {
 	for (const match of resolveGCodeOperations(words, options)) {
 		const definition = G_CODE_OPERATION_DEFINITIONS[match.operation];
 		// A motion code also cancels a cycle; G80 alone leaves the motion mode as it was.
-		if (Number.isFinite(definition.motionCode) && !definition.oneBlock) statusState.delete("cycle");
+		if (Number.isFinite(definition.motionCode) && !definition.oneBlock || definition.isPass) statusState.delete("cycle");
 		if (match.operation === G_CODE_OPERATIONS.SPINDLE_STOP && stopsLiveTool(options)) statusState.delete("liveTool");
 		const offWord = definition.statusOffAtZero && lastWord(words, definition.statusWord);
 		if (definition.statusOff || (offWord && offWord.value === 0)) statusState.delete(definition.statusGroup);
@@ -1928,8 +2222,30 @@ function setStatusModalEntry(statusState, match, words, options) {
 		order: group.order,
 		operation: match.operation,
 		code: `${formatDialectWord(match.word.value, match.word.letter)}${argument && Number.isFinite(argument.value) ? ` ${argument.letter}${formatCodeNumber(argument.value)}` : ""}`,
-		label: getOperationLabel(match.operation, options)
+		label: getOperationLabel(match.operation, options),
+		shortLabel: getOperationShortLabel(match.operation, options)
 	});
+}
+
+// The machine's own grouped commands (M80 Open door, M81 Close door): the last
+// one run in each group is shown after the dialect's groups, in the order the
+// groups were first used. A group has no entry until one of its codes runs.
+const COMMAND_GROUP_ORDER = 200;
+function applyCommandGroupState(codeLine, statusState, macroValues, macroAliases, options) {
+	const entries = getCommandGroupEntries(parseWords(codeLine, macroValues, macroAliases), options);
+	for (const { word, code, name, group } of entries) {
+		const key = `command:${group.toLowerCase()}`;
+		const existing = statusState.get(key);
+		statusState.set(key, {
+			key,
+			order: existing ? existing.order : COMMAND_GROUP_ORDER + [...statusState.keys()].filter(item => item.startsWith("command:")).length / 1000,
+			command: code,
+			group,
+			code: formatDialectWord(word.value, word.letter),
+			label: name ? `${name} (${group})` : group,
+			shortLabel: name || group
+		});
+	}
 }
 
 // Cylindrical interpolation changes the feed mode, and its end the plane, with no code of their own.
@@ -1965,7 +2281,7 @@ function formatModalStateStatus(modalState, verbose) {
 		: [];
 
 	return entries
-		.map(entry => verbose ? `${entry.code} (${entry.label})` : entry.code)
+		.map(entry => verbose ? `${entry.code} (${entry.shortLabel || entry.label})` : entry.code)
 		.join(" ");
 }
 
@@ -1982,15 +2298,17 @@ function lastWord(words, letter) {
 function estimateMotion(words, motionCode, state, passOptions, measureCssRpm = false) {
 	const options = withCylinderAxes(passOptions, state);
 	const { cylinder } = state;
-	const displayStart = clonePosition(state.position);
+	const displayStart = normalizeRotaryPosition(clonePosition(state.position), options, state.polarInterpolation);
 	const startCoordinateSystem = state.positionCoordinateSystem || state.coordinateSystem;
 	const machineCoordinate = hasGCodeOperation(words, G_CODE_OPERATIONS.MACHINE_COORDINATE, options);
 	const endCoordinateSystem = machineCoordinate ? "G53" : state.coordinateSystem;
 	const frames = { machineCoordinate, coordinateSystem: state.coordinateSystem, startCoordinateSystem, endCoordinateSystem };
 	const calculationState = { ...state, position: clonePosition(state.position) };
 	rebaseVisionPositionForCoordinateSystem(calculationState, endCoordinateSystem, options);
+	if (machineCoordinate && turnsC(words)) calculationState.position = normalizeRotaryPosition(calculationState.position, options, state.polarInterpolation);
 	const start = calculationState.position;
 	const end = makeEndPosition(start, words, state.distanceMode, options, state.polarInterpolation);
+	const crossedAxes = findCrossedAxes(words, state, machineCoordinate);
 	// `,R`/`,C` corners shorten this move; the programmed end stays the position.
 	const { cornerStart, cornerPlan } = state;
 	state.cornerStart = undefined;
@@ -2017,19 +2335,27 @@ function estimateMotion(words, motionCode, state, passOptions, measureCssRpm = f
 	}
 	const pathStart = trimmed ? path.points[0] : start;
 	const pathEnd = trimmed ? path.points[path.points.length - 1] : end;
-	const distance = sumPathDistance(path, options);
-	const rotaryFeedDistance = cylinder ? motionCode === 0 ? NaN : getCylinderFeedDistance(start, end, path, state, options)
+	// The same validator and default tolerance as Alert's illegal-arc check, so an arc
+	// the control would reject never looks fine in the report.
+	const validation = motionCode === 2 || motionCode === 3 ? validateArc(arcWords, start, end, state, arcOptions) : undefined;
+	// The straight line in place of an unknown arc says nothing about its length.
+	const isUnknownArc = path.usedArcFallback && validation && validation.valid === undefined;
+	const isUnknownLength = isUnknownArc || crossedAxes.length > 0;
+	const distance = isUnknownLength ? NaN : sumPathDistance(path, options);
+	const rotaryFeedDistance = isUnknownLength ? NaN : cylinder ? motionCode === 0 ? NaN : getCylinderFeedDistance(start, end, path, state, options)
 		: path.rotaryMotion && motionCode === 1
 		? options.rotaryFeedRule === "physical" ? integrateRotaryTravel(start, end, options) : getRotaryFeedDistance(start, end, options)
 		: NaN;
 	const geometry = makeMotionGeometry(motionCode, pathStart, pathEnd, path, state, options);
+	if (crossedAxes.length) Object.assign(geometry, { delta: { ...geometry.delta, ...Object.fromEntries(crossedAxes.map(axis => [axis, NaN])) }, angles: undefined });
 	const skip = isSkipMove(words, options);
 	// A thread's F is its lead, whatever the feed mode.
 	const threading = motionCode === 1 && state.threading && !skip;
 	const feedMode = threading ? "perRev" : state.feedMode;
-	// A live tool's S is always RPM.
-	const spindle = state.liveTool ? { spindleMode: "fixed", rpm: state.liveToolRpm } : { spindleMode: state.spindleMode, rpm: state.rpm };
+	// A live tool's S is always RPM, and the main spindle's limits aren't its own.
+	const spindle = state.liveTool ? { spindleMode: "fixed", rpm: state.liveToolRpm, hasNoRpmLimit: true } : { spindleMode: state.spindleMode, rpm: state.rpm };
 	const feedState = threading || state.liveTool ? { ...state, feedMode, ...spindle } : state;
+	const rotaryDegrees = motionCode === 1 && !threading ? getMillRotaryFeed(state, options) : undefined;
 	let timing;
 	if (motionCode === 0) {
 		timing = estimateRapidTime(distance, withProgramUnitRapidRates(options, state), start, end, path.rotaryMotion);
@@ -2039,6 +2365,8 @@ function estimateMotion(words, motionCode, state, passOptions, measureCssRpm = f
 		timing = estimatePhysicalRotaryTime(start, end, feedState, options);
 	} else if (Number.isFinite(rotaryFeedDistance)) {
 		timing = estimateLinearPathTime({ points: [start, end] }, feedState, options, rotaryFeedDistance);
+	} else if (Number.isFinite(rotaryDegrees) && Number.isFinite(distance)) {
+		timing = estimateLinearPathTime({ points: [start, end] }, feedState, options, Math.hypot(distance, rotaryDegrees));
 	} else if (path.rotaryMotion) {
 		timing = { timeSeconds: NaN, minRpm: NaN, maxRpm: NaN };
 	} else if (threading) {
@@ -2050,16 +2378,33 @@ function estimateMotion(words, motionCode, state, passOptions, measureCssRpm = f
 	}
 	// A corner can use up the whole move.
 	const usedUp = trimmed && distance < 1e-9;
-	if (usedUp) timing = { ...timing, timeSeconds: 0 };
-	const warnings = collectUnresolvedWordWarnings(words, state.polarInterpolation
+	// Nor does a move to where the tool already is take time, when that's certain.
+	const staysPut = distance === 0 && !path.rotaryMotion && !(rotaryDegrees > 0) && !path.usedArcFallback && (motionCode === 0 || feedMode !== "inverseTime")
+		&& !words.some(word => "XYZCUVWH".includes(word.letter) && !Number.isFinite(word.value))
+		&& ["x", "y", "z"].every(axis => Number.isFinite(start[axis]) === Number.isFinite(end[axis]));
+	if (usedUp || staysPut) timing = { ...timing, timeSeconds: 0 };
+	if (isUnknownLength && (motionCode === 0 || feedMode !== "inverseTime")) timing = { ...timing, timeSeconds: NaN };
+	const warnings = collectUnresolvedWordWarnings(words, [...(state.polarInterpolation
 		? ["X", "C", "Z", "U", "H", "W", "F"]
-		: ["X", "Y", "Z", "C", "U", "V", "W", "H", "F"]);
+		: ["X", "Y", "Z", "C", "U", "V", "W", "H", "F"]), ...(validation ? ["I", "J", "K", "R"] : [])]);
 
 	if (cylinder && !Number.isFinite(cylinder.radius)) warnings.push(metaText("The cylinder's radius isn't known: {0} needs a C KAIJU can work out.", cylinder.word));
-	else if (path.rotaryMotion && !Number.isFinite(timing.timeSeconds)) warnings.push(motionCode === 1 && options.rotaryFeedRule === "linearOnly" ? metaText("Linear-only rotary feed needs linear travel to estimate time.") : metaText("Rotary C timing requires a known rate and supported interpolation rule."));
+	else if (path.rotaryMotion && !isUnknownLength && !Number.isFinite(timing.timeSeconds)) warnings.push(motionCode === 1 && options.rotaryFeedRule === "linearOnly" ? metaText("Linear-only rotary feed needs linear travel to estimate time.") : metaText("Rotary C timing requires a known rate and supported interpolation rule."));
+	const unknownCode = describeUnknownCode(words, options);
+	if (unknownCode) warnings.push(unknownCode);
 	const transformWarning = describeActiveTransforms(state);
 	if (transformWarning) warnings.push(transformWarning);
+	const unitSwitch = describeUnitSwitch(state, options);
+	if (unitSwitch) warnings.push(unitSwitch);
+	const cycleLeftOn = machineCoordinate && (state.cannedCycle ? `G${state.cannedCycle.code}` : getModalCycleKind(state.recognisedCycle) && formatMatchedWord(state.recognisedCycle));
+	if (cycleLeftOn) warnings.push(`${cycleLeftOn} is still on. KAIJU draws this as a move without a hole, but doesn't know what the control does with it: put ${getGCodeWordForOperation(G_CODE_OPERATIONS.CYCLE_CANCEL, options) || "a cancel"} before it.`);
+	if (state.extendedWorkOffset && !machineCoordinate) warnings.push(`KAIJU doesn't know where ${state.extendedWorkOffset} is: this move is drawn in ${state.coordinateSystem}.`);
+	if (crossedAxes.length) {
+		const from = state.extendedAxes?.[crossedAxes[0]] || (startCoordinateSystem === "G53" ? "machine coordinates" : startCoordinateSystem);
+		warnings.push(`The distance from ${from} to ${machineCoordinate ? "machine coordinates" : state.extendedWorkOffset || endCoordinateSystem} isn't known.`);
+	}
 	if (cornerPlan && cornerPlan.reason) warnings.push(cornerPlan.reason);
+	if (options.machineMode !== "mill" && motionCode === 1 && !threading && !skip) warnings.push(...describeLatheShapeWords(words, state));
 	const compensationNote = describeCutterCompensation(state, options);
 	if (compensationNote) warnings.push(compensationNote);
 	const motionWord = getMotionWord(motionCode, options, words, threading);
@@ -2067,26 +2412,25 @@ function estimateMotion(words, motionCode, state, passOptions, measureCssRpm = f
 		const touch = readTouch(words, start, makeProgrammedEnd(start, words, state.distanceMode, options, state.polarInterpolation), options);
 		warnings.push(touch ? touch.note : metaText("{0} stops where the probe touches. It's drawn and timed to its end.", motionWord));
 	}
-	const cylinderArc = cylinder && (motionCode === 2 || motionCode === 3) ? validateCylinderArc(arcWords, start, end, state, arcOptions) : undefined;
-	if (cylinderArc && path.usedArcFallback) {
-		if (cylinderArc.valid === false) warnings.push(metaText("Illegal arc: {0} It's shown as a straight line. The control would alarm.", cylinderArc.message));
-	} else if (path.usedArcFallback && (motionCode === 2 || motionCode === 3)) {
+	const unsureStart = describeUnsureArcStart(validation, path, state);
+	if (unsureStart) warnings.push(unsureStart);
+	else if (isUnknownArc) {
+		const isShapeUnknown = words.some(word => "IJKR".includes(word.letter) && !Number.isFinite(word.value));
+		if (!cylinder || Number.isFinite(cylinder.radius)) warnings.push(`This arc's ${isShapeUnknown ? "radius or centre" : "start or end"} isn't known, so it's shown as a straight line.`);
+	} else if (cylinder && path.usedArcFallback) {
+		if (validation && validation.valid === false) warnings.push(metaText("Illegal arc: {0} It's shown as a straight line. The control would alarm.", validation.message));
+	} else if (validation && path.usedArcFallback) {
 		warnings.push(metaText("This arc can't be drawn as programmed (its radius or centre doesn't fit the end point), so it's shown as a straight line. The control would alarm."));
-	} else if (motionCode === 2 || motionCode === 3) {
-		// The same validator and default tolerance as Alert's illegal-arc check,
-		// so an arc the control would reject never looks fine in the report.
-		const validation = cylinderArc || validateArcGeometry(arcWords, start, end, state.arcPlane, arcOptions, state.polarInterpolation);
-		if (validation && validation.valid === false) {
-			warnings.push(validation.code === "conflictingDefinition"
-				? metaText("Illegal arc: {0} KAIJU draws the I/J/K centre.", validation.message)
-				: metaText("Illegal arc: {0} The control would alarm.", validation.message));
-		}
+	} else if (validation && validation.valid === false) {
+		warnings.push(validation.code === "conflictingDefinition"
+			? metaText("Illegal arc: {0} KAIJU draws the I/J/K centre.", validation.message)
+			: metaText("Illegal arc: {0} The control would alarm.", validation.message));
 	}
-	if ((Number.isFinite(rotaryFeedDistance) ? rotaryFeedDistance : distance) <= 0 && !usedUp && !(motionCode === 0 && path.rotaryMotion)) {
+	if ((Number.isFinite(rotaryFeedDistance) ? rotaryFeedDistance : rotaryDegrees > 0 ? rotaryDegrees : distance) <= 0 && !usedUp && !(motionCode === 0 && path.rotaryMotion)) {
 		warnings.push(metaText("Move distance is zero."));
 	}
 
-	if (motionCode === 0 && !Number.isFinite(timing.timeSeconds)) {
+	if (motionCode === 0 && !Number.isFinite(timing.timeSeconds) && (distance > 0 || path.rotaryMotion)) {
 		warnings.push(metaText("Rapid rate is unknown or zero."));
 	}
 
@@ -2143,11 +2487,34 @@ function estimateMotion(words, motionCode, state, passOptions, measureCssRpm = f
 		geometry,
 		pathPoints: path.points,
 		usedArcFallback: path.usedArcFallback,
+		...(crossedAxes.length ? { crossesUnknownFrame: true } : {}),
 		warnings
 	};
 	// The corner is cut at the end of this block, at this block's feed.
-	if (corner) estimate.corner = makeCornerEstimate(estimate, cornerPlan, start, state, options);
+	if (corner) estimate.corner = makeCornerEstimate(estimate, cornerPlan, start, feedState, options);
 	return estimate;
+}
+
+// An extended work offset (G54.1 P1) isn't placed on the machine: the axes that go
+// between one and any other frame, however far that is.
+function findCrossedAxes(words, state, machineCoordinate) {
+	if ((!state.extendedWorkOffset && !state.extendedAxes) || state.distanceMode === "incremental") return [];
+	const frame = machineCoordinate ? undefined : state.extendedWorkOffset || undefined;
+	return Object.keys(state.position).filter(axis => Number.isFinite(state.position[axis]) && state.extendedAxes?.[axis] !== frame
+		&& words.some(word => AXIS_BY_LETTER[word.letter] === axis));
+}
+
+// Which extended work offset each axis was last sent to a position in, if any.
+function noteExtendedAxes(words, state, coordinateSystem) {
+	if ((!state.extendedWorkOffset && !state.extendedAxes) || state.distanceMode === "incremental") return;
+	const axes = { ...state.extendedAxes };
+	for (const word of words) {
+		const axis = AXIS_BY_LETTER[word.letter];
+		if (!axis) continue;
+		if (state.extendedWorkOffset && coordinateSystem !== "G53") axes[axis] = state.extendedWorkOffset;
+		else delete axes[axis];
+	}
+	state.extendedAxes = Object.keys(axes).length ? axes : undefined;
 }
 
 function makeCornerEstimate(estimate, plan, start, state, options) {
@@ -2176,6 +2543,40 @@ function makeCornerEstimate(estimate, plan, start, state, options) {
 	};
 }
 
+// A corner without its comma on a lathe (X40. C-1. or Z-20. R2.), which FANUC (parameter
+// 3405 bit 4) and Mitsubishi (#1272 bit 6) allow: read as `,C` and `,R`. C is still the
+// axis where C-axis mode is on, or where the program turned C before and nothing since says
+// the spindle is turning the part (C-axis mode off, or surface speed). As on the control,
+// it's a corner only on a straight feed move of one axis that is long enough for it.
+function readPlainCorner(words, state, options) {
+	const word = lastWord(words, "C") || lastWord(words, "R");
+	const turnsAxis = word?.letter === "C" || words.some(({ letter }) => letter === "H");
+	if (!word && !turnsAxis) return;
+	if (word && isPlainCorner(word, words, state, options)) {
+		word.letter = `,${word.letter}`;
+		word.plain = true;
+	} else if (turnsAxis && !state.polarInterpolation && (hasMotionAxisWords(words, options, state) || findReferenceMove(words, options))) state.usesCAxis = true;
+}
+
+function isPlainCorner(word, words, state, options) {
+	if (state.motionCode !== 1 || state.threading || isSkipMove(words, options) || state.liveTool || state.cAxisMode) return false;
+	if (word.letter === "C" && state.usesCAxis && state.cAxisMode !== false && state.spindleMode !== "css") return false;
+	if (words.filter(({ letter }) => "XUZW".includes(letter)).length !== 1 || words.some(({ letter }) => "YVHIJKR".includes(letter) && letter !== word.letter)) return false;
+	const { element } = makeCornerElement(words.map(other => other === word ? { ...word, letter: `,${word.letter}` } : other), 1, state, options);
+	return Boolean(element) && Math.abs(word.value) <= element.length + 1e-9;
+}
+
+// The other ways a lathe's straight move can give its shape: A as the line's angle, and I
+// or K as a chamfer (or, with nose radius compensation on, its direction).
+function describeLatheShapeWords(words, state) {
+	const notes = [];
+	const angle = words.find(({ letter }) => letter === "A" || letter === ",A");
+	if (angle) notes.push(`${angle.letter}${angle.raw} isn't followed: KAIJU doesn't work out a line from its angle, or turn an A axis on a lathe.`);
+	const chamfer = !state.cutterCompensation && words.find(({ letter }) => letter === "I" || letter === "K");
+	if (chamfer) notes.push(`${chamfer.letter}${chamfer.raw} isn't followed: KAIJU reads a chamfer on a straight move only as C. The sharp corner is drawn and timed.`);
+	return notes;
+}
+
 // Corners: `,R` (rounding) and `,C` (chamfer) between two moves.
 //
 // The corner is cut at the end of the block that carries the word, between that
@@ -2202,10 +2603,10 @@ function planCornerAhead(words, motionCode, state, options, firstIndex, count, r
 }
 
 // For walks that can't look ahead: the corner waits for the next block.
-function notePendingCorner(words, motionCode, state, lineNumber, effectiveCodeLine) {
+function notePendingCorner(words, motionCode, state, lineNumber, effectiveCodeLine, place) {
 	if (!words.some(isCornerWord)) return;
 	state.pendingCorner = {
-		words, lineNumber, effectiveCodeLine,
+		words, lineNumber, effectiveCodeLine, place,
 		motionCode: Number.isFinite(motionCode) ? motionCode : state.motionCode,
 		state: { ...state, position: clonePosition(state.position), pendingCorner: undefined }
 	};
@@ -2225,11 +2626,12 @@ function resolvePendingCorner(nextWords, state, options) {
 function planCorner(words, motionCode, state, nextWords, options) {
 	options = { ...options };
 	const cornerWords = words.filter(isCornerWord);
-	const label = cornerWords.map(word => `${word.letter}${word.raw}`).join(" and ");
+	const label = cornerWords.map(word => `${word.plain ? word.letter.slice(1) : word.letter}${word.raw}`).join(" and ");
 	const refuse = why => ({ reason: metaText("{0} isn't applied: {1}. The sharp corner is drawn and timed.", label, why) });
 	if (cornerWords.length > 1) return refuse(metaText("a block can have only one corner"));
 	const [word] = cornerWords;
-	const size = word.value;
+	// Without the comma the sign only says which way the next move goes.
+	const size = word.plain ? Math.abs(word.value) : word.value;
 	if (!Number.isFinite(size)) return refuse(metaText("its value couldn't be resolved"));
 	if (size < 0) return refuse(metaText("its value must be positive"));
 	if (size === 0) return {};
@@ -2469,8 +2871,12 @@ function applyPositionUpdate(words, state, options) {
 	}
 	options = withCylinderAxes(options, state);
 	if (expandReferenceReturn(words, state, options)) return;
+	if (applyUnknownEnd(words, state, options) || applyRecognisedCyclePosition(words, state, options)) return;
 	if (hasActiveCannedCycleOperation(words, state, getCannedCycleCode(words, options), options)) {
-		if (!expandActiveCycle(words, state, options)) applyCannedCyclePositionUpdate(words, state);
+		// Back where it was, however many passes it made.
+		const entry = getCannedCycle(state.cannedCycle.id);
+		if (entry.mode === "lathe" && endsAtStart(entry)) return;
+		if (!expandActiveCycle(words, state, options)) applyUnsimulatedCycleEnd(words, state, options);
 		state.positionCoordinateSystem = state.coordinateSystem;
 		return;
 	}
@@ -2480,7 +2886,11 @@ function applyPositionUpdate(words, state, options) {
 	rebaseVisionPositionForCoordinateSystem(state, coordinateSystem, options);
 	const programmedEnd = makeProgrammedEnd(state.position, words, state.distanceMode, options, state.polarInterpolation);
 	const touch = readTouch(words, state.position, programmedEnd, options);
-	state.position = normalizeRotaryPosition(touch && touch.end || programmedEnd, options, state.polarInterpolation);
+	const end = touch && touch.end || programmedEnd;
+	// A C that only sits out a move in machine coordinates keeps its turns, or it would
+	// come back to its work offset a turn away.
+	state.position = coordinateSystem === "G53" && !turnsC(words) ? end : normalizeRotaryPosition(end, options, state.polarInterpolation);
+	noteExtendedAxes(words, state, coordinateSystem);
 	if (isSkipMove(words, options)) noteSkipPosition(words, touch && touch.known && coordinateSystem !== "G53", state);
 }
 
@@ -2533,6 +2943,10 @@ function applySetPosition(setPosition, state, options) {
 	rebaseVisionPositionForCoordinateSystem(state, "G53", options);
 	for (const [axis, value] of machineAxes) state.position[axis] = value;
 	rebaseVisionPositionForCoordinateSystem(state, frame, options);
+}
+
+function turnsC(words) {
+	return words.some(word => word.letter === "C" || word.letter === "H");
 }
 
 function normalizeRotaryPosition(position, options, polarInterpolation) {
@@ -2590,10 +3004,13 @@ function makeProgrammedEnd(start, words, distanceMode = "absolute", options = {}
 		const h = lastWord(words, "H");
 		if (c && Number.isFinite(c.value)) {
 			end.c = (distanceMode === "incremental" ? (start.c || 0) : 0) + c.value;
-			if (distanceMode !== "incremental" && Number.isFinite(start.c) && options.cAxisTravel && options.cAxisTravel !== "direct") {
-				const positive = ((c.value - start.c) % 360 + 360) % 360;
+			// A C never given is at 0, as everywhere. Where C keeps its turns that says
+			// nothing about how many, so the first one is taken as written.
+			const from = start.c ?? (options.cAxisCoordinates === "continuous" ? undefined : 0);
+			if (distanceMode !== "incremental" && Number.isFinite(from) && options.cAxisTravel && options.cAxisTravel !== "direct") {
+				const positive = ((c.value - from) % 360 + 360) % 360;
 				const delta = options.cAxisTravel === "positive" ? positive : options.cAxisTravel === "negative" ? positive === 0 ? 0 : positive - 360 : positive > 180 ? positive - 360 : positive;
-				end.c = start.c + delta;
+				end.c = from + delta;
 			}
 		}
 		if (h && Number.isFinite(h.value)) end.c = (end.c || 0) + h.value;
@@ -2636,9 +3053,6 @@ function buildLinearPathPoints(start, end, options) {
 }
 
 function buildArcPathPoints(motionCode, start, end, words, arcPlane, options, polarInterpolation = false) {
-	const iWord = lastWord(words, "I");
-	const jWord = lastWord(words, "J");
-	const kWord = lastWord(words, "K");
 	const rWord = lastWord(words, "R");
 	const plane = getArcPlaneAxes(arcPlane);
 
@@ -2740,6 +3154,9 @@ function buildPlanarArcPath(motionCode, start, end, primaryAxis, secondaryAxis, 
 	const centerPrimary = startPoint[primaryAxis] + toArcOffsetDistance(primaryAxis, primaryOffset, options, polarInterpolation);
 	const centerSecondary = startPoint[secondaryAxis] + toArcOffsetDistance(secondaryAxis, secondaryOffset, options, polarInterpolation);
 	const sweepMotionCode = getPlaneSweepMotionCode(motionCode, primaryAxis, secondaryAxis);
+	// Incremental steps and macro maths leave a start a hair off the end it equals.
+	const endPoint = toPhysicalPoint(end, options);
+	const isFullCircle = Math.hypot(endPoint[primaryAxis] - startPoint[primaryAxis], endPoint[secondaryAxis] - startPoint[secondaryAxis]) < 1e-6;
 
 	return buildPlanarArcPathFromCenter(
 		motionCode,
@@ -2750,7 +3167,8 @@ function buildPlanarArcPath(motionCode, start, end, primaryAxis, secondaryAxis, 
 		secondaryAxis,
 		centerPrimary,
 		centerSecondary,
-		options
+		options,
+		isFullCircle
 	);
 }
 
@@ -2771,7 +3189,7 @@ function buildRadiusArcPath(motionCode, start, end, primaryAxis, secondaryAxis, 
 	const deltaSecondary = endPoint[secondaryAxis] - startPoint[secondaryAxis];
 	const chordLength = Math.hypot(deltaPrimary, deltaSecondary);
 
-	if (!Number.isFinite(chordLength) || chordLength <= 0) {
+	if (!Number.isFinite(chordLength) || chordLength < 1e-6) {
 		return undefined;
 	}
 	// A rounded R a hair shorter than half the chord (common in CAM output) is
@@ -2804,8 +3222,7 @@ function buildRadiusArcPath(motionCode, start, end, primaryAxis, secondaryAxis, 
 		secondaryAxis,
 		centerPrimary,
 		centerSecondary,
-		options,
-		polarInterpolation
+		options
 	);
 }
 
@@ -2817,12 +3234,12 @@ function getPlaneSweepMotionCode(motionCode, primaryAxis, secondaryAxis) {
 	return motionCode;
 }
 
-function buildPlanarArcPathFromCenter(motionCode, sweepMotionCode, start, end, primaryAxis, secondaryAxis, centerPrimary, centerSecondary, options) {
+function buildPlanarArcPathFromCenter(motionCode, sweepMotionCode, start, end, primaryAxis, secondaryAxis, centerPrimary, centerSecondary, options, isFullCircle = false) {
 	const startPoint = toPhysicalPoint(start, options);
 	const endPoint = toPhysicalPoint(end, options);
 	const startAngle = Math.atan2(startPoint[secondaryAxis] - centerSecondary, startPoint[primaryAxis] - centerPrimary);
 	const endAngle = Math.atan2(endPoint[secondaryAxis] - centerSecondary, endPoint[primaryAxis] - centerPrimary);
-	const sweep = getArcSweep(sweepMotionCode, startAngle, endAngle);
+	const sweep = isFullCircle ? Math.PI * 2 : getArcSweep(sweepMotionCode, startAngle, endAngle);
 	// Same default as Vision and Chronoblade; a missing option must never
 	// collapse an arc to nothing.
 	const samples = Number.isFinite(options.samples) && options.samples > 0 ? options.samples : 96;
@@ -3338,25 +3755,6 @@ function addFiniteCandidate(candidates, value) {
 	}
 }
 
-// Rapid rates entered in mm/min or in/min are converted to the program's units
-// (G20 inch, G21 mm). "program" (the default) means they're already in the
-// program's units per minute, as before. Feeds need no conversion: F is
-// always in the program's units. C rates are degrees and never convert.
-const MM_PER_INCH = 25.4;
-
-function withProgramUnitRapidRates(options, state) {
-	const rateUnits = options.rapidRateUnits;
-	if ((rateUnits !== "mm" && rateUnits !== "inch") || !state.programUnits || state.programUnits === rateUnits) return options;
-	const factor = rateUnits === "mm" ? 1 / MM_PER_INCH : MM_PER_INCH;
-	const scale = rate => Number.isFinite(rate) ? rate * factor : rate;
-	const rates = options.rapidRates || {};
-	return {
-		...options,
-		rapidRate: scale(options.rapidRate),
-		rapidRates: { ...rates, x: scale(rates.x), y: scale(rates.y), z: scale(rates.z) }
-	};
-}
-
 // The arc tolerance is in millimetres; arc geometry is in the program's units.
 // A program that never says G20 or G21 is taken as millimetres.
 function withProgramUnitArcTolerance(options, state, fallback) {
@@ -3422,7 +3820,16 @@ function getEffectiveRpm(position, state, options) {
 	return rawRpm;
 }
 
+// The spindle's speed where the tool is now, or undefined where that isn't known.
+function getSpindleRpmHere(state, options) {
+	const here = { ...state, position: clonePosition(state.position) };
+	rebaseVisionPositionForCoordinateSystem(here, state.coordinateSystem, options);
+	const rpm = getEffectiveRpm(here.position, state, options);
+	return Number.isFinite(rpm) ? rpm : undefined;
+}
+
 function getEffectiveRpmLimit(state, options) {
+	if (state.hasNoRpmLimit) return NaN;
 	const limits = [state.rpmLimit, options.maxSpindleRpm].filter(value => Number.isFinite(value) && value > 0);
 	return limits.length ? Math.min(...limits) : NaN;
 }
@@ -3531,6 +3938,18 @@ function hasLostAxis(position) {
 	return Number.isNaN(position.x) || Number.isNaN(position.y) || Number.isNaN(position.z);
 }
 
+// Why an arc that doesn't fit its start may be fine all the same.
+function describeUnsureArcStart(validation, path, state) {
+	const dependsOnStart = validation && (path.usedArcFallback && validation.valid !== undefined || ["radiusTooSmall", "centerRadiusMismatch", "ambiguousRadiusCircle"].includes(validation.code));
+	if (!dependsOnStart || !state.unsureAxes) return undefined;
+	const plane = getArcPlaneAxes(state.arcPlane);
+	const axes = [...state.unsureAxes].filter(axis => axis === plane.primaryAxis || axis === plane.secondaryAxis || axis === "c" && (state.cylinder || state.polarInterpolation));
+	if (!axes.length) return undefined;
+	const names = axes.map(axis => axis.toUpperCase()).join(" and ");
+	return `This arc doesn't fit the start it's drawn from, but ${names} there ${axes.length > 1 ? "aren't" : "isn't"} certain: ${state.lostFlow
+		? "as written, jumps, loops and calls aren't followed. Trace shows where it starts." : "a value before it couldn't be worked out."}${path.usedArcFallback ? " It's shown as a straight line." : ""}`;
+}
+
 function describeLostAxes(position, state) {
 	const axes = ["x", "y", "z"].filter(axis => Number.isNaN(position[axis])).map(axis => axis.toUpperCase());
 	if (!axes.length) return undefined;
@@ -3541,6 +3960,12 @@ function describeLostAxes(position, state) {
 // For rows: a lost axis has no value.
 function readablePosition(position) {
 	return hasLostAxis(position) ? Object.fromEntries(Object.entries(position).map(([axis, value]) => [axis, Number.isNaN(value) ? undefined : value])) : position;
+}
+
+// A C that sat out a machine move keeps its turns until the next one.
+function makeRowPosition(position, coordinateSystem, options) {
+	const copy = readablePosition(clonePosition(position));
+	return coordinateSystem === "G53" ? normalizeRotaryPosition(copy, options, false) : copy;
 }
 
 function hasKnownPosition(position) {
@@ -3558,33 +3983,35 @@ function analyzeChronobladeRange(document, range, options) {
 		summary: { ...summarizeChronobladeRows([]), totalTimeSeconds: NaN } };
 	options = { ...options };
 	const state = makeInitialState(options);
-	const macroValues = applyEmptyMacroRule(new Map(), options.emptyMacros);
+	const macroValues = applyMachineMacroRules(new Map(), options);
 	const macroAliases = buildMacroAliasMap(document);
 	const toolRanges = getToolRanges(document, options);
 	const rows = [];
 	const targetRange = normalizeLineRange(range, document.lineCount);
+	const isBlockInRange = makeRangeReader(targetRange);
 	const executionEntries = options.executionTrace && Array.isArray(options.executionTrace.executionEntries)
 		? options.executionTrace.executionEntries
 		: undefined;
 	let previousTool;
+	let selectedTool;
 	let hasSeenProgramMotion = false;
-	const readTool = makeToolReader(toolRanges, Boolean(executionEntries), options);
+	const toolOnM6 = changesToolOnM6(document, options, executionEntries);
+	const readTool = makeToolReader(toolRanges, Boolean(executionEntries), toolOnM6, options);
 
 	const blockCount = executionEntries ? executionEntries.length : document.lineCount;
 	const readCornerWords = makeBlockWordReader(document, executionEntries, macroAliases, options);
+	const readShapeBlocks = makeShapeBlockReader(document, executionEntries, macroAliases, options);
 
 	for (let entryIndex = 0; entryIndex < blockCount; entryIndex++) {
 		const executionEntry = executionEntries ? executionEntries[entryIndex] : undefined;
 		const lineNumber = executionEntry ? executionEntry.lineNumber : entryIndex;
 		const line = executionEntry ? executionEntry.sourceLine : document.lineAt(lineNumber).text;
 		const codeLine = maskCodeLine(executionEntry && executionEntry.effectiveCodeLine !== undefined ? executionEntry.effectiveCodeLine : line, options);
+		let inRange = isBlockInRange(lineNumber, executionEntry);
 		let positionWasUpdated = false;
 
 		if (executionEntry) {
-			macroValues.clear();
-			for (const [macro, value] of Object.entries(executionEntry.macroValues || {})) {
-				macroValues.set(macro, value);
-			}
+			loadEntryMacros(macroValues, executionEntry, options);
 		} else {
 			trackMacros(codeLine, macroValues, macroAliases, state, options);
 		}
@@ -3595,12 +4022,17 @@ function analyzeChronobladeRange(document, range, options) {
 		const machineCommands = readMachineCommands(allWords, options, macroValues, macroAliases);
 		const motionCode = getMotionCode(words, options);
 
-		const { toolRange, startsHere } = readTool(lineNumber, executionEntry, codeLine, macroValues, macroAliases);
+		const { toolRange, startsHere } = readTool(lineNumber, codeLine, macroValues, macroAliases);
+		selectedTool = getLastTool(words, options) || selectedTool;
+		const nextTool = !toolOnM6 || hasToolChangeCode(codeLine) ? selectedTool : undefined;
+		if (nextTool) selectedTool = undefined;
 
 		applyOffsetMacros(codeLine, macroValues, macroAliases, state, options);
 		applyModalState(words, motionCode, state, options);
+		// The cycle has cut the shape: its own lines aren't moves.
+		if (state.shape) inRange = false;
 
-		if (isLineInRange(lineNumber, targetRange)) {
+		if (inRange) {
 			const labelRow = makeLabelReportRow(lineNumber, line, codeLine);
 
 			if (labelRow) {
@@ -3609,7 +4041,7 @@ function analyzeChronobladeRange(document, range, options) {
 				rows.push(labelRow);
 			}
 
-			for (const toolChange of makeToolChangeRows(words, previousTool, options)) {
+			for (const toolChange of makeToolChangeRows(nextTool, previousTool, options)) {
 				rows.push(attachChronobladeLineData({
 					type: "tool",
 					lineNumber: lineNumber + 1,
@@ -3630,10 +4062,10 @@ function analyzeChronobladeRange(document, range, options) {
 			// A listed M-code with a custom time is timed below.
 			for (const command of machineCommands.filter(item => !hasCustomEventTime(item.code, options))) {
 				rows.push(attachChronobladeLineData({
-					type: "other", lineNumber: lineNumber + 1, instruction: command.code,
+					type: "other", lineNumber: lineNumber + 1, instruction: formatMachineCommand(command),
 					start: "", end: "", distance: NaN, timeSeconds: NaN, feed: NaN, feedMode: "", spindle: "", rpmUsed: "",
 					toolColor: getToolColor(toolRange), notSimulated: true,
-					warnings: [describeMachineCommand(command.code)]
+					warnings: [describeMachineCommand(command.code, command.name)]
 				}, lineNumber, executionEntry));
 			}
 
@@ -3656,16 +4088,27 @@ function analyzeChronobladeRange(document, range, options) {
 			}
 		}
 
-		const nextTool = getLastTool(words);
+		if (inRange && executionEntry?.clockWait) {
+			rows.push(attachChronobladeLineData({
+				type: "other", lineNumber: lineNumber + 1, instruction: `Wait for ${executionEntry.clockWait}`,
+				start: "", end: "", distance: NaN, timeSeconds: NaN, feed: NaN, feedMode: "", spindle: "", rpmUsed: "", toolColor: getToolColor(toolRange),
+				warnings: ["The loop repeats until the control's clock gets there. KAIJU runs it once, so the rest of its time isn't in the total."]
+			}, lineNumber, executionEntry));
+		}
 
-		if (nextTool) {
+		// T0 leaves the station that is in.
+		if (nextTool && (options.machineMode === "mill" || nextTool.station !== 0)) {
 			previousTool = nextTool;
 		}
 
-		const activeMotionCode = Number.isFinite(motionCode) ? motionCode : state.motionCode;
+		const activeMotionCode = getActiveMotionCode(words, motionCode, state, options);
 
-		const notSimulated = getNotSimulatedOperation(words, options);
-		if (notSimulated && notSimulated.definition.notSimulated && notSimulated.definition.notSimulated !== "frame" && isLineInRange(lineNumber, targetRange)) {
+		// Like any first move, one before the program has a position isn't timed.
+		const rotaryRow = state.rotaryMove && inRange && hasSeenProgramMotion && makeRotaryRow(lineNumber, words, activeMotionCode, state, options, toolRange);
+		if (rotaryRow) rows.push(attachChronobladeLineData(rotaryRow, lineNumber, executionEntry));
+
+		const notSimulated = getNotSimulatedOperation(words, options, state);
+		if (notSimulated && notSimulated.definition.notSimulated && notSimulated.definition.notSimulated !== "frame" && inRange) {
 			rows.push(attachChronobladeLineData({
 				type: "other", lineNumber: lineNumber + 1, instruction: formatMatchedWord(notSimulated.match),
 				start: "", end: "", distance: NaN, timeSeconds: NaN, feed: NaN, feedMode: "", spindle: "", rpmUsed: "",
@@ -3681,16 +4124,16 @@ function analyzeChronobladeRange(document, range, options) {
 			// timed; it still leaves the axes at a known home position.
 			const fromKnownPosition = hasSeenProgramMotion;
 			for (const step of referenceSteps.filter(isDrawableReferenceStep)) {
-				if (!fromKnownPosition || !isLineInRange(lineNumber, targetRange)) continue;
+				if (!fromKnownPosition || !inRange) continue;
 				const row = labelReferenceReturnRow(makeMotionReportRow(lineNumber, 0, step.estimate, options, tool), step, words, options);
 				rows.push(attachChronobladeLineData(row, lineNumber, executionEntry));
 			}
-			hasSeenProgramMotion = true;
+			hasSeenProgramMotion = hasSeenProgramMotion || hasKnownPosition(state.position);
 			positionWasUpdated = true;
 		} else if (hasActiveCannedCycleOperation(words, state, getCannedCycleCode(words, options), options)) {
-			const estimates = expandActiveCycle(words, state, options);
+			const estimates = expandActiveCycle(words, state, options, readShapeBlocks(entryIndex, macroValues));
 			const tool = toolRange;
-			if (isLineInRange(lineNumber, targetRange)) {
+			if (inRange) {
 				if (estimates) {
 					for (const step of estimates) {
 						if (step.dwellSeconds !== undefined) {
@@ -3710,19 +4153,19 @@ function analyzeChronobladeRange(document, range, options) {
 					rows.push(attachChronobladeLineData({
 						type: "other", lineNumber: lineNumber + 1, instruction: `G${state.cannedCycle.code}`,
 						start: "", end: "", distance: NaN, timeSeconds: NaN, feed: NaN,
-						feedMode: "", spindle: "", rpmUsed: "", toolColor: getToolColor(tool),
+						feedMode: "", spindle: "", rpmUsed: "", toolColor: getToolColor(tool), ...(state.cannedCycle.lathe ? { notSimulated: true } : {}),
 						warnings: state.cannedCycle.warnings || ["Cycle pass expansion and time are not implemented."]
 					}, lineNumber, executionEntry));
 				}
 			}
-			if (!estimates) applyCannedCyclePositionUpdate(words, state);
+			if (!estimates) applyUnsimulatedCycleEnd(words, state, options);
 			state.positionCoordinateSystem = state.coordinateSystem;
 			hasSeenProgramMotion = true;
 			positionWasUpdated = true;
 		} else if (isDwellLine(words, options)) {
 			positionWasUpdated = true;
 
-			if (isLineInRange(lineNumber, targetRange)) {
+			if (inRange) {
 				rows.push(attachChronobladeLineData(makeDwellReportRow(lineNumber, words, toolRange), lineNumber, executionEntry));
 			}
 		} else if (REPORT_MOTION_CODES.has(activeMotionCode) && hasMotionAxisWords(words, options, state)) {
@@ -3732,8 +4175,10 @@ function analyzeChronobladeRange(document, range, options) {
 
 			const isFirstProgramMotion = !hasSeenProgramMotion;
 			hasSeenProgramMotion = true;
-			if (!isFirstProgramMotion && isLineInRange(lineNumber, targetRange)) {
-				rows.push(attachChronobladeLineData(makeMotionReportRow(lineNumber, activeMotionCode, estimate, options, toolRange), lineNumber, executionEntry));
+			if (!isFirstProgramMotion && inRange) {
+				const motionRow = makeMotionReportRow(lineNumber, activeMotionCode, estimate, options, toolRange);
+				if (state.rotaryMove && !rotaryRow) motionRow.warnings = [...motionRow.warnings, `${Number.isFinite(estimate.timeSeconds) ? `${state.rotaryMove.text} is timed, but ` : ""}KAIJU doesn't draw rotary axes (A, B, C) on a mill yet.`];
+				rows.push(attachChronobladeLineData(motionRow, lineNumber, executionEntry));
 				if (estimate.corner) {
 					const row = makeMotionReportRow(lineNumber, estimate.corner.motionCode, estimate.corner, options, toolRange);
 					row.instruction = estimate.corner.cornerLabel;
@@ -3745,6 +4190,7 @@ function analyzeChronobladeRange(document, range, options) {
 		if (!positionWasUpdated) {
 			applyPositionUpdate(words, state, options);
 		}
+		leaveShape(state);
 	}
 
 	annotateLabelSectionTotals(rows);
@@ -3764,8 +4210,13 @@ function getRotaryFeedDistance(start, end, options) {
 		toPhysicalAxisDistance("x", (end.x || 0) - (start.x || 0), options),
 		(end.y || 0) - (start.y || 0),
 		(end.z || 0) - (start.z || 0),
-		options.rotaryFeedRule === "linearOnly" ? 0 : ((end.c || 0) - (start.c || 0)) * (options.rotaryFeedRule === "scaledDegrees" ? options.rotaryFeedScale : 1)
+		((end.c || 0) - (start.c || 0)) * getRotaryUnitsPerDegree(options)
 	);
+}
+
+// What one degree counts for in F: one unit, unless the machine says otherwise.
+function getRotaryUnitsPerDegree(options) {
+	return options.rotaryFeedRule === "linearOnly" ? 0 : options.rotaryFeedRule === "scaledDegrees" ? options.rotaryFeedScale : 1;
 }
 
 // Integrate the analytic derivative of a linear XYZ move rotated by linear C.
@@ -3799,6 +4250,14 @@ function estimatePhysicalRotaryTime(start, end, state, options) {
 	return { timeSeconds: timeSeconds > 0 ? timeSeconds : NaN, ...rpmRange };
 }
 
+// The macro values a traced block read, with the machine's rules, which a trace entry
+// doesn't hold. An empty macro is already in it as the machine reads it.
+function loadEntryMacros(macroValues, entry, { signedAngles, wordRounding }) {
+	macroValues.clear();
+	for (const macro in entry.macroValues) macroValues.set(macro, entry.macroValues[macro]);
+	return applyMachineMacroRules(macroValues, { signedAngles, wordRounding });
+}
+
 // The words of a later block, for looking ahead from a corner. The macro values
 // are a copy, so looking ahead never changes the pass.
 function makeBlockWordReader(document, executionEntries, macroAliases, options) {
@@ -3807,7 +4266,7 @@ function makeBlockWordReader(document, executionEntries, macroAliases, options) 
 		return index => {
 			const entry = executionEntries ? executionEntries[index] : undefined;
 			const codeLine = maskCodeLine(entry ? entry.effectiveCodeLine ?? entry.sourceLine : document.lineAt(index).text, options);
-			if (entry) return readMotionWords(codeLine, new Map(Object.entries(entry.macroValues || {})), macroAliases, options);
+			if (entry) return readMotionWords(codeLine, loadEntryMacros(new Map(), entry, options), macroAliases, options);
 			trackMacroAssignments(codeLine, ahead, macroAliases);
 			return readMotionWords(codeLine, ahead, macroAliases, options);
 		};
@@ -3831,7 +4290,7 @@ function analyzeVisionRange(document, range, options) {
 	// Projection state is local to this inspection pass; never alter caller options.
 	options = { ...options };
 	const state = makeInitialState(options);
-	const macroValues = applyEmptyMacroRule(new Map(), options.emptyMacros);
+	const macroValues = applyMachineMacroRules(new Map(), options);
 	const macroAliases = buildMacroAliasMap(document);
 	const toolRanges = getToolRanges(document, options);
 	const rows = [];
@@ -3840,27 +4299,27 @@ function analyzeVisionRange(document, range, options) {
 	// programmed offset writes and frame shifts are included.
 	const workFrameOrigins = {};
 	const targetRange = normalizeLineRange(range, document.lineCount);
+	const isBlockInRange = makeRangeReader(targetRange);
 	const executionEntries = options.executionTrace && Array.isArray(options.executionTrace.executionEntries)
 		? options.executionTrace.executionEntries
 		: undefined;
 	let hasSeenProgramMotion = false;
-	const readTool = makeToolReader(toolRanges, Boolean(executionEntries), options);
+	const readTool = makeToolReader(toolRanges, Boolean(executionEntries), changesToolOnM6(document, options, executionEntries), options);
 
 	const blockCount = executionEntries ? executionEntries.length : document.lineCount;
 	const readCornerWords = makeBlockWordReader(document, executionEntries, macroAliases, options);
+	const readShapeBlocks = makeShapeBlockReader(document, executionEntries, macroAliases, options);
 
 	for (let entryIndex = 0; entryIndex < blockCount; entryIndex++) {
 		const executionEntry = executionEntries ? executionEntries[entryIndex] : undefined;
 		const lineNumber = executionEntry ? executionEntry.lineNumber : entryIndex;
 		const line = executionEntry ? executionEntry.sourceLine : document.lineAt(lineNumber).text;
 		const codeLine = maskCodeLine(executionEntry && executionEntry.effectiveCodeLine !== undefined ? executionEntry.effectiveCodeLine : line, options);
+		let inRange = isBlockInRange(lineNumber, executionEntry);
 		let positionWasUpdated = false;
 
 		if (executionEntry) {
-			macroValues.clear();
-			for (const [macro, value] of Object.entries(executionEntry.macroValues || {})) {
-				macroValues.set(macro, value);
-			}
+			loadEntryMacros(macroValues, executionEntry, options);
 		} else {
 			trackMacros(codeLine, macroValues, macroAliases, state, options);
 		}
@@ -3870,7 +4329,7 @@ function analyzeVisionRange(document, range, options) {
 		const words = withoutMachineCommandBlock(blockWords, options);
 		const machineCommands = readMachineCommands(allWords, options, macroValues, macroAliases);
 		const motionCode = getMotionCode(words, options);
-		const { toolRange, startsHere, previous } = readTool(lineNumber, executionEntry, codeLine, macroValues, macroAliases);
+		const { toolRange, startsHere, previous } = readTool(lineNumber, codeLine, macroValues, macroAliases);
 		const cAxisTransition = hasGCodeOperation(words, G_CODE_OPERATIONS.C_AXIS_DISABLE, options)
 			|| (state.cAxisMode === false && hasGCodeOperation(words, G_CODE_OPERATIONS.C_AXIS_ENABLE, options));
 		const resetStart = cAxisTransition ? clonePosition(state.position) : undefined;
@@ -3879,6 +4338,8 @@ function analyzeVisionRange(document, range, options) {
 
 		const offsetMacroEvent = applyOffsetMacros(codeLine, macroValues, macroAliases, state, options);
 		const workOffsetEvent = applyModalState(words, motionCode, state, options) || offsetMacroEvent;
+		// The cycle has cut the shape: its own lines aren't moves.
+		if (state.shape) inRange = false;
 		options.visionLathePlane = state.cAxisMode === false && !state.polarInterpolation && !state.cylinder;
 		options.visionCAxisMode = state.cAxisMode;
 		if (cAxisTransition) {
@@ -3896,7 +4357,7 @@ function analyzeVisionRange(document, range, options) {
 		}
 		const startCoordinateSystem = state.positionCoordinateSystem || state.coordinateSystem;
 
-		if (isLineInRange(lineNumber, targetRange)) {
+		if (inRange) {
 			const labelRow = makeLabelReportRow(lineNumber, line, codeLine);
 
 			if (labelRow) {
@@ -3906,7 +4367,7 @@ function analyzeVisionRange(document, range, options) {
 			}
 		}
 
-		if (startsHere && isLineInRange(lineNumber, targetRange)) {
+		if (startsHere && inRange) {
 			rows.push(attachVisionLineData(
 				makeVisionToolChangeRow(lineNumber, startsHere, previous, state.position, state.positionCoordinateSystem || state.coordinateSystem, options),
 				line,
@@ -3914,26 +4375,30 @@ function analyzeVisionRange(document, range, options) {
 			));
 		}
 
-		if (machineCommands.length && isLineInRange(lineNumber, targetRange)) {
+		if (machineCommands.length && inRange) {
 			for (const machineCommand of machineCommands) {
 				rows.push(attachVisionLineData({
 					...makeVisionEventMarkerRow(lineNumber, [], state.position, startCoordinateSystem, options),
-					instruction: `${machineCommand.code} not simulated`,
+					instruction: `${formatMachineCommand(machineCommand)} not simulated`,
 					markerKind: "machineCommand",
 					markerClass: "endpoint endpoint-not-simulated",
 					tool: toolRange?.tool || "",
 					notSimulated: true,
 					machineCommand,
-					warnings: [describeMachineCommand(machineCommand.code), ...describeSetPosition(words, machineCommand, options)]
+					warnings: [describeMachineCommand(machineCommand.code, machineCommand.name), ...describeSetPosition(words, machineCommand, options)]
 				}, line, executionEntry));
 			}
 		}
 
 		// A command block's own words do nothing else, but M00 or M30 on it still stops.
 		const stopWords = words === blockWords ? words : blockWords.filter(word => word.letter === "M");
-		const notSimulated = getNotSimulatedOperation(words, options);
-		if ((workOffsetEvent || notSimulated || isProgramStopLine(stopWords) || findCompensation(words, options) || isSpeedChangeLine(words)) && !hasMotionAxisWords(words, options, state) && isLineInRange(lineNumber, targetRange)) {
-			const event = makeVisionEventMarkerRow(lineNumber, stopWords, state.position, startCoordinateSystem, options);
+		const notSimulated = getNotSimulatedOperation(words, options, state);
+		// Marked where the tool was if its end isn't known, otherwise over its hole.
+		const positionBefore = state.position;
+		const isEndUnknown = applyUnknownEnd(words, state, options);
+		if (isEndUnknown || applyRecognisedCyclePosition(words, state, options)) positionWasUpdated = true;
+		if ((workOffsetEvent || notSimulated || isProgramStopLine(stopWords) || findCompensation(words, options) || isSpeedChangeLine(words)) && !hasMotionAxisWords(words, options, state) && inRange) {
+			const event = makeVisionEventMarkerRow(lineNumber, stopWords, isEndUnknown ? positionBefore : state.position, startCoordinateSystem, options);
 			if (workOffsetEvent) {
 				Object.assign(event, workOffsetEvent, { markerKind: "workOffset", tool: toolRange?.tool || "" });
 			} else if (notSimulated) {
@@ -3956,7 +4421,7 @@ function analyzeVisionRange(document, range, options) {
 		// in the same block, so the marker is placed once the move is done.
 		const call = executionEntry && executionEntry.call;
 
-		const activeMotionCode = Number.isFinite(motionCode) ? motionCode : state.motionCode;
+		const activeMotionCode = getActiveMotionCode(words, motionCode, state, options);
 		const activeCycleCode = getCannedCycleCode(words, options);
 		const hasCycleOperation = hasActiveCannedCycleOperation(words, state, activeCycleCode, options);
 
@@ -3967,14 +4432,14 @@ function analyzeVisionRange(document, range, options) {
 			// drawn; it still leaves the axes at a known home position.
 			const fromKnownPosition = hasSeenProgramMotion || hasKnownPosition(options.initialPosition || {});
 			for (const step of referenceSteps.filter(isDrawableReferenceStep)) {
-				if (!fromKnownPosition || !isLineInRange(lineNumber, targetRange)) continue;
+				if (!fromKnownPosition || !inRange) continue;
 				const row = labelReferenceReturnRow(makeVisionMotionRow(lineNumber, step.words, 0, step.estimate, options, tool), step, words, options);
 				rows.push(attachVisionLineData(row, line, executionEntry));
 			}
-			hasSeenProgramMotion = true;
+			hasSeenProgramMotion = hasSeenProgramMotion || hasKnownPosition(state.position);
 			positionWasUpdated = true;
 		} else if (hasCycleOperation) {
-			const estimates = expandActiveCycle(words, state, options);
+			const estimates = expandActiveCycle(words, state, options, readShapeBlocks(entryIndex, macroValues));
 			const tool = toolRange;
 			if (estimates) {
 				for (const step of estimates) {
@@ -3982,12 +4447,21 @@ function analyzeVisionRange(document, range, options) {
 					const row = makeVisionMotionRow(lineNumber, step.words, step.motionCode, step.estimate, options, tool);
 					row.cycleId = state.cannedCycle.id;
 					row.cycleInstruction = `G${state.cannedCycle.code}`;
-					if (isLineInRange(lineNumber, targetRange)) rows.push(attachVisionLineData(row, line, executionEntry));
+					if (inRange) rows.push(attachVisionLineData(row, line, executionEntry));
 				}
 			} else {
-				const row = makeVisionCycleRow(lineNumber, state, words, options, tool);
-				if (isLineInRange(lineNumber, targetRange)) rows.push(attachVisionLineData(row, line, executionEntry));
-				applyCannedCyclePositionUpdate(words, state);
+				const isLathe = state.cannedCycle.lathe;
+				const row = isLathe ? undefined : makeVisionCycleRow(lineNumber, state, words, options, tool);
+				if (row && inRange) rows.push(attachVisionLineData(row, line, executionEntry));
+				applyUnsimulatedCycleEnd(words, state, options);
+				if (isLathe && inRange) rows.push(attachVisionLineData({
+					...makeVisionEventMarkerRow(lineNumber, [], state.position, state.coordinateSystem, options),
+					instruction: `G${state.cannedCycle.code} not simulated`,
+					markerKind: "notSimulated",
+					markerClass: "endpoint endpoint-not-simulated",
+					notSimulated: true,
+					warnings: state.cannedCycle.warnings || []
+				}, line, executionEntry));
 			}
 			hasSeenProgramMotion = true;
 			positionWasUpdated = true;
@@ -4001,7 +4475,7 @@ function analyzeVisionRange(document, range, options) {
 
 			const isFirstProgramMotion = !hasSeenProgramMotion;
 			hasSeenProgramMotion = true;
-			if ((!isFirstProgramMotion || hasKnownPosition(options.initialPosition || {})) && isLineInRange(lineNumber, targetRange)) {
+			if ((!isFirstProgramMotion || hasKnownPosition(options.initialPosition || {})) && inRange) {
 				const row = makeVisionMotionRow(lineNumber, words, activeMotionCode, estimate, options, toolRange);
 				attachVisionLineData(row, line, executionEntry);
 				rows.push(row);
@@ -4022,7 +4496,7 @@ function analyzeVisionRange(document, range, options) {
 			workFrameOrigins[lastRow.coordinateSystem] = getWorkFrameDisplayOffset(lastRow.coordinateSystem, options);
 		}
 
-		if (call && (call.kind === "call" || call.kind === "return") && isLineInRange(lineNumber, targetRange)) {
+		if (call && (call.kind === "call" || call.kind === "return") && inRange) {
 			const entering = call.kind === "call";
 			rows.push(attachVisionLineData({
 				...makeVisionEventMarkerRow(lineNumber, [], state.position, state.positionCoordinateSystem || state.coordinateSystem, options),
@@ -4032,12 +4506,15 @@ function analyzeVisionRange(document, range, options) {
 				tool: toolRange?.tool || ""
 			}, line, executionEntry));
 		}
+		leaveShape(state);
 	}
 
 	return {
 		rows,
 		positionEvents,
 		workFrameOrigins,
+		// Undefined unless the program or the machine says.
+		programUnits: state.programUnits,
 		range: targetRange,
 		motionDisplayWords: getMotionDisplayWords(options)
 	};
@@ -4064,29 +4541,35 @@ function getPreviousToolRange(toolRanges, toolRange) {
 	return index > 0 ? toolRanges[index - 1] : undefined;
 }
 
-// The tool range at each block: by line as written, or the tool last called as
+// The tool range at each block: by line as written, or the tool last changed to as
 // executed, so a subprogram's moves belong to the tool it is called with.
-// `startsHere` is set when the block calls a tool; `previous` is the one before.
-function makeToolReader(toolRanges, executed, options) {
+// `startsHere` is set when the block changes the tool; `previous` is the one before.
+function makeToolReader(toolRanges, executed, toolOnM6, options) {
 	let active;
-	let last;
+	const readToolChange = createToolReader(toolOnM6, options);
 	const otherTools = new Map();
-	return (lineNumber, entry, codeLine, macroValues, macroAliases) => {
-		const found = entry && entry.external ? readExternalTool(codeLine, macroValues, macroAliases) : getToolRangeStartingAtLine(toolRanges, lineNumber);
-		const previous = found ? executed ? last : getPreviousToolRange(toolRanges, found) : undefined;
-		if (found) last = active = found;
-		return { toolRange: executed ? active : getToolRangeAtLine(toolRanges, lineNumber), startsHere: found, previous };
+	return (lineNumber, codeLine, macroValues, macroAliases) => {
+		if (!executed) {
+			const found = getToolRangeStartingAtLine(toolRanges, lineNumber);
+			return { toolRange: getToolRangeAtLine(toolRanges, lineNumber), startsHere: found, previous: found && getPreviousToolRange(toolRanges, found) };
+		}
+		const previous = active;
+		const found = readExecutedTool(codeLine, macroValues, macroAliases);
+		if (found) active = found;
+		return { toolRange: active, startsHere: found, previous: found && previous };
 	};
 
-	// A tool called in another file: the program's own colour for it, if it has one.
-	function readExternalTool(codeLine, macroValues, macroAliases) {
-		const tool = findToolCall(codeLine, macroValues, macroAliases, options);
+	// A tool number can come from a macro or another file: the program's own colour for
+	// it, if it has one.
+	function readExecutedTool(codeLine, macroValues, macroAliases) {
+		const { tool } = readToolChange(codeLine, macroValues, macroAliases) || {};
 		if (!tool) return undefined;
-		const known = toolRanges.find(range => range.tool === tool) || otherTools.get(tool);
+		const key = getToolKey(tool, options);
+		const known = toolRanges.find(range => getToolKey(range.tool, options) === key) || otherTools.get(key);
 		if (known) return known;
 		const colors = new Set(toolRanges.map(range => range.tool)).size + otherTools.size;
 		const range = { tool, colorIndex: colors % TOOL_COLORS.length };
-		otherTools.set(tool, range);
+		otherTools.set(key, range);
 		return range;
 	}
 }
@@ -4117,29 +4600,338 @@ function isLineInRange(lineNumber, range) {
 	return lineNumber >= range.startLine && lineNumber <= range.endLine;
 }
 
-function expandActiveCycle(words, state, options) {
+// Whether each block is on the reported lines, by its own line or by the line of a
+// call it runs in. Blocks are asked for in order.
+function makeRangeReader(range) {
+	const calls = [];
+	return (lineNumber, executionEntry) => {
+		const inRange = isLineInRange(lineNumber, range) || calls.at(-1) === true;
+		const call = executionEntry && executionEntry.call;
+		if (call && call.kind === "call") calls.push(inRange);
+		else if (call && call.kind === "return") calls.pop();
+		return inRange;
+	};
+}
+
+// K0 or L0 stores the cycle for the positions after it. Some cycles read K or L as a
+// size of their own.
+function findStoringRepeat(words, ownLetters = "") {
+	const word = ["L", "K"].filter(letter => !ownLetters.includes(letter)).map(letter => lastWord(words, letter)).find(Boolean);
+	return word && getRepeats(word) === 0 ? word : undefined;
+}
+
+// Where a cycle KAIJU couldn't work out leaves the tool. One of a single block could end
+// anywhere.
+function applyUnsimulatedCycleEnd(words, state, options) {
+	const entry = state.cannedCycle && getCannedCycle(state.cannedCycle.id);
+	if (entry?.mode === "lathe") {
+		if (endsAtStart(entry) || state.cannedCycle.isFirstLine) return;
+		if (entry.runs === "hole") {
+			const drills = entry.along === "X" ? { axis: "x", letters: "XU" } : { axis: "z", letters: "ZW" };
+			moveOverHole(words.filter(word => getSiteLetters(entry).includes(word.letter)), words, drills, `G${state.cannedCycle.code}`, state, options);
+			return;
+		}
+	}
+	if (!state.cannedCycle || !state.cannedCycle.once) {
+		applyCannedCyclePositionUpdate(words, state);
+		return;
+	}
+	state.position = { ...state.position, x: NaN, y: NaN, z: NaN };
+	state.positionLostAt = `G${state.cannedCycle.code}`;
+}
+
+// The blocks of a cycle's macro, as steps. A drilling cycle that is on makes a hole at each
+// position. The modes a macro sets end with it. Undefined, with the state as it was, when
+// one of those holes can't be worked out.
+function runCycleBlocks(blocks, state, options, shape) {
+	const entry = getCannedCycle(state.cannedCycle.id);
+	const isLathe = entry.mode === "lathe";
+	const own = { ...state, cannedCycle: isLathe ? undefined : state.cannedCycle.outer, recognisedCycle: undefined, motionCode: 0,
+		...(isLathe ? { distanceMode: "absolute", arcCenterMode: "incremental", arcPlane: "xz" } : {}),
+		...(state.feedMode === "inverseTime" ? { feed: undefined } : {}) };
+	// KAIJU's own lathe macros are in FANUC's codes, whatever the machine's are.
+	if (isLathe && entry.library) options = { ...options, gCodeDialectId: "fanucIso" };
+	const steps = [];
+	for (const { words } of blocks) {
+		const shapeMoves = shape && planShapeMoves(words, shape, own, options);
+		if (shapeMoves) {
+			if (shapeMoves.problem) {
+				state.cannedCycle.warnings = [shapeMoves.problem];
+				return undefined;
+			}
+			for (const move of shapeMoves.moves) steps.push(runShapeMove(move, own, options));
+			continue;
+		}
+		const motionCode = getMotionCode(words, options);
+		applyModalState(words, motionCode, own, options);
+		if (isDwellLine(words, options)) {
+			steps.push({ dwellSeconds: getDwellSeconds(words) });
+		} else if (hasActiveCannedCycleOperation(words, own, getCannedCycleCode(words, options), options)) {
+			const hole = expandActiveCycle(words, own, options);
+			if (!hole) {
+				state.cannedCycle.warnings = own.cannedCycle.warnings;
+				return undefined;
+			}
+			steps.push(...hole);
+		} else {
+			const activeMotionCode = getActiveMotionCode(words, motionCode, own, options);
+			if (!REPORT_MOTION_CODES.has(activeMotionCode) || !hasMotionAxisWords(words, options, own)) continue;
+			const estimate = estimateMotion(words, activeMotionCode, own, options);
+			// A macro that sends the tool to where it already is makes no move.
+			if (activeMotionCode <= 1 && estimate.distance === 0 && estimate.timeSeconds === 0) continue;
+			steps.push({ words, motionCode: activeMotionCode, estimate });
+		}
+	}
+	state.position = own.position;
+	state.positionCoordinateSystem = own.positionCoordinateSystem;
+	state.extendedAxes = own.extendedAxes;
+	return steps;
+}
+
+function expandActiveCycle(words, state, options, readShapeBlocks) {
+	const { position, positionCoordinateSystem, extendedAxes } = state;
+	const steps = runActiveCycle(words, state, options, readShapeBlocks);
+	// Worked out only in part, it hasn't moved.
+	if (!steps) Object.assign(state, { position, positionCoordinateSystem, extendedAxes });
+	return steps;
+}
+
+function runActiveCycle(words, state, options, readShapeBlocks) {
 	const cycle = state.cannedCycle;
 	const entry = getCannedCycle(cycle.id);
-	if (!entry.expand) return undefined;
+	const isLathe = entry.mode === "lathe";
 	rebaseVisionPositionForCoordinateSystem(state, state.coordinateSystem, options);
-	const result = entry.expand(cycle, words, state, options);
+	const repeats = (!isLathe || entry.repeats) && findStoringRepeat(words, (entry.letters || "").split("").filter(letter => !entry.repeats?.includes(letter)).join(""));
+	if (repeats) {
+		if (!words.some(word => (isLathe ? getSiteLetters(entry) : "XYUV").includes(word.letter))) return [];
+		cycle.warnings = [`${repeats.letter}${repeats.raw} drills no hole. KAIJU can't tell whether the tool goes to this position.`];
+		return undefined;
+	}
+	if (!entry.expand) return undefined;
+	const result = entry.expand(cycle, words, state, options, (first, last) => readCycleShape(first, last, state, options, readShapeBlocks && ((from, to) => readShapeBlocks(from, to, entry.shape === "finish"))));
 	cycle.warnings = result.warnings;
 	if (result.warnings.length) return undefined;
-	return result.steps.map(step => {
+	const steps = [];
+	for (const step of result.steps) {
+		if (step.blocks) {
+			const own = runCycleBlocks(step.blocks, state, options, step.shape);
+			if (!own) return undefined;
+			if (step.shape && own.length) own[0].estimate.warnings.push(...step.shape.warnings);
+			steps.push(...own);
+			continue;
+		}
+		if (step.unlessThere && Object.entries(step.end).every(([axis, value]) => Math.abs(state.position[axis] - value) < POSITION_TOLERANCE)) continue;
 		// A dwell at the bottom of the hole: time, but no motion.
-		if (Number.isFinite(step.dwellSeconds)) return { dwellSeconds: step.dwellSeconds };
-		const stepWords = Object.entries(step.end).map(([axis, value]) => ({ letter: axis.toUpperCase(), value, raw: String(value) }));
+		if (Number.isFinite(step.dwellSeconds)) {
+			steps.push({ dwellSeconds: step.dwellSeconds });
+			continue;
+		}
+		// The block's own words, or a place the cycle goes to.
+		const stepWords = step.words || Object.entries(step.end).map(([axis, value]) => ({ letter: axis.toUpperCase(), value, raw: String(value) }));
 		// An inverse time F gives no rate to split between a cycle's own moves.
-		const motionState = { ...state, cannedCycle: undefined, ...(state.feedMode === "inverseTime" ? { feed: undefined } : {}) };
+		const motionState = { ...state, cannedCycle: undefined, ...(step.end ? { distanceMode: "absolute" } : {}), ...(state.feedMode === "inverseTime" ? { feed: undefined } : {}) };
 		const estimate = estimateMotion(stepWords, step.motionCode, motionState, options);
 		state.position = motionState.position;
 		state.positionCoordinateSystem = motionState.positionCoordinateSystem;
-		return { words: stepWords, motionCode: step.motionCode, estimate };
-	});
+		state.extendedAxes = motionState.extendedAxes;
+		steps.push({ words: stepWords, motionCode: step.motionCode, estimate });
+	}
+	return steps;
 }
 
+// ---- Lathe cycles that cut to a shape (G70 to G73) ----------------------------
+// P and Q name the first and last line of the shape. The cycle follows it, and a roughing
+// cycle's own shape lines are then only a drawing: they run in a copy of the state, so a
+// hover or an arc check on them still works, and the state is as it was after them.
+
+function enterShape(words, state) {
+	const ahead = state.shapeAhead;
+	if (!words.length) return;
+	const label = lastWord(words, "N")?.value;
+	if (ahead && !state.shape) {
+		if (label !== ahead.first) {
+			// Only the lines right after the cycle: a later N10 is another one.
+			if (!isCornerSkippable(words)) state.shapeAhead = undefined;
+			return;
+		}
+		state.shapeAhead = undefined;
+		state.shape = { last: ahead.last, before: cloneWalkValue(state) };
+	}
+	if (state.shape && label === state.shape.last) state.shape.isLast = true;
+}
+
+// Once the last line of a shape is done. Returns what was left.
+function leaveShape(state) {
+	const { shape } = state;
+	if (!shape || !shape.isLast) return undefined;
+	for (const key of Object.keys(state)) delete state[key];
+	Object.assign(state, shape.before);
+	return shape;
+}
+
+// The line numbers a block's cycle takes its shape from, or none.
+function getShapeLabels(codeLine, macroValues, macroAliases, options) {
+	const words = parseWords(codeLine, macroValues, macroAliases);
+	if (!resolveGCodeOperations(words, options).some(({ operation }) => getCannedCycle(operation)?.shape)) return [];
+	return ["P", "Q"].map(letter => lastWord(words, letter)?.value).filter(Number.isInteger);
+}
+
+// Far more lines than a shape has, so only a loop in one gets here.
+const MAX_SHAPE_BLOCKS = 2000;
+const LINE_LABEL = /^[\s/]*N\s*(\d+)/i;
+
+// Finds a shape's lines for the cycle in a block: the nearest after it, or before it. Its
+// own file only, and in Trace as they ran.
+function makeShapeBlockReader(document, executionEntries, macroAliases, options) {
+	const count = executionEntries ? executionEntries.length : document.lineCount;
+	const codeAt = index => {
+		const entry = executionEntries && executionEntries[index];
+		return maskCodeLine(entry ? entry.effectiveCodeLine ?? entry.sourceLine : document.lineAt(index).text, options);
+	};
+	const fileAt = index => executionEntries && executionEntries[index].external?.uri;
+	// Where each line number is, by file. Read once, for the first cycle with a shape.
+	let labels;
+	const placesOf = (number, file) => {
+		if (!labels) {
+			labels = new Map();
+			for (let index = 0; index < count; index++) {
+				const label = LINE_LABEL.exec(codeAt(index));
+				if (!label) continue;
+				const key = `${Number(label[1])} ${fileAt(index) || ""}`;
+				if (!labels.has(key)) labels.set(key, []);
+				labels.get(key).push(index);
+			}
+		}
+		return labels.get(`${number} ${file || ""}`) || [];
+	};
+	// The nearest one after `from`, or before it.
+	const findLabel = (number, from, isBefore, file) => {
+		const places = placesOf(number, file);
+		let low = 0, high = places.length;
+		while (low < high) {
+			const middle = (low + high) >> 1;
+			if (places[middle] > from) high = middle; else low = middle + 1;
+		}
+		if (!isBefore) return places[low] ?? -1;
+		return places[places[low - 1] === from ? low - 2 : low - 1] ?? -1;
+	};
+	return (entryIndex, macroValues) => (first, last, isFinish) => {
+		const file = fileAt(entryIndex);
+		// Finishing uses the lines its roughing used, not a later shape with the same numbers.
+		let start = findLabel(first, entryIndex, Boolean(isFinish), file);
+		if (start < 0) start = findLabel(first, entryIndex, !isFinish, file);
+		if (start < 0) return { problem: `N${first}, the first line of the shape, isn't in the program.` };
+		const end = first === last ? start : findLabel(last, start, false, file);
+		if (end < 0 || end - start >= MAX_SHAPE_BLOCKS) return { problem: `N${last}, the last line of the shape, isn't after N${first}.` };
+		const values = new Map(macroValues);
+		const blocks = [];
+		for (let index = start; index <= end; index++) {
+			const code = codeAt(index);
+			if (executionEntries) blocks.push({ words: readMotionWords(code, loadEntryMacros(new Map(), executionEntries[index], options), macroAliases, options) });
+			else {
+				trackMacroAssignments(code, values, macroAliases);
+				blocks.push({ words: readMotionWords(code, values, macroAliases, options) });
+			}
+		}
+		return { blocks };
+	};
+}
+
+const SPINDLE_AND_FEED = ["feed", "feedMode", "spindleMode", "rpm", "cssSurfaceSpeed", "rpmLimit"];
+
+// The shape as moves in X-Z with X a radius, for MetaCannedCycles/lathe/shape.js, or why
+// it can't be followed. `movesBoth` is whether its first line names both X and Z.
+function readCycleShape(first, last, state, options, readShapeBlocks) {
+	const fail = problem => {
+		// Without its shape the cycle can't say which lines are only a drawing.
+		state.shapeAhead = undefined;
+		return { problem };
+	};
+	if (!readShapeBlocks) return { problem: "The shape isn't read here." };
+	if (![first, last].every(Number.isInteger)) return fail("P and Q must name the first and last line of the shape.");
+	const found = readShapeBlocks(first, last);
+	if (found.problem) return fail(found.problem);
+	if (state.arcPlane !== "xz") return { problem: "The cycle needs G18, the X-Z plane." };
+	const ghost = cloneWalkValue({ ...state, cannedCycle: undefined, recognisedCycle: undefined, shapeAhead: undefined, shape: undefined, cornerStart: undefined, cornerPlan: undefined });
+	const start = toShapePoint(ghost.position, options);
+	const moves = [];
+	const warnings = new Set();
+	let movesBoth;
+	for (const [index, { words }] of found.blocks.entries()) {
+		const name = lastWord(words, "N") ? `N${lastWord(words, "N").value}` : `line ${index + 1} of the shape`;
+		const motionCode = getMotionCode(words, options);
+		applyModalState(words, motionCode, ghost, options);
+		if (isDwellLine(words, options) || isCoordinateSettingLine(words, options)) continue;
+		if (findReferenceMove(words, options) || isNonMotionBlock(words, options) || getCannedCycleCode(words, options) !== undefined) return { problem: `${name} can't be part of a shape.` };
+		const activeMotionCode = getActiveMotionCode(words, motionCode, ghost, options);
+		if (!REPORT_MOTION_CODES.has(activeMotionCode) || !hasMotionAxisWords(words, options, ghost)) continue;
+		if (movesBoth === undefined) {
+			if (activeMotionCode > 1) return { problem: `The shape must begin with G0 or G1, in ${name}.` };
+			movesBoth = words.some(word => "XU".includes(word.letter)) && words.some(word => "ZW".includes(word.letter));
+		}
+		planCornerAhead(words, activeMotionCode, ghost, options, index + 1, found.blocks.length, next => found.blocks[next].words);
+		const estimate = estimateMotion(words, activeMotionCode, ghost, options);
+		for (const part of [estimate, estimate.corner]) {
+			if (!part) continue;
+			if (!Number.isFinite(part.distance) || part.usedArcFallback) return { problem: `KAIJU can't work out ${name} of the shape. ${part.warnings[0] || ""}`.trim() };
+			if (part.distance > 0) moves.push(toShapeMove(part, ghost, options));
+		}
+		for (const warning of estimate.warnings) if (!/^(Feed|Fixed RPM|CSS|No RPM|Move distance|Rapid rate)/.test(warning)) warnings.add(warning);
+	}
+	if (moves.length < 2) return { problem: `There is no shape from N${first} to N${last}.` };
+	return { start, moves, movesBoth, warnings: [...warnings] };
+}
+
+function toShapePoint(point, options) { return { x: options.xAxisMode === "diameter" ? point.x / 2 : point.x, z: point.z }; }
+
+function toShapeMove(estimate, state, options) {
+	const { geometry, pathPoints } = estimate;
+	const from = toShapePoint(pathPoints[0], options), to = toShapePoint(pathPoints.at(-1), options);
+	const move = { motionCode: estimate.motionCode, from, to, modes: Object.fromEntries(SPINDLE_AND_FEED.map(key => [key, state[key]])) };
+	if (!geometry || geometry.kind !== "arc") return { ...move, motionCode: Math.min(1, estimate.motionCode) };
+	const center = toShapePoint(geometry.center, options), next = toShapePoint(pathPoints[1], options);
+	const turn = Math.sign((from.x - center.x) * (next.z - center.z) - (from.z - center.z) * (next.x - center.x));
+	return { ...move, center, turn, sweep: Math.abs(geometry.sweepDegrees) * Math.PI / 180 };
+}
+
+// In the macro of a cycle with a shape: G70 follows it, G71 roughs it along Z and G72
+// along X, all moved by U (as an X word) and W. With I1 (for G71) or I2 (for G72) the tool
+// starts above the shape's first point, level with its last one. Undefined for any other block.
+function planShapeMoves(words, shape, state, options) {
+	const code = words.find(word => word.letter === "G" && (word.value === 70 || word.value === 71 || word.value === 72))?.value;
+	if (code === undefined) return undefined;
+	const read = letter => lastWord(words, letter)?.value;
+	const along = code === 72 || read("I") === 2 ? "x" : "z";
+	const shifted = shiftShape(shape, toShapePoint({ x: read("U") ?? 0, z: 0 }, options).x, read("W") ?? 0);
+	const moved = read("I") ? startAtShape(shifted, along) : shifted;
+	const at = toShapePoint(state.position, options);
+	const feed = read("F");
+	if (Number.isFinite(feed)) state.feed = feed;
+	if (code === 70) {
+		const moves = followShape(moved, at);
+		return { moves: Number.isFinite(feed) ? moves.map(move => ({ ...move, modes: undefined })) : moves };
+	}
+	const rough = roughShape(moved, { along, depth: read("D"), escape: read("R") ?? 0,
+		follows: read("K") === undefined ? shape.movesBoth : read("K") === 1, skipsHollows: read("K") === 2, escapesAlong: read("J") === 1 });
+	if (rough.problem) return rough;
+	return { moves: [{ motionCode: 0, from: at, to: moved.start }, ...rough.moves].filter(({ from, to }) => Math.hypot(to.x - from.x, to.z - from.z) > POSITION_TOLERANCE) };
+}
+
+function runShapeMove(move, state, options) {
+	const scale = options.xAxisMode === "diameter" ? 2 : 1;
+	const values = { X: move.to.x * scale, Z: move.to.z, ...(move.center ? { I: move.center.x - move.from.x, K: move.center.z - move.from.z } : {}) };
+	const words = Object.entries(values).map(([letter, value]) => ({ letter, value, raw: String(value) }));
+	if (move.modes) Object.assign(state, move.modes);
+	state.motionCode = move.motionCode;
+	state.threading = false;
+	return { words, motionCode: move.motionCode, estimate: estimateMotion(words, move.motionCode, state, options) };
+}
+
+// Closer than any control's smallest step.
+const POSITION_TOLERANCE = 1e-6;
 const REFERENCE_RETURN_AXES = Object.freeze({ X: "x", Y: "y", Z: "z" });
-const LATHE_INCREMENTAL_AXES = Object.freeze({ U: "x", W: "z" });
+const LATHE_INCREMENTAL_AXES = Object.freeze({ U: "x", V: "y", W: "z" });
+const LATHE_ROTARY_AXES = Object.freeze({ C: "c", H: "c" });
 const REFERENCE_RETURNS = new Set([G_CODE_OPERATIONS.REFERENCE_RETURN, G_CODE_OPERATIONS.REFERENCE_RETURN_OTHER]);
 const REFERENCE_MOVES = new Set([...REFERENCE_RETURNS, G_CODE_OPERATIONS.RETURN_FROM_REFERENCE, G_CODE_OPERATIONS.REFERENCE_CHECK]);
 const REFERENCE_POSITION_NAMES = Object.freeze({ 2: "2nd", 3: "3rd", 4: "4th" });
@@ -4158,12 +4950,31 @@ function findReferenceMove(words, options) {
 //   G27  to the axis words. Whether that's the reference position isn't checked.
 // Returns undefined when the block isn't one; otherwise the steps, with the state
 // left at their end.
+const HAAS_CYCLES = Object.keys(G_CODE_OPERATION_DEFINITIONS).filter(operation => operation.includes(".haas."));
+
+// A mill whose codes include Haas's own cycles.
+function isHaasMill(options) {
+	return options.machineMode === "mill" && HAAS_CYCLES.some(operation => getPreferredGCodeBinding(operation, options));
+}
+
+function isHaasLathe(options) {
+	return options.machineMode !== "mill" && HAAS_CYCLES.some(operation => getPreferredGCodeBinding(operation, options));
+}
+
+// G28 without an axis: on a Haas mill every axis goes straight home, elsewhere none does.
+function homesAllAxes(words, options) {
+	return findReferenceMove(words, options)?.operation === G_CODE_OPERATIONS.REFERENCE_RETURN
+		&& !words.some(word => "XYZABCUVW".includes(word.letter)) && isHaasMill(options);
+}
+
 function expandReferenceReturn(words, state, options) {
 	const match = findReferenceMove(words, options);
 	if (!match) return undefined;
-	const axisFor = options.machineMode === "mill" ? REFERENCE_RETURN_AXES : { ...REFERENCE_RETURN_AXES, ...LATHE_INCREMENTAL_AXES };
+	const axisFor = options.machineMode === "mill" ? REFERENCE_RETURN_AXES
+		: { ...REFERENCE_RETURN_AXES, ...LATHE_INCREMENTAL_AXES, ...(state.polarInterpolation ? {} : LATHE_ROTARY_AXES) };
 	const axisWords = words.filter(word => axisFor[word.letter] && Number.isFinite(word.value));
-	const axes = [...new Set(axisWords.map(word => axisFor[word.letter]))];
+	const homesAll = homesAllAxes(words, options);
+	const axes = homesAll ? ["x", "y", "z"] : [...new Set(axisWords.map(word => axisFor[word.letter]))];
 	if (!axes.length) return [];
 	const steps = [];
 	const runStep = (stepWords, phase, distanceMode) => {
@@ -4171,6 +4982,7 @@ function expandReferenceReturn(words, state, options) {
 		const estimate = estimateMotion(stepWords, 0, motionState, options);
 		state.position = motionState.position;
 		state.positionCoordinateSystem = motionState.positionCoordinateSystem;
+		state.extendedAxes = motionState.extendedAxes;
 		steps.push({ words: stepWords, motionCode: 0, estimate, phase });
 	};
 	const toWords = values => Object.entries(values).map(([axis, value]) => ({ letter: axis.toUpperCase(), value, raw: String(value) }));
@@ -4188,7 +5000,7 @@ function expandReferenceReturn(words, state, options) {
 		return steps;
 	}
 
-	runStep(axisWords, "intermediate");
+	if (!homesAll) runStep(axisWords, "intermediate");
 	// Kept in work coordinates, so a later work offset moves it too.
 	state.intermediatePoint = { ...state.intermediatePoint, ...Object.fromEntries(axes.map(axis => [axis, state.position[axis]])) };
 	const machineCoordinate = getPreferredGCodeBinding(G_CODE_OPERATIONS.MACHINE_COORDINATE, options);
@@ -4205,11 +5017,18 @@ function expandReferenceReturn(words, state, options) {
 	const lost = match.operation === G_CODE_OPERATIONS.REFERENCE_RETURN ? [] : axes.filter(axis => !machineCoordinate || !known.includes(axis));
 	if (lost.length) {
 		const start = clonePosition(state.position);
-		state.position = { ...state.position, ...Object.fromEntries(lost.map(axis => [axis, NaN])) };
-		state.positionLostAt = code;
-		const named = lost.map(axis => axis.toUpperCase()).join(" and ");
+		const linear = lost.filter(axis => axis !== "c");
+		const reasons = [];
+		if (linear.length) {
+			state.position = { ...state.position, ...Object.fromEntries(linear.map(axis => [axis, NaN])) };
+			state.positionLostAt = code;
+			const named = linear.map(axis => axis.toUpperCase()).join(" and ");
+			reasons.push(`${home.missing || `This machine's ${home.name} isn't set for ${named} (machine page, Offsets tab)`}, so ${named} ${linear.length > 1 ? "aren't" : "isn't"} known from here.`);
+		}
+		// The machine page has no reference position for C, and an unknown C isn't tracked.
+		if (lost.includes("c")) reasons.push(`KAIJU doesn't follow C to a reference position: the next C move is drawn from where C was.`);
 		const frame = state.positionCoordinateSystem;
-		const estimate = makeUnavailableEstimate(0, start, clonePosition(state.position), `${home.missing || `This machine's ${home.name} isn't set for ${named} (machine page, Offsets tab)`}, so ${named} ${lost.length > 1 ? "aren't" : "isn't"} known from here.`);
+		const estimate = { ...makeUnavailableEstimate(0, start, clonePosition(state.position)), warnings: reasons };
 		steps.push({ words: [], motionCode: 0, estimate: { ...estimate, lost: true, coordinateSystem: frame, startCoordinateSystem: frame, endCoordinateSystem: frame }, phase: "lost", to: home.name });
 	}
 	return steps;
@@ -4218,7 +5037,7 @@ function expandReferenceReturn(words, state, options) {
 // Where a G28 or G30 ends, in machine coordinates. An axis the machine doesn't
 // have set is missing.
 function readReferencePosition(match, words, options) {
-	if (match.operation === G_CODE_OPERATIONS.REFERENCE_RETURN) return { name: "machine zero", position: { x: 0, y: 0, z: 0 } };
+	if (match.operation === G_CODE_OPERATIONS.REFERENCE_RETURN) return { name: "machine zero", position: { x: 0, y: 0, z: 0, c: 0 } };
 	const pWord = lastWord(words, "P");
 	if (pWord && !Number.isFinite(pWord.value)) return { name: "a reference position", position: {}, missing: `P${pWord.raw} couldn't be resolved` };
 	// No P, or another number, is the 2nd.
@@ -4236,7 +5055,7 @@ function joinReferenceSteps(steps) {
 	const first = estimates[0], last = estimates.at(-1);
 	const sum = read => estimates.reduce((total, estimate) => total + read(estimate), 0);
 	// A step without travel is normal here, as in G91 G28 Z0.
-	const moving = estimates.filter(estimate => !(estimate.distance <= 0));
+	const moving = estimates.filter(estimate => !(estimate.distance <= 0) || estimate.geometry?.kind === "rotary");
 	return {
 		...last,
 		motionWord: first.motionWord,
@@ -4265,24 +5084,84 @@ function labelReferenceReturnRow(row, step, words, options) {
 // For filter. A run of steps with an unknown axis is one row, the last.
 function isDrawableReferenceStep(step, index, steps) {
 	if (step.estimate.lost) return !steps[index + 1]?.estimate.lost;
-	return Number.isFinite(step.estimate.distance) && step.estimate.distance > 0;
+	if (step.estimate.crossesUnknownFrame) return true;
+	// C turns without distance at X0.
+	return Number.isFinite(step.estimate.distance) && step.estimate.distance > 0 || step.estimate.geometry?.kind === "rotary";
 }
 
-// In a block with a bound canned-cycle code, K is a repeat count (a whole
-// number), not an axis or arc value. Returns those K words' ranges
-// (inclusive ends, like comment ranges) so formatting and decimal checks
-// leave them alone. Machine-aware through the selected bindings: lathe G76
-// threading isn't a bound cycle, so its K (thread height) is unaffected.
-function getCycleRepeatWordRanges(line, options = {}) {
+// Words of a cycle block that a decimal point would change: counts, and values
+// some controls read in least increments. Returns their ranges (inclusive ends,
+// like comment ranges) so formatting and decimal checks leave them alone.
+// Machine-aware through the selected bindings: G73 and G76 are drilling and
+// boring on a mill, where R is a plane.
+// `activeCycle` is the drilling cycle an earlier line left on (createActiveCycleReader).
+function getWholeNumberWordRanges(line, options = {}, activeCycle = undefined) {
 	const code = maskCodeLine(line, options);
-	if (!/K/i.test(code)) return [];
+	if (!activeCycle && !/G/i.test(code) || !/[ADHIJKLPQRV]/i.test(code)) return [];
 	const words = parseWords(code);
-	if (!resolveGCodeOperations(words, options).some(match => getRuntimeCycle(match.operation))) return [];
-	return words.filter(word => word.letter === "K").map(word => ({ start: word.start, end: word.end - 1 }));
+	const operations = resolveGCodeOperations(words, options).map(match => match.operation);
+	if (activeCycle && !endsActiveCycle(words, options) && !operations.some(isHoleCycle) && !isNonMotionBlock(words, options)
+		&& (getRuntimeCycle(activeCycle) ? hasActiveCannedCycleOperation(words, { cannedCycle: true }, undefined, options)
+			: findRecognisedCycle(words, { recognisedCycle: { operation: activeCycle } }, options))) operations.push(activeCycle);
+	// R in G5.1 Q1 R1 is a smoothing level.
+	const smoothing = words.some(word => word.letter === "G" && word.value === 5.1);
+	return words.filter(word => smoothing && word.letter === "R" || operations.some(operation => isWholeNumberCycleWord(word, operation, words)))
+		.map(word => ({ start: word.start, end: word.end - 1 }));
+}
+
+// Reads a program's lines in the order they are written. Each call gives the drilling
+// cycle that is on before that line, for a line that only gives the next hole.
+function createActiveCycleReader(options = {}) {
+	let active;
+	return line => {
+		const before = active;
+		if (!/G/i.test(line)) return before;
+		const words = parseWords(maskCodeLine(line, options));
+		if (endsActiveCycle(words, options)) active = undefined;
+		else active = resolveGCodeOperations(words, options).findLast(match => isHoleCycle(match.operation))?.operation ?? active;
+		return before;
+	};
+}
+
+function endsActiveCycle(words, options) {
+	return Number.isFinite(getMotionCode(words, options)) || hasGCodeOperation(words, G_CODE_OPERATIONS.CYCLE_CANCEL, options);
+}
+
+function isWholeNumberCycleWord(word, operation, words) {
+	const entry = getCannedCycle(operation) || {};
+	const { counts, mode, repeats } = entry;
+	if (counts && mode !== "lathe") return counts.includes(word.letter);
+	if (counts) {
+		// G73 U14. W14. R3 is a number of passes, and in G76 P011060 Q100 R200 the finishing
+		// allowance is in steps, also written R0.2: the card of each line says which.
+		const line = isFirstLine(entry, words) ? entry.firstLine : entry;
+		if (line.counts.includes(word.letter) || word.letter !== "K" && repeats?.includes(word.letter)) return true;
+		if (line.smallestStep.includes(word.letter)) return /^[-+]?\s*\d+$/.test(word.raw);
+		if (repeats && !repeats.includes("K") && word.letter === "K") return false;
+	}
+	const has = letters => words.some(other => letters.includes(other.letter));
+	switch (operation) {
+		// In a one-line G76, A is the thread angle.
+		case "cycle.lathe.fanuc.threadingTwoBlock":
+			return word.letter === "A";
+		// J is how many times faster Haas retracts a tap.
+		case "cycle.mill.fanuc.tapping":
+		case "cycle.mill.fanuc.leftTapping":
+			return word.letter === "K" || word.letter === "J";
+		default:
+			// K repeats a drilling cycle. On a Haas lathe, K with I and J is the smallest peck.
+			return word.letter === "K" && isHoleCycle(operation) && (mode !== "lathe" && Boolean(getRuntimeCycle(operation)) || !has("IJ"));
+	}
+}
+
+// Whether a cycle makes a hole at each position.
+function isHoleCycle(operation) {
+	const entry = getRuntimeCycle(operation);
+	return Boolean(entry) && entry.runs !== "once" && entry.runs !== "pass" || Boolean(getCannedCycle(operation)?.modal);
 }
 
 // Only catalog entries with a behaviour script run as cycles; recognised-only
-// entries (lathe G70-G76 for now) are bindable but never expanded.
+// entries (lathe G70-G76, Haas G150) are bindable but never expanded.
 function getRuntimeCycle(operation) {
 	const entry = getCannedCycle(operation);
 	return entry && entry.createState ? entry : undefined;
@@ -4295,14 +5174,103 @@ function isNonMotionBlock(words, options) {
 }
 
 // A bound operation KAIJU recognises but doesn't simulate yet. Returns
-// { match, definition } for the first one, if any.
-function getNotSimulatedOperation(words, options) {
+// { match, definition } for the first one, if any. With the state, also the cycle an
+// earlier block left on when this one only gives a position.
+function getNotSimulatedOperation(words, options, state) {
 	for (const match of resolveGCodeOperations(words, options)) {
 		const definition = G_CODE_OPERATION_DEFINITIONS[match.operation];
+		// A G90 without a position only turns the cycle on.
+		if (definition.modalCycle && !hasCyclePosition(words)) continue;
 		if (definition && (definition.notSimulated || definition.transform)) return { match, definition };
 	}
-	return undefined;
+	const match = findRecognisedCycle(words, state, options);
+	return match && { match, definition: G_CODE_OPERATION_DEFINITIONS[match.operation] };
 }
+
+// A cycle that runs once and leaves the tool somewhere KAIJU can't tell (Haas G150).
+function applyUnknownEnd(words, state, options) {
+	const match = resolveGCodeOperations(words, options).find(({ operation }) => G_CODE_OPERATION_DEFINITIONS[operation].leaves);
+	if (!match) return false;
+	const axes = new Set([...G_CODE_OPERATION_DEFINITIONS[match.operation].leaves, ...words.map(word => AXIS_BY_LETTER[word.letter]).filter(Boolean)]);
+	state.position = { ...state.position };
+	for (const axis of axes) {
+		state.position[axis] = NaN;
+		setAxisFrame(state, axis, UNKNOWN_FRAME);
+	}
+	state.positionLostAt = formatMatchedWord(match);
+	return true;
+}
+
+// ---- Drilling cycles that are only recognised --------------------------------
+// They stay on. Their blocks aren't moves, and the tool ends where the control leaves it.
+
+const CYCLE_POSITION_LETTERS = new Set(["X", "Y", "Z", "C", "U", "V", "W", "H"]);
+
+function hasCyclePosition(words) {
+	return words.some(word => CYCLE_POSITION_LETTERS.has(word.letter));
+}
+
+function getModalCycleKind(match) {
+	return match && G_CODE_OPERATION_DEFINITIONS[match.operation].modalCycle;
+}
+
+// A motion code or G80 ends one.
+function updateRecognisedCycle(matches, motionCode, state) {
+	const match = matches.findLast(getModalCycleKind);
+	if (!match && !state.recognisedCycle) return;
+	if (Number.isFinite(motionCode)) state.recognisedCycle = undefined;
+	else if (match) {
+		state.recognisedCycle = match;
+		state.cannedCycle = undefined;
+	}
+	else if (matches.some(({ operation }) => operation === G_CODE_OPERATIONS.CYCLE_CANCEL)) state.recognisedCycle = undefined;
+}
+
+// The cycle a block runs: its own, or the one still on when the block only gives a position.
+function findRecognisedCycle(words, state, options) {
+	const cycle = state && state.recognisedCycle;
+	if (!cycle || !hasCyclePosition(words)) return undefined;
+	if (hasGCodeOperation(words, cycle.operation, options)) return cycle;
+	return isDwellLine(words, options) || isCoordinateSettingLine(words, options) || isPolarInterpolationControlLine(words, options)
+		|| isNonMotionBlock(words, options) || findReferenceMove(words, options)
+		|| hasGCodeOperation(words, G_CODE_OPERATIONS.MACHINE_COORDINATE, options) ? undefined : cycle;
+}
+
+// Whether the block ran one: to its hole and back out along Z.
+function applyRecognisedCyclePosition(words, state, options) {
+	const cycle = findRecognisedCycle(words, state, options);
+	if (!cycle) return false;
+	options = withCylinderAxes(options, state);
+	const drills = { axis: "z", letters: "ZW" };
+	const site = words.filter(word => CYCLE_POSITION_LETTERS.has(word.letter) && !drills.letters.includes(word.letter));
+	moveOverHole(site, words, drills, formatMatchedWord(cycle), state, options);
+	return true;
+}
+
+// To the place of a lathe's hole and back out, for a cycle whose moves aren't known.
+function moveOverHole(site, words, drills, name, state, options) {
+	const { coordinateSystem } = state;
+	rebaseVisionPositionForCoordinateSystem(state, coordinateSystem, options);
+	const start = state.position;
+	const end = makeProgrammedEnd(start, site, state.distanceMode, options, state.polarInterpolation);
+	const repeats = lastWord(words, "K") || lastWord(words, "L");
+	const steps = new Set(site.filter(word => "UVWH".includes(word.letter) || state.distanceMode === "incremental").map(word => LATHE_CYCLE_AXES[word.letter]));
+	for (const axis of steps) {
+		// Each repeat takes the step again.
+		const count = repeats ? getRepeats(repeats) : 1;
+		if (count !== 1) end[axis] = Number.isInteger(count) && count > 0 ? (start[axis] ?? 0) + (end[axis] - (start[axis] ?? 0)) * count : NaN;
+	}
+	for (const word of site) {
+		if (!Number.isFinite(word.value)) end[LATHE_CYCLE_AXES[word.letter]] = NaN;
+		if (AXIS_BY_LETTER[word.letter]) setAxisFrame(state, AXIS_BY_LETTER[word.letter], Number.isFinite(word.value) ? coordinateSystem : UNKNOWN_FRAME);
+	}
+	// Left at R instead, on a control that has that return.
+	if (state.cannedCycleRetractMode === "r") end[drills.axis] = NaN;
+	if (Object.keys(end).some(axis => Number.isNaN(end[axis]) && !Number.isNaN(start[axis]))) state.positionLostAt = name;
+	state.position = normalizeRotaryPosition(end, options, state.polarInterpolation);
+}
+
+const LATHE_CYCLE_AXES = Object.freeze({ X: "x", U: "x", Y: "y", V: "y", Z: "z", W: "z", C: "c", H: "c" });
 
 function formatMatchedWord(match) {
 	const code = match.word && (match.word.raw ?? match.word.value);
@@ -4311,6 +5279,7 @@ function formatMatchedWord(match) {
 
 const TRANSFORM_LABELS = Object.freeze({
 	rotation: "Coordinate rotation",
+	tiltedPlane: "Tilted working plane",
 	scaling: "Scaling",
 	mirror: "Mirror image",
 	polarCoordinates: "Polar coordinates"
@@ -4322,6 +5291,20 @@ function describeCutterCompensation(state, options) {
 	return options.machineMode === "mill"
 		? `${state.cutterCompensation} cutter compensation is on: the programmed path is drawn, not the tool centre.`
 		: `${state.cutterCompensation} nose radius compensation is on: the programmed path is drawn, not the tool nose centre.`;
+}
+
+// A code the machine's tables don't have: its words are still read as the move that is on.
+function describeUnknownCode(words, options) {
+	const codes = words.filter(word => word.letter === "G" && Number.isFinite(word.value) && !isGCodeBound(word.value, options)).map(word => `G${word.raw}`);
+	if (!codes.length) return undefined;
+	return `KAIJU doesn't know ${codes.join(" and ")} on this machine, so what ${codes.length === 1 ? "it does" : "they do"} isn't drawn. The rest of the block is drawn as a plain move.`;
+}
+
+function describeUnitSwitch(state, options) {
+	const { positionUnits, programUnits } = state;
+	if (!positionUnits || positionUnits === programUnits) return undefined;
+	const name = units => `${units === "inch" ? "inches" : "mm"} (${getGCodeWordForOperation(units === "inch" ? G_CODE_OPERATIONS.UNITS_INCH : G_CODE_OPERATIONS.UNITS_METRIC, options)})`;
+	return `The program changes from ${name(positionUnits)} to ${name(programUnits)}. KAIJU doesn't convert the positions and offsets from before, so moves from here on can be drawn and timed wrong.`;
 }
 
 function describeActiveTransforms(state) {
@@ -4337,7 +5320,7 @@ function describeNotSimulatedBlock(codeLine, options) {
 	if (!/[GgMm]/.test(codeLine)) return secondBlock;
 	const words = parseWords(codeLine);
 	const command = getMachineCommandWords(words, options)[0];
-	if (command) return { message: describeMachineCommand(formatMatchedWord({ word: command })), word: command, kind: "machineCommand" };
+	if (command) return { message: describeMachineCommand(formatMatchedWord({ word: command }), getCommandLabel(`${command.letter}${command.value}`, options).name), word: command, kind: "machineCommand" };
 	const found = getNotSimulatedOperation(words, options);
 	if (found) return { message: describeNotSimulated(found), word: found.match.word, operation: found.match.operation, kind: found.definition.notSimulated || "transform" };
 	return secondBlock;
@@ -4365,8 +5348,13 @@ function isCornerWord(word) {
 	return word.letter === ",R" || word.letter === ",C";
 }
 
-function describeMachineCommand(code) {
-	return `${code} Machine command: recognised, but not simulated. KAIJU draws no motion for it and does not estimate its time.`;
+// "M80 (Open door)", or "M80" for a code with no name.
+function formatMachineCommand(command) {
+	return command.name ? `${command.code} (${command.name})` : command.code;
+}
+
+function describeMachineCommand(code, name) {
+	return `${code} ${name || "Machine command"}: recognised, but not simulated. KAIJU draws no motion for it and does not estimate its time.`;
 }
 
 // The turret position the machine's settings give after this command.
@@ -4395,6 +5383,7 @@ function describeNotSimulated(found, executionEntry) {
 	const { match, definition } = found;
 	const word = formatMatchedWord(match);
 	if (definition.notSimulated === "call" && executionEntry?.call?.kind === "skipped") return `${word} ${definition.label}: ${executionEntry.call.message}`;
+	if (definition.missingReason) return `${word}: ${definition.missingReason}`;
 	if (definition.notSimulated === "cycle") return metaText("{0} {1}: recognised, but KAIJU doesn't simulate this cycle yet. Its passes aren't drawn and its time is unknown.", word, definition.label);
 	if (definition.notSimulated === "call") return metaText("{0} {1}: followed in Trace mode. As written, the called program's moves aren't drawn or timed here.", word, definition.label);
 	if (definition.transform) return metaText("{0} {1}: recognised, but not applied yet. Moves while it's on are drawn as programmed.", word, definition.label);
@@ -4405,21 +5394,90 @@ function getCannedCycleCode(words, options) {
 	return resolveGCodeOperations(words, options).filter(match => getRuntimeCycle(match.operation)).at(-1)?.code;
 }
 
+const FRAME_SHIFTS = new Set([G_CODE_OPERATIONS.LOCAL_COORDINATE_SHIFT, G_CODE_OPERATIONS.POSITION_SET]);
+
+// Whether the block drills: its own cycle code, or a position under an active cycle. A
+// machine position isn't a hole's.
 function hasActiveCannedCycleOperation(words, state, cycleCode, options) {
-	if (!state.cannedCycle || isCoordinateSettingLine(words, options) || hasGCodeOperation(words, G_CODE_OPERATIONS.CYCLE_CANCEL, options)) {
+	if (!state.cannedCycle || isCoordinateSettingLine(words, options) || isDwellLine(words, options) || hasGCodeOperation(words, G_CODE_OPERATIONS.CYCLE_CANCEL, options)) {
 		return false;
 	}
+	if (resolveGCodeOperations(words, options).some(({ operation }) => FRAME_SHIFTS.has(operation) || G_CODE_OPERATION_DEFINITIONS[operation].transform
+		|| G_CODE_OPERATION_DEFINITIONS[operation].notSimulated === "cycle")) return false;
 
-	return Number.isFinite(cycleCode) || hasCycleSiteAxisWords(words, options);
+	return Number.isFinite(cycleCode) || hasCycleSiteAxisWords(words, options) && !hasGCodeOperation(words, G_CODE_OPERATIONS.MACHINE_COORDINATE, options);
 }
 
+// Indexing a mill's rotary axis (A90.) drills another hole at the same X and Y.
 function hasCycleSiteAxisWords(words, options) {
-	return words.some(word => ["X", "Y", "Z", "R", "U", "V", "W"].includes(word.letter));
+	const letters = options.machineMode === "mill" ? "XYZRUVWABC" : "XYZRUVWCH";
+	return words.some(word => letters.includes(word.letter));
+}
+
+// ---- Rotary axes on a mill ---------------------------------------------------
+// Timed on feed moves but not drawn, so a block that turns one says so. Most posts repeat A
+// in every block: only a change counts, or an angle that isn't known. `state.rotaryMove`
+// is the block's own: its words, and how far they turn (NaN where that isn't known).
+function noteRotaryMove(words, motionCode, state, options) {
+	state.rotaryMove = undefined;
+	if (state.rotaryAngles && homesAllAxes(words, options)) state.rotaryAngles = undefined;
+	const rotary = words.filter(word => word.letter.length === 1 && "ABC".includes(word.letter));
+	if (!rotary.length || isDwellLine(words, options) || isCoordinateSettingLine(words, options) || isNonMotionBlock(words, options)) return;
+	const reference = findReferenceMove(words, options);
+	if (!reference && !state.cannedCycle && !REPORT_MOTION_CODES.has(getActiveMotionCode(words, motionCode, state, options))) return;
+	const inMachine = reference || hasGCodeOperation(words, G_CODE_OPERATIONS.MACHINE_COORDINATE, options);
+	const angles = { ...state.rotaryAngles };
+	const turns = [];
+	for (const word of rotary) {
+		const before = angles[word.letter];
+		const step = state.distanceMode === "incremental" && !inMachine;
+		const after = inMachine || !Number.isFinite(word.value) ? undefined : step ? before === undefined ? undefined : before + word.value : word.value;
+		angles[word.letter] = after;
+		if (step ? word.value === 0 : after !== undefined && after === before) continue;
+		// A#100 as the angle it is this time.
+		const text = `${word.letter}${!Number.isFinite(word.value) || /^[-+\d.]+$/.test(word.raw) ? word.raw : formatCodeNumber(word.value)}`;
+		turns.push({ text, degrees: inMachine ? NaN : step ? word.value : after - before });
+	}
+	state.rotaryAngles = angles;
+	if (turns.length) state.rotaryMove = { text: turns.map(turn => turn.text).join(" "), degrees: Math.hypot(...turns.map(turn => turn.degrees)) };
+}
+
+// How much of its F length a mill block's rotary words are: undefined where nothing turns,
+// NaN where KAIJU can't tell. The radius the part turns at isn't known.
+function getMillRotaryFeed(state, options) {
+	if (!state.rotaryMove || state.cannedCycle) return undefined;
+	return options.rotaryFeedRule === "physical" ? NaN : state.rotaryMove.degrees * getRotaryUnitsPerDegree(options);
+}
+
+// The row for one, or undefined where the block's own row has the whole time: on a feed
+// move KAIJU can time, and in inverse time, where F says how long the block takes.
+function makeRotaryRow(lineNumber, words, motionCode, state, options, toolRange) {
+	const isFeedMove = motionCode === 1 && !state.threading && !findReferenceMove(words, options) && !state.cannedCycle;
+	const inverseTime = state.feedMode === "inverseTime" && motionCode !== 0 && !findReferenceMove(words, options) && !state.cannedCycle;
+	const length = isFeedMove && !inverseTime ? getMillRotaryFeed(state, options) : NaN;
+	if ((inverseTime || Number.isFinite(length)) && hasMotionAxisWords(words, options, state)) return undefined;
+	const timing = Number.isFinite(length) ? estimateLinearPathTime({ points: [state.position, state.position] }, state, options, length) : undefined;
+	const timeSeconds = inverseTime ? state.feed > 0 ? 60 / state.feed : NaN : timing ? timing.timeSeconds : NaN;
+	return {
+		type: timing ? "motion" : "other", lineNumber: lineNumber + 1, instruction: `${state.rotaryMove.text} rotary move`, rapid: false,
+		start: "", end: "", distance: NaN, timeSeconds, feed: timing ? state.feed : NaN, feedMode: timing ? state.feedMode : "",
+		feedModeWord: timing ? getFeedModeWord(state.feedMode, options) : "", spindle: "", rpmUsed: "",
+		toolColor: getToolColor(toolRange),
+		warnings: [...(Number.isNaN(timeSeconds) ? [describeRotaryTime()] : []), "KAIJU doesn't draw rotary axes (A, B, C) on a mill yet."]
+	};
+
+	function describeRotaryTime() {
+		if ((inverseTime || timing) && !(state.feed > 0)) return inverseTime ? metaText("Feed is unknown or zero: {0} needs an F in each block.", getFeedModeWord(state.feedMode, options)) : metaText("Feed is unknown or zero.");
+		if (timing) return length === 0 ? metaText("Linear-only rotary feed needs linear travel to estimate time.") : metaText("Fixed RPM is unknown or zero.");
+		if (isFeedMove) return Number.isNaN(state.rotaryMove.degrees) ? "Its time isn't known, because the angle it starts or ends at isn't."
+			: "Its time isn't known: on this machine F is the speed at the part's surface, and KAIJU doesn't know the radius it turns at. On the machine page, set Rotary feed interpretation to Scaled degrees.";
+		return motionCode === 2 || motionCode === 3 ? "KAIJU doesn't time an arc that turns a rotary axis as well." : "Its time isn't known: KAIJU doesn't know how fast this machine turns it.";
+	}
 }
 
 function hasMotionAxisWords(words, options, state) {
 	if (isCoordinateSettingLine(words, options) || isPolarInterpolationControlLine(words, options)) return false;
-	if (isNonMotionBlock(words, options)) return false;
+	if (isNonMotionBlock(words, options) || findRecognisedCycle(words, state, options)) return false;
 	const letters = state && state.polarInterpolation
 		? ["X", "C", "Z", "U", "H", "W"]
 		: ["X", "Y", "Z", "U", "V", "W", ...(options.machineMode !== "mill" ? ["C", "H"] : [])];
@@ -4429,7 +5487,22 @@ function hasMotionAxisWords(words, options, state) {
 	// motion so the shared arc builder can sample forms such as G3 I-6.
 	const motionCode = getMotionCode(words, options);
 	return (motionCode === 2 || motionCode === 3)
-		&& words.some(word => ["I", "J", "K", "R"].includes(word.letter));
+		&& words.some(word => ["I", "J", "K", "R"].includes(word.letter))
+		|| isModalCircle(words, state, options);
+}
+
+// The kinds of G-code that can stand beside a repeated circle. I, J and K belong to
+// any other G-code in the block, known here or not (G13 I5.).
+const MODAL_CIRCLE_GROUPS = new Set(["plane", "distanceMode", "arcCenterMode", "feedMode", "units", "pathControl", "coordinateSystem"]);
+
+// I-10. J0 on its own under G2 or G3: the circle again.
+function isModalCircle(words, state, options) {
+	if (!state || state.cannedCycle || (state.motionCode !== 2 && state.motionCode !== 3)) return false;
+	const plane = getArcPlaneAxes(state.arcPlane);
+	if (!getArcOffsetWord(words, plane.primaryAxis) && !getArcOffsetWord(words, plane.secondaryAxis)) return false;
+	const matches = resolveGCodeOperations(words, options);
+	return words.every(word => word.letter !== "G"
+		|| matches.some(match => match.word === word && MODAL_CIRCLE_GROUPS.has(G_CODE_OPERATION_DEFINITIONS[match.operation].statusGroup)));
 }
 
 // Whether a block commands a move of any axis, for a modal macro call (G66).
@@ -4444,11 +5517,11 @@ function hasMCode(words, targetCode) {
 }
 
 function isProgramStopLine(words) {
-	return [0, 1, 30].some(code => hasMCode(words, code));
+	return [0, 1, 2, 30].some(code => hasMCode(words, code));
 }
 
 function isProgramEndLine(words) {
-	return hasMCode(words, 30);
+	return hasMCode(words, 30) || hasMCode(words, 2);
 }
 
 function isOptionalStopLine(words) {
@@ -4487,10 +5560,10 @@ function getDwellSeconds(words) {
 		return secondsWord.value;
 	}
 
-	const millisecondsWord = lastWord(words, "P");
+	const dwellWord = lastWord(words, "P");
 
-	if (millisecondsWord && Number.isFinite(millisecondsWord.value) && millisecondsWord.value >= 0) {
-		return millisecondsWord.value / 1000;
+	if (dwellWord && Number.isFinite(dwellWord.value) && dwellWord.value >= 0) {
+		return readDwellMilliseconds(dwellWord) / 1000;
 	}
 
 	return NaN;
@@ -4505,9 +5578,7 @@ function isPolarInterpolationControlLine(words, options) {
 		|| hasGCodeOperation(words, G_CODE_OPERATIONS.POLAR_INTERPOLATION_DISABLE, options);
 }
 
-function makeToolChangeRows(words, previousTool, options) {
-	const tool = getLastTool(words);
-
+function makeToolChangeRows(tool, previousTool, options) {
 	if (!tool) {
 		return [];
 	}
@@ -4551,7 +5622,7 @@ function getLineComments(line) {
 		.filter(Boolean);
 }
 
-function getLastTool(words) {
+function getLastTool(words, options) {
 	const toolWord = lastWord(words, "T");
 
 	if (!toolWord) {
@@ -4570,16 +5641,24 @@ function getLastTool(words) {
 	const toolDigits = /^\d{1,4}$/.test(toolWord.raw.trim())
 		? toolWord.raw.trim()
 		: String(value).slice(-4);
+	// 3- and 4-digit tool codes (T606, T0606) carry station plus a 2-digit offset.
+	const splitOffset = toolDigits.length >= 3;
 
 	return {
 		label: `T${toolDigits}`,
-		station: Number(toolDigits.length >= 4 ? toolDigits.slice(0, 2) : toolDigits),
-		offset: toolDigits.length >= 4 ? Number(toolDigits.slice(2, 4)) : undefined
+		station: Number(splitOffset ? toolDigits.slice(0, -2) : toolDigits),
+		offset: splitOffset ? Number(toolDigits.slice(-2)) : undefined
 	};
 }
 
 function estimateToolChangeTime(previousTool, tool, options) {
-	if (previousTool && previousTool.station === tool.station && previousTool.offset === tool.offset) {
+	const isSameStation = previousTool && previousTool.station === tool.station;
+	if (isSameStation && previousTool.offset === tool.offset) {
+		return 0;
+	}
+	// T0 and T0100 only cancel an offset, and T0102 after T0101 only sets another: a
+	// turret stays where it is.
+	if (options.machineMode !== "mill" && (tool.station === 0 || isSameStation)) {
 		return 0;
 	}
 
@@ -4727,7 +5806,9 @@ function makeVisionCycleRow(lineNumber, state, words, options, toolRange) {
 		top.z = topZ;
 	}
 
-	if (Number.isFinite(cycle.z)) {
+	if (findStoringRepeat(words)) {
+		bottom.z = top.z = site.z;
+	} else if (Number.isFinite(cycle.z)) {
 		bottom.z = cycle.z;
 	} else {
 		warnings.push(metaText("G{0} cycle has no Z depth.", cycle.code));
@@ -4752,8 +5833,8 @@ function makeVisionCycleRow(lineNumber, state, words, options, toolRange) {
 		toolColor: getToolColor(toolRange),
 		coordinateSystem: state.coordinateSystem || "",
 		point: toVisionPoint(bottom, options, state.coordinateSystem),
-		start: top,
-		end: bottom,
+		start: readablePosition(top),
+		end: readablePosition(bottom),
 		startLabel: formatPosition(top, options.humanFormat),
 		endLabel: formatPosition(bottom, options.humanFormat),
 		distance: hasDrawableDepth ? getPhysicalDistance(top, bottom, options) : NaN,
@@ -4774,7 +5855,7 @@ function makeVisionEventMarkerRow(lineNumber, words, position, coordinateSystem,
 		instruction: marker.label || "Event",
 		coordinateSystem: coordinateSystem || "",
 		point: toVisionPoint(position, options, coordinateSystem),
-		position: readablePosition(clonePosition(position)),
+		position: makeRowPosition(position, coordinateSystem, options),
 		markerClass: marker.className,
 		markerKind: marker.kind,
 		distance: NaN,
@@ -4785,8 +5866,10 @@ function makeVisionEventMarkerRow(lineNumber, words, position, coordinateSystem,
 
 function makeVisionToolChangeRow(lineNumber, toolRange, previousToolRange, position, coordinateSystem, options) {
 	const toolColor = getToolColor(toolRange);
-	const previousToolColor = getToolColor(previousToolRange);
-	const previousTool = previousToolRange ? previousToolRange.tool : "";
+	// Called again, or with another offset, it is the same tool.
+	const changed = previousToolRange && previousToolRange.tool !== toolRange.tool;
+	const previousToolColor = changed ? getToolColor(previousToolRange) : "";
+	const previousTool = changed ? previousToolRange.tool : "";
 
 	return {
 		type: "tool",
@@ -4800,7 +5883,7 @@ function makeVisionToolChangeRow(lineNumber, toolRange, previousToolRange, posit
 		toolColor,
 		coordinateSystem: coordinateSystem || "",
 		point: toVisionPoint(position, options, coordinateSystem),
-		position: readablePosition(clonePosition(position)),
+		position: makeRowPosition(position, coordinateSystem, options),
 		distance: NaN,
 		points: [],
 		warnings: []
@@ -4846,6 +5929,10 @@ function getProgramStopLabel(words) {
 
 	if (hasMCode(words, 30)) {
 		return "M30";
+	}
+
+	if (hasMCode(words, 2)) {
+		return "M02";
 	}
 
 	return "Stop";
@@ -4916,7 +6003,7 @@ function getWorkFrameDisplayOffset(coordinateSystem, options = {}) {
 		x: (Number.isFinite(offset.x) ? offset.x : 0) - (Number.isFinite(referenceOffset.x) ? referenceOffset.x : 0) + shiftDirection * (shift?.x ?? 0) + added("x"),
 		y: (Number.isFinite(offset.y) ? offset.y : 0) - (Number.isFinite(referenceOffset.y) ? referenceOffset.y : 0) + shiftDirection * (shift?.y ?? 0) + added("y"),
 		z: (Number.isFinite(offset.z) ? offset.z : 0) - (Number.isFinite(referenceOffset.z) ? referenceOffset.z : 0) + shiftDirection * (shift?.z ?? 0) + added("z"),
-		c: (Number.isFinite(offset.c) ? offset.c : 0) - (Number.isFinite(referenceOffset.c) ? referenceOffset.c : 0)
+		c: (Number.isFinite(offset.c) ? offset.c : 0) - (Number.isFinite(referenceOffset.c) ? referenceOffset.c : 0) + added("c")
 	};
 }
 function summarizeVisionRows(rows) {
@@ -5067,11 +6154,13 @@ function formatTime(seconds) {
 }
 
 module.exports = {
+	getShapeLabels,
 	DEFAULT_ARC_RADIUS_TOLERANCE,
 	parseWords,
 	describeNotSimulatedBlock,
 	findMachineCommandMotion,
-	getCycleRepeatWordRanges,
+	getWholeNumberWordRanges,
+	createActiveCycleReader,
 	estimateMotionAtLine,
 	advancePathWalk,
 	noteDocumentEdit,
@@ -5082,6 +6171,7 @@ module.exports = {
 	analyzeArcsInDocument,
 	createMotionCheck,
 	isMoveBlock,
+	getTouchRange,
 	maskCodeLine,
 	createSystemMacroReader,
 	refreshSystemMacros,

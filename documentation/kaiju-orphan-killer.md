@@ -12,6 +12,7 @@ Its compact report shell follows the shared KAIJU panel presentation: a title
 toolbar, finding-count cards, and two bordered finding tables. Its per-program
 Live toggle is off by default and refreshes the open report shortly after an
 edit to that same document; Refresh remains available for a manual snapshot.
+The configured panel width applies when the report opens, not on a refresh.
 
 Clicking a macro or source line makes that finding active in the report and
 selects/reveals its exact token in the source editor, with a find-style

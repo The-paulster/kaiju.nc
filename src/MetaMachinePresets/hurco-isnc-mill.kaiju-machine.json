@@ -2,7 +2,7 @@
   "format": "kaiju-machine/1",
   "preset": {
     "id": "hurco-isnc-mill",
-    "version": 1,
+    "version": 2,
     "confidence": "Read",
     "sources": [
       "Hurco NC G-code table (official): https://support.hurco.com/wp-content/uploads/hurco_mill/NC_Programming/G_Code_Table.htm"
@@ -14,7 +14,17 @@
     "control": "Hurco WinMax, Industry Standard NC",
     "machineMode": "mill",
     "gCodeDialectId": "fanucIso",
-    "description": "Hurco in ISNC mode is FANUC-like: G73/G74/G76/G81-G89 with G98/G99. Rigid tapping G84.2/G84.3 isn't bound yet. BNC mode uses different G86-G88 meanings.",
-    "source": "Hurco NC G-code table (official)"
+    "description": "Hurco in ISNC mode is FANUC-like: G73/G74/G76/G81-G89 with G98/G99. Rigid tapping G84.2/G84.3 is recognised, not simulated. BNC mode uses different G86-G88 meanings.",
+    "source": "Hurco NC G-code table (official)",
+    "bindings": {
+      "mill": {
+        "cycle.mill.hurco.rigidTapping": {
+          "code": 84.2
+        },
+        "cycle.mill.hurco.leftRigidTapping": {
+          "code": 84.3
+        }
+      }
+    }
   }
 }

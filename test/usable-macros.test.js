@@ -72,6 +72,14 @@ test("an indirect macro is checked once Trace knows which one it is", () => {
 	assert.deepEqual(found("#[#1+250]=0\nM30"), [], "an address from a macro the program doesn't set isn't known");
 });
 
+test("with two indirect macros on a line, the caution is on the one it names", () => {
+	use();
+	const marked = source => warningsFor(source).map(({ range }) => source.split("\n")[range.start.line].slice(range.start.character, range.end.character));
+	assert.deepEqual(marked("#[100]=#[250]\nM30"), ["#[250]"]);
+	assert.deepEqual(marked("#1=250\n#[100]=#[#1]\nM30"), ["#[#1]"]);
+	assert.deepEqual(marked("#1=150\n  #[#1]=#[#1+100] (#[250])\nM30"), ["#[#1]=#[#1+100]"], "the whole code if either could be it");
+});
+
 test("nothing is checked without a list, without the machine or with the alert off", () => {
 	const source = "#250=1\n#1=251\n#[#1]=2\nM30";
 	use({ usableMacros: "" });

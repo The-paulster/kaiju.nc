@@ -1,0 +1,62 @@
+{
+  "format": "kaiju-machine/1",
+  "preset": {
+    "id": "syntec-lathe-b",
+    "version": 1,
+    "confidence": "Identified",
+    "sources": [
+      "Syntec, Instruction Guide of Lathe Programming, V7.7 (G-code list, p. 5-6)"
+    ]
+  },
+  "machine": {
+    "label": "Syntec lathe, code type B",
+    "shortName": "Syntec lathe B",
+    "control": "Syntec, G-code type B",
+    "machineMode": "latheDiameter",
+    "gCodeDialectId": "fanucIso",
+    "description": "Syntec lathe control in code type B: G90/G91 distance modes, G94/G95 feed modes, G33 threads, two-line G70-G76, G83-G89 drilling, and G77/G78/G79 single passes. H in a thread is the number of starts.",
+    "source": "Syntec, Instruction Guide of Lathe Programming, V7.7 (G-code list, p. 5-6)",
+    "bindings": {
+      "lathe": {
+        "coordinate.positionSet": {
+          "code": 92
+        },
+        "spindle.rpmLimit": {
+          "code": 92,
+          "requiredWords": [
+            "S"
+          ]
+        },
+        "feed.perMinute": {
+          "code": 94
+        },
+        "feed.perRevolution": {
+          "code": 95
+        },
+        "motion.threading": {
+          "code": 33
+        },
+        "cycle.returnInitial": {
+          "code": 98
+        },
+        "cycle.returnR": {
+          "code": 99
+        },
+        "cycle.thread_passes_cycle_syntec": {
+          "code": 76
+        },
+        "cycle.thread_cycle_syntec": {
+          "code": 78
+        },
+        "cycle.lathe.fanuc.turning": {
+          "code": 77
+        },
+        "cycle.lathe.fanuc.facing": {
+          "code": 79
+        },
+        "cycle.face_peck_cycle_fanuc": null,
+        "cycle.side_peck_cycle_fanuc": null
+      }
+    }
+  }
+}

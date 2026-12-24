@@ -1,0 +1,38 @@
+{
+  "format": "kaiju-cycle/1",
+  "label": "Holes in a grid - Mitsubishi",
+  "shortLabel": "Hole grid",
+  "code": "G37.1",
+  "runs": "once",
+  "words": {
+    "X": "first hole",
+    "Y": "first hole",
+    "I": "distance between holes along X",
+    "P": "number of holes along X",
+    "J": "distance between rows along Y",
+    "K": "number of rows"
+  },
+  "counts": [
+    "P",
+    "K"
+  ],
+  "makers": {
+    "Mitsubishi": "G37.1",
+    "Mazak": "G37.1",
+    "Syntec": "G137.1"
+  },
+  "codex": "patterns/patternGrid",
+  "example": {
+    "block": "G37.1 X5. Y5. I10. P3 J20. K2",
+    "before": "G99 G81 Z-5. R2. F100. L0",
+    "from": "X0 Y0 Z10",
+    "holes": [
+      "X5 Y5",
+      "X15 Y5",
+      "X25 Y5",
+      "X25 Y25",
+      "X15 Y25",
+      "X5 Y25"
+    ]
+  }
+}

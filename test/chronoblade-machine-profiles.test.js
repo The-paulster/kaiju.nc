@@ -3,9 +3,12 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const Module = require('node:module');
+const vm = require('node:vm');
 const { makeDocument, configurationValues, vscode } = require('./helpers');
 const machine = require('../src/MetaMachineMode');
+const trace = require('../src/MetaExecutionTrace');
 const { getChronobladeOptions } = require('../src/kaijuChronoblade/options');
+const { scriptsIn } = require('./example-webview-harness');
 
 function setup() {
 	configurationValues.clear();
@@ -23,7 +26,7 @@ function setup() {
 module.exports = {
  initialize(context) { chronobladeContext = context; },
  options: makeChronobladeOptions, save: saveDocumentChronobladeSettings,
- show: showChronobladePanel, refresh: refreshMachineModeChronoblade,
+ show: showChronobladePanel, refresh: refreshMachineModeChronoblade, live: refreshLiveChronoblade,
  state: () => chronobladeState
 };`, filename);
 	loaded.exports.initialize(context);
@@ -63,6 +66,92 @@ test('reopened reports ignore old timing settings and discard overrides when con
 	for (const key of ['rapidRate', 'toolChangeSeconds', 'extraStationSeconds', 'timingProfiles']) {
 		assert.ok(!manifest.contributes.configuration.some(section => Object.hasOwn(section.properties, `kaijuNC.chronoblade.${key}`)));
 	}
+});
+
+// Runs the report's page, with just enough of a DOM, on the state a page before it saved.
+function openPage(html, state) {
+	const scripts = scriptsIn(html);
+	const elements = new Map();
+	const get = id => {
+		if (!elements.has(id)) elements.set(id, { value: '', dataset: {}, scrollTop: 0, scrollLeft: 0, clientHeight: 350, innerHTML: '', listeners: {},
+			checked: new RegExp(`id="${id}" type="checkbox" checked`).test(html), addEventListener(type, listener) { this.listeners[type] = listener; } });
+		return elements.get(id);
+	};
+	get('chronoblade-data').textContent = scripts.find(({ tag }) => tag.includes('chronoblade-data')).body;
+	vm.runInNewContext(scripts.find(({ body }) => body.includes('acquireVsCodeApi()')).body, {
+		document: { getElementById: get, querySelectorAll: () => [] }, window: { addEventListener() {} },
+		setTimeout: run => run(), clearTimeout() {},
+		acquireVsCodeApi: () => ({ getState: () => state, setState: value => { state = JSON.parse(JSON.stringify(value)); }, postMessage() {} })
+	});
+	return {
+		get, state: () => state,
+		check: (id, checked) => { get(id).checked = checked; get(id).listeners.change(); },
+		scroll: top => { get('chronobladeTableWrap').scrollTop = top; get('chronobladeTableWrap').listeners.scroll(); },
+		clickLabel: name => {
+			const [, sectionId] = new RegExp(`data-section-id="([^"]*)">(?:(?!</tr>).)*<code>${name}</code>`).exec(get('chronobladeTableBody').innerHTML);
+			get('chronobladeTableBody').listeners.click({ target: { closest: selector => selector === '.label-row' ? { dataset: { sectionId } } : null } });
+		},
+		collapsed: () => [...get('chronobladeTableBody').innerHTML.matchAll(/aria-expanded="false"(?:(?!<\/tr>).)*<code>(.*?)<\/code>/g)].map(match => match[1])
+	};
+}
+
+test('a Live refresh leaves the editor split alone, and redraws an As written report whatever Trace says', async () => {
+	const { report } = setup();
+	const layouts = [];
+	const posted = [];
+	const panel = { webview: { onDidReceiveMessage() {}, html: '', postMessage: async message => posted.push(message) }, onDidDispose() {}, reveal() {} };
+	vscode.ViewColumn = { Beside: 2 };
+	vscode.window.createWebviewPanel = () => panel;
+	vscode.commands = { async executeCommand(id, layout) {
+		if (id === 'vscode.setEditorLayout') layouts.push(layout);
+		return id === 'vscode.getEditorLayout' ? { orientation: 0, groups: [{ size: 0.5 }, { size: 0.5 }] } : undefined;
+	} };
+	const shownTotal = () => /data-significant-figures>([^<]*)<\/div>/.exec(panel.webview.html)[1];
+	let version = 0;
+	const edit = async source => {
+		const document = makeDocument(source, { uri: 'live-report.nc', version: ++version });
+		vscode.window.visibleTextEditors = [{ document, selection: { isEmpty: true } }];
+		trace.scheduleExecutionTrace(document);
+		while (trace.getExecutionTrace(document).status === 'running') await new Promise(resolve => setTimeout(resolve, 10));
+		return document;
+	};
+	const program = (x, extra = '') => `G21 G17 G90 G94\nG1 X0. Y0. Z0. F100.\nG1 X${x}.\n${extra}M30`;
+	let document = await edit(program(100));
+	await machine.setMachineMode(document, 'mill');
+	const show = analysisMode => report.show(vscode.window.visibleTextEditors[0], 'whole', getChronobladeOptions(document, { analysisMode, live: true }));
+	await show('asWritten');
+	assert.deepEqual([shownTotal(), layouts.length], ['1 m 0.0 s', 1]);
+	document = await edit(program(200, 'M98 P7777\n'));
+	await report.live(document);
+	assert.deepEqual([shownTotal(), layouts.length, posted.length], ['2 m 0.0 s', 1, 0]);
+	await show('trace');
+	document = await edit(program(300, 'M98 P7777\n'));
+	await report.live(document);
+	assert.deepEqual([shownTotal(), layouts.length, posted.map(message => message.type)], ['2 m 0.0 s', 1, ['liveTraceWarning']]);
+	assert.ok(!Object.keys(require.cache).some(file => file.includes('kaijuDecomposition')), 'the report needs no Decomposition');
+});
+
+test('a refreshed report keeps its toggles, collapsed labels and place for the same program', async () => {
+	const { report } = setup();
+	const panel = { webview: { onDidReceiveMessage() {}, html: '' }, onDidDispose() {}, reveal() {} };
+	vscode.ViewColumn = { Beside: 2 };
+	vscode.window.createWebviewPanel = () => panel;
+	vscode.commands = { async executeCommand() {} };
+	const render = async (uri, lines) => {
+		const document = makeDocument(['G21 G94', ...lines, 'M30'].join('\n'), { uri });
+		await report.show({ document, selection: { isEmpty: true } }, 'whole', getChronobladeOptions(document, { analysisMode: 'asWritten' }));
+		return panel.webview.html;
+	};
+	const lines = ['N10', 'G1 X1. F100.', 'N20', 'G1 X2.', 'N30', 'G1 X3.'];
+	const page = openPage(await render('kept.nc', lines));
+	assert.deepEqual([page.get('hideZeroTimeLabels').checked, page.get('significantFigures').checked], [true, false]);
+	page.check('hideZeroTimeLabels', false);
+	page.check('significantFigures', true);
+	page.clickLabel('N20');
+	page.scroll(35);
+	const read = ({ get, collapsed }) => [get('hideZeroTimeLabels').checked, get('significantFigures').checked, get('chronobladeTableWrap').scrollTop, collapsed()];
+	assert.deepEqual(read(openPage(await render('kept.nc', ['N5', 'G1 X0.5 F100.', ...lines]), page.state())), [false, true, 35, ['N20']]);
+	assert.deepEqual(read(openPage(await render('another.nc', lines), page.state())), [true, false, 0, []]);
 });
 
 test('machine edits and switches refresh report timing; Edit opens the source machine when another file is active', async () => {

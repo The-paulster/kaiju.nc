@@ -7,6 +7,10 @@
 **Entry ID:** `cycle.mill.fanuc.manualBoring`  
 **KAIJU support:** Depth marker only
 
+![The spindle stops at the bottom and the machine waits for you to move the tool out by hand.](manualBoring.svg)
+
+**Steps and makers:** [Bore, stop, moved out by hand](../../library/holes/manualBoring.md)
+
 ## Controller purpose
 
 Bores, dwells, stops spindle; withdrawal is manual.

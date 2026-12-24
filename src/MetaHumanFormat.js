@@ -24,7 +24,8 @@ function formatHumanNumber(value, options = {}) {
 		minimumDecimalPlaces,
 		clampInteger(options.maximumDecimalPlaces, 0, 9, minimumDecimalPlaces)
 	);
-	const roundedText = value.toFixed(maximumDecimalPlaces);
+	// What rounds to zero has no sign.
+	const roundedText = value.toFixed(maximumDecimalPlaces).replace(/^-(?=[0.]+$)/, "");
 
 	if (maximumDecimalPlaces === minimumDecimalPlaces) {
 		if (minimumDecimalPlaces === 0) {
@@ -66,14 +67,14 @@ function formatHumanTime(seconds) {
 		return "unknown";
 	}
 
-	if (seconds < 60) {
+	// Rounded before the minutes are split off: never 60.0 s.
+	if (Number(seconds.toFixed(2)) < 60) {
 		return `${seconds.toFixed(2)} s`;
 	}
 
-	const minutes = Math.floor(seconds / 60);
-	const remainingSeconds = seconds - minutes * 60;
+	const tenths = Math.round(seconds * 10);
 
-	return `${minutes} min ${remainingSeconds.toFixed(1)} s`;
+	return `${Math.floor(tenths / 600)} min ${(tenths % 600 / 10).toFixed(1)} s`;
 }
 
 function clampInteger(value, min, max, fallback) {

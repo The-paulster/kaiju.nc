@@ -17,13 +17,17 @@ function getCommentRanges(line) {
 	return ranges;
 }
 
+// Not from a "<" in one comment to a ">" in another. A "(" inside <...> is text.
 function getAngleBracketRanges(line) {
 	line = String(line || "");
 	const ranges = [];
+	if (!line.includes("<")) return ranges;
 	let start = -1;
 
 	for (let i = 0; i < line.length; i++) {
-		if (line[i] === "<" && start === -1) {
+		if (line[i] === "(" && start === -1 && line.includes(")", i)) {
+			i = line.indexOf(")", i);
+		} else if (line[i] === "<" && start === -1) {
 			start = i;
 		} else if (line[i] === ">" && start !== -1) {
 			ranges.push({ start, end: i });

@@ -18,6 +18,7 @@ flowchart TD
 	extension --> decomposition[kaijuDecomposition/index.js]
 	extension --> machineFeature[kaijuMachineMode/index.js]
 	extension --> traceFeature[kaijuTrace/index.js]
+	extension --> trace
 	extension --> nMap[kaijuNMap/index.js]
 	nMap --> trace
 	nMap --> reportSource[MetaReportSource.js]
@@ -100,9 +101,14 @@ flowchart TD
 
 	reconCommand --> reconFormatter
 	reconCommand --> reconOptions[kaijuReconstructor/options.js]
+	reconCommand --> reconComments[kaijuReconstructor/commentToggle.js]
+	reconComments --> text
 	reconOptions --> reconFormatter
 	reconFormatter --> text[MetaTextRanges.js]
 	reconFormatter --> machine[MetaMachineMode.js]
+	reconFormatter --> motion
+	reconFormatter --> dialect
+	reconFormatter --> subprograms
 
 	sense --> senseMacro[kaijuSense/macro.js]
 	sense --> senseLabels[kaijuSense/nLabels.js]
@@ -121,8 +127,12 @@ flowchart TD
 	programSections --> text
 	senseMacro --> text[MetaTextRanges.js]
 	senseMacro --> macro[MetaMacroEngine.js]
-	senseLabels --> text
-	senseHover --> text
+	senseMacro --> machine
+	senseMacro --> subprograms
+	senseLabels --> subprograms
+	senseLabels --> machine
+	senseFork --> senseLabels
+	senseFork --> text
 	senseHover --> motion[MetaMotionEngine.js]
 	senseHover --> dialect
 	senseStatus --> motion
@@ -132,6 +142,7 @@ flowchart TD
 	senseStatus --> senseOccurrence[kaijuSense/occurrence.js]
 	senseHover --> senseOccurrence
 	senseMacroHistory --> senseOccurrence
+	senseMacroHistory --> trace
 	senseOccurrence --> trace
 	senseStatus --> senseOptions[kaijuSense/options.js]
 	senseOptions --> machine
@@ -157,32 +168,39 @@ flowchart TD
 	alert --> dialect
 	alert --> alertOptions[kaijuAlert/options.js]
 	alert --> macroInspection[MetaMacroInspection.js]
+	alert --> subprograms
 	alert --> macro
 	alert --> orphanOptions[kaijuOrphanKiller/options.js]
 	alert --> alertState[kaijuAlert/state.js]
+	alert --> alias
+	alert --> aliasOptions
 	alertOptions --> alertState
 	alertOptions --> motion
+	alertOptions --> machine
 	quickToggles --> alertOptions
 	quickToggles --> alertState
 
 	alias --> text
+	alias --> macro
 	alias --> aliasOptions[kaijuAlias/options.js]
+	alias --> machine
 
 	orphan --> macroInspection
+	orphan --> motion
 	orphan --> orphanOptions[kaijuOrphanKiller/options.js]
+	orphan --> machine
 	orphanOptions --> macroInspection
 	macroInspection --> macro
 	macroInspection --> text
 	macroInspection --> subprograms
 
 	rangefinder --> tool[MetaToolModel.js]
-	rangefinder --> text
+	rangefinder --> subprograms
 	warpaint --> tool
 	warpaint --> warpaintOptions[kaijuWarpaint/options.js]
 
 	chronoblade --> motion
 	chronoblade --> trace[MetaExecutionTrace.js]
-	chronoblade --> decomposition
 	chronoblade --> chronobladeOptions[kaijuChronoblade/options.js]
 	chronoblade --> machine
 	chronobladeOptions --> machine
@@ -198,18 +216,21 @@ flowchart TD
 	visionLink --> senseOccurrence
 	visionLink --> programSections
 	vision --> visionPlayback[kaijuVision/playback.js]
-	vision --> visionCodeHighlight[kaijuVision/codeHighlight.js]
+	visionPlayback --> visionOptions
 	visionPlayback --> visionLink
 	visionPlayback --> machine
 	visionPlayback --> motion
 	vision --> machine
 	vision --> macro
 	vision --> text
+	vision --> subprograms
 	visionOptions --> machine
 
 	decomposition --> text
 	decomposition --> macro
 	decomposition --> trace
+	decomposition --> motion
+	decomposition --> machine
 	decomposition --> reconFormatter
 	decomposition --> decompositionOptions[kaijuDecomposition/options.js]
 
@@ -220,6 +241,19 @@ flowchart TD
 	machineFeature --> dialect
 	machineFeature --> machineProfileEditor[kaijuMachineMode/machineProfileEditor.js]
 	machineFeature --> machinePicker[kaijuMachineMode/machinePicker.js]
+	machineFeature --> cycleFiles[kaijuMachineMode/cycleFiles.js]
+	machineProfileEditor --> cycleFiles
+	cycleFiles --> machinePicker
+	cycleFiles --> machine
+	cycleFiles --> dialect
+	cycleFiles --> canned
+	cycleFiles --> cycleCards
+	cycleFiles --> cycleMacro[MetaCycleMacro.js]
+	cycleMacro --> trace
+	cycleMacro --> motion
+	cycleMacro --> macro
+	cycleMacro --> dialect
+	cycleMacro --> cycleCards
 	machineProfileEditor --> bindingTable[kaijuMachineMode/bindingTable.js]
 	bindingTable --> dialect
 	bindingTable --> canned
@@ -228,6 +262,7 @@ flowchart TD
 	machine --> presets
 	machineProfileEditor --> machine
 	machineProfileEditor --> dialect
+	machineProfileEditor --> canned
 	machineFeature --> alias
 	machineFeature --> aliasOptions[kaijuAlias/options.js]
 
@@ -271,6 +306,9 @@ flowchart TD
 	machinePicker --> metaText
 	bindingTable --> metaText
 	settingsPage --> metaText
+	cycleFiles --> metaText
+	nMapModel --> metaText
+	traceStatus --> metaText
 	trace --> text
 	trace --> macro
 	trace --> machine
@@ -286,6 +324,9 @@ flowchart TD
 	tool --> machineCommands[MetaMachineCommands.js]
 	motion --> machineCommands
 	machine --> machineCommands
+	motion --> machineUnits[MetaMachineUnits.js]
+	machine --> machineUnits
+	chronoblade --> machineUnits
 	machine --> macro
 	machineProfileEditor --> machineCommands
 	alert --> machineCommands
@@ -312,7 +353,13 @@ flowchart TD
 	canned --> backBoring[MetaCannedCycles/mill/backBoring.js]
 	canned --> manualBoring[MetaCannedCycles/mill/manualBoring.js]
 	canned --> dwellBoring[MetaCannedCycles/mill/dwellBoring.js]
-	canned --> latheCatalog[MetaCannedCycles/lathe/catalog.js]
+	canned --> millRecognised[MetaCannedCycles/mill/recognised.js]
+	canned --> cycleCards[MetaCannedCycles/cards.js]
+	cycleCards --> cycleCommon
+	cycleCards --> latheCards[MetaCannedCycles/lathe/cards.js]
+	latheCards --> cycleCommon
+	motion --> latheCards
+	motion --> latheShape[MetaCannedCycles/lathe/shape.js]
 	spotDrilling --> cycleCommon
 	peckDrilling --> cycleCommon
 	highSpeedPeck --> cycleCommon
@@ -340,8 +387,6 @@ flowchart TD
 	visionOptions --> settingDefaults
 	visionOptions --> humanFormat
 	vision --> palette
-	visionCodeHighlight --> palette
-	senseHoverCard --> palette
 	chronoblade --> palette
 	senseStatus --> palette
 	warpaintOptions --> settingDefaults
@@ -363,7 +408,7 @@ flowchart LR
 
 	entryModules["extension.js"]
 	featureModules["kaijuSense/<br/>kaijuAlert/<br/>kaijuReconstructor/<br/>kaijuChronoblade/<br/>kaijuVision/<br/>kaijuDecomposition/<br/>kaijuMachineMode/<br/>kaijuTrace/<br/>kaijuNMap/<br/>kaijuCoil/<br/>kaijuRangefinder/<br/>kaijuAlias/<br/>kaijuOrphanKiller/<br/>kaijuWarpaint/<br/>kaijuQuickToggles/<br/>kaijuCodex/"]
-	metaModules["MetaMotionEngine.js<br/>MetaExecutionTrace.js<br/>MetaMachineMode.js<br/>MetaGCodeDialect.js<br/>MetaCannedCycles/<br/>MetaMacroEngine.js<br/>MetaToolModel.js<br/>MetaProgramSections.js<br/>MetaHumanFormat.js<br/>MetaWebviewSecurity.js<br/>MetaWebviewLocalization.js<br/>MetaText.js<br/>MetaReportSource.js<br/>MetaModalDefs.json"]
+	metaModules["MetaMotionEngine.js<br/>MetaExecutionTrace.js<br/>MetaMachineMode.js<br/>MetaGCodeDialect.js<br/>MetaCannedCycles/<br/>MetaCycleMacro.js<br/>MetaMacroEngine.js<br/>MetaToolModel.js<br/>MetaProgramSections.js<br/>MetaHumanFormat.js<br/>MetaWebviewSecurity.js<br/>MetaWebviewLocalization.js<br/>MetaText.js<br/>MetaReportSource.js<br/>MetaModalDefs.json"]
 	utilityModules["MetaTextRanges.js"]
 
 	entry --> entryModules
@@ -385,7 +430,7 @@ flowchart LR
   unbound operation slots. `kaijuMachineMode/bindingTable.js` edits a machine's
   own codes; `MetaMachineMode.js` stores them in the machine and Meta validates
   and exposes the compiled tables to all consumers.
-- `MetaExecutionTrace.js` owns execution-order data and shared Trace-output mapping for Vision and Chronoblade.
+- `MetaExecutionTrace.js` owns execution-order data and shared Trace-output mapping for Vision.
 - `kaijuDecomposition` formats `MetaExecutionTrace` occurrences; it does not
   execute a second control-flow pass.
 - `MetaHumanFormat.js` formats raw numbers for human-facing UI only; it must not be used as a calculation step.
@@ -394,9 +439,9 @@ flowchart LR
 - `MetaTextRanges.js` is the low-level comment/angle-bracket helper used across features.
 - `MetaWebviewSecurity.js` supplies the random CSP nonce and the `<script>`-safe
   JSON embedding every KAIJU webview uses; the webviews themselves stay in their features.
-- `MetaWebviewLocalization.js` is the translation overlay translated webview
-  pages pass their HTML through (`localizeWebviewHtml`); it is pure and depends
-  on nothing. Host-side text is translated in each feature with `vscode.l10n.t`.
+- `MetaWebviewLocalization.js` and `MetaText.js` translate webview pages and the text
+  Meta modules write. Both are pure and depend on nothing. Other text is translated in
+  each feature with `vscode.l10n.t`.
 - `MetaReportSource.js` binds Vision, Chronoblade and N Map to the program they were opened on.
 - `MetaMachineMode.js` owns shared profile state; `kaijuMachineMode/` owns its
   commands, notifications, and right-side status presentation.

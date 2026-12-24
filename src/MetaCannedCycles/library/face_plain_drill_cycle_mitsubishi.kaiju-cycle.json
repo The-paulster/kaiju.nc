@@ -1,0 +1,36 @@
+{
+  "format": "kaiju-cycle/1",
+  "label": "Drilling, special format - Mitsubishi",
+  "shortLabel": "Drilling cycle",
+  "code": "G81",
+  "mode": "lathe",
+  "runs": "hole",
+  "words": {
+    "Z": "depth of the hole",
+    "R": "distance from the tool to where the feed starts: a radius, sign ignored",
+    "F": "feed",
+    "L": "number of holes"
+  },
+  "fromStart": [
+    "R"
+  ],
+  "ignoresSign": [
+    "R"
+  ],
+  "repeats": "L",
+  "makers": {
+    "Mitsubishi": "G81 (special format, parameter 1265 bit 2 at 1)"
+  },
+  "codex": "turning/liveToolFace",
+  "example": {
+    "program": [
+      "G0 X50. Z5.",
+      "G81 Z-18. R-3. F0.1"
+    ],
+    "moves": [
+      "G0 X50 Z2",
+      "G1 X50 Z-18",
+      "G0 X50 Z5"
+    ]
+  }
+}

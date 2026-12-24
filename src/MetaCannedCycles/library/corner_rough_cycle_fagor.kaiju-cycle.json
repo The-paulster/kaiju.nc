@@ -1,0 +1,56 @@
+{
+  "format": "kaiju-cycle/1",
+  "label": "Roughing up to a slope or shoulder along Z - Fagor",
+  "shortLabel": "Corner roughing",
+  "code": "G81",
+  "mode": "lathe",
+  "runs": "once",
+  "words": {
+    "X": "first point of the slope",
+    "Z": "first point of the slope",
+    "Q": "last point of the slope along X",
+    "R": "last point of the slope along Z",
+    "C": "largest depth of a pass, as a radius; all passes are the same",
+    "D": "how far it pulls away at 45 degrees; without D it follows the slope",
+    "L": "stock left on X, as a radius",
+    "M": "stock left on Z",
+    "F": "feed of the last roughing pass, which is left out without F",
+    "H": "feed of the finishing pass; without H there is none"
+  },
+  "ends": "start",
+  "makers": {
+    "Fagor": "G81 (8055 T)"
+  },
+  "codex": "turning/cornerRoughing",
+  "example": {
+    "program": [
+      "G0 X51. Z2. F0.3",
+      "G81 X20. Z0 Q40. R-20. C5. L0.5 M0.2 F0.2 H0.1"
+    ],
+    "moves": [
+      "G0 X41 Z2",
+      "G1 X41 Z-19.8",
+      "G1 X51 Z-19.8",
+      "G0 X51 Z2",
+      "G0 X31 Z2",
+      "G1 X31 Z-9.8",
+      "G1 X41 Z-19.8",
+      "G0 X41 Z2",
+      "G0 X21 Z2",
+      "G1 X21 Z0.2",
+      "G1 X31 Z-9.8",
+      "G0 X31 Z2",
+      "G0 X21 Z2",
+      "G1 X21 Z0.2",
+      "G1 X41 Z-19.8",
+      "G1 X51 Z-19.8",
+      "G0 X51 Z2",
+      "G0 X20 Z2",
+      "G1 X20 Z0",
+      "G1 X40 Z-20",
+      "G1 X51 Z-20",
+      "G0 X51 Z2"
+    ]
+  },
+  "keepsFeed": true
+}

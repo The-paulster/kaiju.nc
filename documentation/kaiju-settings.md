@@ -19,7 +19,7 @@ explanations, examples, pictures, filtering, and validated writes.
 - **Machines by name.** The current machine
   (`kaijuNC.machineProfiles.defaultProfile`) and Generic Machine's bindings
   (`kaijuNC.gCodeDialect.defaultProfile`) are chosen from lists of the machines
-  and G-code tables that exist (`MetaMachineMode.getMachineProfiles`,
+  and G-code tables that exist (`MetaMachineMode.getMachineProfileState`,
   `MetaGCodeDialect.getGCodeDialectProfiles`), shown by name. A saved ID that no
   longer exists stays listed as *(not found)*. Choosing a machine goes through
   `setCurrentMachine`, the same path as the bottom-bar picker.
@@ -35,7 +35,8 @@ explanations, examples, pictures, filtering, and validated writes.
   removes the value there. Arrays and objects open `settings.json`.
 - **Commands.** `kaijuNC.settings` (optionally with a setting key to focus).
   The page links to Select Machine and the machine page, and refreshes when any
-  `kaijuNC` setting changes.
+  `kaijuNC` setting changes. A refresh leaves the control that has the focus in place
+  (`redrawAround`), so what is being typed isn't lost or half saved.
 
 ## Connections
 

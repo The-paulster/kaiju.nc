@@ -12,7 +12,7 @@ function inspectOrphanMacros(document, options = {}) {
 	const macroAliases = buildMacroAliasMap(document);
 	// A header default says the program will have a value in the macro.
 	const headerDefaults = buildInitialMacroDefaults(document);
-	const callArguments = findCallArguments(document);
+	const callArguments = findCallArguments(document, options.semicolonComments);
 	const ignoredMacros = options.ignoredMacros === undefined
 		? DEFAULT_IGNORED_MACROS
 		: options.ignoredMacros;
@@ -20,7 +20,17 @@ function inspectOrphanMacros(document, options = {}) {
 
 	forEachMacroUse(document, macroAliases, ({ macro, lineNumber, token, isAssignment }) => {
 		if (!isMacroInRanges(macro, ignoredMacroRanges)) addOccurrence(isAssignment ? definitions : references, macro, lineNumber, token);
-	});
+	}, { semicolonComments: options.semicolonComments });
+	// Trace and Vision read a skip move's (TOUCH [@#101]), though the control doesn't.
+	for (let lineNumber = 0; options.getTouchRange && lineNumber < document.lineCount; lineNumber++) {
+		const line = document.lineAt(lineNumber).text;
+		const touch = line.includes("#") && options.getTouchRange(line);
+		if (!touch) continue;
+		for (const token of findMacroReferences(" ".repeat(touch.start) + line.slice(touch.start, touch.end), [], [])) {
+			const macro = resolveMacroAlias(token.macro, macroAliases);
+			if (!isMacroInRanges(macro, ignoredMacroRanges)) addOccurrence(references, macro, lineNumber, token);
+		}
+	}
 
 	return {
 		undefinedUses: [...references.keys()]
@@ -62,11 +72,11 @@ function forEachMacroUse(document, macroAliases, visit, { semicolonComments = fa
 }
 
 // Local macros that macro calls (G65) to programs in this file give a value.
-function findCallArguments(document) {
+function findCallArguments(document, semicolonComments) {
 	const found = new Set();
 	const lines = Array.from({ length: document.lineCount }, (_, lineNumber) => document.lineAt(lineNumber).text);
 	if (!lines.some(line => /G.*P\s*\d/i.test(line))) return found;
-	const masked = maskProgramLines(lines, false);
+	const masked = maskProgramLines(lines, semicolonComments);
 	const settings = getCallSettings(document);
 	const programs = new Set(findPrograms(masked).map(program => program.number));
 	for (const line of masked) {

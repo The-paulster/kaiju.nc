@@ -146,6 +146,24 @@ test("Vision draws a called program's moves in the caller's tool, with enter and
 	assert.match(written.find(row => row.notSimulated).warnings[0], /followed in Trace mode/);
 });
 
+test("a report on selected lines includes what the calls on them run", () => {
+	useMachine({ machineMode: "mill" });
+	const source = "O1\nG90 G94 G0 X0. Y0. Z5.\nG1 Z0. F100.\nM98 P100 L2\nG0 Z50.\nM30\nO100\nG91 G1 X10.\nM98 P200\nG90\nM99\nO200\nG1 Y5.\nM99";
+	const document = makeDocument(source, { uri: "selected-calls.nc" });
+	const mode = machine.getMachineModeForDocument(document);
+	const options = { ...mode.motionOptions, machineMode: mode.profile.id, gCodeDialectId: mode.gCodeDialectId, defaultFeedMode: "perMinute", executionTrace: trace(source) };
+	const run = (analyze, start, end) => analyze(document, { start: { line: start - 1 }, end: { line: end - 1 } }, options).rows
+		.filter(row => row.type === "motion").map(row => row.sourceLineNumber ?? row.lineNumber);
+	for (const analyze of [analyzeChronobladeRange, analyzeVisionRange]) {
+		assert.deepEqual(run(analyze, 4, 4), [8, 13, 8, 13], "the call alone, with the call inside it");
+		assert.deepEqual(run(analyze, 4, 5), [8, 13, 8, 13, 5]);
+		assert.deepEqual(run(analyze, 5, 6), [5], "not the lines after it");
+		assert.deepEqual(run(analyze, 12, 14), [13, 13], "the subprogram's own lines");
+	}
+	const marks = analyzeVisionRange(document, { start: { line: 3 }, end: { line: 3 } }, options).rows.filter(row => /^subprogram/.test(row.markerKind || "")).map(row => row.instruction);
+	assert.deepEqual([marks[0], marks.at(-1)], ["Enter O100 ×2", "Leave O100"]);
+});
+
 test("Decomposition writes the calls out flat", async () => {
 	const { text } = await decomposeDocument(makeDocument("O1\nG0 X0. M98 P2 L2\nM30\nO2\nN5 G1 Y1. F10.\nM99"), { promptForUnknownMacros: false });
 	assert.doesNotMatch(text.replace(/\(.*?\)/g, ""), /M9[89]|O2/);

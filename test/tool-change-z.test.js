@@ -45,6 +45,12 @@ test("the lathe turret indexes before the block's move, and only for another sta
 	assert.deepEqual(lines("G0 Z120.\nG0 W-30.\nT0202\nM30"), [2], "W moves Z");
 });
 
+test("the depth of a lathe drilling cycle isn't where the tool change happens", () => {
+	use({ toolChangeZ: 2 });
+	assert.deepEqual(lines("G0 X0. Z5.\nG83 X0. Z-45. R0. Q8000 F0.2\nG80\nT0202\nM30"), []);
+	assert.deepEqual(lines("G0 X0. Z1.\nG83 X0. Z-45. R0. Q8000 F0.2\nG80\nT0202\nM30"), [3], "the tool came back to Z1");
+});
+
 test("a mill changes on M6, after the block's move", () => {
 	useMill();
 	assert.deepEqual(lines("G0 Z5.\nT2\nM6\nM30"), [2], "T alone only preselects");

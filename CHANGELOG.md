@@ -4,8 +4,168 @@ All notable changes to the "KAIJU.NC" extension will be documented in this file.
 
 ## [Unreleased]
 
-- Vision now syntax-colours Source and Trace lines in playback and node details.
-- **Japanese.** With VS Code's display language set to Japanese (日本語), KAIJU.NC shows its menus, commands, settings, Sense tooltips and bottom bar, messages and pages in Japanese. This includes the code names in the bottom bar and Sense, motion and arc warnings, Trace problems and the built-in machine name. Anything not yet translated stays in English, and nothing changes in English. G-code KAIJU writes, Decomposition output and the Codex stay in English.
+- **Vision has a new, quieter look.** The controls are one thin row, and View, Offsets and Macro open as compact panels, one at a time, that leave the drawing most of its height. Each tool has a box in its color: click it to hide the tool, double-click it to show only that one. Work frames your program doesn't use are folded away. The mouse pointer is an arrow, so nodes are easier to pick.
+
+- **Vision's drawing is easier to read.** Labels no longer cover each other, and dots and arrows make room for the path where points crowd together. Work coordinate numbers sit on a small plate, so no path runs through them.
+
+- **Point at any move in Vision** to see its line, tool, speed, length and time. **Measure** gives the distance between the ends of two moves. **Color by Depth** in the View panel shows how deep each cut is, with a key.
+
+- **Vision playback shows the tool.** A strip above the scrubber shows which tool runs when; click one to go to its start. Each code line has a bar in its tool's color, and the current line names the tool.
+
+- **Vision is much faster with large programs.** With 60,000 lines, zooming and opening Dual View are about 10 times faster. A report of 20,000 lines opens in about a third less time. Pointing at a crowded node no longer freezes the view.
+
+- **Drilling, turning and rotary moves are drawn and timed as what they are.** Some were read as rapid moves through the part, so times and Vision can differ from 0.9.8.
+  - Haas `G12`/`G13`, `G47` and `G150`, and Hurco `G84.2`/`G84.3`, are recognised by those presets but not simulated. `G68.2` is recognised as a tilted plane.
+  - A machine you added from a preset earlier keeps its old codes. Add it again, or set the codes on the machine page's Cycles tab.
+  - A cut that turns A, B or C on a mill is timed as FANUC and Mitsubishi do, with 1° as 1 mm; it was left out. A rapid turn is a row with unknown time. For a Haas, which goes by the part's diameter, see **Rotary feed interpretation** on the machine page. Holes drilled by indexing (`A90.` under a cycle) are drawn and timed.
+  - `G53 Z0.` without its own motion code is a rapid, whatever was on before. For a Mitsubishi, set **G53 without G0 or G1** on the machine page (**Machine** tab) and it uses the one that is on.
+  - `G4`, `G52`, `G92` and `G68` between the holes of a cycle no longer drill a hole or change its dwell or R plane. `K0` and `L0` draw no hole. `G53` inside a cycle is drawn as a move with a warning, not as a hole.
+  - On a lathe, `G1 X40. C-1.` and `G1 Z-20. R2.` are a chamfer and a rounded corner, as with the comma. `C` turned the C axis there and added minutes. It still does in C-axis mode, and wherever the program is using C.
+  - `G107`, `G112` and `G113` are read as `G7.1`, `G12.1` and `G13.1`. On a Haas mill, `G28` with no axis sends every axis home.
+  - `G97` without an `S` keeps the speed that `G96` had reached, instead of an older `S`.
+  - After a cycle given in `G91`, the tool is at the cycle's own R plane, past all its repeats. `G83` and `G73` no longer get an extra peck from rounding.
+  - On a mill program with `M6`, a `T` on its own only selects the next tool: Vision, Chronoblade, tool stripes, Rangefinder and N Map change tools at `M6`. On a lathe, `T0` and offset changes such as `T0101` to `T0102` take no tool change time.
+  - One tool keeps one name and one color however it is called: `T0101`, `T0102` and `T0100` on a lathe, `T1` and `T01` on a mill.
+  - Generic Machine always uses what you set under **Bindings for Generic Machine**, also after you chose that machine yourself.
+
+- **`X[ROUND[#1]]` follows your control.** FANUC and Haas round to 0.001 mm inside a position, so 12.3456 is now X12.346; KAIJU gave X12 on every machine. For a Mitsubishi, which rounds to a whole number, set **ROUND in a position** on the machine page (**Machine** tab). `#2=ROUND[#1]` is a whole number everywhere, as before. **Signed angles** now also counts for a formula right inside a word, such as `X[ASIN[#1]]`, in Vision and Chronoblade.
+
+- **Lathe canned cycles are drawn and timed.** Vision draws every move and Chronoblade times it: roughing and finishing to a shape (`G70`–`G73`), grooving and pecking (`G74`, `G75`), threading (`G76`), single passes (`G90`, `G92`, `G94`), and drilling, tapping and boring in the face and the side. There are 136 of them, for FANUC, Haas, Mitsubishi, Mazak, Syntec, Centroid, Mach4, Fagor, EMCO, LinuxCNC and grblHAL, each with a Codex page.
+  - The lines from `P` to `Q` are read as the shape: `G71` cuts its layers, clears hollows, and the program goes on after `Q`. Point at a line of the shape to see it as before.
+  - FANUC lathes in G-code systems B and C have machine presets of their own. The Haas lathe preset now has Haas's own cycles, with `D`, `I` and `K`, `R` as a place, live tools, `G241`–`G249` and broaching. Mitsubishi M800/M80 (G-code lists 2 and 3), Mazak EIA/ISO, Syntec (types A, B and C), Centroid, Mach4 and Fagor 8055 T lathes have presets too.
+  - Two new settings on a lathe's Cycles tab: **Thread pull-out** says how early a `G92` thread ends, and **Smallest thread cut** how little a `G76` pass takes. **G73 chip-break retract** is also for a lathe's `G83` and `G87`.
+  - A cycle KAIJU can't work out is still marked, with the reason: a missing word, a word it doesn't know, or a shape that goes back on itself.
+  - Decomposition keeps the line numbers a shape needs, so its result runs.
+  - Formatting and Alert leave a cycle's counts and smallest-step values alone on every lathe: `R50` in a `G76` first line is 0.05 mm, and stays `R50`.
+
+- **The Cycles tab lists your machine's cycles first**, and the other makers' below them.
+
+- **You can add your own canned cycles.** A cycle is two small files: a card that says what its words mean, and a macro with its moves. **KAIJU: Make Your Own Canned Cycle…** copies one of KAIJU's to start from, for a mill or a lathe. Give it a code on the machine page's Cycles tab, and Vision and Chronoblade draw and time it like any other.
+  - Haas `G83` and `G73` with `I`, `J` and `K` (pecks that get smaller), `G73` with `K` and `Q`, and the hole patterns `G70`, `G71` and `G72` are now drawn and timed with the Haas mill preset.
+  - Mitsubishi's hole patterns are new: `G34` circle, `G35` line, `G36` arc and `G37.1` grid. Mazak and Syntec use the same ones, some with other codes. Set the code on the Cycles tab.
+  - The Codex page **Make your own canned cycle** builds one step by step. If yours is in a control's manual, you can send it in from there, so it can be built in for everyone.
+
+- **The Codex shows 193 kinds of canned cycle.** Each has a picture, its steps, and the makers known to use it. They cover milling, turning, threading, gear cutting and grinding. The page of each cycle KAIJU knows shows its picture too. Lathe cycles KAIJU doesn't support yet, such as Fagor `G66`, `G68` and `G69`, LinuxCNC `G70`–`G72` and NUM's, have a page that says why and what Vision shows instead.
+
+- **Vision and Chronoblade follow positions more closely.**
+  - A full circle no longer disappears when its start was reached by `G91` steps, macro maths or a `G53` retract, and a circle repeated with only its centre (`I-10. J0.`) is drawn, timed and checked.
+  - On a lathe, `G28` and `G30` also follow `V`, `C` and `H`; `G50 C0`, `G52 C` and `G52 Y` set those zeros. Repeating a C angle after a retract is no longer drawn as a full turn.
+  - Moves under `G54.1 P` or `G154 P` say that KAIJU doesn't know where that offset is, and travel in and out of it is unknown time instead of a made-up number.
+  - `G50 S` and the machine's maximum RPM no longer slow down feed per revolution with a live tool. A dwell or cycle `P` with a decimal point is in seconds: `G4 P2.` is 2 s, not 0.002 s.
+  - A move to where the tool already is counts as 0 s.
+  - A report on selected lines includes the subprograms those lines call, and stays on its lines when you edit around them.
+
+- **Vision's panels and playback work more smoothly.**
+  - Small parts fill the view, lines are sharp at every size and display scaling, and turning the 3D view no longer makes it jump.
+  - **Isolate** stays on its lines while you edit, shows every file a call runs, and is respected by playback's Steps.
+  - In the Offsets panel, Tab goes to the next field and values not applied yet stay marked as a preview.
+  - Panning during playback keeps the path under the mouse. The dot is yellow while a drilling cycle feeds. Programs with very many moves load faster.
+  - **Live** keeps up when the program can only be run with the values you applied in the Macro panel.
+  - The Legend no longer covers the 3D controls, and labels follow a minimum of four or more decimal places.
+
+- **Trace follows more programs the way the control does.**
+  - `IF[...]THEN GOTO 20` and `ELSE GOTO 20` jump; they were ignored without a word. `IF [...] THEN;` starts a block, and `THEN` and `ELSE` need no space after them.
+  - A comparison written right against a function is read, as in `IF[#1LTABS[#2]]GOTO 10`; it was reported as a condition KAIJU can't work out.
+  - `DO1 ... END1` without `WHILE` repeats until something jumps out of it, `N40M30` ends the program, `GOTO100` finds `/N100`, and `GOTO[#1*100]` is no longer refused for a rounding error.
+  - Loops that do end are no longer stopped as endless when they end through a flag set later, or at an `ELSE` after another block. Long loops with many macros no longer use gigabytes of memory.
+  - `SQRT`, `ASIN` and `ACOS` allow a value a hair out of range, as left by adding steps such as 0.1.
+  - `#5001`–`#5003` are marked as assumed where the position isn't known, such as after a `G28` without work offsets or after `G54.1`.
+  - A loop that waits for the clock (`WHILE [#3001 LT 60000] DO1`), as in a warm-up, runs once and the program goes on. Chronoblade shows the wait as a row with unknown time.
+  - `MOD` rounds both values to whole numbers first. `SQR`, `RND` and `ATN` are read as `SQRT`, `ROUND` and `ATAN`.
+  - The status bar says **ready, 1 problem** when a run got past a problem. Its tooltip, Vision and Chronoblade say where, in which file, and what was assumed.
+  - N Map draws no arrow for flow that didn't run, draws one into the first block of an endless loop, and a click on a block always goes to it.
+
+- **Inch programs work on a machine set up in millimetres.** There is nothing to set. In a `G20` program, rapid rates, offsets and other positions that can only be millimetres are converted, and the standard `G83` clearance and `G73` retract stay 1 mm and 0.5 mm. A program that changes between `G20` and `G21` after its first move gets a warning. Metric programs aren't affected.
+
+- **Programs in other files are part of the picture.**
+  - Vision, Chronoblade and Decomposition name a called file's lines, such as `O2000.nc:4`, and its moves show their own code.
+  - Alert checks the lines of called files too, and puts what it finds on the call.
+  - A called file uses its own macro names, calls look in the calling file first, and a changed, reopened or newly saved file is noticed from any tab.
+
+- **Alert is quieter where the code is right, and catches more where it's not.**
+  - New: a program without `G20` or `G21` is checked in the unit of the maximum cutting feed. An inch program could go 25 times over the limit unseen.
+  - New: a missing decimal point in packed code (`G0X100Y20`) and after a space (`X 100`), overlapping loops, `N100GOTO200` without an `N200`, a feed move without `F` under `G93`, and a turning cut without `M3` after a live tool section are flagged. With the mill's stopped-spindle check on, so is a cut after `M6` with no new `M3`.
+  - Gone: warnings on zeros without a decimal point (`X0`), on `N` in `GOTO N20`, `M98 P1 N5` and `G10 L50`/`L52` blocks, on text in `DPRNT` and `;` comments, on rigid tapping, and on repeat counts such as `K3` in a lathe's `G83`.
+  - An arc is called illegal only when its start, end and centre are known. If a macro can't be worked out, KAIJU says so instead.
+
+- **Reconstructor leaves whole numbers and text alone.**
+  - Counts, thread angles and offset numbers stay whole: `R` and `A` in lathe `G73` and `G76`, `R` in `G5.1`, `J` in tapping, `K` and `L` repeats, `H` on a mill and in `M98 H21`, and `P 9010` typed with a space.
+  - A comment with an extra `(` stays closed, `DPRNT[...]` is left as written, and `N10 /2` stays a block skip.
+  - Packed words before a macro or bracket are separated: `G1X5Z-#100` becomes `G01 X5.000 Z-#100`.
+
+- **Sense and Macro Hunter stay with the right program and line.**
+  - In a file with several programs, a `GOTO`'s hover, link and marker go to the `N` label in its own program. `N20GOTO40` and `/N20` are recognised.
+  - Pointing at a macro shows its value even when the program never sets it, such as `#5021` or one set by a called file.
+  - A motion hover no longer moves an axis to 0 for a macro the program never sets.
+  - Macro Hunter follows a change of Block Delete, machine or called file without an edit, keeps a pinned line in its place, shows a macro with an Alias name once, and opens the history of a long loop at once.
+  - `<` in one comment and `>` in a later one no longer hide the code between them, and a value with a space after its minus sign (`Z - 5.`) is read.
+
+- **Coil's arcs and helixes hold on to what you typed.**
+  - The line out is found again when lines are added above it, so **Insert** no longer writes over another line.
+  - **Abs** and **Inc**, `G2` and `G3`, and a moving caret no longer change the arc, and typing keeps every digit. **Turns** writes the number of turns you type.
+  - Inch programs are checked as closely as mm ones, and small inch arcs are possible.
+  - Centres are read in the active work offset after a `G53` or `G28` retract. A loop inserted after a `WHILE` line takes the next free `DO` number.
+
+- **KAIJU.NC speaks Japanese.** With VS Code set to Japanese (日本語), menus, commands, settings, Sense's hovers and bottom bar, warnings, messages and pages are in Japanese. The Codex and the code KAIJU writes stay in English, and so does anything not translated yet. In English nothing changes. More languages can be added the same way: see `documentation/localization.md`.
+
+- **The tabs on the machine page are easier to see.** They are bigger, look like tabs, and the open one is filled in.
+
+- **Machine page and settings save what you see.**
+  - One machine KAIJU can't read no longer keeps the page blank or stops you choosing another.
+  - A program that only changes tools with `M6` and calls other files is read as a mill, if nothing points to a lathe.
+  - Saving no longer undoes changes made elsewhere while the page was open, a half-typed number on another tab is named, and **Undo** reverses only the change beside it.
+  - A shop file you export over is now offered to the people who use it, and updating a machine keeps your own offsets.
+  - The Safety tab shows **Require a programmed RPM limit while running in constant surface speed** on lathes.
+
+- **Alias, Decomposition, Chronoblade and the editor.**
+  - Alias no longer writes `__KAIJU_ALIAS_SOURCE_0__` into a line that names its own macro twice, keeps the numbers in header comments that give a default, and says which lines it can't rename.
+  - Decomposition asks again for a macro that is only used in a word, such as `X#500`. It warns about what it leaves out, such as `#3006=1(FLIP PART)` or an offset write, and gives a calculated `S` as a whole number.
+  - Orphan Killer and Alert count a macro in a touch value, `G31 Z-10. (TOUCH [@#101])`, as used.
+  - Chronoblade's report keeps its width, open groups and scroll position when it refreshes, and opens about 40% faster for large programs. Times no longer read `1 min 60.0 s`, and in narrow panels the machine details no longer cover the totals.
+  - Ctrl+/ makes real G-code comments: `G1 Z-5.` becomes `(/ G1 Z-5.)`, and pressing it again restores the line.
+  - Editor colours no longer run on after an unclosed bracket.
+
+## [0.9.8]
+
+- **Reconstructor and Alert handle nested FANUC Macro B expressions cleanly.** Reconstructor now indents `WHILE` loops with nested brackets (`WHILE[[#100 LT 10] AND [#101 GT 0]] DO1`) and dedents `END` lines with `N` numbers or `/1`–`/9` block skips; formats every number inside nested bracket address expressions (`X[SIN[30]+COS[60]]`, matching Alert's missing-decimal check); preserves `/1`–`/9` block skips, scientific notation (`1.5e-2`), and `;` comments on LinuxCNC/Mach machines (`semicolonMode: "comment"`); keeps `,R`/`,C` corner addresses intact, spaces `POW[...]` operators, and keeps a space after mid-line comments; and preserves same-block `H` offsets on `G43.4`/`G43.5`. The macro expression and condition parsers now also guard against pathological bracket/condition nesting instead of overflowing the stack or hanging.
+
+- **3-digit lathe tool codes match 4-digit turret timing.** Chronoblade now reads 3-digit station+offset tool codes such as `T606` and `T102` the same way as `T0606` and `T0102` (station 6 offset 06, rather than station 606), matching Tool Change Z checks and Reconstructor. Sense's GOTO-fork alert also recognises spaceless `GOTO10`, and KAIJU Settings' **Reset to default** button now resets non-editable object/array settings cleanly.
+
+## [0.9.7]
+
+- **`ASIN` follows FANUC, and machines can turn on signed angles.** `ASIN` of a negative value now gives FANUC's default answer, 270 to 360: `ASIN[-0.5]` is 330, not -30. A new **Signed angles** checkbox on the machine page (**Machine** tab) matches FANUC's NAT parameter (6004 bit 0). Turned on, `ASIN` gives -90 to 90 and `ATAN[a]/[b]` gives -180 to 180 (`ATAN[-1]/[-1]` is -135, not 225), in Trace, Sense, Vision, Chronoblade and Decomposition alike. `ATAN[0]/[0]` is now an error, as on the control, instead of 0. `ACOS` and one-value `ATAN` are unchanged.
+
+- **Macro Hunter and Coil appear only with a G-code program open.** The Macro Hunter section in the Explorer and the KAIJU Coil activity-bar icon are hidden until a G-code file (`.nc`, `.tap`, `.mpf` and the other G-code extensions) is showing in an editor, and hide again when none is. Coil also has a new icon: a helical toolpath around a downward plunge arrow.
+
+## [0.9.6]
+
+- **KAIJU reads G10 tool offset lines.** On the machine page, the G10 row now has **Tool offsets**: the L value, an optional **Wear L**, and the letters for nose radius and tip direction. The built-in DMG MORI lathe codes read `G10 L10 P05 X-120.5 Z40.2 R0.8 Q3`, and Vision's motion table shows it as *writes tool offset 5: X -120.5, Z 40.2, nose radius 0.8, tip direction 3*; `G10 L11` lines show as *writes tool wear offset*, with U and W shown as adding to X and Z. The path isn't offset with these values. Other built-in codes leave it empty until their format is known; set it for your own machine.
+
+## [0.9.5]
+
+- **Name your machine's own codes, and see the modal ones on the Sense bar.** On the machine page (Machine tab, **Tailstock and machine commands**), **Codes that aren't moves** is now a list of rows with a **+ Add code** button: a code, an optional name and an optional group, such as `M80` *Open door* and `M81` *Close door* in group *Door*. The name shows in the hover, Vision, Chronoblade and Alert in place of *Machine command*. Codes that share a group are modal: the last one run is shown on the Sense bar (`M80 (Open door)`), following Trace's path through jumps and calls. Machines saved before keep their codes, with no names. A code with a custom time shows it beside its row (**4 s on Timing**, which opens the Timing tab), and the Timing tab shows each timed code's name.
+
+## [0.9.4]
+
+- **Endless loops are highlighted in N Map and Trace.** When Trace stops on a repeating loop — including a multi-jump outer loop that contains a smaller inner loop — `MetaExecutionTrace` reconstructs the outer loop cycle. N Map highlights the stopped loop's blocks, jump rows, and arrows in red with clickable links in its header summary, and the Trace status tooltip displays `Loop: … ↻` for the full cycle.
+
+## [0.9.3]
+
+- **Chronoblade's total card keeps its size.** With untimed operations it reads just **Known time**; hover it for how many operations aren't included.
+
+- **Proper names for every code, and short ones on the bottom bar.** Hovers and the bar's tooltip now use the full, manual-style names, such as *Work coordinate system 1*, *Tool nose radius compensation cancel* and *Maximum spindle speed clamp*. The bar itself uses short names that fit: `G54 (WCS 1)`, `G40 (TNRC off)`, `G50 S600 (Max RPM)`, `M08 (Flood)`. Several names were wrong and are fixed: `G10` is *Programmable data input (offsets)* (was *Coordinate setting*), `G50 S` is *Maximum spindle speed clamp* (was *Spindle limit*), `G92`/lathe `G50` is *Coordinate system setting* (was *Position set*), `G43.1` is *Tool length compensation in tool axis direction* (was LinuxCNC's *Dynamic tool length*), `G61.1` is *High-accuracy control*, and lathe *Nose comp* is now *Tool nose radius compensation* (TNRC). A name you give a code on the machine page still replaces both.
+
+## [0.9.2]
+
+- **Trace says why it stopped.** When a trace ends early, the status-bar tooltip now opens with the line it stopped on, the reason (for a `#3000` alarm, its message) and how it got there as a path, such as `Path: L1 ↓ L91 → L107 ↓ L121 ✕`, up to five lines long (`→` a jump, `↓` running on with no jump, `✕` the stop). A trace caught in an endless loop, or stopped by the step cap, shows the loop instead: `Path: L2 ↓ L5 → L2 ↻`. A block that falls through into an alarm is now easy to spot. An alarm stop reads **KAIJU Trace: alarm** instead of **problem**.
+
+- **Header defaults can copy another default.** `(#160 stored thickness [@#100])` (or `{#100}`) gives `#160` the same starting value as `#100`'s own header default, so Trace, Decomposition and Alert no longer need the number written twice. Only a single macro is accepted, not an expression.
+
+## [0.9.1]
+
+- **Generic Mill and Generic Lathe.** Two new built-in machines in the bottom-bar machine picker. They're Generic Machine with a fixed type: every program is read as a mill, or as a diameter-mode lathe, with no automatic guessing. If a program looks like the other type, the bottom bar warns you, as it does for your own machines.
+- **No squiggle on recognised-but-not-simulated codes.** The note is now a hint: hover the word to read it, with only faint dots under it, and it no longer fills the Problems panel.
+- **Packed mill programs are detected as Mill.** Automatic machine type now reads words written with no spaces (`T1M6`, `G0X0.Y0.`), so programs like CAMotics' bear.nc no longer fall back to Lathe (Diameter). `G7.1` and `G8.1` no longer count as lathe diameter/radius programming.
 - Moved the tool change to the right of the part in the README's lathe Vision screenshot.
 
 ## [0.9.0]

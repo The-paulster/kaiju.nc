@@ -2,14 +2,17 @@
   "name": "kaiju-nc",
   "displayName": "%extension.displayName%",
   "description": "%extension.description%",
-  "version": "0.9.0",
+  "version": "0.9.8",
   "scripts": {
+    "lint": "eslint src test l10n",
     "test": "node --test test/*.test.js",
     "test:examples": "node --test test/examples.test.js",
     "test:coverage": "node test/coverage.js",
     "test:integration": "node test/integration/run.js",
     "docs:media": "node test/integration/readme-media.js",
-    "l10n:build": "node l10n/build.js"
+    "l10n:build": "node l10n/build.js",
+    "l10n:language": "node l10n/language.js",
+    "l10n:compare-english": "node test/l10n/compare-english.js"
   },
   "icon": "media/kaiju-nc_128x128icon.png",
   "publisher": "PaulCGilesLawson",
@@ -107,7 +110,7 @@
     "colors": [
       {
         "id": "kaijuNC.tooltip.background",
-        "description": "%color.tooltip.background.description%",
+        "description": "Background of Vision's floating tooltips and readouts.",
         "defaults": {
           "dark": "#0A0A0A",
           "light": "editorHoverWidget.background",
@@ -1202,6 +1205,29 @@
                   "default": "empty",
                   "description": "%config.machineProfiles.customProfiles.items.emptyMacros.description%"
                 },
+                "roundInWords": {
+                  "type": "string",
+                  "enum": [
+                    "inputStep",
+                    "wholeNumber"
+                  ],
+                  "default": "inputStep",
+                  "description": "%config.machineProfiles.customProfiles.items.roundInWords.description%"
+                },
+                "g53Motion": {
+                  "type": "string",
+                  "enum": [
+                    "rapid",
+                    "modal"
+                  ],
+                  "default": "rapid",
+                  "description": "%config.machineProfiles.customProfiles.items.g53Motion.description%"
+                },
+                "signedAngles": {
+                  "type": "boolean",
+                  "default": false,
+                  "description": "%config.machineProfiles.customProfiles.items.signedAngles.description%"
+                },
                 "subprogramNumbers": {
                   "type": "string",
                   "enum": [
@@ -1652,6 +1678,11 @@
         "category": "%command.machine.export.category%"
       },
       {
+        "command": "kaijuNC.cycle.new",
+        "title": "%command.cycle.new.title%",
+        "category": "%command.cycle.new.category%"
+      },
+      {
         "command": "kaijuNC.machine.copy",
         "title": "%command.machine.copy.title%",
         "category": "%command.machine.copy.category%"
@@ -1664,6 +1695,10 @@
       {
         "command": "kaijuNC.formatDocument",
         "title": "%command.formatDocument.title%"
+      },
+      {
+        "command": "kaijuNC.toggleComment",
+        "title": "%command.toggleComment.title%"
       },
       {
         "command": "kaijuNC.aliasMacros",
@@ -1786,6 +1821,12 @@
         "key": "ctrl+alt+r",
         "mac": "cmd+alt+r",
         "when": "editorTextFocus && editorLangId == gcode"
+      },
+      {
+        "command": "kaijuNC.toggleComment",
+        "key": "ctrl+/",
+        "mac": "cmd+/",
+        "when": "editorTextFocus && !editorReadonly && editorLangId == gcode"
       },
       {
         "command": "kaijuNC.aliasMacros",
@@ -2083,6 +2124,7 @@
           "id": "kaijuNC.macroHistory",
           "name": "%view.macroHistory.name%",
           "type": "webview",
+          "when": "kaijuNC.macroHistory.available",
           "icon": "$(symbol-variable)"
         }
       ],
@@ -2091,13 +2133,16 @@
           "id": "kaijuNC.coil",
           "name": "%view.coil.name%",
           "type": "webview",
+          "when": "kaijuNC.coil.available",
           "icon": "media/coil.svg"
         }
       ]
     }
   },
   "devDependencies": {
+    "@eslint/js": "^10.0.1",
     "@vscode/test-electron": "^3.1.0",
+    "eslint": "^10.17.0",
     "playwright-core": "^1.63.0"
   }
 }

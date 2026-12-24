@@ -142,6 +142,41 @@ test("a custom coordinate setting binding can change the command, L value, P map
 	} finally { dialect.setCustomGCodeDialectProfiles([]); }
 });
 
+test("a G10 tool offset write is read and reported where the profile describes it, and never moves the tool", () => {
+	const dmg = dialect.getBuiltInGCodeDialectProfiles().find(profile => profile.id === "dmgMori");
+	assert.deepEqual({ ...dmg.bindings.lathe[dialect.G_CODE_OPERATIONS.COORDINATE_SETTING].toolOffsetWrite }, { l: 10, wearL: 11, radius: "R", direction: "Q" });
+	const fanuc = dialect.getBuiltInGCodeDialectProfiles().find(profile => profile.id === "fanucIso");
+	assert.equal(fanuc.bindings.lathe[dialect.G_CODE_OPERATIONS.COORDINATE_SETTING].toolOffsetWrite, undefined, "off where the format isn't known");
+	const doc = makeDocument("G0 X40 Z5\nG10 L10 P05 X-120.5 Z40.2 R0.8 Q3\nG10 L10 P6 R#900\nG10 L10 R0.4\nG10 L11 P5 U0.02 W-0.01 R-0.02\nG10 L12 P5 R1\nG10 L11 P7 Z#901\nG0 X20");
+	const options = { machineMode: "lathe", xAxisMode: "diameter", rapidRate: 600, gCodeDialectId: "dmgMori" };
+	const { rows } = motion.analyzeVisionRange(doc, undefined, options);
+	const byLine = line => rows.find(row => row.lineNumber === line);
+	assert.equal(byLine(2).instruction, "G10 L10 P05 writes tool offset 5: X -120.5, Z 40.2, nose radius 0.8, tip direction 3");
+	assert.deepEqual(byLine(2).warnings, []);
+	assert.match(byLine(3).warnings.join(), /nose radius \(R#900\) is unresolved/);
+	assert.match(byLine(4).warnings.join(), /P must give the offset number/);
+	assert.equal(byLine(5).instruction, "G10 L11 P5 writes tool wear offset 5: U 0.02 (adds to X), W -0.01 (adds to Z), nose radius -0.02");
+	assert.equal(byLine(6), undefined, "an L the profile doesn't describe is passed over");
+	assert.equal(byLine(7).instruction, "G10 L11 P7 writes tool wear offset 7");
+	assert.match(byLine(7).warnings.join(), /The value \(Z#901\) is unresolved/);
+	assert.deepEqual(rows.at(-1).points.at(-1), motion.analyzeVisionRange(makeDocument("G0 X40 Z5\nG0 X20"), undefined, options).rows.at(-1).points.at(-1));
+	const plain = motion.analyzeVisionRange(doc, undefined, { ...options, gCodeDialectId: "fanucIso" }).rows;
+	assert.equal(plain.find(row => row.lineNumber === 2), undefined, "without the description the line is passed over as before");
+});
+
+test("tool offset writes are validated with the binding", () => {
+	const make = toolOffsetWrite => dialect.setCustomGCodeDialectProfiles([{ id: "tool-writes", label: "Tool writes", bindings: { lathe: {
+		[dialect.G_CODE_OPERATIONS.COORDINATE_SETTING]: { code: 10, workOffsetWrite: { l: 2, rule: "latheAddresses" }, toolOffsetWrite }
+	} } }]);
+	try {
+		assert.doesNotThrow(() => make({ l: 11, radius: "r", direction: "T" }));
+		assert.doesNotThrow(() => make({ l: 10, wearL: 11, radius: "R", direction: "Q" }));
+		for (const bad of [{ l: 10, wearL: 10, radius: "R", direction: "Q" }, { l: 10, wearL: 2, radius: "R", direction: "Q" }, { l: 10, wearL: 1.5, radius: "R", direction: "Q" }, { l: 2, radius: "R", direction: "Q" }, { l: 10, radius: "R", direction: "R" }, { l: 10, radius: "P", direction: "Q" }, { l: -1, radius: "R", direction: "Q" }]) {
+			assert.throws(() => make(bad), /tool-offset/i, JSON.stringify(bad));
+		}
+	} finally { dialect.setCustomGCodeDialectProfiles([]); }
+});
+
 test("rebinding a work coordinate system preserves Vision geometry, timing and Sense meaning", () => {
 	const operation = dialect.G_CODE_OPERATIONS.WORK_COORDINATE_2;
 	const source = "G54 G0 X10 Y5 Z20\nG55\nG0 X0\nG1 X10 F100";

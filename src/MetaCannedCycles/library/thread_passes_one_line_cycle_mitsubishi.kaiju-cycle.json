@@ -1,0 +1,56 @@
+{
+  "format": "kaiju-cycle/1",
+  "label": "Threading in passes, special one-line format - Mitsubishi",
+  "shortLabel": "One-line threading",
+  "code": "G76",
+  "mode": "lathe",
+  "runs": "once",
+  "words": {
+    "X": "bottom of the thread at its end",
+    "Z": "end of the thread",
+    "I": "taper: X at the start less X at the end, as a radius",
+    "K": "height of the thread",
+    "D": "first cut",
+    "F": "lead",
+    "A": "angle of the thread",
+    "Q": "angle the thread starts at, in degrees",
+    "P": "2: cuts on both sides in turn"
+  },
+  "smallestStep": [
+    "K",
+    "D"
+  ],
+  "counts": [
+    "P"
+  ],
+  "ends": "start",
+  "makers": {
+    "Mitsubishi": "G76 (special format, parameter 1265 bit 0 at 1)"
+  },
+  "codex": "threading/threadingPasses",
+  "example": {
+    "program": [
+      "G0 X22. Z5.",
+      "G76 X18. Z-20. K1. D0.6 F1.5 A60 P2"
+    ],
+    "moves": [
+      "G0 X22 Z4.7551",
+      "G0 X19.1515 Z4.7551",
+      "G32 X19.1515 Z-18.5",
+      "G32 X22 Z-20",
+      "G0 X22 Z5",
+      "G0 X22 Z4.5101",
+      "G0 X18.3029 Z4.5101",
+      "G32 X18.3029 Z-18.5",
+      "G32 X21.3029 Z-20",
+      "G0 X22 Z-20",
+      "G0 X22 Z5",
+      "G0 X22 Z4.5101",
+      "G0 X18 Z4.5101",
+      "G32 X18 Z-18.5",
+      "G32 X21 Z-20",
+      "G0 X22 Z-20",
+      "G0 X22 Z5"
+    ]
+  }
+}

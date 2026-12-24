@@ -1,0 +1,37 @@
+{
+  "format": "kaiju-cycle/1",
+  "id": "cycle.lathe.haas.spotDrilling",
+  "label": "Spot drilling - Haas",
+  "shortLabel": "Face spot drilling",
+  "code": "G82",
+  "mode": "lathe",
+  "runs": "hole",
+  "words": {
+    "Z": "bottom of the hole",
+    "R": "where the feed starts",
+    "P": "wait at the bottom, in seconds when written with a decimal point",
+    "F": "feed",
+    "L": "number of holes, with U or W the distance between them"
+  },
+  "repeats": "L",
+  "makers": {
+    "Haas": "G82"
+  },
+  "codex": "turning/liveToolFace",
+  "example": {
+    "program": [
+      "G0 X50. Z10.",
+      "G82 Z-6. R2. P80 F0.1",
+      "X30."
+    ],
+    "moves": [
+      "G0 X50 Z2",
+      "G1 X50 Z-6",
+      "G0 X50 Z10",
+      "G0 X30 Z10",
+      "G0 X30 Z2",
+      "G1 X30 Z-6",
+      "G0 X30 Z10"
+    ]
+  }
+}

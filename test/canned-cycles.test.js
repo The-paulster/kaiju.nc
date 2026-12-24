@@ -13,8 +13,8 @@ const options = { machineMode: 'mill', xAxisMode: 'radius', defaultFeedMode: 'pe
 const program = 'G17 G90 G94\nG0 X0 Y0 Z10\nG99 G81 X10 Y0 Z-10 R2 F100\nX20\nG98 X30\nG80\nG1 Z0 F100';
 
 test('cycle catalog has distinct mill/lathe entries and packaged Codex pages', () => {
-	assert.equal(cycles.getCannedCycles('mill').length, 12);
-	assert.equal(cycles.getCannedCycles('lathe').length, 7);
+	assert.equal(cycles.getCannedCycles('mill').length, 27);
+	assert.equal(cycles.getCannedCycles('lathe').length, 136);
 	for (const entry of cycles.CANNED_CYCLES) {
 		const filename = path.join(__dirname, '..', 'codex', getCycleCodexPage(entry.id));
 		assert.ok(fs.existsSync(filename), filename);
@@ -23,13 +23,15 @@ test('cycle catalog has distinct mill/lathe entries and packaged Codex pages', (
 	assert.notEqual(cycles.getCannedCycles('mill').find(e => e.commonCode === 76).id, cycles.getCannedCycles('lathe').find(e => e.commonCode === 76).id);
 });
 
-test('FANUC defaults bind every mill entry and every recognised lathe entry by its common code', () => {
+test('FANUC defaults bind every mill entry and every shared lathe entry by its common code', () => {
 	const profile = dialect.getGCodeDialectProfile('fanucIso');
-	for (const entry of cycles.getCannedCycles('mill')) assert.equal(profile.bindings.mill[entry.id].code, entry.commonCode);
+	for (const entry of cycles.getCannedCycles('mill')) assert.equal(profile.bindings.mill[entry.id]?.code, entry.shared === false ? undefined : entry.commonCode);
 	for (const entry of cycles.getCannedCycles('lathe')) {
-		assert.equal(entry.support, 'Recognised');
-		assert.equal(profile.bindings.lathe[entry.id].code, entry.commonCode);
-		assert.equal(dialect.G_CODE_OPERATION_DEFINITIONS[entry.id].nonMotion, true, `${entry.id} never moves the tool`);
+		assert.match(entry.support, /^(Simulated|Recognised)$/);
+		// G90, G92 and G94 mean something else outside G-code system A: a preset binds them.
+		if (entry.shared === false) assert.equal(profile.bindings.lathe[entry.id], null);
+		else assert.equal(profile.bindings.lathe[entry.id].code, entry.commonCode);
+		assert.equal(dialect.G_CODE_OPERATION_DEFINITIONS[entry.id].nonMotion, entry.recognised, `${entry.id} moves the tool only when it's simulated`);
 	}
 	assert.throws(() => dialect.normalizeCustomGCodeDialectProfiles([{ id: 'wrong-mode', label: 'Wrong mode', bindings: { mill: {}, lathe: { [drilling]: { code: 81 } } } }]), /requires mill mode/);
 });
@@ -92,6 +94,7 @@ test('G0 cancels active drilling and lathe G73/G74/G76 never use mill depth mark
 	for (const code of [73, 74, 76]) {
 		const result = motion.analyzeVisionRange(makeDocument(`G0 X20 Y0 Z10\nG${code} X10 Z-10 R2`), undefined, { ...options, machineMode: 'lathe' });
 		assert.equal(result.rows.some(row => row.type === 'cycle'), false);
+		assert.ok(result.rows.some(row => row.notSimulated), `G${code} without its first line is refused`);
 	}
 });
 

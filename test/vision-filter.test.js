@@ -71,6 +71,30 @@ test("the lines chosen are the selected ones, or the caret's N block", () => {
 	assert.equal(nameLines(document, { start: 6, end: 6 }), "line 7");
 });
 
+test("several selections and cursors choose their own lines", () => {
+	const document = makeDocument(PROGRAM);
+	const chosen = (...selections) => getChosenLines({ document, selection: selections[0], selections });
+	assert.deepEqual(chosen(select(9, 13), select(5, 5)), { start: 5, end: 12, ranges: [{ start: 5, end: 5 }, { start: 9, end: 12 }] }, "in the program's order");
+	assert.deepEqual(chosen(select(5, 5), select(11, 11)).ranges, [{ start: 5, end: 5 }, { start: 11, end: 11 }], "not their N blocks");
+	assert.deepEqual(chosen(select(5, 5), select(6, 6), select(4, 6)), { start: 4, end: 6 }, "lines that touch are one part");
+	assert.deepEqual(chosen(select(7, 7), select(7, 7)), { start: 6, end: 8 }, "two cursors on one line are one");
+	const name = (...ranges) => nameLines(document, { ranges });
+	assert.equal(name({ start: 3, end: 5 }, { start: 9, end: 12 }), "N10, N30");
+	assert.equal(name({ start: 1, end: 1 }, { start: 6, end: 8 }), "N20, line 2");
+	assert.equal(name({ start: 1, end: 1 }, { start: 3, end: 4 }), "lines 2, 4–5");
+	assert.equal(name(...[0, 2, 4, 6, 8, 10].map(line => ({ start: line, end: line }))), "lines 1, 3, 5, 7 and 2 more");
+});
+
+test("Isolate draws several parts of the program without what is between them", () => {
+	const page = openPage(makeDocument(PROGRAM));
+	const isolate = (...ranges) => page.shown(`setLineFilter(${JSON.stringify({ uri: "", start: ranges[0].start, end: ranges.at(-1).end, ranges, name: "it" })})`);
+	assert.deepEqual(isolate({ start: 3, end: 5 }, { start: 9, end: 12 }), [6, 12]);
+	assert.deepEqual(isolate({ start: 3, end: 8 }, { start: 11, end: 12 }), [6, 9, 12], "other parts of the same extent");
+	assert.deepEqual(isolate({ start: 0, end: 0 }, { start: 8, end: 8 }), [9], "one of them may have no moves");
+	const isOn = page.run("(line => isLineOn({ start: 2, end: 20, ranges: [{ start: 2, end: 3 }, { start: 7, end: 7 }, { start: 11, end: 12 }, { start: 20, end: 20 }] }, line))");
+	assert.deepEqual(Array.from({ length: 23 }, (_, line) => line).filter(line => isOn(line)), [2, 3, 7, 11, 12, 20]);
+});
+
 test("Isolate draws, lists and fits only those lines, until cleared", () => {
 	const page = openPage(makeDocument(PROGRAM));
 	assert.deepEqual(page.shown(), ALL);
@@ -169,6 +193,16 @@ test("the panel answers with the editor's lines and follows them through edits",
 	await host.fire("changeDocument", { document, contentChanges: [{ range: new vscode.Range(1, 0, 1, 0), text: "(ONE)\n(TWO)\n" }] });
 	await refresh();
 	assert.deepEqual([filter().start, filter().end], [8, 10]);
+
+	editor.selections = [select(11, 13), select(7, 7)];
+	const parts = (await ask()).lines;
+	assert.equal(document.lineCount, 13);
+	assert.deepEqual(parts, { uri: "", start: 7, end: 12, ranges: [{ start: 7, end: 7 }, { start: 11, end: 12 }], name: "lines 8, 12–13" });
+	await receive({ type: "setLineFilter", lines: parts });
+	document.version++;
+	await host.fire("changeDocument", { document, contentChanges: [{ range: new vscode.Range(9, 0, 9, 0), text: "(NEW)\n" }] });
+	await refresh();
+	assert.deepEqual(filter().ranges, [{ start: 7, end: 7 }, { start: 12, end: 12 }], "each part follows the edits");
 
 	await receive({ type: "setLineFilter", lines: undefined });
 	await refresh();

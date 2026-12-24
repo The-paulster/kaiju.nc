@@ -1,0 +1,47 @@
+{
+  "format": "kaiju-cycle/1",
+  "label": "Face peck drilling - Haas",
+  "shortLabel": "Face peck drilling",
+  "code": "G83",
+  "mode": "lathe",
+  "runs": "hole",
+  "words": {
+    "Z": "bottom of the hole",
+    "R": "where the feed starts",
+    "Q": "size of every peck",
+    "I": "first peck, instead of Q",
+    "J": "how much smaller each peck gets",
+    "K": "smallest peck",
+    "P": "wait at the bottom, in seconds when written with a decimal point",
+    "F": "feed",
+    "L": "number of holes, with U or W the distance between them"
+  },
+  "repeats": "L",
+  "makers": {
+    "Haas": "G83"
+  },
+  "codex": "turning/liveToolFace",
+  "example": {
+    "program": [
+      "G0 X0. Z10.",
+      "G83 Z-20. R2. I8. J2. K3. F0.1"
+    ],
+    "moves": [
+      "G0 X0 Z2",
+      "G1 X0 Z-6",
+      "G0 X0 Z2",
+      "G0 X0 Z-5",
+      "G1 X0 Z-12",
+      "G0 X0 Z2",
+      "G0 X0 Z-11",
+      "G1 X0 Z-16",
+      "G0 X0 Z2",
+      "G0 X0 Z-15",
+      "G1 X0 Z-19",
+      "G0 X0 Z2",
+      "G0 X0 Z-18",
+      "G1 X0 Z-20",
+      "G0 X0 Z10"
+    ]
+  }
+}

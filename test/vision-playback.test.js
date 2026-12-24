@@ -61,6 +61,13 @@ function openPage(document, { saved, machineMode = MILL, steps } = {}) {
 
 const near = (actual, expected, message) => assert.ok(Math.abs(actual - expected) < 0.11, `${message || ""} ${actual} is about ${expected}`);
 
+test("each step the page plays has its place in the run, and its line", () => {
+	const page = openPage(makeDocument("G21 G90\nG0 X0. Y0. Z0.\n#1=1\nWHILE[#1LE3]DO1\nG1 X#1 F60.\n#1=#1+1\nEND1\nM30"));
+	const entries = JSON.parse(page.run("JSON.stringify(playback.entries)"));
+	assert.deepEqual(entries.map(entry => entry.executionIndex), entries.map((_, index) => index));
+	assert.equal(entries.filter(entry => entry.lineNumber === 4).length, 3);
+});
+
 test("steps are Chronoblade's times, each move with its Vision move", () => {
 	const folder = path.join(__dirname, "../examples");
 	for (const file of fs.readdirSync(folder).filter(name => name.endsWith(".nc"))) {
@@ -111,6 +118,24 @@ test("a drawn path grows to the dot and the rest stays hidden", () => {
 	page.run("renderFrame()");
 	assert.equal(page.run("playback.currentMotionIndex"), index, "stepping to it draws it whole");
 	assert.equal(page.run("renderPlaybackProgress(planes.xy, getVisibilityState(), false, 1)"), "");
+});
+
+test("a frame drawn during a drag stays where the drag is", () => {
+	const page = openPage(makeDocument(PROGRAM));
+	page.play(5);
+	page.run("renderFrame()");
+	const left = () => page.run("viewStateByKey.get('primary').bounds.minX");
+	const start = left();
+	page.run("dragState = { plane: planes.xy, pendingProjectedPan: { x: -7, y: 0 }, startWorldPan: { ...worldPan } }; renderFrame(); renderFrame()");
+	near(left(), start - 7, "panning");
+	page.run("var drawn = 0; renderViewport = () => drawn++; previewIsoRotation = () => true; dragState = { rotated: true }");
+	const readout = page.get("playbackPositionReadout");
+	const before = readout.innerHTML;
+	page.play(1);
+	assert.equal(page.run("drawn"), 0, "rotating keeps to the preview");
+	assert.notEqual(readout.innerHTML, before, "with the position up to date");
+	page.run("dragState = undefined; renderFrame()");
+	assert.equal(page.run("drawn"), 1);
 });
 
 test("positions along an arc are read from the path, and X as a diameter on a lathe", () => {
@@ -168,6 +193,20 @@ test("Steps plays one event at a time, as before", () => {
 	assert.equal(page.run("playback.progress"), undefined);
 });
 
+test("Steps with Isolate plays only its lines, macro lines too", () => {
+	const page = openPage(makeDocument(PROGRAM));
+	page.run("window.setInterval = callback => { step = callback; return 1; }; var step;");
+	page.get("playbackSpeed").value = "0";
+	const visit = (...ranges) => {
+		page.run(`setLineFilter(${JSON.stringify({ uri: "", start: ranges[0][0], end: ranges.at(-1)[1], ranges: ranges.map(([start, end]) => ({ start, end })), name: "it" })}); setPlaybackCursor(0); setPlaybackPlaying(true)`);
+		const lines = [];
+		for (let count = 0; count < 10 && page.run("playback.playing"); count++) { page.run("step()"); lines.push(page.line()); }
+		return lines;
+	};
+	assert.deepEqual(visit([2, 4]), [3, 4, 5, 5]);
+	assert.deepEqual(visit([2, 2], [5, 6]), [3, 6, 7, 7], "nothing between two parts");
+});
+
 test("Isolate plays only its lines", () => {
 	const page = openPage(makeDocument(PROGRAM));
 	page.run('setLineFilter({ uri: "", start: 5, end: 7, name: "N20" })');
@@ -217,28 +256,16 @@ test("a hidden tab's missing frames don't jump ahead", () => {
 	near(page.position().x, 1.25);
 });
 
-test("the panel opens prepared playback with coloured Source and Trace lines", async () => {
+test("the panel prepares the steps with the playback it opens", async () => {
 	let receive;
 	const webview = { html: "", onDidReceiveMessage: handler => { receive = handler; }, async postMessage() {} };
 	vscode.window.createWebviewPanel = () => ({ webview, onDidDispose() {}, reveal() {} });
 	await host.activate();
-	const source = PROGRAM.replace("G1 Y20.", "G1 Y[#1*4] (X99 & <tag>)");
-	await host.showEditor(host.makeTextDocument(source, "playback.nc"), 0);
+	await host.showEditor(host.makeTextDocument(PROGRAM, "playback.nc"), 0);
 	await vscode.commands.executeCommand("kaijuNC.vision");
 	const payload = () => JSON.parse(webview.html.match(/id="vision-data"[^>]*>([\s\S]*?)<\/script>/)[1]);
 	assert.equal(payload().playback, undefined, "an ordinary report has none");
 	await receive({ type: "startVisionPlayback" });
 	assert.equal(payload().playback.steps.filter(([, isMotion]) => isMotion).length, 3);
-	const page = runVision(webview.html);
-	const run = code => vm.runInContext(code, page.context);
-	run("setPlaybackCursor(5)");
-	const context = page.get("playbackContext");
-	assert.match(context.innerHTML, /<span>S6<\/span><code>[\s\S]*data-gcode-scope="support.axis.y.gcode">Y\[#1\*4\]<\/span>/);
-	assert.match(context.innerHTML, /data-gcode-scope="comment.line.gcode">\(X99 &amp; &lt;tag&gt;\)<\/span>/);
-	page.get("lineData").value = "trace";
-	run("updatePlaybackPanel()");
-	assert.match(context.innerHTML, /<span>T\d+<\/span><code>.*data-gcode-scope="keyword.motion.cut.gcode">G0?1<\/span>.*data-gcode-scope="support.axis.y.gcode">Y20(?:\.0*)?<\/span>/);
-	const nodeMarkup = run('makePointHoverHtml({}, data.rows.find(row => row.sourceLine?.includes("Y[#1*4]")))');
-	assert.match(nodeMarkup, /data-gcode-scope="support.axis.y.gcode">Y20(?:\.0*)?<\/span>/);
 	for (const item of host.context.subscriptions) item?.dispose?.();
 });

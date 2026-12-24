@@ -119,11 +119,12 @@ function solveLinear(matrix, right) {
 	return rows.map((row, index) => row[size] / row[index]);
 }
 
-function isUsable({ shape, solved }) {
-	return solved && shape.radius > 0.005 && shape.radius < 1e4 && shape.outLength > 0.005 && shape.sweep > 1e-3 && shape.sweep < 2 * Math.PI - 1e-3;
+function isUsable({ shape, solved }, { shortest = 0.005 }) {
+	return solved && shape.radius > shortest && shape.radius < 1e4 && shape.outLength > shortest && shape.sweep > 1e-3 && shape.sweep < 2 * Math.PI - 1e-3;
 }
 
-// problem: { start, lineInAngle, turn, givens, hasLine }; `from` is the shape on show.
+// problem: { start, lineInAngle, turn, givens, hasLine, shortest }; `from` is the shape on
+// show. `shortest` is the least radius and line length, in the program's units.
 // Without a line after it (hasLine false) only the arc's own three freedoms are left.
 // Returns { shape, others } or { failed: true }. `others` are the different shapes
 // the same values also allow, only looked for when the values fix the shape, and not with
@@ -131,17 +132,17 @@ function isUsable({ shape, solved }) {
 function solveArc(problem, from, onlyNearest = false) {
 	const turn = problem.turn;
 	const near = settle(problem, toVector(from), turn);
-	const found = isUsable(near) ? [near.shape] : [];
+	const found = isUsable(near, problem) ? [near.shape] : [];
 	const fixed = Object.keys(problem.givens).length >= getFreedoms(problem);
 	if (fixed && !onlyNearest || !found.length) {
 		const size = Math.max(1, from.radius);
 		for (const side of [turn, -turn]) {
 			for (let angle = 0; angle < 6; angle++) for (const sweep of [0.6, 1.8, 3.2, 4.8]) for (const scale of [0.3, 1, 3]) {
 				const attempt = settle(problem, [problem.lineInAngle === undefined ? angle * 60 * DEGREES : problem.lineInAngle + angle * 60 * DEGREES, sweep, size * scale, from.outAngle, Math.max(1, from.outLength)], side);
-				if (isUsable(attempt) && !found.some(shape => isSame(shape, attempt.shape))) found.push(attempt.shape);
+				if (isUsable(attempt, problem) && !found.some(shape => isSame(shape, attempt.shape))) found.push(attempt.shape);
 			}
 		}
-		if (!isUsable(near)) found.sort((a, b) => distance(a, from) - distance(b, from));
+		if (!isUsable(near, problem)) found.sort((a, b) => distance(a, from) - distance(b, from));
 	}
 	if (!found.length) return { failed: true };
 	const [shape, ...others] = found.map(tidy);

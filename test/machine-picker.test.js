@@ -176,6 +176,78 @@ test("machines in the shop folder are offered and added on first use", async () 
 	assert.ok(host.statusMessages.some(message => /from the shop folder/.test(message)));
 });
 
+test("exporting a changed machine over the shop's file reaches the people using it, and keeps their offsets", async () => {
+	const file = "file:///shop/.kaiju/machines/hurco.kaiju-machine.json";
+	const { id } = currentMachine(millProgram);
+	const change = async values => machine.saveMachineProfiles(millProgram, machine.getMachineProfiles(millProgram)
+		.filter(item => !machine.isBuiltInMachineId(item.id)).map(item => item.id === id ? { ...item, ...values } : item));
+	const exported = async () => {
+		host.ui.quickPick = items => items.find(item => item.includeOffsets === false);
+		host.ui.saveDialog = () => host.makeUri(file);
+		await run("kaijuNC.machine.export");
+		return JSON.parse(host.files.get(file)).machine;
+	};
+	const useShopFile = async () => {
+		host.statusMessages.length = 0;
+		host.ui.quickPick = items => items.find(item => item.action === "shop");
+		await run("kaijuNC.machine.select");
+		return host.statusMessages.at(-1);
+	};
+	const offsets = { workOffsets: { G54: { x: 0, y: 0, z: -220.5, c: 0 } }, workReferenceShift: { x: 0, y: 0, z: 320 } };
+	await change(offsets);
+	const colleague = configurationValues.get("kaijuNC.machineProfiles.customProfiles");
+	assert.equal((await exported()).revision, 1, "your own offsets aren't a newer revision");
+	await change({ rapidRate: 30000 });
+	assert.equal((await exported()).revision, 2);
+	assert.equal(currentMachine(millProgram).revision, 2);
+	assert.equal((await exported()).revision, 2, "unchanged since the last export");
+
+	configurationValues.set("kaijuNC.machineProfiles.customProfiles", colleague);
+	assert.match(await useShopFile(), /from the shop folder/);
+	const updated = currentMachine(millProgram);
+	assert.deepEqual([updated.rapidRate, updated.revision], [30000, 2]);
+	assert.deepEqual({ workOffsets: updated.workOffsets, workReferenceShift: updated.workReferenceShift }, offsets);
+
+	await change({ rapidRate: 25000 });
+	assert.match(await useShopFile(), /the shop's file is different but not newer/);
+	assert.equal(currentMachine(millProgram).rapidRate, 25000);
+	assert.deepEqual(errors(), []);
+});
+
+test("a machine that can't be read is named, and doesn't stop the others being chosen", async () => {
+	const { profiles } = machine.getMachineProfileState(millProgram);
+	const stored = configurationValues.get("kaijuNC.machineProfiles.customProfiles");
+	const newer = { ...profiles.at(-1), id: "newer", label: "Newer mill", emptyMacros: "ask" };
+	configurationValues.set("kaijuNC.machineProfiles.customProfiles", [...stored, newer]);
+	configurationValues.set("kaijuNC.machineProfiles.defaultProfile", "newer");
+	try {
+		let bad;
+		host.ui.quickPick = items => {
+			bad = items.find(item => item.label === "$(error) newer");
+			return items.find(item => item.machineId === stored[0].id);
+		};
+		await run("kaijuNC.machine.select");
+		assert.deepEqual([bad.detail, bad.action], ["Newer mill: Select a valid emptyMacros.", "edit"]);
+		assert.equal(currentMachine(millProgram).id, stored[0].id);
+		await assert.rejects(machine.setCurrentMachine(millProgram, "newer"), /Newer mill: Select a valid emptyMacros/);
+		await assert.rejects(machine.saveMachineProfiles(millProgram, [newer]), /Newer mill: Select a valid emptyMacros/);
+		assert.deepEqual(errors(), []);
+		// Export and copy have nothing to write while the machine can't be read.
+		configurationValues.set("kaijuNC.machineProfiles.defaultProfile", "newer");
+		host.clipboard.text = "";
+		host.ui.quickPick = items => items.find(item => item.includeOffsets === true);
+		host.ui.saveDialog = () => host.makeUri("file:///shop/backup.kaiju-machine.json");
+		for (const command of ["export", "copy"]) await run(`kaijuNC.machine.${command}`);
+		assert.equal(host.files.has("file:///shop/backup.kaiju-machine.json"), false);
+		assert.equal(host.clipboard.text, "");
+		assert.equal(errors().length, 2);
+		for (const error of errors()) assert.match(error, /Newer mill: Select a valid emptyMacros/);
+	} finally {
+		configurationValues.set("kaijuNC.machineProfiles.defaultProfile", stored[0].id);
+		configurationValues.set("kaijuNC.machineProfiles.customProfiles", stored);
+	}
+});
+
 test("the old G-code Profile command opens the machine page on the Controls tab", async () => {
 	const original = host.registered.commands.get("kaijuNC.machineProfiles.manage");
 	let opened;

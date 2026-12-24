@@ -114,6 +114,36 @@ test("lathe U and W go through the same moves", () => {
 	assert.deepEqual(rows.filter(row => row.lineNumber === 3).map(row => [row.points.at(-1).x, row.points.at(-1).z]), [[25, -393], [25, -399]]);
 });
 
+test("lathe V, C and H go home too", () => {
+	const turning = { ...lathe, xAxisMode: "diameter", workOffsets: {}, rapidRates: { c: 3600 } };
+	const home = block => vision(`G0 X40. Y20. Z5. C270.\n${block}\nG98 G1 X30. F100.\nC360.`, turning);
+	assert.ok(ends(home("G28 U0 V0 W0"), 2)[0].every(value => Math.abs(value) < 1e-9));
+	for (const block of ["G28 H0", "G53 C0"]) {
+		const rows = home(block);
+		assert.equal(rows.find(row => row.lineNumber === 2).timeSeconds, 4.5, `${block}: 270 degrees at 3600/min`);
+		assert.equal(rows.at(-1).timeSeconds, 216, `${block}: then a full turn`);
+	}
+	assert.equal(vision("G0 X0 Z5. C90.\nG28 H0", turning).at(-1).timeSeconds, 1.5, "at the centre, too");
+	// The machine page has no C reference position.
+	const other = vision("G0 X40. Z5. C270.\nG30 H0\nG98 G1 C360. F100.", { ...turning, referencePositions: { 2: { x: 0, z: 0 } } });
+	assert.match(other.find(row => row.lineNumber === 2).warnings[0], /doesn't follow C to a reference position/);
+	assert.equal(other.at(-1).timeSeconds, 54);
+	// Homing C gives no X or Z, so what follows is still the first move.
+	assert.equal(report("G28 H0\nG0 X40. Z5. C0\nG98 G1 X30. F100.", turning).summary.unknownTimeRows, 0);
+});
+
+test("C comes back from a retract at the angle it left", () => {
+	const options = { ...lathe, defaultFeedMode: "perMinute", workOffsets: { G54: { c: 90 } } };
+	for (const retract of ["G28 U0", "G53 X0", "G28 U0\nS100"]) {
+		const rows = vision(`G0 X60. Z5. C300.\n${retract}\nG1 X50. C300. F100.`, options);
+		assert.equal(rows.at(-1).points.length, 2, `${retract}: C doesn't turn`);
+		assert.ok(Math.abs(rows.at(-1).timeSeconds - 15) < 1e-9, retract);
+		assert.equal(rows.at(-1).start.c, 30, "read as 0 to 360 in machine coordinates");
+	}
+	const turned = vision("G0 X60. Z5. C300.\nG28 H0", { ...options, rapidRates: { c: 3600 } }).at(-1);
+	assert.equal(turned.timeSeconds, 0.5, "machine C30 to C0");
+});
+
 test("these blocks are never arcs or feed moves", () => {
 	for (const block of ["G30 X5. Y5.", "G29 X5. Y5.", "G27 X5. Y5."]) {
 		const document = makeDocument(`${START}G2 X10. Y0. R5. F100.\n${block}`);
@@ -175,6 +205,35 @@ test("lathe G50 X Z makes the current position read as given", () => {
 test("lathe G50 U W add to the current position", () => {
 	const rows = vision("G0 X40. Z2.\nG50 U2. W-1.\nG0 X50. Z2.", lathe);
 	assert.equal(reading(rows, 3).startLabel, "X42.000 Z1.000");
+});
+
+test("lathe G50 and G52 shift C and Y", () => {
+	const options = { ...lathe, defaultFeedMode: "perMinute", workOffsets: {} };
+	const after = (block, move, start = "G0 X60. Y0 Z5. C270.") => vision(`${start}\n${block}\n${move} F100.`, options).at(-1);
+	assert.equal(after("G50 C0", "G1 C360.").timeSeconds, 216, "a full turn");
+	assert.equal(after("G50 H-270.", "G1 C360.").timeSeconds, 216);
+	assert.equal(after("G52 C270.", "G1 C360.").timeSeconds, 216);
+	for (const block of ["G52 Y10.", "G50 Y-10.", "G50 V-10."]) assert.equal(after(block, "G1 Y0").distance, 10, block);
+	const event = vision("G0 X60. Z5. C270.\nG50 C0", options).at(-1);
+	assert.equal(event.instruction, "G50 shifts work frames C+270.000");
+	// A C never given is at 0, so there's nothing to say.
+	const first = vision("G0 X60. Z5.\nG50 C0\nG1 C90. F100.", options);
+	assert.deepEqual(first.find(row => row.lineNumber === 2).warnings, []);
+	assert.equal(first.at(-1).timeSeconds, 54);
+	assert.equal(after("G50 C90.", "G1 C90.", "G0 X60. Z5.").timeSeconds, 0);
+});
+
+test("moves under an extended work offset say its place isn't known", () => {
+	const { rows, summary } = report(`${START}G54.1 P1 G0 X10. Y10.\nX20.\nG54.1 P2 X20. Y10.\nG91 X5.\nG28 X0. Y0.\nG90 G54 G0 X0. Y0.\nX60.`);
+	assert.deepEqual(rows.map(row => [row.lineNumber, Number(row.timeSeconds.toFixed(3))]), [[2, NaN], [3, 0.1], [4, NaN], [5, 0.05], [6, NaN], [7, 2.236], [8, 0.6]]);
+	assert.equal(summary.unknownTimeRows, 3);
+	assert.deepEqual(rows[0].warnings, ["KAIJU doesn't know where G54.1 P1 is: this move is drawn in G54.", "The distance from G54 to G54.1 P1 isn't known."]);
+	assert.deepEqual(rows[2].warnings.at(-1), "The distance from G54.1 P1 to G54.1 P2 isn't known.");
+	assert.deepEqual(rows[4].warnings, ["The distance from G54.1 P2 to machine coordinates isn't known."]);
+	assert.deepEqual(rows.at(-1).warnings, []);
+	// The next hole of a cycle can't be in another one either.
+	const cycle = vision("G90 G54.1 P1 G0 X0. Y0. Z50.\nG99 G81 X10. Z-5. R2. F100.\nG54.1 P2 X20.").at(-1);
+	assert.match(cycle.warnings.join(), /restart the cycle after changing work coordinates/);
 });
 
 test("G50 can be a spindle limit, a position set, or both", () => {

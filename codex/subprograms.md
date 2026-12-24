@@ -117,9 +117,9 @@ goes back to the caller's `G90` or `G91`.
 
 **Any other `#4001`–`#4999` or `#5001`–`#5199`** (machine positions, tool
 offsets) is read as **empty** and marked as assumed, so `X#5021` is ignored
-instead of moving to X0. So is a position KAIJU can't work out: before the first move,
-after `G54.1`, after `G28`/`G53` with no work offsets entered, after a `G30` to a position
-the machine page doesn't have, or where a probe touched. To
+instead of moving to X0. So is a position KAIJU can't work out: before the first move
+(or after only `G91` steps), after `G54.1`, after `G28`/`G53` with no work offsets
+entered, after a `G30` to a position the machine page doesn't have, or where a probe touched. To
 try a value for one, add a header comment such as `(#5021 [@12.500])`.
 
 **How sure we are:** the numbers are from Mitsubishi's 700/70 Series programming manual,
@@ -162,7 +162,8 @@ Haas machines it is the `G52` shift).
 ## Where KAIJU looks
 
 1. **The same file.** A program runs from its `O` number to the next one, so one
-   file can hold several. Each has its own N numbers.
+   file can hold several. Each has its own N numbers. A call in another file looks in
+   that file first, then in the main program.
 2. **The same folder.** A file named for the program, such as `O1000.nc` or
    `1000.nc`, is tried first. If it says another `O` number, KAIJU looks for a file
    that says `O1000`: every open file, and the first 64 KB of up to 300 others.
@@ -259,6 +260,8 @@ On the machine page's **Machine** tab:
 | --- | --- |
 | **Subprogram numbers** | `M98 P31000` runs `O31000`, or on older FANUC controls `O1000` three times. It only matters for a `P` of five digits or more. With an `L`, `L` is the count. |
 | **Empty macros** | Whether an empty macro is [the same as 0](conditionals.md#macro-math-kaiju-evaluates). Normally it isn't. |
+| **Signed angles** | Whether `ASIN` and `ATAN[a]/[b]` give [negative angles](conditionals.md#macro-math-kaiju-evaluates) (FANUC NAT). Off by default. |
+| **ROUND in a position** | Whether `X[ROUND[12.3456]]` is [X12.346 or X12](conditionals.md#round-in-a-position). FANUC and Haas give X12.346, the default. |
 | **M97** | `M97 P21` calls `N21` in the same program. On in the Haas presets, off elsewhere. |
 | **Subprogram folder** | Where to look for a program that isn't in the [file or its folder](#where-kaiju-looks). |
 
@@ -269,12 +272,15 @@ tab.
 ## How it looks
 
 - **Vision** marks where the path enters (▼) and leaves (▲) a subprogram. A move
-  from another file has its file and line in the table, and clicking it opens it.
-- **Chronoblade** times every pass, with the tool the subprogram is called with.
+  from another file has its file and line (`O2000.nc:4`) in the table, labels and
+  tooltips, and clicking it opens it. **Macro** also lists what those files use.
+- **Chronoblade** times every pass, with the tool the subprogram is called with, and
+  names lines of other files the same way.
 - **N Map** shows each call (`⇄`) and how often it ran, a `G66` at its own line. A program or N block in
   the same file has its own block and arrow; one in another file doesn't.
-- **Decomposition** writes the calls out flat.
-- **Alert** reports a problem in another file on the line that called it.
+- **Decomposition** writes the calls out flat. Its notes name the file and line they are about.
+- **Alert** reports a problem in another file on the line that called it, with the file
+  and line it is in.
 
 In **As written** reports, calls aren't followed and their time is unknown.
 

@@ -7,7 +7,7 @@
 // any part but in that order, or it is dropped; tables have no CSS, so cells are
 // spaced with &nbsp;.
 const vscode = require("vscode");
-const { getContrast, getSyntaxColors, makeReadable } = require("../MetaPalette");
+const packageJson = require("../../package.json");
 const { HUNTER_COMMAND, SELECT_COMMAND } = require("./occurrence");
 
 const CODEX_COMMAND = "kaijuNC.codex";
@@ -41,16 +41,14 @@ const THEME_COLORS = Object.freeze({
 
 const DARK_HOVER_BACKGROUND = "#202020";
 const LIGHT_HOVER_BACKGROUND = "#f8f8f8";
+const MINIMUM_CONTRAST = 4.5;
 const CHIP_BACKGROUND_ALPHA = "2b";
 const HEX_COLOR = /^#[0-9a-f]{6}$/i;
 
 // The colours for a card, read once so many cards can share them.
 function getHoverStyle(colored) {
 	const background = isLightTheme() ? LIGHT_HOVER_BACKGROUND : DARK_HOVER_BACKGROUND;
-	const byScope = colored && getSyntaxColors(vscode.workspace.getConfiguration("editor").get("tokenColorCustomizations"));
-	const colors = colored ? Object.fromEntries(Object.entries(SYNTAX_SCOPES)
-		.filter(([, scope]) => byScope.has(scope))
-		.map(([key, scope]) => [key, makeReadable(byScope.get(scope), background)])) : {};
+	const colors = colored ? getSyntaxColors(background) : {};
 	return {
 		getColor: key => HEX_COLOR.test(key)
 			? colored ? makeReadable(key, background) : undefined
@@ -127,8 +125,6 @@ function createHoverCard({ getColor }) {
 		number,
 		box,
 		dim: html => paint(html, "dim"),
-		// Preserve the dim span when a localized phrase reorders its values.
-		dimParts: () => card.dim("{0}").split("{0}"),
 		icon: (name, key) => paint(`<span class="codicon codicon-${name}"></span>`, key),
 		label: (icon, text) => `${card.icon(icon, "dim")}&nbsp;&nbsp;${card.dim(escapeHtml(text))}&nbsp;&nbsp;`,
 
@@ -136,6 +132,9 @@ function createHoverCard({ getColor }) {
 		// Without a character the tooltip refreshes by itself.
 		occurrenceLink: (html, place, index, title) => link(html, SELECT_COMMAND, { ...place, occurrence: index }, title),
 
+		// What card.dim puts before and after its text, for a sentence whose word order changes
+		// with the language.
+		dimParts: () => card.dim("{0}").split("{0}"),
 		codexLink: (html, topic) => link(html, CODEX_COMMAND, topic, vscode.l10n.t("Open the Codex page")),
 
 		// A badge, then what it is, how it is, which occurrence it is of a line
@@ -221,14 +220,74 @@ function escapeHtml(text) {
 	return String(text).replace(/[&<>"'$]/g, character => `&#${character.charCodeAt(0)};`).replace(/\s*[\r\n]+\s*/g, " ");
 }
 
+// Syntax colours from settings, adjusted to stay readable on the hover.
+function getSyntaxColors(background) {
+	const defaults = packageJson.contributes.configurationDefaults["editor.tokenColorCustomizations"];
+	const current = vscode.workspace.getConfiguration("editor").get("tokenColorCustomizations");
+	const byScope = new Map();
+	for (const rules of [defaults, current]) {
+		for (const rule of rules && Array.isArray(rules.textMateRules) ? rules.textMateRules : []) {
+			const foreground = rule && rule.settings && rule.settings.foreground;
+			const color = toHexColor(foreground);
+			if (!color) continue;
+			for (const scope of [].concat(rule.scope || []).flatMap(text => String(text).split(","))) {
+				byScope.set(scope.trim(), color);
+			}
+		}
+	}
+	return Object.fromEntries(Object.entries(SYNTAX_SCOPES)
+		.filter(([, scope]) => byScope.has(scope))
+		.map(([key, scope]) => [key, makeReadable(byScope.get(scope), background)]));
+}
+
+// Settings also allow #rgb and an alpha channel.
+function toHexColor(text) {
+	const match = /^#(?:([0-9a-f]{3})[0-9a-f]?|([0-9a-f]{6})(?:[0-9a-f]{2})?)$/i.exec(text || "");
+	if (!match) return undefined;
+	return `#${match[2] || match[1].replace(/./g, "$&$&")}`.toLowerCase();
+}
+
 function isLightTheme() {
 	const theme = vscode.window.activeColorTheme;
 	const kinds = vscode.ColorThemeKind || {};
 	return Boolean(theme) && (theme.kind === kinds.Light || theme.kind === kinds.HighContrastLight);
 }
 
+// The syntax colours are chosen for a dark editor. Shift one towards the text
+// end of the theme only as far as it needs to be read, so it keeps its hue.
+function makeReadable(color, background) {
+	const target = getLuminance(background) > 0.5 ? [0, 0, 0] : [255, 255, 255];
+	const from = parseColor(color);
+	for (let amount = 0; amount <= 1; amount += 0.05) {
+		const mixed = formatColor(from.map((channel, index) => channel + (target[index] - channel) * amount));
+		if (getContrast(mixed, background) >= MINIMUM_CONTRAST) return mixed;
+	}
+	return formatColor(target);
+}
+
 function getTextColorOn(background) {
 	return getContrast("#ffffff", background) >= getContrast("#1a1a1a", background) ? "#ffffff" : "#1a1a1a";
+}
+
+function getContrast(first, second) {
+	const [dark, light] = [getLuminance(first), getLuminance(second)].sort((a, b) => a - b);
+	return (light + 0.05) / (dark + 0.05);
+}
+
+function getLuminance(color) {
+	const [red, green, blue] = parseColor(color).map(channel => {
+		const value = channel / 255;
+		return value <= 0.03928 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+	});
+	return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+}
+
+function parseColor(color) {
+	return [1, 3, 5].map(start => parseInt(color.slice(start, start + 2), 16));
+}
+
+function formatColor(channels) {
+	return `#${channels.map(channel => Math.round(channel).toString(16).padStart(2, "0")).join("")}`;
 }
 
 module.exports = {

@@ -1,36 +1,52 @@
 // Role: watch KAIJU Sense GOTO fork ambiguity and emit non-blocking alerts when
-// a formerly forked target resolves to a single N label. Keep N-label hovers and
-// navigation in nLabels.js.
+// a formerly forked target resolves to a single N label. Reading labels and
+// GOTOs, N-label hovers and navigation belong to nLabels.js.
 const vscode = require("vscode");
-const {
-	getCommentRanges,
-	maskProtectedRanges
-} = require("../MetaTextRanges");
+const { getCommentRanges } = require("../MetaTextRanges");
+const { getLabelIndex } = require("./nLabels");
+
+// Long enough that a label being typed isn't taken for the one it passes
+// through: N100 is N10 for a moment.
+const CHECK_DELAY_MS = 1000;
 
 function registerKaijuSenseFork(context) {
 	const snapshots = new Map();
+	const pendingChecks = new Map();
+	const cancelCheck = document => {
+		clearTimeout(pendingChecks.get(getDocumentKey(document)));
+		pendingChecks.delete(getDocumentKey(document));
+	};
+	const capture = document => {
+		// A pending check still needs the snapshot from before the edits.
+		if (!pendingChecks.has(getDocumentKey(document))) captureSnapshot(document, snapshots);
+	};
 	const output = vscode.window.createOutputChannel("KAIJU Alert");
 	context.subscriptions.push(output);
 
 	if (vscode.window.activeTextEditor) {
-		captureSnapshot(vscode.window.activeTextEditor.document, snapshots);
+		capture(vscode.window.activeTextEditor.document);
 	}
 
 	context.subscriptions.push(
 		vscode.window.onDidChangeActiveTextEditor(editor => {
 			if (editor) {
-				captureSnapshot(editor.document, snapshots);
+				capture(editor.document);
 			}
 		}),
-		vscode.workspace.onDidOpenTextDocument(document => {
-			captureSnapshot(document, snapshots);
-		}),
+		vscode.workspace.onDidOpenTextDocument(capture),
 		vscode.workspace.onDidChangeTextDocument(event => {
-			checkForResolvedForks(event.document, snapshots, output);
+			if (event.document.languageId !== "gcode") return;
+			cancelCheck(event.document);
+			pendingChecks.set(getDocumentKey(event.document), setTimeout(() => {
+				cancelCheck(event.document);
+				checkForResolvedForks(event.document, snapshots, output);
+			}, CHECK_DELAY_MS));
 		}),
 		vscode.workspace.onDidCloseTextDocument(document => {
+			cancelCheck(document);
 			snapshots.delete(getDocumentKey(document));
-		})
+		}),
+		{ dispose: () => pendingChecks.forEach(timer => clearTimeout(timer)) }
 	);
 }
 
@@ -57,15 +73,15 @@ function checkForResolvedForks(document, snapshots, output) {
 		return;
 	}
 
-	for (const [key, currentReference] of current.references) {
-		const previousReference = previous.references.get(key);
+	for (const [key, currentLabel] of current.references) {
+		const previousLabel = previous.references.get(key);
 
-		if (!previousReference || previousReference.targetCount <= 1 || currentReference.targetCount !== 1) {
+		if (!previousLabel || previousLabel.targetCount <= 1 || currentLabel.targetCount !== 1) {
 			continue;
 		}
 
-		const deletedTarget = findDeletedTarget(previousReference.targets, currentReference.targets);
-		const detail = formatForkEliminatedDetail(currentReference, deletedTarget);
+		const deletedTarget = findDeletedTarget(previousLabel.targets, currentLabel.targets[0]);
+		const detail = formatForkEliminatedDetail(currentLabel, deletedTarget);
 		output.appendLine("Kaiju Alert");
 		output.appendLine(detail);
 		output.appendLine("");
@@ -79,16 +95,21 @@ function checkForResolvedForks(document, snapshots, output) {
 	}
 }
 
+// The labels GOTOs go to, by O number and label, so lines added or removed above
+// them don't matter.
 function getGotoForkSnapshot(document) {
-	const labels = buildLabelMap(document);
 	const references = new Map();
 
-	for (let lineNumber = 0; lineNumber < document.lineCount; lineNumber++) {
-		for (const reference of getReferencesAtLine(document, lineNumber)) {
-			const targets = labels.get(reference.label) || [];
+	for (const program of getLabelIndex(document).programs) {
+		for (const [label, origins] of program.references) {
+			const targets = (program.labels.get(label) || []).map(({ lineNumber }) => ({
+				lineNumber,
+				text: document.lineAt(lineNumber).text
+			}));
 
-			references.set(reference.key, {
-				...reference,
+			references.set(`${program.number}:${label}`, {
+				label,
+				origins,
 				targetCount: targets.length,
 				targets
 			});
@@ -98,84 +119,31 @@ function getGotoForkSnapshot(document) {
 	return { references };
 }
 
-function buildLabelMap(document) {
-	const labels = new Map();
-
-	for (let lineNumber = 0; lineNumber < document.lineCount; lineNumber++) {
-		const line = document.lineAt(lineNumber).text;
-		const codeLine = maskProtectedRanges(line);
-		const labelInfo = getLineLabelInfo(line, codeLine);
-
-		if (!labelInfo) {
-			continue;
-		}
-
-		const existing = labels.get(labelInfo.label) || [];
-		existing.push({
-			lineNumber,
-			text: labelInfo.text,
-			comment: extractCommentText(line)
-		});
-
-		labels.set(labelInfo.label, existing);
-	}
-
-	return labels;
+// Edits can move the target that stayed: it is the nearest one with its text.
+function findDeletedTarget(previousTargets, target) {
+	const sameText = previousTargets.filter(item => item.text === target.text);
+	const distance = item => Math.abs(item.lineNumber - target.lineNumber);
+	const kept = (sameText.length ? sameText : previousTargets)
+		.reduce((nearest, item) => distance(item) < distance(nearest) ? item : nearest);
+	return previousTargets.find(item => item !== kept);
 }
 
-function getReferencesAtLine(document, lineNumber) {
-	const line = document.lineAt(lineNumber).text;
-	const codeLine = maskProtectedRanges(line);
-	const references = [];
-	const gotoRegex = /\bGOTO\s+(N?)(\d+)(?![.\d])/gi;
-	let match;
-
-	while ((match = gotoRegex.exec(codeLine)) !== null) {
-		const prefix = codeLine.slice(0, match.index);
-		const label = normalizeSequenceNumber(match[2]);
-		const targetText = `${match[1]}${match[2]}`;
-		const start = match.index;
-		const originLabel = getLineLabelInfo(line, codeLine);
-
-		references.push({
-			key: `${lineNumber}:${start}:${label}`,
-			label,
-			targetText,
-			lineNumber,
-			kind: /\bIF\b/i.test(prefix) ? "IF GOTO" : "GOTO",
-			originLabelText: originLabel && originLabel.text,
-			comment: extractCommentText(line)
-		});
-	}
-
-	return references;
-}
-
-function findDeletedTarget(previousTargets, currentTargets) {
-	const currentLineNumbers = new Set(currentTargets.map(target => target.lineNumber));
-	return previousTargets.find(target => !currentLineNumbers.has(target.lineNumber)) || previousTargets.find(target => target.lineNumber !== currentTargets[0].lineNumber);
-}
-
-function formatForkEliminatedDetail(reference, deletedTarget) {
-	const target = reference.targets[0];
-
+function formatForkEliminatedDetail({ origins, targets }, deletedTarget) {
 	return [
 		vscode.l10n.t("Fork eliminated"),
 		vscode.l10n.t("Origin:"),
-		formatOriginLine(reference),
+		...origins.map(formatOriginLine),
 		vscode.l10n.t("Deleted Target:"),
 		formatTargetLine(deletedTarget),
 		vscode.l10n.t("Target:"),
-		formatTargetLine(target)
+		formatTargetLine(targets[0])
 	].join("\n");
 }
 
 function formatOriginLine(reference) {
-	const line = reference.lineNumber + 1;
-	const comment = formatComment(reference.comment);
 	return reference.originLabelText
-		? vscode.l10n.t("Line {0} label {1} {2} {3}{4}", line, reference.originLabelText, reference.kind, reference.targetText, comment)
-		: vscode.l10n.t("Line {0} {1} {2}{3}", line, reference.kind, reference.targetText, comment);
+		? vscode.l10n.t("Line {0} label {1} {2} {3}{4}", reference.lineNumber + 1, reference.originLabelText, reference.kind, reference.targetText, formatComment(reference.text))
+		: vscode.l10n.t("Line {0} {1} {2}{3}", reference.lineNumber + 1, reference.kind, reference.targetText, formatComment(reference.text));
 }
 
 function formatTargetLine(target) {
@@ -183,28 +151,12 @@ function formatTargetLine(target) {
 		return vscode.l10n.t("Line unknown");
 	}
 
-	return vscode.l10n.t("Line {0}{1}", target.lineNumber + 1, formatComment(target.comment));
+	return vscode.l10n.t("Line {0}{1}", target.lineNumber + 1, formatComment(target.text));
 }
 
-function formatComment(comment) {
+function formatComment(line) {
+	const comment = extractCommentText(line);
 	return comment ? ` (${comment})` : "";
-}
-
-function getLineLabelInfo(line, codeLine) {
-	const match = codeLine.match(/^(\s*)[Nn](\d+)(?![.\d])/);
-
-	if (!match) {
-		return undefined;
-	}
-
-	const start = match[1].length;
-	const end = start + match[0].trimStart().length;
-	const text = line.slice(start, end);
-
-	return {
-		label: normalizeSequenceNumber(match[2]),
-		text
-	};
 }
 
 function extractCommentText(line) {
@@ -222,10 +174,6 @@ function cleanCommentText(text) {
 	}
 
 	return trimmed;
-}
-
-function normalizeSequenceNumber(text) {
-	return String(Number.parseInt(text, 10));
 }
 
 function getDocumentKey(document) {

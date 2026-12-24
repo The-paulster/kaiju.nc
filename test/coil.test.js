@@ -148,6 +148,41 @@ test("a macro angle is written as SIN and COS, and follows the macro", () => {
 	}
 });
 
+test("an angle macro that is about 0 today is followed as a curve", () => {
+	const at = (angle, ...changes) => {
+		const p = open(`#505=${angle}\n#501=.25\nG90 G17 G20 G94\nG0 X-2. Y0. Z0. S1000 M3\nG1 X0. F50.\n\nG0 Z5.\nM30`);
+		p.at(6);
+		p.send("shape", { value: "arc" });
+		p.send("line", { value: true });
+		for (const [name, text] of changes) p.type(name, text);
+		return p;
+	};
+	const run = (p, angle, now) => getMoves(p.written().replace(`#505=${now}`, `#505=${angle}`)).filter(move => move.lineNumber >= 6);
+	for (const now of ["0.", "1.", "-2."]) for (const changes of [[["outAngle", "#505"]], [["radius", "#501"], ["outAngle", "#505"]], [["startAngle", "#505"], ["radius", "#501"]]]) {
+		const p = at(now, ...changes);
+		const where = `${now} ${JSON.stringify(changes)}\n${p.code().join("\n")}`;
+		assert.doesNotMatch(getNotes(p.view()), /can't follow/, where);
+		assert.doesNotMatch(p.code().join(), /#505\*0\./, where);
+		for (const angle of ["10.", "45."]) {
+			const [arc, line] = run(p, angle, now);
+			assert.deepEqual(arc.warnings, [], where);
+			if (changes.at(-1)[0] === "outAngle") assert.ok(Math.abs(Math.atan2(line.end.y - line.start.y, line.end.x - line.start.x) * 180 / Math.PI - Number(angle)) < 0.05, where);
+			else {
+				const [sin, cos] = [Math.sin, Math.cos].map(of => of(Number(angle) * Math.PI / 180) * 0.25);
+				assert.ok(Math.hypot(arc.end.x - (cos - sin), arc.end.y - (cos + sin)) < 1e-6, where);
+			}
+		}
+	}
+});
+
+test("an axis the line out keeps isn't written, also with a macro that can't be told", () => {
+	const p = open("#1=2.\n#2=30.\nG90 G17 G94\nM3 S500\nG0 X0. Y0. Z0.\nG1 Y10. F100.\nG2 X10. Y#[#1] I10. J10.\nG1 X50.\nM30");
+	p.at(7);
+	p.type("outU", "45.");
+	assert.equal(p.code()[1], "G1 X45.");
+	assert.match(getNotes(p.view()), / I can't follow the macro here/);
+});
+
 test("a value that can't follow its macro is fixed, and says so", () => {
 	const p = open(MILL);
 	p.at(12);
@@ -157,6 +192,81 @@ test("a value that can't follow its macro is fixed, and says so", () => {
 	const index = model.notes.findIndex(note => note.button === "Write R instead");
 	p.send("fix", { index });
 	assert.equal(p.code()[0], "N5 G2 X-24.633 Y20. R#502 F500. (CORNER)");
+});
+
+test("a box that was cleared gives back the arc from before typing", () => {
+	const p = open(MILL);
+	p.at(12);
+	p.type("radius", "14.");
+	const [code, others] = [p.code(), p.view().drawing.others];
+	p.send("focus", { name: "radius" });
+	for (const text of ["14", "1", ""]) p.send("input", { name: "radius", text });
+	assert.match(getNotes(p.view()), /Radius needs a number/);
+	const model = p.send("blur", { name: "radius" });
+	assert.deepEqual([getField(model, "radius").text, p.code(), model.drawing.others], ["14.", code, others]);
+});
+
+test("nothing turns a full circle into another arc", () => {
+	const source = "G90 G17 G94\nG0 X0. Y0. Z0. S500 M3\nG1 X20. F100.\nG2 I-20. J0. (BORE)\nG1 X0.\nM30";
+	const p = open(source);
+	p.at(4);
+	const code = p.code();
+	for (const change of [["turn", { value: 1 }], ["incremental", { value: true }], ["input", { name: "radius", text: "15." }], ["name", { name: "radius" }], ["join", { name: "tangentOut" }], ["option", { name: "useRadius", value: true }], ["drag", { handle: "mid", u: 9, v: 9 }]]) {
+		const model = p.send(...change);
+		assert.deepEqual([p.code(), model.canApply, model.touched], [code, false, false], change[0]);
+		assert.match(getNotes(model), /A full circle has no other end to change/, change[0]);
+	}
+	const model = p.send("shape", { value: "helix" });
+	assert.deepEqual([model.shape, model.canApply], ["helix", true]);
+	assert.equal(p.send("shape", { value: "arc" }).shape, "arc");
+});
+
+test("an arc that doesn't fit its end says so, and the line after it keeps its own", () => {
+	const at = arc => {
+		const p = open(`G90 G17 G94\nG0 X-20. Y0. Z0. S500 M3\nG1 X0. F100.\n${arc}\nG1 Y-40.\nM30`);
+		p.at(4);
+		return p;
+	};
+	const p = at("G2 X10. Y-10. I0. J-8.");
+	assert.match(p.view().notes[0].text, /^Illegal arc: /);
+	assert.equal(p.view().notes[0].kind, "error");
+	const model = p.type("radius", "10");
+	assert.deepEqual([p.code(), model.canApply], [["G2 X10. Y-10. I0. J-10.", "G1 Y-40."], true]);
+	assert.doesNotMatch(getNotes(model), /Illegal/);
+	const near = at("G2 X10. Y-10. I0. J-9.985");
+	assert.doesNotMatch(getNotes(near.view()), /Illegal/, "within what the engine accepts");
+	near.type("radius", "12");
+	assert.equal(near.code()[1], "G1 X10. Y-40.");
+	assert.equal(getField(at("G2 Y-10. I0. J-8.").view(), "endU").text, "0.", "an axis that isn't written");
+});
+
+test("a line in the other distance mode than the arc keeps its end", () => {
+	const at = (arc, line, next = "G90 G0 Z50.") => {
+		const p = open(`G90 G17 G94\nG0 X0. Y0. Z0. S500 M3\nG1 X20. F100.\n${arc}\n${line}\n${next}\nM30`);
+		p.at(4);
+		return p;
+	};
+	const p = at("G2 X30. Y-10. R10.", "G91 G1 Y-40.", "G1 X10.");
+	assert.equal(p.view().groups[1].label, "");
+	p.send("incremental", { value: true });
+	assert.deepEqual(getMovesAfter(p.written(), 6), ["1 y-50.000", "1 x40.000"]);
+	assert.equal(at("G91 G2 X10. Y-10. R10.", "G90 G1 Y-40.").view().groups[1].label, "");
+	assert.equal(at("G91 G2 X10. Y-10. R10.", "G1 Y-40.").view().groups[1].label, "Line out, line 5");
+	const same = at("G2 X30. Y-10. R10.", "G90 G1 Y-40. M8", "X10.");
+	assert.deepEqual(same.code(), ["G2 X30. Y-10. R10.", "G90 G1 Y-40. M8"]);
+	same.send("incremental", { value: true });
+	assert.deepEqual(same.code(), ["G91 G2 X10. Y-10. R10.", "G1 Y-30. M8", "G90"]);
+	assert.deepEqual(getMovesAfter(same.written(), 5), ["1 y-40.000", "1 x10.000"]);
+	// A new arc after G91, written with G90.
+	const q = open("G90 G17 G94\n#1=15.\nG0 X0. Y0. Z0. S500 M3\nG91\nG1 X20. F100.\nG1 X#1 Y-30.\nG90 G0 Z50.\nM30");
+	q.at(5);
+	q.send("shape", { value: "arc" });
+	q.send("incremental", { value: false });
+	q.send("line", { value: true });
+	for (const [value, x] of [["15.", 35], ["18.", 38]]) {
+		const line = getMoves(q.written().replace("#1=15.", `#1=${value}`), 7)[0];
+		assert.deepEqual([line.end.x, line.end.y], [x, -30]);
+	}
 });
 
 test("typing a longer number goes from where typing began, not from each key", () => {
@@ -351,6 +461,37 @@ test("dragging moves only what is given, and bends the arc by its middle", () =>
 
 // ---- New arcs
 
+test("in inch the next arc has to fit as closely as in mm", () => {
+	const program = (unit, scale) => `${unit} G90 G17 G54 G94\nG0 X0. Y0. S3000 M3\nG1 Z-${0.1 * scale} F10.\nG2 X${scale}. Y0. I${0.5 * scale} J0.\nG3 X${2 * scale}. Y0. I${0.5 * scale} J0.\nG0 Z${scale}.\nM30`;
+	for (const [unit, scale, far, near] of [["G20", 1, "1.018", "1.0005"], ["G21", 25, "25.45", "25.012"], ["", 25, "25.45", "25.012"]]) {
+		const p = open(program(unit, scale));
+		p.at(4);
+		p.type("endU", far);
+		assert.match(getNotes(p.view()), /The arc on line 5 starts where this ends, and no longer fits\./, unit);
+		p.type("endU", near);
+		assert.doesNotMatch(getNotes(p.view()), /fits/, unit);
+	}
+});
+
+test("a small arc can be made and kept in inch", () => {
+	const p = open("G20 G90 G17 G54 G94\nG0 X0. Y0. Z.1 S3000 M3\nG1 Z-.1 F20.\nG1 X1.\n\nM30");
+	p.at(5);
+	p.send("shape", { value: "arc" });
+	for (const [radius, code] of [[".004", "G3 X1.004 Y0.004 I0. J0.004"], [".001", "G3 X1.001 Y0.001 I0. J0.001"]]) {
+		p.type("radius", radius);
+		assert.deepEqual(p.code(), [code]);
+	}
+	const q = open("G20 G90 G17 G54 G94\nG0 X0. Y0. Z.1 S3000 M3\nG1 Z-.1 F20.\nG1 X1.\nG3 X1.004 Y.004 R.004\nG1 Y1.\nM30");
+	q.at(5);
+	q.type("outV", "2");
+	assert.match(q.code()[0], /^G3 X1\.004 Y\.?0?\.?004 R\.?0?\.?004$/);
+	const metric = open("G21 G90 G17 G54 G94\nG0 X0. Y0. Z1. S3000 M3\nG1 Z-1. F20.\nG1 X1.\n\nM30");
+	metric.at(5);
+	metric.send("shape", { value: "arc" });
+	metric.type("radius", ".0004");
+	assert.deepEqual(metric.code(), ["G3 X11. Y10. I0. J10."], "too small to write in mm");
+});
+
 test("a new arc starts tangent where the tool is, and can have a line out", () => {
 	const p = open(MILL);
 	p.at(13);
@@ -378,6 +519,84 @@ test("a new arc can end on the next line, which keeps its end", () => {
 	assert.match(lines[4], /^G2 X\S+ Y\S+ I\S+ J\S+$/);
 	assert.equal(lines[5], "G1 X30. Y25. M8", "it says G1 now that an arc comes before it");
 	assert.ok(getMoves(p.written()).every(move => !(move.warnings || []).some(text => /arc/i.test(text))));
+});
+
+// The program changed while a change waits: what would be written into it now.
+function rebase(p, source, line) {
+	const document = makeDocument(source, { uri: "changed.nc" });
+	p.session.rebase(readProgram(document, line - 1, getMotionOptions(document)));
+	p.view();
+	return applyEdits(source, p.session.written.edits).split("\n");
+}
+const STARTS_AGAIN = /The program changed here, so this starts again\./;
+
+test("a new arc's line out is found again when lines move, and nothing else is written over", () => {
+	const source = "O1\nG90 G17 G21 G94\nG0 X-20. Y0. Z5. S1000 M3\nG1 Z-2. F100.\nG1 X0. F500.\nG1 X30. Y30.\nG0 Z50.\nM30";
+	const at = () => {
+		const p = open(source);
+		p.at(5);
+		p.send("shape", { value: "arc" });
+		p.send("line", { value: true });
+		return p;
+	};
+	const p = at();
+	assert.equal(p.view().groups[1].label, "Line out, line 6");
+	const [arc] = p.code();
+	const noted = rebase(p, source.replace("O1", "O1\n(SETUP NOTE)\n(ANOTHER)"), 7);
+	assert.deepEqual(noted.slice(6, 9), ["G1 X0. F500.", arc, "G1 X30. Y30."]);
+	assert.deepEqual(p.view().groups.map(group => [group.label, group.join.label]), [["New arc", "Tangent with line 7"], ["Line out, line 8", "Tangent with the arc"]]);
+	assert.doesNotMatch(getNotes(p.view()), STARTS_AGAIN);
+	const commented = rebase(at(), source.replace("G1 X30.", "(WALL)\nG1 X30."), 5);
+	assert.deepEqual(commented.slice(5, 8), [arc, "(WALL)", "G1 X30. Y30."]);
+	for (const change of ["M8\nG1 X30. Y30.", "G1 X40. Y30.", "G91 G1 X30. Y30.", "M8"]) {
+		const q = at();
+		const lines = rebase(q, source.replace("G1 X30. Y30.", change), 5);
+		assert.match(getNotes(q.view()), STARTS_AGAIN, change);
+		assert.ok(lines.join("\n").includes(`\n${change}\nG0 Z50.`), change);
+	}
+	// Not in use yet, or added by hand after asking for one.
+	const q = open(source);
+	q.at(5);
+	q.send("shape", { value: "arc" });
+	q.type("radius", "8");
+	rebase(q, source.replace("G1 X30. Y30.", "G1 X40. Y30."), 5);
+	assert.doesNotMatch(getNotes(q.view()), STARTS_AGAIN);
+	q.send("line", { value: true });
+	assert.equal(q.code()[1], "G1 X40. Y30.");
+	const bare = source.replace("G1 X30. Y30.\n", "");
+	const r = open(bare);
+	r.at(5);
+	r.send("shape", { value: "arc" });
+	r.send("line", { value: true });
+	assert.deepEqual(rebase(r, source, 5).slice(5, 9), [...r.code(), "G1 X30. Y30.", "G0 Z50."]);
+});
+
+test("a changed arc or block starts again when the lines it writes over were edited", () => {
+	const source = "G90 G17 G21 G94\nG0 X-20. Y0. Z5. S1000 M3\nG1 X0. F500.\nG2 X10. Y-10. R10.\nG1 Y-40.\nG1 X50.\nG0 Z50.\nM30";
+	for (const change of ["G1 Y-60.\n", "G1 X40. Y-60. F250.\n", ""]) {
+		const p = open(source);
+		p.at(4);
+		p.type("radius", "12");
+		const edited = source.replace("G1 Y-40.\n", change);
+		assert.equal(rebase(p, edited, 4).join("\n"), edited);
+		assert.match(getNotes(p.view()), STARTS_AGAIN);
+	}
+	const p = open(source);
+	p.at(4);
+	p.type("radius", "12");
+	assert.deepEqual(rebase(p, `(NOTE)\n${source}`.replace("G1 Y-40.", "(WALL)\nG1 Y-40."), 5).slice(4, 8), ["G2 X11.832 Y-10. R12.", "(WALL)", "G1 X10. Y-40.", "G1 X50."]);
+	const q = open(MILL);
+	q.at(17);
+	q.send("shape", { value: "helix" });
+	const written = q.written();
+	const block = open(written);
+	block.at(19);
+	block.type("bottom", "-12.");
+	rebase(block, `(NOTE)\n${written}`, 20);
+	assert.equal(getField(block.view(), "bottom").text, "-12.");
+	rebase(block, written.replace("D30.", "D40."), 19);
+	assert.match(getNotes(block.view()), STARTS_AGAIN);
+	assert.equal(getField(block.view(), "hole").text, "40.");
 });
 
 test("an arc with nowhere known to start says so", () => {
@@ -453,6 +672,61 @@ test("turns, ramp and path radius can be given instead, and even turns are a cho
 	assert.equal(Math.round(model.drawing.pitch * 1000) / 1000, 4.388);
 });
 
+const getHeights = lines => lines.filter(line => /^G3 Z/.test(line)).map(line => /Z(\S+)/.exec(line)[1]);
+
+test("the turns that are typed are the turns that are written", () => {
+	const p = open(MILL);
+	p.at(17);
+	p.send("shape", { value: "helix" });
+	p.type("turns", "3");
+	assert.deepEqual(getHeights(p.code()), ["-3.333", "-6.667", "-10."]);
+	for (const even of [true, false]) for (const [depth, turns] of [["-1.", 3], ["-2.", 14], ["-8.", 300], ["-10.", 9], ["-25.", 12]]) {
+		p.send("option", { name: "even", value: even });
+		p.type("bottom", depth);
+		p.type("turns", String(turns));
+		const heights = getHeights(p.code());
+		assert.deepEqual([heights.length, heights.at(-1)], [turns, depth], `${even} ${depth} ${turns}`);
+	}
+	p.type("turns", "3");
+	p.type("bottom", "0-#503");
+	assert.doesNotMatch(getNotes(p.view()), /today's values/);
+	p.type("loop", "#100");
+	assert.ok(p.code().includes("WHILE[#100LT3.]DO1"), p.code().join("\n"));
+	p.type("turns", "#503");
+	assert.ok(p.code().includes("WHILE[#100LT[FUP[#503]]]DO1"), p.code().join("\n"));
+	const again = open(p.written());
+	assert.doesNotMatch(getNotes(again.at(19)), /no longer matches/);
+	for (const turns of [3, 5]) {
+		const down = getMoves(p.written().replace("#503=3.", `#503=${turns}.`)).filter(move => move.motionCode === 3 && move.end.z < move.start.z - 1e-6);
+		assert.deepEqual([down.length, down.at(-1).end.z], [turns, -turns]);
+	}
+	p.type("loop", "#100");
+	p.send("input", { name: "loop", text: "" });
+	assert.match(getNotes(p.view()), /3 turns at today's values\. With a Loop macro/);
+});
+
+test("ten turns are shown as ten", () => {
+	const p = open(MILL);
+	p.at(17);
+	p.send("shape", { value: "helix" });
+	for (const [depth, turns] of [["-20.", "10"], ["-60.", "30"], ["-200.", "100"], ["-210.", "105"]]) assert.equal(getField(p.type("bottom", depth), "turns").text, turns);
+});
+
+test("a spiral says that its passes don't follow a macro", () => {
+	const at = (...typed) => {
+		const p = open(MILL);
+		p.at(17);
+		p.send("shape", { value: "spiral" });
+		for (const [name, text] of typed) p.type(name, text);
+		return getNotes(p.view());
+	};
+	assert.doesNotMatch(at(), /today's values/);
+	assert.match(at(["hole", "#501"]), /6 half turns at today's values, in a loop too\./);
+	assert.match(at(["step", "#502/2."], ["loop", "#100"]), /half turns at today's values/);
+	assert.match(at(["radius", "#501/2."]), /half turns at today's values/);
+	assert.doesNotMatch(at(["tool", "#502"], ["radius", "20."], ["centreU", "#501"]), /today's values/, "the tool isn't what sets the path then");
+});
+
 test("a new shape comes along with the caret, with the sizes typed", () => {
 	const p = open(MILL);
 	p.at(17);
@@ -465,6 +739,60 @@ test("a new shape comes along with the caret, with the sizes typed", () => {
 	assert.equal(getField(model, "hole").text, "50.");
 	p.type("centreU", "7");
 	assert.equal(getField(p.at(13), "centreU").text, "7.", "a typed centre stays");
+});
+
+test("millimetres typed for a new shape don't become inches", () => {
+	const p = open("G21 G90 G17 G94\nG0 X5. Y5. Z5. S500 M3\nG1 Z0. F500.\n\nG20\nG0 X1. Y1.\n\nG21\n\nM30");
+	const sizes = model => ["hole", "tool", "bottom", "pitch"].map(name => getField(model, name).text);
+	p.at(4);
+	p.type("hole", "40");
+	assert.deepEqual(sizes(p.view()), ["40.", "12.", "-10.", "2."]);
+	assert.deepEqual(sizes(p.at(7)), ["1.", "0.5", "-0.5", "0.1"]);
+	assert.equal(getField(p.type("tool", ".25"), "hole").text, "1.");
+	assert.deepEqual(sizes(p.at(9)), ["40.", "12.", "-10.", "2."], "back in mm it is still there");
+	assert.deepEqual(sizes(p.at(7)), ["1.", "0.25", "-0.5", "0.1"]);
+	p.send("reset");
+	assert.deepEqual([sizes(p.at(4))[0], sizes(p.at(7))[1]], ["40.", "0.5"], "a reset is for one of them");
+});
+
+test("a new shape is where the tool is at each place, in any mode and plane", () => {
+	const source = "G90 G17 G21 G94\nG0 X30. Y-40. Z5. S1000 M3\n(FIRST)\nG0 X100. Y20.\n(SECOND)\nG91\n(THIRD)\nG90 G0 Z50.\nM30";
+	const at = () => {
+		const p = open(source);
+		p.at(3);
+		p.send("shape", { value: "helix" });
+		p.type("hole", "40");
+		return p;
+	};
+	const centre = model => ["centreU", "centreV"].map(name => getField(model, name).text);
+	const p = at();
+	p.send("incremental", { value: true });
+	assert.deepEqual(centre(p.at(5)), ["0.", "0."]);
+	assert.ok(getMoves(p.written()).filter(move => move.motionCode > 1).every(move => Math.hypot(move.end.x - 100, move.end.y - 20) < 14.001));
+	assert.deepEqual(centre(p.send("incremental", { value: false })), ["100.", "20."], "and not where it was switched");
+	const q = at();
+	q.at(7);
+	assert.deepEqual([q.view().incremental, ...centre(q.view())], [false, "100.", "20."]);
+	const r = at();
+	r.send("plane", { value: "xz" });
+	assert.deepEqual(centre(r.at(5)), ["5.", "100."]);
+	r.send("plane", { value: "xy" });
+	r.type("centreU", "77");
+	r.send("incremental", { value: true });
+	assert.deepEqual(centre(r.at(3)), ["-23.", "0."], "a typed travel stays one");
+	assert.deepEqual(centre(r.send("incremental", { value: false })), ["7.", "-40."]);
+	r.send("incremental", { value: true });
+	r.send("plane", { value: "yz" });
+	assert.deepEqual(centre(r.send("incremental", { value: false })), ["-63.", "5."], "in another plane too");
+});
+
+test("an arc's line out moved since it was made incremental is absolute where it is now", () => {
+	const p = open(MILL);
+	p.at(12);
+	p.send("incremental", { value: true });
+	p.type("endU", "20");
+	assert.equal(getField(p.view(), "outU").text, "50.");
+	assert.equal(getField(p.send("incremental", { value: false }), "outU").text, "40.");
 });
 
 test("a new shape can be picked on a line that has an arc, and the arc again", () => {
@@ -588,6 +916,8 @@ test("a loop takes a DO number that is free where it stands", () => {
 	assert.ok(p.code().some(line => /DO2$/.test(line)) && p.code().includes("END2"));
 	p.at(3);
 	assert.ok(p.code().some(line => /DO1$/.test(line)));
+	const starts = line => { p.at(line); return p.code().find(text => /^WHILE/.test(text)).slice(-3); };
+	assert.deepEqual([4, 5, 7, 8].map(starts), ["DO1", "DO2", "DO2", "DO1"], "after the WHILE line is inside it, after END1 is not");
 });
 
 // ---- Lathes
@@ -613,6 +943,42 @@ test("on a lathe X is a diameter, and incremental is U and W", () => {
 	assert.deepEqual(p.code(), ["G3 X60. Z-35. I0. K-5. (INC)", "G1 Z-45."]);
 });
 
+test("U and W beside X and Z on a lathe are travels from where the arc puts the tool", () => {
+	setMode("latheDiameter");
+	const at = (arc, line) => {
+		const p = open(`#1=30.\n#2=20.\nG18 G97 S1000 M3\nG0 X#2 Z2.\nG1 Z-10. F0.2\n${arc}\n${line}\nG0 X100.\nM30`);
+		p.at(6);
+		return p;
+	};
+	const getEnds = p => getMoves(p.written()).filter(move => [6, 7].includes(move.lineNumber)).map(({ end }) => [end.x, end.z]);
+	const p = at("G2 X#1 Z-15. R5.", "G1 U20. W-10.");
+	p.type("radius", "6");
+	assert.deepEqual(getEnds(p), [[30, -15], [50, -25]]);
+	assert.equal(p.code()[1], "G1 X[20.+#1] Z-25.");
+	const q = at("G2 U10. Z-15. R5.", "G1 W-10.");
+	assert.equal(getField(q.view(), "endV").value, "30");
+	q.type("radius", "6");
+	assert.deepEqual(getEnds(q), [[30, -15], [30, -25]]);
+	const r = at("G2 U10. W-5. R5.", "G1 X50. Z-20.");
+	r.type("radius", "6");
+	assert.deepEqual([r.code(), getEnds(r)[1]], [["G2 U10. W-5.916 R6."], [50, -20]]);
+});
+
+test("G90 or G91 on an arc's own line counts on a lathe too", () => {
+	setMode("latheDiameter");
+	const at = (before, arc) => {
+		const p = open(`G18 G97 S1000 M3\nG0 X20. Z2.\nG1 Z-10. F0.2${before}\n${arc}\nG90 G0 X60.\nM30`);
+		p.at(4 + (before ? 1 : 0));
+		return p;
+	};
+	const p = at("", "G91 G2 X10. Z-5. R5.");
+	assert.deepEqual([p.view().incremental, getField(p.view(), "endV").text, p.code()], [true, "10.", ["G91 G2 X10. Z-5. R5."]]);
+	p.type("radius", "8");
+	assert.deepEqual(p.code(), ["G91 G2 X10. Z-7.416 R8."]);
+	assert.equal(getMoves(p.written(), 4)[0].end.x, 30);
+	assert.deepEqual([at("\nG91", "G90 G2 X30. Z-15. R5.").view().incremental, at("\nG91", "G90 G2 U10. W-5. R5.").view().incremental], [false, true]);
+});
+
 test("on a lathe a macro end follows as a diameter", () => {
 	setMode("latheDiameter");
 	const p = open(LATHE.replace("O2", "O2\n#500=30."));
@@ -624,6 +990,26 @@ test("on a lathe a macro end follows as a diameter", () => {
 		const [arc] = getMoves(p.written().replace("#500=30.", `#500=${diameter}.`), 6);
 		assert.equal(arc.end.x, diameter);
 		assert.deepEqual(arc.warnings, []);
+	}
+});
+
+test("a helix going in along X ramps by its real depth, and is drawn at its programmed one", () => {
+	const at = diameter => {
+		setMode(diameter ? "latheDiameter" : "latheRadius");
+		const p = open("G19 G97 S1000 M3\nG0 X60. Y0. Z-20.\nG1 X52. F0.1\n\nG0 X100.\nM30");
+		p.at(4);
+		p.send("shape", { value: "helix" });
+		p.type("top", "50");
+		p.type("bottom", "30");
+		return p;
+	};
+	for (const diameter of [true, false]) {
+		const p = at(diameter);
+		assert.equal(getField(p.view(), "ramp").text, diameter ? "1.01" : "2.03");
+		const model = p.type("ramp", "2");
+		assert.equal(getField(model, "turns").text, diameter ? "6" : "11");
+		const heights = model.moves.filter(move => move.part === "turns").flatMap(move => move.points.map(point => point[2]));
+		assert.deepEqual([model.drawing.topShown, Math.max(...heights), Math.min(...heights)], [50, 50, 30]);
 	}
 });
 
@@ -701,6 +1087,20 @@ test("an arc that no longer fits, or a program that shifts, is mentioned", () =>
 	assert.match(getNotes(q.view()), /From line 7 on, the program would be somewhere else/);
 });
 
+test("a line after an arc that changes to G90 or G91 and holds an axis says that it would cut elsewhere", () => {
+	const p = open("G90 G17 G94\nG0 X53.8 Y19.5 Z0. S500 M3\nG1 Y-0.5 F300.\nG91\nG2 X-5. Y-5. R5.\nG90 G1 Y-20.\nX53.6\nM30");
+	assert.doesNotMatch(getNotes(p.at(5)), /would cut at/);
+	p.type("endU", "-7.");
+	assert.match(getNotes(p.view()), /Line 6 would cut at X46\.8 and not at X48\.8 as it does now\./);
+	assert.equal(p.view().canApply, true);
+	// In the arc's own mode it is the line out, and keeps its place.
+	const q = open("G90 G17 G94\nG0 X53.8 Y19.5 Z0. S500 M3\nG1 Y-0.5 F300.\nG2 X48.8 Y-5.5 R5.\nG1 Y-20.\nX53.6\nM30");
+	q.at(4);
+	q.type("endU", "46.8");
+	assert.doesNotMatch(getNotes(q.view()), /would cut at/);
+	assert.match(q.code().join("\n"), /X48\.8 Y-20\./);
+});
+
 test("inside a drilling cycle nothing is written", () => {
 	const source = "G90 G17 G94\nG0 X0. Y0. Z5. S500 M3\nG81 X10. Y0. Z-5. R2. F100.\nX20.\nX30.\nG80\nG0 Z50.\nM30";
 	for (const shape of ["circle", "helix", "spiral", "arc"]) {
@@ -742,6 +1142,21 @@ test("a rapid across at depth is mentioned, going in and coming out", () => {
 	const unknown = at("M8", 2);
 	unknown.type("centreU", "10");
 	assert.match(getNotes(unknown.view()), /Z isn't known here/);
+});
+
+test("the start is read in the active work frame, also after a retract or a new work offset", () => {
+	const centre = (retract, change) => {
+		const source = `G90 G17 G94\nG54 G0 X50. Y20.\nG1 Z-5. F300.\n${retract}\n\nG0 X0. Y0.\nM30`;
+		const program = open(source, "mill.nc", change);
+		const { fields } = program.at(source.split("\n").length - 2);
+		return ["centreU", "centreV"].map(name => fields.find(field => field.name === name).text);
+	};
+	const offsets = { workOffsets: { G54: { x: -300, y: -200, z: -400 }, G55: { x: -100, y: -200, z: -400 } } };
+	for (const retract of ["G0 Z5.", "G53 G0 Z0.", "G91 G28 Z0.\nG90"]) assert.deepEqual(centre(retract, offsets), ["50.", "20."], retract);
+	assert.deepEqual(centre("G53 G0 Z0."), ["50.", "20."], "X and Y are still where G54 put them");
+	assert.deepEqual(centre("G55", offsets), ["-150.", "20."]);
+	// Not known in the new frame: as at the top of a program.
+	for (const retract of ["G55", "G91 G28 X0. Y0.\nG90", "G54.1 P1"]) assert.deepEqual(centre(retract), ["0.", "0."], retract);
 });
 
 test("compensation and turned coordinates are mentioned", () => {

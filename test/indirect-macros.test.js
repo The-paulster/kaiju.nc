@@ -74,6 +74,37 @@ test("Trace and Decomposition follow changing indirect values through a loop", a
 	assert.doesNotMatch(result.text.split("\n").filter(line => /^G/.test(line)).join("\n"), /#\[/);
 });
 
+test("spaces after a value's sign change nothing", () => {
+	for (const [text, token] of [["- 5.X1", "- 5."], ["+  .5", "+  .5"], ["- #1 Y2", "- #1"], ["- [#1+1]Y2", "- [#1+1]"], ["- -5.", undefined], ["--5.", undefined], ["- X5", undefined], ["-", undefined]]) {
+		assert.equal(readNumericValueToken(text)?.text, token, text);
+	}
+	const document = makeDocument("#1=5.\nG90 G0 X0. Y0. Z5.\nG1 Z - #1 F100.\nX- 3. Y + [#1+1.]\nM30");
+	for (const executionTrace of [undefined, buildExecutionTrace(document, { includeExecutionEntries: true })]) {
+		const { rows } = analyzeVisionRange(document, undefined, { machineMode: "mill", executionTrace });
+		assert.deepEqual(rows.filter(row => row.type === "motion").map(row => row.end).slice(-2), [{ x: 0, y: 0, z: -5 }, { x: -3, y: 6, z: -5 }]);
+	}
+});
+
+test("a name reads the value last written through its number", () => {
+	const run = source => {
+		const trace = buildExecutionTrace(makeDocument(source), { includeExecutionEntries: true, includePlaybackData: true });
+		const rows = analyzeVisionRange(makeDocument(source), undefined, { machineMode: "mill", initialPosition: { x: 0, y: 0, z: 0 }, executionTrace: trace }).rows;
+		return {
+			ends: rows.filter(row => row.type === "motion").map(row => row.end), assumed: [...trace.assumptions.keys()], problems: trace.problems.length,
+			changes: trace.executionEntries.map(entry => entry.macroChanges), lines: trace.executionEntries.map(entry => entry.traceLine).filter(line => /^G/.test(line))
+		};
+	};
+	for (const source of [
+		"#100=0\n#100=5. (DEPTH)\nG0 X#100\nIF[#100 GT 3] GOTO 10\nG0 X99.\nN10 G0 Z5.\nM30",
+		"(#100 = DEPTH)\n#100=5.\nG90 G0 Z#100\nWHILE[#100 GT 0] DO1\nM98 P2000\nG0 Z#100\nEND1\nM30\nO2000\n#[99+1]=#100-2.\nM99",
+		"(#100 = DEPTH)\n#100=5.\nG0 Z#100\n#[99+1]=SQRT[-1]\n#2=#100+1.\nG0 X#2\nM30"
+	]) {
+		const named = source.replace(/#100(?!=5\. \(|\s*= DEPTH)/g, "#depth");
+		assert.notEqual(named, source);
+		assert.deepEqual(run(named), run(source), source);
+	}
+});
+
 test("Trace reports assumed indirect inputs and rejects invalid write targets", () => {
 	const trace = buildExecutionTrace(makeDocument("#100=101\nIF [#[#100] EQ 0] THEN #102=5\n#[1.5]=7\nM30"), { includeDecompositionData: true });
 	assert.ok(trace.assumptions.has("#101"));

@@ -1,0 +1,54 @@
+{
+  "format": "kaiju-cycle/1",
+  "label": "Holes in the side with a live tool, drilled or tapped - Fagor",
+  "shortLabel": "Side drill or tap",
+  "code": "G61",
+  "mode": "lathe",
+  "runs": "once",
+  "words": {
+    "X": "where the holes start",
+    "Z": "where the holes are",
+    "I": "depth from X, as a radius; positive drills towards X-",
+    "Q": "angle of the first hole",
+    "A": "angle from one hole to the next",
+    "J": "number of holes",
+    "B": "first peck, as a radius; B0 taps",
+    "D": "how far above the hole it starts, as a radius",
+    "K": "wait at the bottom, in hundredths of a second; tapping has none",
+    "H": "how far it moves back after a peck, as a radius; without H to the start",
+    "C": "where rapid stops above the last depth, as a radius; 1 mm without C",
+    "L": "smallest peck, as a radius, when R makes them smaller",
+    "R": "drilling: each peck is this many times the last; tapping: kind of tap",
+    "F": "feed",
+    "S": "speed of the live tool; its sign is the way it turns"
+  },
+  "counts": [
+    "J",
+    "K"
+  ],
+  "startsSpindle": true,
+  "makers": {
+    "Fagor": "G61 (8055 T)"
+  },
+  "codex": "turning/liveToolSide",
+  "example": {
+    "program": [
+      "G0 X50. Z10.",
+      "G61 X40. Z-10. I10. B6. Q0 A90. J2 D2. K20 C1. F0.1"
+    ],
+    "moves": [
+      "G0 X44 Z-10",
+      "G1 X28 Z-10 C0",
+      "G0 X44 Z-10 C0",
+      "G0 X30 Z-10 C0",
+      "G1 X20 Z-10 C0",
+      "G0 X44 Z-10 C0",
+      "G0 X44 Z-10 C90",
+      "G1 X28 Z-10 C90",
+      "G0 X44 Z-10 C90",
+      "G0 X30 Z-10 C90",
+      "G1 X20 Z-10 C90",
+      "G0 X44 Z-10 C90"
+    ]
+  }
+}

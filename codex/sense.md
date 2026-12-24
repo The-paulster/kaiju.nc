@@ -33,7 +33,7 @@ Warnings come first, under the heading. If an arc can't be drawn as programmed, 
 
 ## Code definitions
 
-Hover any other `G` or `M` code to see what it is on this machine, such as `G40` *Cutter comp off*, with a link to its Codex page if it has one. The name is the one you gave it [on the machine page](machine-mode.md#g-code-bindings), if you gave it one. A code the machine doesn't have shows nothing.
+Hover any other `G` or `M` code to see what it is on this machine, such as `G40` *Cutter radius compensation cancel*, with a link to its Codex page if it has one. The name is the one you gave it [on the machine page](machine-mode.md#g-code-bindings), if you gave it one. A code the machine doesn't have shows nothing.
 
 ## Macro hovers and source navigation
 
@@ -41,7 +41,7 @@ Hovering a numbered macro such as `#120` or a KAIJU Alias name such as `#current
 
 When passive Trace has executed the hovered line once, Sense shows its resolved value. When a loop executes that source line repeatedly, the hover shows the value at the chosen occurrence, with the same arrows as a motion hover. Below it, each box pairs an occurrence's number with its value; click a number to choose that occurrence. Up to ten are all shown. With more, the boxes are the five around the chosen occurrence and the last five. If the macro has no value on some occurrences, the values are listed without numbers. As in Macro Hunter, a value is green where it went up from the one before and red where it went down. These values describe executions of that line, so a macro on a loop body can have several values even though it appears only once in the editor. [Macro Hunter](macro-hunter.md) provides the complete per-occurrence state.
 
-If Trace is still running, Sense can display a statically evaluated value with a `Trace running` note. If the line has no executed value, it reports that condition and uses a static value when one is available. A macro with no recognized definition receives a `No definition found above or in document` hover. These conditions indicate limits of the available analysis; the hover does not prove that a controller will resolve the expression.
+If Trace is still running, Sense can display a statically evaluated value with a `Trace running` note. If the line has no executed value, it reports that condition and uses a static value when one is available. A macro the program sets some other way, as a `G65` argument, a system variable such as `#5041` or a computed address (`#[100+9]=12.`), shows its value without a source. One that nothing sets receives a `No definition found above or in document` hover, also where Trace had to assume 0. These conditions indicate limits of the available analysis; the hover does not prove that a controller will resolve the expression.
 
 ## Calls
 
@@ -72,7 +72,7 @@ G00 Z5.000
 M30
 ```
 
-Here `N100` has one incoming reference from `GOTO 100`, while `N200` has one from the conditional `GOTO 200`. Sense resolves literal numbered targets; a missing target has no navigation destination. If duplicate `N` labels make a target ambiguous, navigation uses the first matching label. When an edit removes a duplicate target and leaves one destination, Sense can issue a `Fork eliminated` notice with the origin and target lines. [Alert](alerts.md) covers static label diagnostics, including missing and duplicate labels.
+Here `N100` has one incoming reference from `GOTO 100`, while `N200` has one from the conditional `GOTO 200`. Sense resolves literal numbered targets; a missing target has no navigation destination. In a file with several programs, a `GOTO` only goes to a label of its own program, as in Trace. If duplicate `N` labels in that program make a target ambiguous, navigation uses the first one. When an edit removes a duplicate target and leaves one destination, Sense can issue a `Fork eliminated` notice with the origin and target lines. [Alert](alerts.md) covers static label diagnostics, including missing and duplicate labels.
 
 ## Tool-range markers
 
@@ -115,7 +115,7 @@ To change a label, type it under **Name** beside the code, on the machine page's
 | --- | --- |
 | `kaijuNC.sense.enabled` | Enables motion hovers and the cursor modal readout. |
 | `kaijuNC.sense.labelReferences.enabled` | Enables inline label references, label and `GOTO` hovers, related highlights, and target navigation. |
-| `kaijuNC.sense.statusBarVerbose` | Shows descriptive names beside modal codes in the left status bar. |
+| `kaijuNC.sense.statusBarVerbose` | Shows short names beside modal codes in the left status bar, such as `G54 (WCS 1)`. Its tooltip gives the full names. |
 | `kaijuNC.sense.statusBarSyntaxColors` | Colours the modal codes by category in the left status bar. |
 | `kaijuNC.sense.modalNames` | Names for codes the machine has no name of its own for. |
 | `kaijuNC.sense.rapidRate` | Sets the rate assumed for rapid-move time estimates, in program units per minute. |

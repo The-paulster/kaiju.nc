@@ -1,0 +1,29 @@
+{
+  "format": "kaiju-cycle/1",
+  "label": "Face boring, out at the feed - Centroid",
+  "shortLabel": "Face boring",
+  "code": "G85",
+  "mode": "lathe",
+  "runs": "hole",
+  "words": {
+    "Z": "depth of the hole",
+    "R": "where the feed starts",
+    "F": "feed"
+  },
+  "makers": {
+    "Centroid": "G85 (T series)"
+  },
+  "codex": "turning/liveToolFace",
+  "example": {
+    "program": [
+      "G0 X20. Z5.",
+      "G85 Z-20. R2. F0.1"
+    ],
+    "moves": [
+      "G0 X20 Z2",
+      "G1 X20 Z-20",
+      "G1 X20 Z2",
+      "G0 X20 Z5"
+    ]
+  }
+}

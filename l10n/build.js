@@ -1,36 +1,47 @@
-// Builds l10n/bundle.l10n.ja.json, the runtime Japanese bundle VS Code loads,
-// from the per-owner fragments in l10n/ja/*.json (one per feature, so feature
-// translations can be written side by side without touching one shared file).
-// Keys are the exact English text; values the Japanese. Two fragments that
-// translate the same English differently are an error: one word, one
-// translation. Run with `npm run l10n:build`; the Japanese test checks the
-// bundle is current.
+// Builds what VS Code loads for each language from the language's folder here:
+//   l10n/<language>/manifest.json   -> package.nls.<language>.json (menus, commands, settings)
+//   l10n/<language>/<feature>.json  -> l10n/bundle.l10n.<language>.json (everything else)
+// A feature file's keys are the exact English text; manifest.json's are the keys of
+// package.nls.json. An empty translation isn't written, so its English shows. Two files
+// that translate the same English differently are an error: one word, one translation.
+// Run with `npm run l10n:build`; the tests check the built files are current.
 const fs = require("node:fs");
 const path = require("node:path");
+const { getLanguages, readText, root } = require("./strings");
 
-const fragmentsDirectory = path.join(__dirname, "ja");
-const bundlePath = path.join(__dirname, "bundle.l10n.ja.json");
+const readJson = file => JSON.parse(readText(file));
+const render = strings => `${JSON.stringify(strings, null, "\t")}\n`;
 
-function buildBundle() {
+function readFragments(language) {
+	const directory = path.join(__dirname, language);
+	return fs.readdirSync(directory).filter(file => file.endsWith(".json")).sort().map(name => [name, readJson(path.join(directory, name))]);
+}
+
+function buildLanguage(language) {
 	const bundle = {}, from = {}, conflicts = [];
-	for (const name of fs.readdirSync(fragmentsDirectory).filter(file => file.endsWith(".json")).sort()) {
-		const fragment = JSON.parse(fs.readFileSync(path.join(fragmentsDirectory, name), "utf8"));
-		for (const [english, japanese] of Object.entries(fragment)) {
-			if (english.startsWith("//")) continue;
-			if (Object.hasOwn(bundle, english) && bundle[english] !== japanese) conflicts.push(`"${english}": ${from[english]} says "${bundle[english]}", ${name} says "${japanese}"`);
-			else { bundle[english] = japanese; from[english] = name; }
+	let translatedManifest = {};
+	for (const [name, fragment] of readFragments(language)) {
+		if (name === "manifest.json") { translatedManifest = fragment; continue; }
+		for (const [english, translation] of Object.entries(fragment)) {
+			if (!translation) continue;
+			if (Object.hasOwn(bundle, english) && bundle[english] !== translation) conflicts.push(`"${english}": ${from[english]} says "${bundle[english]}", ${name} says "${translation}"`);
+			else { bundle[english] = translation; from[english] = name; }
 		}
 	}
-	if (conflicts.length) throw new Error(`Conflicting translations:\n${conflicts.join("\n")}`);
-	return Object.fromEntries(Object.keys(bundle).sort().map(key => [key, bundle[key]]));
+	if (conflicts.length) throw new Error(`Conflicting translations (${language}):\n${conflicts.join("\n")}`);
+	return {
+		[path.join("l10n", `bundle.l10n.${language}.json`)]: render(Object.fromEntries(Object.keys(bundle).sort().map(key => [key, bundle[key]]))),
+		[`package.nls.${language}.json`]: render(Object.fromEntries(Object.entries(translatedManifest).filter(([, translation]) => translation)))
+	};
 }
-
-const render = bundle => `${JSON.stringify(bundle, null, "\t")}\n`;
 
 if (require.main === module) {
-	const bundle = buildBundle();
-	fs.writeFileSync(bundlePath, render(bundle));
-	console.log(`l10n/bundle.l10n.ja.json: ${Object.keys(bundle).length} strings`);
+	for (const language of getLanguages()) {
+		for (const [file, text] of Object.entries(buildLanguage(language))) {
+			fs.writeFileSync(path.join(root, file), text);
+			console.log(`${file}: ${Object.keys(JSON.parse(text)).length} strings`);
+		}
+	}
 }
 
-module.exports = { buildBundle, render, bundlePath };
+module.exports = { buildLanguage, readFragments };

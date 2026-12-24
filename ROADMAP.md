@@ -89,9 +89,11 @@ and confidence, and is tested against an example from that source. Unchecked
 cycles are marked as less certain.
 
 - [ ] Source and check the 13 existing mill cycles (M)
-- [ ] FANUC lathe `G70`–`G76` (L), then Haas variants
-- [ ] Lathe drilling, `G80`–`G89` (M)
-- [ ] Lathe `G90`, `G92` and `G94` cycles in G-code system A (M)
+- [x] Lathe `G70`–`G76` (L): FANUC, Haas, Mitsubishi, Mazak, Syntec, Centroid, Mach4, EMCO
+- [x] Fagor lathe `G60`–`G63` and `G81`–`G89`; LinuxCNC and grblHAL `G76`
+- [ ] Fagor `G66`, `G68` and `G69`, LinuxCNC `G70`–`G72`, and NUM's lathe cycles, which need two-letter words (M)
+- [x] Lathe drilling, `G80`–`G89` (M)
+- [x] Lathe `G90`, `G92` and `G94` cycles in G-code system A (M), and in B and C
 
 Before each group, write a short checklist of questions to look up in the
 machine's manual.
@@ -143,32 +145,17 @@ mill-turn mode.
 
 ## 11. Japanese translation
 
-- [ ] Commands and settings (M)
-- [ ] Menus, reports, hovers and alerts (L)
-- [ ] Codex (L), once features settle
+- [x] Commands and settings (M)
+- [x] Menus, reports, hovers and alerts (L)
+- [ ] Have a Japanese-speaking machinist read it (M)
 
-Make text translatable as features are touched. Machining terms need review by
-a Japanese-speaking machinist.
+The Codex stays English.
 
-## Later
-
-These need someone who can test them:
-
-- Lathes with a Y axis: motion, planes, drawing and timing
-- Mazak and other non-FANUC controls
-- B-axis positioning
+## 12. Restore outline
+- put the outline back in
 
 Deferred:
 
 - [x] Convert `macrohunter_demo.gif` and `vision_demo.gif` to animated WebP (S)
 
-## Not planned
 
-- **LinuxCNC subroutines:** removed from scope in 0.7.1
-- **Six-axis machining:** too large for the benefit
-- **Separate mill-turn mode:** see stage 9
-
-## Still to find out
-
-- A sample program with `G65` calls
-- Whether an available lathe has `G7.1`

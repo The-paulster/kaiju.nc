@@ -19,6 +19,7 @@ const scenes = [
   { id: 'macros', group: 'macros', program: showcase, output: 'macrohunter_demo.webp', fps: 10 },
   { id: 'sense', group: 'lathe', machine: 'lathe', program: fixture('sense-demo.nc'), outputs: ['kaiju_sense_example.png', 'kaiju_sense_example_2.png'] },
   { id: 'lathe', group: 'lathe', machine: 'lathe', program: fixture('sense-demo.nc'), output: 'kaiju_vision_example.png' },
+  { id: 'complex', group: 'complex', program: fixture('petal-demo.nc'), output: 'Complex_vision_example.png' },
   { id: 'nmap', group: 'nmap', program: fixture('nmap-demo.nc'), output: 'nmap_example.png', height: 1000 },
   { id: 'coil', group: 'coil', program: showcase, output: 'coil_example.png', height: 860 },
   { id: 'format', group: 'format', program: fixture('reconstructor-demo.nc'), output: 'reconstructor_before_after.png', width: 1500 },
@@ -108,7 +109,7 @@ const prepare = {
     await vscode.commands.executeCommand('kaijuNC.coil');
   }
 };
-prepare.playback = prepare.scrub = prepare.lathe = prepare.vision;
+prepare.playback = prepare.scrub = prepare.lathe = prepare.complex = prepare.vision;
 prepare.sense = prepare.format = prepare.syntax = prepare.top;
 
 // Steps the browser asks for once it has captured the first state.
@@ -494,6 +495,25 @@ async function captureLathe(page, directory, scene) {
   await page.screenshot({ path: path.join(directory, scene.output), clip: await frameBox(frame), timeout: 5000 });
 }
 
+// A dense program from above, each tool in its own color.
+async function captureComplex(page, directory, scene) {
+  const frame = await setReportOptions(page, await visionFrame(page), { plane: 'xy' });
+  // Fit also shows the travel to the tool changes, which leaves the part tiny. Fill the
+  // view with the cuts instead.
+  await frame.evaluate(() => {
+    const plane = planes.xy;
+    const { fitBounds, fitHeight } = viewStateByKey.get('primary');
+    const points = data.rows.filter(row => row.type === 'motion' && row.motionCode > 0).flatMap(row => [row.start, row.end]).map(point => project(point, plane));
+    const [left, right] = [Math.min(...points.map(point => point.x)), Math.max(...points.map(point => point.x))];
+    const [top, bottom] = [Math.min(...points.map(point => point.y)), Math.max(...points.map(point => point.y))];
+    const { width, height } = viewer.getBoundingClientRect();
+    setProjectedPan(plane, { x: (left + right) / 2 - fitBounds.minX - fitBounds.width / 2, y: (top + bottom) / 2 - fitBounds.minY - fitBounds.height / 2 });
+    setZoom(fitHeight / (1.08 * Math.max(bottom - top, (right - left) * height / width)));
+  });
+  await sleep(1500);
+  await page.screenshot({ path: path.join(directory, scene.output), clip: await frameBox(frame), timeout: 15000 });
+}
+
 async function captureNMap(page, directory, scene) {
   const frame = await webviewFrame(page, '#map', 'N Map');
   await waitFor(async () => /ran 3×/.test(await frame.locator('#map').textContent()), 'N Map run counts', 20000);
@@ -588,7 +608,7 @@ async function captureFormat(page, directory, scene) {
 
 const capture = {
   playback: recordVision, scrub: recordVision, macros: recordMacros, sense: recordSense,
-  lathe: captureLathe, nmap: captureNMap, coil: captureCoil, format: captureFormat, syntax: captureSyntax
+  lathe: captureLathe, complex: captureComplex, nmap: captureNMap, coil: captureCoil, format: captureFormat, syntax: captureSyntax
 };
 
 // Animated WebP: full colour, and a third of the size of the same clip as a GIF.

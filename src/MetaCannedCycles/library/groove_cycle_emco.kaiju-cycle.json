@@ -1,0 +1,56 @@
+{
+  "format": "kaiju-cycle/1",
+  "label": "Pecking or grooving into the side - EMCO",
+  "shortLabel": "Side grooving",
+  "code": "G77",
+  "mode": "lathe",
+  "runs": "once",
+  "words": {
+    "X": "depth",
+    "Z": "where the last cut is",
+    "P": "size of every peck along X, as a radius, in the smallest step",
+    "Q": "step along Z, in the smallest step",
+    "R": "how far it moves away at the bottom, but not in the first cut",
+    "F": "feed"
+  },
+  "firstLine": {
+    "words": {
+      "R": "how far it backs off after a peck, as a radius"
+    }
+  },
+  "smallestStep": [
+    "P",
+    "Q"
+  ],
+  "ends": "start",
+  "makers": {
+    "EMCO": "G77 (WinNC for FANUC 31i, system C)"
+  },
+  "codex": "turning/groovePeck",
+  "example": {
+    "program": [
+      "G0 X42. Z-10.",
+      "G77 R0.5",
+      "G77 X30. Z-16. P4000 Q3000 R0.2 F0.1"
+    ],
+    "moves": [
+      "G1 X34 Z-10",
+      "G0 X35 Z-10",
+      "G1 X30 Z-10",
+      "G0 X42 Z-10",
+      "G0 X42 Z-13",
+      "G1 X34 Z-13",
+      "G0 X35 Z-13",
+      "G1 X30 Z-13",
+      "G0 X30 Z-12.8",
+      "G0 X42 Z-12.8",
+      "G0 X42 Z-16",
+      "G1 X34 Z-16",
+      "G0 X35 Z-16",
+      "G1 X30 Z-16",
+      "G0 X30 Z-15.8",
+      "G0 X42 Z-15.8",
+      "G0 X42 Z-10"
+    ]
+  }
+}

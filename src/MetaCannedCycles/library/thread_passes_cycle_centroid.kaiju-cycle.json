@@ -1,0 +1,70 @@
+{
+  "format": "kaiju-cycle/1",
+  "label": "Threading in passes - Centroid",
+  "shortLabel": "Threading",
+  "code": "G76",
+  "mode": "lathe",
+  "runs": "once",
+  "words": {
+    "X": "bottom of the thread at its end",
+    "Z": "end of the thread",
+    "R": "taper, as a radius",
+    "I": "taper, as a radius, in the one-line form",
+    "P": "height of the thread",
+    "K": "height of the thread, in the one-line form",
+    "Q": "first cut",
+    "D": "first cut, in the one-line form",
+    "A": "angle of the thread, in the one-line form",
+    "F": "lead",
+    "E": "lead, instead of F"
+  },
+  "firstLine": {
+    "words": {
+      "P": "finishing passes, pull-out (tenths of the lead) and angle, 2 digits each",
+      "Q": "smallest cut",
+      "R": "stock for the finishing passes"
+    },
+    "smallestStep": [
+      "Q"
+    ]
+  },
+  "smallestStep": [
+    "P",
+    "Q",
+    "D"
+  ],
+  "ends": "start",
+  "makers": {
+    "Centroid": "G76 (T series)"
+  },
+  "codex": "threading/threadingPasses",
+  "example": {
+    "program": [
+      "G0 X22. Z5.",
+      "G76 P010060 Q0.1 R0.05",
+      "G76 X18. Z-20. P1. Q0.5 F1.5"
+    ],
+    "moves": [
+      "G0 X19 Z4.7113",
+      "G32 X19 Z-20",
+      "G0 X22 Z-20",
+      "G0 X22 Z5",
+      "G0 X18.5858 Z4.5918",
+      "G32 X18.5858 Z-20",
+      "G0 X22 Z-20",
+      "G0 X22 Z5",
+      "G0 X18.2679 Z4.5",
+      "G32 X18.2679 Z-20",
+      "G0 X22 Z-20",
+      "G0 X22 Z5",
+      "G0 X18.1 Z4.4515",
+      "G32 X18.1 Z-20",
+      "G0 X22 Z-20",
+      "G0 X22 Z5",
+      "G0 X18 Z4.4226",
+      "G32 X18 Z-20",
+      "G0 X22 Z-20",
+      "G0 X22 Z5"
+    ]
+  }
+}

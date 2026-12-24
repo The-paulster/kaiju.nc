@@ -1,7 +1,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { configurationValues, makeDocument } = require("./helpers");
-const { buildExecutionTrace, buildConditionalStructures } = require("../src/MetaExecutionTrace");
+const { configurationValues, makeDocument, vscode } = require("./helpers");
+const { attachTraceOutputLines, buildExecutionTrace, buildConditionalStructures } = require("../src/MetaExecutionTrace");
 const { decomposeDocument } = require("../src/kaijuDecomposition");
 const { analyzeChronobladeRange, analyzeVisionRange } = require("../src/MetaMotionEngine");
 
@@ -170,6 +170,18 @@ test("a computed GOTO records a missing input and accepts an explicit value", ()
 	assert.deepEqual(resolved.executionEntries.map(entry => entry.sourceLine), ["GOTO #198", "N111", "M30"]);
 });
 
+test("playback shows an assignment with the macro it sets and the values it read", () => {
+	const shown = (source, options) => buildExecutionTrace(makeDocument(source), { includePlaybackData: true, ...options }).executionEntries.map(entry => entry.traceLine);
+	assert.deepEqual(shown("(#103 = DEPTH)\n#101=5. (START)\n#101=#101-1\nIF[#101 GT 1.]THEN #103=#101/2\n#102=#101+1; #101=#102*2\n#[100+3]=#[100+#0+1]+1\n#depth=#0\nG1 X#101 Z[#101*2] F500.\nM30").slice(1), [
+		"#101=5. (START)", "#101=5-1", "IF[#101 GT 1.]THEN #103=4/2",
+		// #102 already has its new value there.
+		"#102=4+1; #101=#102*2",
+		"#[100+3]=10+1", "#depth=#0", "G1 X10 Z20 F500.", "M30"
+	]);
+	assert.deepEqual(shown("G90 G0 X5.\n#1=#5001\nX8.\n#1=#5001+#1"), ["G90 G0 X5.", "#1=5", "X8.", "#1=8+5"], "system variables as the line reads them");
+	assert.equal(shown("#1=2.\nG0 X#1", { initialMacroOverrides: { "#1": 7 } })[0], "#1=2.");
+});
+
 test("Trace executes only selected nested IF THEN / ELSE / ENDIF branches", () => {
 	const document = makeDocument(`#100=1
 IF [#100 EQ 1] THEN
@@ -234,4 +246,86 @@ IF [#100 EQ 1] THEN`));
 		"ENDIF has no matching IF THEN before it.",
 		"IF THEN has no matching ENDIF."
 	]);
+});
+
+test("each executed block gets its own output line, whatever the blocks around it give", async () => {
+	const lineOf = async source => {
+		const document = makeDocument(source, { uri: `output-lines-${Math.random()}.nc` });
+		const trace = buildExecutionTrace(document, { includeDecompositionData: true });
+		const { decompositionLines } = await decomposeDocument(document, { promptForUnknownMacros: false, executionTrace: trace });
+		attachTraceOutputLines(trace, decompositionLines);
+		attachTraceOutputLines(trace, decompositionLines);
+		return trace.executionEntries.filter(entry => /^\s*(IF.*THEN )?G1/.test(entry.sourceLine))
+			.map(entry => [entry.macroValues["#1"], Number.isFinite(entry.decompositionLineNumber) ? entry.traceLine : undefined]);
+	};
+	// Moves on every second pass only.
+	assert.deepEqual(await lineOf("#1=0\n#2=1\nWHILE[#1 LT 4] DO1\n#1=#1+1\n#2=1-#2\nIF[#2 EQ 1] THEN G1 X#1 F100.\nEND1\nM30"),
+		[[1, undefined], [2, "G01 X2.000 F100.000"], [3, undefined], [4, "G01 X4.000 F100.000"]]);
+	// A called program's blocks share the calling line.
+	const called = await lineOf("O1\nM98 P2000\nG1 X60.\nM30\nO2000\n#5=1\nG1 Z-1. F100.\nG1 X10.\nG1 Y10.\nM99");
+	assert.deepEqual(called.map(([, line]) => line), ["G01 Z-1.000 F100.000", "G01 X10.000", "G01 Y10.000", "G01 X60.000"]);
+});
+
+test("interactive Decomposition asks for macros that only a word reads", async () => {
+	const ask = vscode.window.showInputBox;
+	const asked = [];
+	vscode.window.showInputBox = async ({ prompt }) => {
+		asked.push(prompt.replace(/^(Line \d+).*?(#\d+).*$/, "$1 $2"));
+		return "7";
+	};
+	try {
+		const source = [
+			"(#500 STOCK DIAMETER)",
+			"#1=#0",
+			"IF [#2 EQ 7] THEN G0 Y#503 ELSE G0 Y#504",
+			"G0 X#500 Z5. U#1",
+			"G1 Z-[#501+1.] F100.",
+			"#501=2.",
+			"G1 X#501",
+			"DPRNT[X#505[53]]",
+			"M30"
+		].join("\n");
+		const { text, warnings } = await decomposeDocument(makeDocument(source));
+		assert.deepEqual(asked, ["Line 3 #2", "Line 3 #503", "Line 4 #500", "Line 5 #501"], "the path first, then what its words read");
+		assert.match(text, /G00 Y7\.000\nG00 X7\.000 Z5\.000\nG01 Z-8\.000 F100\.000/);
+		assert.match(text, /^DPRNT\[X#505\[53\]\]$/m);
+		assert.deepEqual(warnings, []);
+		const passive = await decomposeDocument(makeDocument(source), { promptForUnknownMacros: false });
+		assert.equal(asked.length, 4, "a passive run asks nothing");
+		assert.ok(!passive.warnings.some(warning => /Assumed 0 for #500/.test(warning)));
+	} finally {
+		vscode.window.showInputBox = ask;
+	}
+});
+
+test("Decomposition's comparison notes show the numbers of conditions written without spaces", async () => {
+	const note = async condition => {
+		const { text } = await decomposeDocument(makeDocument(`(#3 = STEP2AND3)\n#1=1\n#2=2\n#3=4\nIF[${condition}]THEN#4=1\nM30`), { promptForUnknownMacros: false });
+		return text.match(/comparison L5: [^;]*; ([^;]*); (TRUE|FALSE)/).slice(1).join(" ");
+	};
+	assert.equal(await note("#1LT5"), "1 LT 5 TRUE");
+	assert.equal(await note("#1+1GT0"), "2 GT 0 TRUE");
+	assert.equal(await note("[#1EQ1]AND[#2EQ3]"), "1 EQ 1 AND 2 EQ 3 FALSE");
+	assert.equal(await note("#1EQ1AND#1NE2"), "1 EQ 1 AND 1 NE 2 TRUE");
+	assert.equal(await note("#step2and3 GT 5"), "4 GT 5 FALSE");
+});
+
+test("Decomposition says which stops and control writes its output leaves out", async () => {
+	const { text, warnings } = await decomposeDocument(makeDocument("G90 G0 X0. Y0. Z5.\n#3006=1(FLIP PART)\n#1=0.05\n#2001=0.2-#1\n#5221=-20.\n#500=3\nN10 #3006=2\nG1 X5. F10.\nM30"), { promptForUnknownMacros: false });
+	assert.deepEqual(warnings, [
+		"Line 2: The operator stop #3006, FLIP PART, is left out of this output.",
+		"Line 4: #2001 is set here, but this output leaves it out. On the machine it can change an offset or a setting.",
+		"Line 7: The operator stop #3006 is left out of this output."
+	]);
+	assert.match(text, /\( Warnings: \)\n\( Line 2: The operator stop #3006, FLIP PART, is left out of this output\. \)/);
+	const loop = await decomposeDocument(makeDocument("#1=0\nWHILE [#1 LT 3] DO1\n#1=#1+1\n#3006=1(CHECK)\nEND1\n#3000=1(DONE)\nM30"), { promptForUnknownMacros: false });
+	assert.equal(loop.warnings.filter(warning => /3006/.test(warning)).length, 1, "once for a line in a loop");
+	assert.equal(loop.warnings.some(warning => /#3000 is set/.test(warning)), false);
+});
+
+test("Decomposition writes a calculated spindle speed as a whole number, and nothing else", async () => {
+	const { text } = await decomposeDocument(makeDocument("#1=200.\n#2=20.\nG97 S[1000*#1/[3.14159*#2]] M3\nG1 X[#2/3] F[#1/3]\nG65 P9 S[#1/3]\nM30"), { promptForUnknownMacros: false });
+	assert.match(text, /^G97 S3183 M03$/m);
+	assert.match(text, /^G01 X6\.666667 F66\.666667$/m);
+	assert.match(text, /S66\.666667/, "S in a call is an argument");
 });

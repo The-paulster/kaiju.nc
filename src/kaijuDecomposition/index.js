@@ -16,8 +16,11 @@ const {
 	buildMacroAliasMap,
 	buildInitialMacroDefaults,
 	evaluateNumericExpression,
+	evaluateWordValue,
+	applyMachineMacroRules,
 	getOffsetMacro,
 	isVacantMacro,
+	memoizeByText,
 	normalizeMacro,
 	resolveMacroAlias
 } = require("../MetaMacroEngine");
@@ -25,7 +28,9 @@ const {
 	getFormattingOptions,
 	formatDocumentText
 } = require("../kaijuReconstructor/formatter");
-const { getDetailedExecutionTrace } = require("../MetaExecutionTrace");
+const { getAssumptionPlace, getDetailedExecutionTrace } = require("../MetaExecutionTrace");
+const { getShapeLabels } = require("../MetaMotionEngine");
+const { getMotionOptions } = require("../MetaMachineMode");
 const {
 	getDecompositionOptions
 } = require("./options");
@@ -110,41 +115,47 @@ async function decomposeDocument(document, runtimeOptions = {}) {
 	const trace = runtimeOptions.executionTrace
 		|| await buildResolvedDecompositionTrace(document, runtimeOptions, traceInputs, context);
 	if (!trace) return undefined;
+	context.signedAngles = trace.signedAngles === true;
+	context.wordRounding = trace.wordRounding;
 	if (runtimeOptions.executionTrace && runtimeOptions.promptForUnknownMacros === false) {
-		noteAssumptions(trace, [...trace.assumptions || []], context);
+		noteAssumptions(trace, findAssumptions(trace), context);
 	}
-	for (const problem of trace.problems || []) addWarning(context, problem.lineNumber, problem.message);
+	for (const problem of trace.problems || []) addWarning(context, problem, problem.message);
 
 	const outputLines = [];
 	const decomposedLineEntries = [];
+	const shapeLabels = findShapeLabels(trace.executionEntries || [], context);
 
 	for (const entry of trace.executionEntries || []) {
 		const lineNumber = entry.lineNumber;
 		const line = entry.sourceLine;
 		const codeLine = entry.codeLine || maskProtectedRanges(line);
 		const effectiveLine = entry.effectiveCodeLine === undefined ? line : entry.effectiveCodeLine;
-		context.macroValues = new Map(Object.entries(entry.macroValues || {}));
+		context.macroValues = readSnapshotValues(entry.macroValues, context);
 
-		const labelLine = makeFirstVisitLabelLine(line, codeLine, entry.external ? `${entry.external.uri}:${entry.external.lineNumber}` : lineNumber, context);
+		// A cycle that cuts to a shape finds its lines by their numbers.
+		const shapeLabel = shapeLabels.size ? (/^\s*(N\s*\d+)/i.exec(codeLine) || [])[1] : undefined;
+		const isShapeLine = shapeLabel !== undefined && shapeLabels.has(Number(shapeLabel.replace(/\D/g, "")));
+		const labelLine = isShapeLine ? undefined : makeFirstVisitLabelLine(line, codeLine, entry.external ? `${entry.external.uri}:${entry.external.lineNumber}` : lineNumber, context);
 		if (labelLine) outputLines.push(labelLine);
 
-		const controlComment = makeTraceControlComment(entry.control, lineNumber, context);
+		const controlComment = makeTraceControlComment(entry.control, entry, context);
 		if (controlComment) outputLines.push(controlComment);
 		for (const assignment of entry.assignments || []) {
 			outputLines.push(makeMacroAssignmentComment(
 				{ macro: assignment.macro, value: assignment.value },
 				assignment.resolvedValue,
-				lineNumber
+				entry
 			));
 			// A work offset changes the machine, so it stays in the code.
 			if (getOffsetMacro(assignment.resolvedMacro) && Number.isFinite(assignment.resolvedValue)) {
 				outputLines.push(`${assignment.resolvedMacro}=${formatMacroAssignmentValue(assignment.value, assignment.resolvedValue)}`);
-			}
+			} else warnLeftOutWrite(assignment.resolvedMacro, line, entry, context);
 		}
 
 		const isControl = Boolean(entry.control) && !effectiveLine.trim();
 		if (entry.termination && entry.termination.macroAlarm) {
-			outputLines.push(makeFlowComment(lineNumber, entry.termination.alarmReason
+			outputLines.push(makeFlowComment(entry, entry.termination.alarmReason
 				? "Division by zero alarm, stopped execution"
 				: "#3000 alarm, stopped execution"));
 			break;
@@ -152,19 +163,20 @@ async function decomposeDocument(document, runtimeOptions = {}) {
 
 		if (!isControl && isOutputLine(codeLine)) {
 			const { code, comment } = splitTouch(effectiveLine, entry.traceLine);
-			let decomposedLine = await decomposeLine(code, lineNumber, context);
+			let decomposedLine = await decomposeLine(code, entry, context);
 			if (decomposedLine !== undefined && decomposedLine.trim()) {
+				if (isShapeLine) decomposedLine = `${shapeLabel} ${decomposedLine.trimStart()}`;
 				if (comment) decomposedLine = `${decomposedLine.trimEnd()} ${comment}`;
-				decomposedLineEntries.push({ sourceLineNumber: lineNumber, outputLineIndex: outputLines.length });
+				decomposedLineEntries.push({ sourceLineNumber: lineNumber, executionIndex: entry.executionIndex, outputLineIndex: outputLines.length });
 				outputLines.push(decomposedLine);
 			}
 		}
 
-		const callComment = makeCallComment(entry.call, lineNumber);
+		const callComment = makeCallComment(entry.call, entry);
 		if (callComment) outputLines.push(callComment);
 
 		if (entry.termination && entry.termination.programEnd) {
-			outputLines.push(makeFlowComment(lineNumber, "Program end, stopped execution"));
+			outputLines.push(makeFlowComment(entry, "Program end, stopped execution"));
 			break;
 		}
 	}
@@ -178,6 +190,7 @@ async function decomposeDocument(document, runtimeOptions = {}) {
 		const zeroBasedLineNumber = outputBodyStart + entry.outputLineIndex;
 		return {
 			sourceLineNumber: entry.sourceLineNumber,
+			executionIndex: entry.executionIndex,
 			lineNumber: zeroBasedLineNumber + 1,
 			line: formattedLines[zeroBasedLineNumber] || outputLines[entry.outputLineIndex]
 		};
@@ -204,12 +217,17 @@ function collectRuntimeMacroInputs(runtimeOptions, macroAliases, manualInputs) {
 	return values;
 }
 
+// [macro, place] for each macro the run assumed a value for, at its first line.
+function findAssumptions(trace) {
+	return [...trace.assumptions].map(([macro, lines]) => [macro, getAssumptionPlace(trace, macro, Math.min(...lines))]);
+}
+
 // The run already read these as zero, or as empty.
 function noteAssumptions(trace, assumptions, context) {
-	for (const [macro, lines] of assumptions) {
+	for (const [macro, place] of assumptions) {
 		const empty = trace.assumedEmpty.has(macro);
 		if (!empty) context.manualInputs.set(macro, 0);
-		addWarning(context, Math.min(...lines), `${empty ? "Read as empty:" : "Assumed 0 for"} ${formatMacroPromptTarget(macro, macro, context)} while building trace line data.`);
+		addWarning(context, place, `${empty ? "Read as empty:" : "Assumed 0 for"} ${formatMacroPromptTarget(macro, macro, context)} while building trace line data.`);
 	}
 }
 
@@ -221,18 +239,22 @@ async function buildResolvedDecompositionTrace(document, runtimeOptions, traceIn
 			includeDecompositionData: true,
 			comparisonTolerance: context.options.comparisonTolerance
 		});
-		const unknowns = [...trace.assumptions.entries()].filter(([macro]) => !Object.prototype.hasOwnProperty.call(traceInputs, macro));
+		const isUnknown = ([macro]) => !Object.prototype.hasOwnProperty.call(traceInputs, macro);
+		const unknowns = findAssumptions(trace).filter(isUnknown);
+		// The path comes first: which words run can depend on it.
+		if (!unknowns.length && runtimeOptions.promptForUnknownMacros !== false) {
+			unknowns.push(...[...findUnsetWordMacros(trace, context)].filter(isUnknown));
+		}
 		if (!unknowns.length) return trace;
 		if (runtimeOptions.promptForUnknownMacros === false) {
 			noteAssumptions(trace, unknowns, context);
 			return trace;
 		}
 
-		for (const [macro, lines] of unknowns) {
-			const lineNumber = Math.min(...lines);
+		for (const [macro, place] of unknowns) {
 			const entered = await vscode.window.showInputBox({
 				title: vscode.l10n.t("KAIJU Decomposition"),
-				prompt: vscode.l10n.t("Line {0}: enter a numeric value for {1}", lineNumber + 1, formatMacroPromptTarget(macro, macro, context)),
+				prompt: vscode.l10n.t("{0}: enter a numeric value for {1}", nameSourceLine(place), formatMacroPromptTarget(macro, macro, context)),
 				placeHolder: vscode.l10n.t("Example: 12.5"),
 				validateInput: value => Number.isFinite(Number(value.trim())) ? undefined : vscode.l10n.t("Enter a numeric value.")
 			});
@@ -244,31 +266,62 @@ async function buildResolvedDecompositionTrace(document, runtimeOptions, traceIn
 	}
 }
 
-function makeCallComment(call, lineNumber) {
-	if (!call || call.kind === "skipped") return undefined;
-	if (call.kind === "return") return makeFlowComment(lineNumber, `Return from ${call.name}`);
-	return makeFlowComment(lineNumber, `Run ${call.name}${call.repeats > 1 ? `, pass ${call.pass || 1} of ${call.repeats}` : ""}`);
+// Macros a word reads before anything has set them, each with the entry of its first
+// line: Trace leaves such a word as it is instead of assuming a value.
+function findUnsetWordMacros(trace, context) {
+	const unset = new Map();
+	// A macro whose own assignment couldn't be worked out: a starting value doesn't help.
+	const failed = new Set();
+	for (const entry of trace.executionEntries) {
+		const { codeLine, macroValues, assignments, lineNumber } = entry;
+		for (const { resolvedMacro, resolvedValue } of assignments) {
+			if (resolvedValue !== null && !Number.isFinite(resolvedValue)) failed.add(resolvedMacro);
+		}
+		const words = codeLine.includes("#") ? readMacroWords(codeLine) : "";
+		if (!words) continue;
+		for (const macro of getExpressionMacroReferences(words, readSnapshotValues(macroValues, context), context.macroAliases)) {
+			const resolved = resolveMacroAlias(macro, context.macroAliases);
+			// An empty macro has the value null: the control ignores its word.
+			if (macro === "#0" || macroValues[resolved] !== undefined || failed.has(resolved)) continue;
+			if (!unset.has(resolved) || lineNumber < unset.get(resolved).lineNumber) unset.set(resolved, entry);
+		}
+	}
+	return unset;
 }
 
-function makeTraceControlComment(control, lineNumber, context) {
+const readMacroWords = memoizeByText(codeLine => findMacroWords(removeStandaloneLabel(removeAssignments(codeLine))).map(word => word.text).join(" "));
+
+function makeCallComment(call, place) {
+	if (!call || call.kind === "skipped") return undefined;
+	if (call.kind === "return") return makeFlowComment(place, `Return from ${call.name}`);
+	return makeFlowComment(place, `Run ${call.name}${call.repeats > 1 ? `, pass ${call.pass || 1} of ${call.repeats}` : ""}`);
+}
+
+// The values Trace recorded for a line, with the machine's rules for angles and ROUND.
+function readSnapshotValues(values, context) {
+	return applyMachineMacroRules(new Map(Object.entries(values || {})), { signedAngles: context.signedAngles, wordRounding: context.wordRounding });
+}
+
+function makeTraceControlComment(control, place, context) {
 	if (!control) return undefined;
+	if (control.kind === "while" && !control.condition.text) return makeFlowComment(place, control.body);
 	if (["ifGoto", "ifThen", "while"].includes(control.kind)) {
 		const previousValues = context.macroValues;
-		context.macroValues = new Map(Object.entries(control.condition.macroValues || {}));
-		const comment = makeComparisonComment(lineNumber, control.condition.text, control.condition, control.body, context);
+		context.macroValues = readSnapshotValues(control.condition.macroValues, context);
+		const comment = makeComparisonComment(place, control.condition.text, control.condition, control.clockWait ? "waits for the clock, run once" : control.body, context);
 		context.macroValues = previousValues;
 		return comment;
 	}
 	if (control.kind === "loopEnd" && Number.isFinite(control.targetLine)) {
-		return makeFlowComment(lineNumber, `END${control.doNumber}; return to L${control.targetLine + 1}`);
+		return makeFlowComment(place, `END${control.doNumber}; return to L${control.targetLine + 1}`);
 	}
 	if (control.kind === "goto" && Number.isFinite(control.targetLine)) {
-		return makeFlowComment(lineNumber, `GOTO ${control.target}`);
+		return makeFlowComment(place, `GOTO ${control.target}`);
 	}
 	return undefined;
 }
 
-async function decomposeLine(line, lineNumber, context) {
+async function decomposeLine(line, place, context) {
 	const ranges = [
 		...getCommentRanges(line),
 		...getAngleBracketRanges(line)
@@ -278,7 +331,7 @@ async function decomposeLine(line, lineNumber, context) {
 
 	for (const range of ranges) {
 		if (range.start > cursor) {
-			pieces.push(await decomposeCodeSegment(line.slice(cursor, range.start), lineNumber, context));
+			pieces.push(await decomposeCodeSegment(line.slice(cursor, range.start), place, context));
 		}
 
 		pieces.push(line.slice(range.start, range.end + 1));
@@ -286,21 +339,51 @@ async function decomposeLine(line, lineNumber, context) {
 	}
 
 	if (cursor < line.length) {
-		pieces.push(await decomposeCodeSegment(line.slice(cursor), lineNumber, context));
+		pieces.push(await decomposeCodeSegment(line.slice(cursor), place, context));
 	}
 
 	return pieces.join("").replace(/\s{2,}/g, " ").trimEnd();
 }
 
-async function decomposeCodeSegment(segment, lineNumber, context) {
+async function decomposeCodeSegment(segment, place, context) {
 	let text = removeAssignments(segment);
 	text = removeStandaloneLabel(text);
 
 	const replacements = [];
+
+	for (const token of findMacroWords(text)) {
+		const { letter, start: addressStart } = token;
+		// The control ignores an address whose macro is empty.
+		if (isVacantMacro(token.text.replace(/^[-+]\s*/, ""), context.macroValues, context.macroAliases) && !token.text.startsWith("[")) {
+			replacements.push({ start: addressStart, end: token.end, text: "" });
+			continue;
+		}
+
+		const address = place.hasArguments ? "" : (/,\s*$/.test(text.slice(0, addressStart)) ? "," : "") + letter.toUpperCase();
+		const value = await evaluateExpression(address, token.text, place, context);
+
+		if (Number.isFinite(value)) {
+			replacements.push({
+				start: addressStart,
+				end: token.end,
+				// A spindle speed is a whole number.
+				text: `${letter.toUpperCase()}${formatNumber(address === "S" ? Math.round(value) : value)}`
+			});
+		} else {
+			addWarning(context, place, `Could not resolve ${letter}${token.text}.`);
+		}
+	}
+
+	return applyReplacements(text, replacements);
+}
+
+// The words whose value is a macro or an expression: { letter, text, start, end }.
+function findMacroWords(text) {
+	const words = [];
 	let index = 0;
 
 	while (index < text.length) {
-		const addressStart = index;
+		const start = index;
 		const letter = text[index];
 
 		if (!/[A-Za-z]/.test(letter)) {
@@ -308,8 +391,7 @@ async function decomposeCodeSegment(segment, lineNumber, context) {
 			continue;
 		}
 
-		const valueStart = skipWhitespace(text, index + 1);
-		const token = readNumericValueToken(text, valueStart);
+		const token = readNumericValueToken(text, skipWhitespace(text, index + 1));
 
 		if (!token) {
 			index++;
@@ -318,36 +400,20 @@ async function decomposeCodeSegment(segment, lineNumber, context) {
 
 		index = token.end;
 
-		if (!needsEvaluation(token.text)) {
-			continue;
-		}
-		// The control ignores an address whose macro is empty.
-		if (isVacantMacro(token.text.replace(/^[-+]\s*/, ""), context.macroValues, context.macroAliases) && !token.text.startsWith("[")) {
-			replacements.push({ start: addressStart, end: token.end, text: "" });
-			continue;
-		}
-
-		const value = await evaluateExpression(token.text, lineNumber, context);
-
-		if (Number.isFinite(value)) {
-			replacements.push({
-				start: addressStart,
-				end: token.end,
-				text: `${letter.toUpperCase()}${formatNumber(value)}`
-			});
-		} else {
-			addWarning(context, lineNumber, `Could not resolve ${letter}${token.text}.`);
+		// The bracket of a name such as DPRNT[...] isn't the value of its T.
+		if (needsEvaluation(token.text) && !(token.text.startsWith("[") && /[A-Za-z]/.test(text[start - 1] || ""))) {
+			words.push({ letter, text: token.text, start, end: token.end });
 		}
 	}
 
-	return applyReplacements(text, replacements);
+	return words;
 }
 
-async function evaluateExpression(expression, lineNumber, context) {
-	const value = evaluateNumericExpression(expression, context.macroValues, context.macroAliases);
+async function evaluateExpression(address, expression, place, context) {
+	const value = evaluateWordValue(address, expression, context.macroValues, context.macroAliases);
 
 	if (!Number.isFinite(value)) {
-		addWarning(context, lineNumber, `Could not resolve expression ${expression}.`);
+		addWarning(context, place, `Could not resolve expression ${expression}.`);
 	}
 
 	return value;
@@ -469,6 +535,14 @@ function isOutputLine(codeLine) {
 	return /[A-Za-z]/.test(withoutLabel);
 }
 
+function findShapeLabels(entries, context) {
+	const options = getMotionOptions(context.document);
+	return new Set(entries.flatMap(entry => {
+		const code = entry.effectiveCodeLine === undefined ? entry.codeLine || "" : maskProtectedRanges(entry.effectiveCodeLine);
+		return /G.*P/i.test(code) && /Q/i.test(code) ? getShapeLabels(code, readSnapshotValues(entry.macroValues, context), context.macroAliases, options) : [];
+	}));
+}
+
 function makeFirstVisitLabelLine(line, codeLine, lineNumber, context) {
 	if (context.seenOutputLabels.has(lineNumber)) {
 		return undefined;
@@ -491,49 +565,26 @@ function makeFirstVisitLabelLine(line, codeLine, lineNumber, context) {
 }
 
 function splitComparison(expression) {
-	const match = expression.match(/^(.*?)\b(EQ|NE|GT|GE|LT|LE)\b(.*)$/i);
+	const [comparison] = findConditionWords(expression, ["EQ", "NE", "GT", "GE", "LT", "LE"]);
 
-	if (!match) {
+	if (!comparison) {
 		return undefined;
 	}
 
 	return {
-		left: match[1].trim(),
-		operator: match[2].toUpperCase(),
-		right: match[3].trim()
+		left: expression.slice(0, comparison.start).trim(),
+		operator: comparison.word,
+		right: expression.slice(comparison.end).trim()
 	};
 }
 
 function splitTopLevelLogicalAnd(expression) {
 	const parts = [];
-	let depth = 0;
 	let partStart = 0;
 
-	for (let index = 0; index < expression.length; index++) {
-		if (expression[index] === "[") {
-			depth++;
-			continue;
-		}
-
-		if (expression[index] === "]") {
-			depth--;
-			continue;
-		}
-
-		if (depth !== 0 || expression.slice(index, index + 3).toUpperCase() !== "AND") {
-			continue;
-		}
-
-		const before = expression[index - 1];
-		const after = expression[index + 3];
-
-		if ((before && /[A-Za-z0-9_]/.test(before)) || (after && /[A-Za-z0-9_]/.test(after))) {
-			continue;
-		}
-
-		parts.push(expression.slice(partStart, index).trim());
-		partStart = index + 3;
-		index += 2;
+	for (const { start, end } of findConditionWords(expression, ["AND"])) {
+		parts.push(expression.slice(partStart, start).trim());
+		partStart = end;
 	}
 
 	if (!parts.length) {
@@ -542,6 +593,27 @@ function splitTopLevelLogicalAnd(expression) {
 
 	parts.push(expression.slice(partStart).trim());
 	return parts;
+}
+
+// The given words where they stand outside brackets and macro names, with or
+// without spaces: #1LT5AND#2GT3.
+function findConditionWords(expression, names) {
+	const words = [];
+	let depth = 0;
+
+	for (const match of expression.matchAll(/#(?:\d+|[A-Za-z_]\w*)|[A-Za-z_]+|[[\]]/g)) {
+		const word = match[0].toUpperCase();
+
+		if (word === "[") {
+			depth++;
+		} else if (word === "]") {
+			depth--;
+		} else if (depth === 0 && names.includes(word)) {
+			words.push({ word, start: match.index, end: match.index + word.length });
+		}
+	}
+
+	return words;
 }
 
 function needsEvaluation(token) {
@@ -559,23 +631,51 @@ function applyReplacements(text, replacements) {
 	return result;
 }
 
-function addWarning(context, lineNumber, message) {
-	const warning = `Line ${lineNumber + 1}: ${message}`;
+// The line an entry, or another { lineNumber, external }, is about. A line of a called
+// file is named there. The name goes into comments, so it has no parentheses.
+function nameSourceLine({ lineNumber, external }) {
+	return external ? `${removeParentheses(external.name)}, line ${external.lineNumber + 1}` : `Line ${lineNumber + 1}`;
+}
+
+function nameShortSourceLine({ lineNumber, external }) {
+	return external ? `${removeParentheses(external.name)} L${external.lineNumber + 1}` : `L${lineNumber + 1}`;
+}
+
+function removeParentheses(text) {
+	return text.replace(/\(/g, "[").replace(/\)/g, "]");
+}
+
+// A system variable that makes the control do something is only a note in the output, so
+// the header says it's missing. #3000 ends the output, and work offsets stay in the code.
+function warnLeftOutWrite(macro, line, place, context) {
+	const number = Number(String(macro).slice(1));
+	if (!(number >= 1000 && number <= 9999) || number === 3000) return;
+	if (number !== 3006) {
+		addWarning(context, place, `${macro} is set here, but this output leaves it out. On the machine it can change an offset or a setting.`);
+		return;
+	}
+	const [comment] = getCommentRanges(line);
+	const message = comment ? line.slice(comment.start + 1, comment.end).trim() : "";
+	addWarning(context, place, `The operator stop #3006${message ? `, ${message},` : ""} is left out of this output.`);
+}
+
+function addWarning(context, place, message) {
+	const warning = `${nameSourceLine(place)}: ${removeParentheses(message)}`;
 
 	if (!context.warnings.includes(warning)) {
 		context.warnings.push(warning);
 	}
 }
 
-function makeFlowComment(lineNumber, message) {
-	return `(/flow L${lineNumber + 1}: ${message})`;
+function makeFlowComment(place, message) {
+	return `(/flow ${nameShortSourceLine(place)}: ${message})`;
 }
 
-function makeComparisonComment(lineNumber, conditionText, condition, action, context) {
+function makeComparisonComment(place, conditionText, condition, action, context) {
 	const details = describeCondition(conditionText, context);
 	const result = condition.value ? "TRUE" : "FALSE";
 
-	return `(/comparison L${lineNumber + 1}: ${[details, result, action].filter(Boolean).join("; ")})`;
+	return `(/comparison ${nameShortSourceLine(place)}: ${[details, result, action].filter(Boolean).join("; ")})`;
 }
 
 function describeCondition(conditionText, context) {
@@ -629,8 +729,8 @@ function stripOuterDisplayBrackets(text) {
 		: trimmed;
 }
 
-function makeMacroAssignmentComment(assignment, value, lineNumber) {
-	return `(/assignment L${lineNumber + 1}: ${assignment.macro} = ${formatMacroAssignmentValue(assignment.value, value)})`;
+function makeMacroAssignmentComment(assignment, value, place) {
+	return `(/assignment ${nameShortSourceLine(place)}: ${assignment.macro} = ${formatMacroAssignmentValue(assignment.value, value)})`;
 }
 
 function formatMacroAssignmentValue(rawValue, value) {

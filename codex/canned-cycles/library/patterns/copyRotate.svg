@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 604" width="960" height="604" role="img" aria-labelledby="t d" font-family="Consolas, 'Cascadia Mono', Menlo, monospace"><title id="t">Copy a shape by turning it</title><desc id="d">A subprogram is repeated, turned by the same angle each time around one center.</desc><defs><linearGradient id="steel" x1="0" x2="1" y1="0" y2="0"><stop offset="0" stop-color="#434951"/><stop offset=".32" stop-color="#a9b1bc"/><stop offset=".6" stop-color="#757d88"/><stop offset="1" stop-color="#353a41"/></linearGradient><linearGradient id="part" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#36434f"/><stop offset="1" stop-color="#232b33"/></linearGradient><linearGradient id="fade" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".45" stop-color="#fff"/></linearGradient></defs><rect width="960" height="604" rx="10" fill="#111214"/><path d="M40 0V604M80 0V604M120 0V604M160 0V604M200 0V604M240 0V604M280 0V604M320 0V604M360 0V604M400 0V604M440 0V604M480 0V604M520 0V604M560 0V604M600 0V604M640 0V604M680 0V604M720 0V604M760 0V604M800 0V604M840 0V604M880 0V604M920 0V604M0 40H960M0 80H960M0 120H960M0 160H960M0 200H960M0 240H960M0 280H960M0 320H960M0 360H960M0 400H960M0 440H960M0 480H960M0 520H960M0 560H960M0 600H960" stroke="#969696" stroke-opacity=".09" fill="none"/>
+<text x="122" y="50" font-size="18" xml:space="preserve"><tspan fill="#d4d4d4">G72.1</tspan> <tspan fill="#d4d4d4">P1000</tspan> <tspan fill="#5b9df0" font-weight="700">X0.</tspan> <tspan fill="#5b9df0" font-weight="700">Y0.</tspan> <tspan fill="#b9d36c" font-weight="700">L6</tspan> <tspan fill="#8fd3f4" font-weight="700">R60.</tspan></text>
+<line x1="44" y1="74" x2="74" y2="74" stroke="#d4d4d4" stroke-width="1" />
+<line x1="44" y1="74" x2="44" y2="44" stroke="#d4d4d4" stroke-width="1" />
+<text x="79" y="78" font-size="14" fill="#d4d4d4" text-anchor="start" font-weight="600" stroke="#111214" stroke-width="3.5" stroke-linejoin="round" paint-order="stroke">+X</text>
+<text x="44" y="39" font-size="14" fill="#d4d4d4" text-anchor="middle" font-weight="600" stroke="#111214" stroke-width="3.5" stroke-linejoin="round" paint-order="stroke">+Y</text>
+<g id="part-1" >
+<path d="M785.2 320L785.2 90L214.8 90L214.8 550L785.2 550L785.2 320Z" fill="url(#part)" stroke="#7d8d9c" stroke-width="1.5" />
+</g>
+<g id="guides-2" >
+<line x1="491" y1="320" x2="509" y2="320" stroke="#5b9df0" stroke-width="1.5" />
+<line x1="500" y1="311" x2="500" y2="329" stroke="#5b9df0" stroke-width="1.5" />
+<path d="M592 343L684 343L702.4 320L684 297L592 297Z" fill="#111214" stroke="#7d8d9c" stroke-width="1.5" fill-rule="evenodd"/>
+<polyline points="592,343 684,343 702.4,320 684,297 592,297 592,330.8" fill="none" stroke="#ffd500" stroke-width="2.25" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M592 338L587.86 329L596.14 329Z" fill="#ffd500"/>
+<circle cx="649.78" cy="361" r="10.5" fill="#111214" stroke="#ffd500" stroke-width="1.5"/>
+<text x="649.78" y="365.7" font-size="14" fill="#d4d4d4" text-anchor="middle" font-weight="700">1</text>
+<circle cx="592" cy="343" r="5.5" fill="#86c46f" stroke="#111214" stroke-width="1.5"/>
+<path d="M565.92 251.83L611.92 172.15L601.2 144.72L572.08 149.15L526.08 228.83Z" fill="#111214" stroke="#7d8d9c" stroke-width="1.5" fill-rule="evenodd"/>
+<polyline points="565.92,251.83 611.92,172.15 601.2,144.72 572.08,149.15 526.08,228.83 555.35,245.73" fill="none" stroke="#ffd500" stroke-width="2.25" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M561.59 249.33L551.72 248.41L555.86 241.24Z" fill="#ffd500"/>
+<circle cx="565.92" cy="251.83" r="4.5" fill="#d4d4d4" stroke="#111214" stroke-width="1.5"/>
+<path d="M473.92 228.83L427.92 149.15L398.8 144.72L388.08 172.15L434.08 251.83Z" fill="#111214" stroke="#7d8d9c" stroke-width="1.5" fill-rule="evenodd"/>
+<polyline points="473.92,228.83 427.92,149.15 398.8,144.72 388.08,172.15 434.08,251.83 463.35,234.93" fill="none" stroke="#ffd500" stroke-width="2.25" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M469.59 231.33L463.86 239.41L459.72 232.24Z" fill="#ffd500"/>
+<circle cx="473.92" cy="228.83" r="4.5" fill="#d4d4d4" stroke="#111214" stroke-width="1.5"/>
+<path d="M408 297L316 297L297.6 320L316 343L408 343Z" fill="#111214" stroke="#7d8d9c" stroke-width="1.5" fill-rule="evenodd"/>
+<polyline points="408,297 316,297 297.6,320 316,343 408,343 408,309.2" fill="none" stroke="#ffd500" stroke-width="2.25" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M408 302L412.14 311L403.86 311Z" fill="#ffd500"/>
+<circle cx="408" cy="297" r="4.5" fill="#d4d4d4" stroke="#111214" stroke-width="1.5"/>
+<path d="M434.08 388.17L388.08 467.85L398.8 495.28L427.92 490.85L473.92 411.17Z" fill="#111214" stroke="#7d8d9c" stroke-width="1.5" fill-rule="evenodd"/>
+<polyline points="434.08,388.17 388.08,467.85 398.8,495.28 427.92,490.85 473.92,411.17 444.65,394.27" fill="none" stroke="#ffd500" stroke-width="2.25" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M438.41 390.67L448.28 391.59L444.14 398.76Z" fill="#ffd500"/>
+<circle cx="434.08" cy="388.17" r="4.5" fill="#d4d4d4" stroke="#111214" stroke-width="1.5"/>
+<path d="M526.08 411.17L572.08 490.85L601.2 495.28L611.92 467.85L565.92 388.17Z" fill="#111214" stroke="#7d8d9c" stroke-width="1.5" fill-rule="evenodd"/>
+<polyline points="526.08,411.17 572.08,490.85 601.2,495.28 611.92,467.85 565.92,388.17 536.65,405.07" fill="none" stroke="#ffd500" stroke-width="2.25" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M530.41 408.67L536.14 400.59L540.28 407.76Z" fill="#ffd500"/>
+<circle cx="526.08" cy="411.17" r="4.5" fill="#d4d4d4" stroke="#111214" stroke-width="1.5"/>
+</g>
+<g id="holes-3" >
+</g>
+<g id="moves-4" >
+</g>
+<g id="labels-5" >
+<line x1="500" y1="320" x2="582.8" y2="320" stroke="#9a9a9a" stroke-width="1" />
+<line x1="500" y1="320" x2="541.4" y2="248.29" stroke="#9a9a9a" stroke-width="1" />
+<path d="M555.2 320L554.99 315.19L554.36 310.41L553.32 305.71L551.87 301.12L550.03 296.67L547.8 292.4L545.22 288.34L542.29 284.52L539.03 280.97L535.48 277.71L531.66 274.78L527.6 272.2" fill="none" stroke="#8fd3f4" stroke-width="1.5" />
+<path d="M527.6 272.2L536.23 273.54L532.47 279.45Z" fill="#8fd3f4" stroke="none" stroke-width="1.5" />
+<text x="572.29" y="304.27" font-size="16" fill="#8fd3f4" text-anchor="middle" font-weight="700" stroke="#111214" stroke-width="3.5" stroke-linejoin="round" paint-order="stroke">R</text>
+<text x="492" y="349" font-size="15" fill="#5b9df0" text-anchor="middle" font-weight="700" stroke="#111214" stroke-width="3.5" stroke-linejoin="round" paint-order="stroke">X Y</text>
+<text x="500" y="532" font-size="15" fill="#b9d36c" text-anchor="middle" font-weight="700" stroke="#111214" stroke-width="3.5" stroke-linejoin="round" paint-order="stroke">L copies</text>
+<circle cx="579.97" cy="270.03" r="10.5" fill="#111214" stroke="#d4d4d4" stroke-width="1.5"/>
+<text x="579.97" y="274.73" font-size="14" fill="#d4d4d4" text-anchor="middle" font-weight="700">2</text>
+</g>
+<line x1="122" y1="583" x2="152" y2="583" stroke="#ffd500" stroke-width="2.25" />
+<text x="160" y="588" font-size="14" fill="#d4d4d4" text-anchor="start" font-weight="400">the shape in subprogram P</text>
+</svg>

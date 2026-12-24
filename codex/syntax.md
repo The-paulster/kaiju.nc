@@ -54,9 +54,9 @@ written token; the controller profile determines its actual meaning.
 | `P` | `#D7BA7D` | `Q` | `#CE9178` |
 
 Signed and decimal values are recognised for the axis, arc, feed, radius,
-and spindle families. Examples include `X+10.`, `Y-.5`, `I-5.`, and
+spindle, `P` and `Q` families. Examples include `X+10.`, `Y-.5`, `I-5.`, and
 `F200.`. Many addresses also accept a macro reference or a bracketed
-expression, such as `X#100`, `Z[-#101]`, `F[#102 * 2]`, and
+expression, such as `X#100`, `Z[-#101]`, `Z-[#101 + 2.]`, `F[#102 * 2]`, and
 `Q[#101 + [#100 MOD 3]]`. The address retains its own scope around the
 expression while math words and nested brackets receive their own
 highlighting. A `Q[...]` expression is supported by the same bracket

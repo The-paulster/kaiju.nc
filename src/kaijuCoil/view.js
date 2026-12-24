@@ -3,7 +3,7 @@
 const vscode = require("vscode");
 const { localizeMetaText } = require("../MetaText");
 const { MOST_TURNS } = require("./block");
-const { PLANES } = require("./code");
+const { PLANES, getAxisScale } = require("./code");
 const { getFollowingNotes, getLeavingNote, getPlaceNotes } = require("./place");
 const { runLines } = require("./reader");
 const { formatNumber } = require("./terms");
@@ -47,7 +47,7 @@ function makeView(session) {
 		shape: S.shape, plane: S.plane, planes: Object.entries(PLANES).filter(([name]) => program.codes[name] || name === program.state.arcPlane).map(([name, plane]) => [name, `${plane.u} ${plane.v}`]),
 		planeFixed: arc && program.kind === "arc" || program.kind === "block",
 		axes, turn: arc ? S.arc ? S.arc.shape.turn : 1 : S.turn, codes: { cw: program.codes.cw, ccw: program.codes.ccw },
-		incremental: S.incremental, canUseArc: program.kind !== "block",
+		inch: program.state?.programUnits === "inch", incremental: S.incremental, canUseArc: program.kind !== "block",
 		fields: unavailable ? [] : session.getFields().map(name => {
 			const auto = session.isAuto(name);
 			const text = session.getText(name) || "";
@@ -91,7 +91,7 @@ function getTop({ program, state: S }, v) {
 
 // The written code, run from where it will stand with the lines after it. An axis not
 // known yet counts as 0.
-function runPreview({ program, state: S, written, getFollowing }) {
+function runPreview({ program, state: S, written, getFollowing, setting }) {
 	const position = { ...program.state.position };
 	for (const axis of ["x", "y", "z"]) if (!Number.isFinite(position[axis])) position[axis] = 0;
 	const parts = written.lines.map(line => line.part);
@@ -104,16 +104,17 @@ function runPreview({ program, state: S, written, getFollowing }) {
 	};
 	const { moves, problems, after: next } = run(written.lines.map(line => line.text));
 	following.before = following.before || run(getReplacedLines(program, S)).after;
-	const notes = getFollowingNotes(following, following.before, next);
+	const notes = getFollowingNotes(following, following.before, next, S.shape === "arc" && program.kind === "arc");
 	if (S.shape !== "arc") notes.push(...getLeavingNote(following, S.plane, following.before, next));
 	const { u, v, w } = PLANES[S.plane];
-	const letters = [u, v, w].map(axis => axis.toLowerCase());
+	// Across the plane X is a radius, but a depth along it is as programmed, like its fields.
+	const axes = [[u, 1], [v, 1], [w, getAxisScale(setting, w)]].map(([axis, by]) => [axis.toLowerCase(), by]);
 	const each = Math.max(8, Math.floor(MOST_POINTS / Math.max(1, moves.length)));
 	return {
 		problems, notes,
 		moves: moves.map(move => ({
 			code: move.motionCode, part: parts[move.line], line: move.line, distance: move.distance, seconds: move.timeSeconds,
-			points: thin(move.points, each).map(point => letters.map(axis => Math.round(point[axis] * 1e4) / 1e4)),
+			points: thin(move.points, each).map(point => axes.map(([axis, by]) => Math.round(point[axis] * by * 1e4) / 1e4)),
 			warnings: parts[move.line] ? (move.warnings || []).filter(text => !NOT_ABOUT_SHAPE.test(text)) : []
 		}))
 	};
@@ -165,8 +166,9 @@ function getArcDrawing({ state: S, bend, degrees }) {
 function getArcNotes({ program, state: S, written, bend, getFreedoms, useRadius }) {
 	const notes = [];
 	const { arc } = S;
-	if (program.kind === "arc" && program.arc.fullCircle && !S.touched) return [["", vscode.l10n.t("A full circle has no other end to change. Circle and Helix write new ones.")]];
+	if (program.kind === "arc" && program.arc.fullCircle) return [["", vscode.l10n.t("A full circle has no other end to change. Circle and Helix write new ones.")]];
 	if (S.message) notes.push([S.message.kind, S.message.text]);
+	if (program.kind === "arc" && !S.touched) notes.push(...program.arc.problems.map(text => ["error", text]));
 	if (written && written.fixed.length) {
 		const many = written.fixed.length > 1;
 		notes.push(["warning", many ? vscode.l10n.t("{0} can't follow the macro here, so they are fixed at today's value.", written.fixed.join(", ")) : vscode.l10n.t("{0} can't follow the macro here, so it is fixed at today's value.", written.fixed.join(", ")), !arc.useRadius && "radius" in arc.given ? vscode.l10n.t("Write R instead") : "", useRadius]);
@@ -207,7 +209,7 @@ function getTurnNotes(session, v) {
 		else {
 			addLoopNotes(session, notes, v.turns > MANY_TURNS && vscode.l10n.t("{0} turns is {1} lines. Type a macro of yours in Loop to shorten it.", v.turns, v.turns));
 			if (!S.even && Math.abs(v.last - v.pitch) > 1e-6) notes.push(["", vscode.l10n.t("The last turn is {0}.", plain(v.last))]);
-			if (!S.loop && [S.by === "pitch" ? fields.pitch : "", fields.bottom, fields.top].some(isMacro)) notes.push(["", vscode.l10n.t("{0} turns at today's values. With a Loop macro the control counts them.", v.turns)]);
+			if (!S.loop && (S.by === "turns" ? [fields.turns] : [S.by === "pitch" ? fields.pitch : "", fields.bottom, fields.top]).some(isMacro)) notes.push(["", vscode.l10n.t("{0} turns at today's values. With a Loop macro the control counts them.", v.turns)]);
 		}
 	}
 	if (!bad.length && S.shape === "spiral") {
@@ -216,6 +218,7 @@ function getTurnNotes(session, v) {
 		else {
 			if (v.step > v.tool) notes.push(["warning", vscode.l10n.t("That step leaves rings with a ⌀{0} tool.", plain(v.tool)), vscode.l10n.t("Use {0}", fmt(v.tool * 0.6)), setField("step", fmt(v.tool * 0.6))]);
 			addLoopNotes(session, notes, halves > 2 * MANY_TURNS && vscode.l10n.t("{0} half turns is {1} lines. Type a macro of yours in Loop to shorten it.", halves, halves));
+			if ([fields.step, ...(S.given === "radius" ? [fields.radius] : [fields.hole, fields.tool])].some(isMacro)) notes.push(["warning", vscode.l10n.t("{0} half turns at today's values, in a loop too. Check the step if a macro changes.", halves)]);
 		}
 	}
 	if (S.shape !== "spiral" && v.hole > 2 * v.tool + 1e-6 && !notes.some(([kind]) => kind === "error")) notes.push(["warning", vscode.l10n.t("Leaves a ⌀{0} core.", plain(v.hole - 2 * v.tool)), vscode.l10n.t("Use a spiral"), change({ shape: "spiral" })]);

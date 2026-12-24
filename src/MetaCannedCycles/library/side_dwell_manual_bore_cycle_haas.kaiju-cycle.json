@@ -1,0 +1,37 @@
+{
+  "format": "kaiju-cycle/1",
+  "label": "Side boring, dwell, out by hand - Haas",
+  "shortLabel": "Side dwell manual boring",
+  "code": "G248",
+  "mode": "lathe",
+  "runs": "hole",
+  "along": "X",
+  "words": {
+    "X": "bottom of the hole, as a diameter",
+    "R": "where the feed starts, as a diameter",
+    "P": "wait at the bottom, in seconds when written with a decimal point",
+    "F": "feed",
+    "L": "number of holes, with U or W the distance between them"
+  },
+  "repeats": "L",
+  "makers": {
+    "Haas": "G248"
+  },
+  "codex": "turning/liveToolSide",
+  "example": {
+    "program": [
+      "G0 X60. Z-10.",
+      "G248 X40. R54. P1. F0.1",
+      "Z-20."
+    ],
+    "moves": [
+      "G0 X54 Z-10",
+      "G1 X40 Z-10",
+      "G0 X60 Z-10",
+      "G0 X60 Z-20",
+      "G0 X54 Z-20",
+      "G1 X40 Z-20",
+      "G0 X60 Z-20"
+    ]
+  }
+}

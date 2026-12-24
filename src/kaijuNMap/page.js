@@ -1,5 +1,5 @@
 const vscode = require("vscode");
-const { localizeWebviewHtml } = require("../MetaWebviewLocalization");
+const { localizeWebviewHtml, sentence } = require("../MetaWebviewLocalization");
 // Role: the N map's page: lays out the blocks and arrows of a map built by
 // model.js. It calculates positions only; every count comes with the map.
 const { makeWebviewNonce } = require("../MetaWebviewSecurity");
@@ -22,22 +22,41 @@ const WEBVIEW_STRINGS = Object.freeze([
 	"Alarm",
 	"Program end",
 	"There are no N codes to map in this program.",
+	"Trace stopped at ",
+	"Stopped loop: ",
+	" (jumps back at ",
+	" doesn't exist",
+	" pass",
+	" passes",
+	"about ",
+	sentence("{0} Code after it may not have been reached.", "map.cutShort.message"),
+	sentence("Read as 0, because the program doesn't set them: {0}.", "map.assumed.join(\", \")"),
+	sentence("System variables KAIJU doesn't know, read as empty: {0}.", "map.assumedEmpty.join(\", \")"),
+	sentence("{0} N numbers that aren't jumped to, commented or a tool change are left out.", "number(map.hiddenLabels)"),
+	sentence("ran {0}", "times(block.runs, block.open)"),
+	sentence("Entered {0} from outside its loop: {1}{2} runs each time", "times(block.perEntry.entries)", "(Number.isInteger(block.perEntry.each) ? \"\" : \"about \")", "number(Math.round(block.perEntry.each * 10) / 10)"),
+	sentence("line {0}", "(line + 1)"),
+	sentence("lines {0}–{1}", "(block.line + 1)", "(block.endLine + 1)"),
+	"stopped loop",
+	sentence("if {0}, ", "row.condition"),
+	sentence("if {0}", "row.condition"),
+	sentence("from GOTO {0}", "row.computed")
 ]);
 
 function renderNMapHtml(nonce = makeWebviewNonce()) {
 	const html = `<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-${nonce}';"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>KAIJU N Map</title><style>
-	body { margin: 0; padding: 0; color: var(--vscode-foreground); background: var(--vscode-editor-background); font: 13px var(--vscode-font-family); --forward: var(--vscode-charts-blue, #3794ff); --back: var(--vscode-charts-orange, #d18616); --plain: var(--vscode-descriptionForeground, #999); }
+	body { margin: 0; padding: 0; color: var(--vscode-foreground); background: var(--vscode-editor-background); font: 13px var(--vscode-font-family); --forward: var(--vscode-charts-blue, #3794ff); --back: var(--vscode-charts-orange, #d18616); --plain: var(--vscode-descriptionForeground, #999); --loop: var(--vscode-editorError-foreground, #f14c4c); }
 	header { position: sticky; top: 0; z-index: 2; background: var(--vscode-editor-background); border-bottom: 1px solid var(--vscode-panel-border); padding: 8px 14px; }
 	.bar { display: flex; gap: 6px 16px; align-items: center; flex-wrap: wrap; } .bar b { font-size: 14px; } .key { display: inline-flex; gap: 6px; align-items: center; color: var(--vscode-descriptionForeground); } .key i { width: 22px; border-top: 2px solid; }
 	label { display: inline-flex; gap: 5px; align-items: center; cursor: pointer; }
 	.note { margin-top: 6px; color: var(--vscode-descriptionForeground); } .warning { color: var(--vscode-editorWarning-foreground); } button.link { font: inherit; color: var(--vscode-textLink-foreground); background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline; }
 	#scroll { overflow-x: auto; } #map { position: relative; margin: 18px auto; } svg { position: absolute; left: 0; top: 0; pointer-events: none; overflow: visible; }
 	.block { position: absolute; box-sizing: border-box; border: 1px solid var(--vscode-panel-border); border-left: 4px solid var(--tool, var(--vscode-panel-border)); border-radius: 5px; background: var(--vscode-sideBar-background); padding: 7px 10px; cursor: pointer; }
-	.block:hover, .block:focus-visible { border-color: var(--vscode-focusBorder); border-left-color: var(--tool, var(--vscode-focusBorder)); outline: none; } .block.unrun { border-style: dashed; } .block.unrun > .head, .block.unrun > .sub { opacity: .6; } .block.here { box-shadow: 0 0 0 2px var(--vscode-focusBorder); }
+	.block:hover, .block:focus-visible { border-color: var(--vscode-focusBorder); border-left-color: var(--tool, var(--vscode-focusBorder)); outline: none; } .block.unrun { border-style: dashed; } .block.unrun > .head, .block.unrun > .sub { opacity: .6; } .block.in-loop { border-color: var(--loop); box-shadow: 0 0 0 1px var(--loop); } .block.here { box-shadow: 0 0 0 2px var(--vscode-focusBorder); }
 	.head { display: flex; gap: 8px; align-items: baseline; } .name { font-weight: 700; font-size: 14px; } .comment { flex: 1; overflow-wrap: anywhere; } .runs { font-size: 11px; white-space: nowrap; padding: 1px 7px; border-radius: 9px; color: var(--vscode-badge-foreground); background: var(--vscode-badge-background); } .sub { margin-top: 2px; font-size: 11px; color: var(--vscode-descriptionForeground); }
-	.row { display: flex; gap: 8px; margin-top: 5px; padding: 3px 7px; border-radius: 4px; background: var(--vscode-editor-inactiveSelectionBackground); font: 12px var(--vscode-editor-font-family); cursor: pointer; } .row:hover, .row:focus-visible { background: var(--vscode-list-hoverBackground); outline: 1px solid var(--vscode-focusBorder); } .row .why { flex: 1; overflow-wrap: anywhere; } .row .why, .row .times { color: var(--vscode-descriptionForeground); } .row .times { white-space: nowrap; } .missing { color: var(--vscode-errorForeground); }
+	.row { display: flex; gap: 8px; margin-top: 5px; padding: 3px 7px; border-radius: 4px; background: var(--vscode-editor-inactiveSelectionBackground); font: 12px var(--vscode-editor-font-family); cursor: pointer; } .row:hover, .row:focus-visible { background: var(--vscode-list-hoverBackground); outline: 1px solid var(--vscode-focusBorder); } .row.in-loop { box-shadow: inset 3px 0 0 var(--loop); background: color-mix(in srgb, var(--loop) 16%, var(--vscode-editor-inactiveSelectionBackground)); } .row .why { flex: 1; overflow-wrap: anywhere; } .row .why, .row .times { color: var(--vscode-descriptionForeground); } .row .times { white-space: nowrap; } .missing { color: var(--vscode-errorForeground); } .loop-key { display: none; } body.has-loop .loop-key { display: inline-flex; }
 	.dim { opacity: .13; } body.updating #map { opacity: .6; }
-	</style></head><body><header><div class="bar"><b>N Map</b><span id="file"></span><span class="key"><i style="border-color: var(--forward)"></i>jump forward</span><span class="key"><i style="border-color: var(--back)"></i>loop back</span><span class="key"><i style="border-top-style: dashed; border-color: var(--plain)"></i>not taken</span><label><input type="checkbox" id="ran"> Only what ran</label></div><div id="notes"></div></header><div id="scroll"><main id="map"></main></div><script nonce="${nonce}">
+	</style></head><body><header><div class="bar"><b>N Map</b><span id="file"></span><span class="key"><i style="border-color: var(--forward)"></i>jump forward</span><span class="key"><i style="border-color: var(--back)"></i>loop back</span><span class="key loop-key"><i style="border-color: var(--loop)"></i>stopped loop</span><span class="key"><i style="border-top-style: dashed; border-color: var(--plain)"></i>not taken</span><label><input type="checkbox" id="ran"> Only what ran</label></div><div id="notes"></div></header><div id="scroll"><main id="map"></main></div><script nonce="${nonce}">
 	const vscode = acquireVsCodeApi(), SVG = "http://www.w3.org/2000/svg", WIDTH = 370, GAP = 30, LANE = 18, MARGIN = 24;
 	const mapElement = document.getElementById("map"), notes = document.getElementById("notes"), ran = document.getElementById("ran");
 	let state, caretLine;
@@ -62,12 +81,26 @@ function renderNMapHtml(nonce = makeWebviewNonce()) {
 		node.addEventListener("click", event => { event.stopPropagation(); go(line); });
 		node.addEventListener("keydown", event => { if (event.key !== "Enter" && event.key !== " ") return; event.preventDefault(); event.stopPropagation(); go(line); });
 	}
-	function note(text, className, line) { const node = element("div", "note " + (className || "")); if (line === undefined) node.textContent = text; else { const link = element("button", "link", "line " + (line + 1)); link.addEventListener("click", () => go(line)); node.append("Trace stopped at ", link, ": " + text); } return node; }
+	function lineLink(line, label) { const link = element("button", "link", label || ("line " + (line + 1))); link.addEventListener("click", () => { go(line); const block = state && state.map.blocks.find(item => line >= item.line && line <= item.endLine); const node = block && mapElement.querySelector('.block[data-id="' + block.id + '"]'); if (node) node.scrollIntoView({ block: "center" }); }); return link; }
+	function note(text, className, line) { const node = element("div", "note " + (className || "")); if (line === undefined) node.textContent = text; else node.append("Trace stopped at ", lineLink(line), ": " + text); return node; }
+	function loopNote(loop) {
+		const node = element("div", "note warning");
+		node.append("Stopped loop: ");
+		const blocks = loop.blocks || [];
+		blocks.forEach((block, index) => { if (index) node.append(" → "); node.append(lineLink(block.line, block.name)); });
+		if (blocks.length) node.append(" → " + blocks[0].name + " ↻");
+		node.append(" (jumps back at ", lineLink(loop.back), " → ", lineLink(loop.top), ").");
+		return node;
+	}
 
 	function drawNotes(map) {
 		const list = [];
+		document.body.classList.toggle("has-loop", Boolean(map.cutShort && map.cutShort.loop));
 		if (!map.traced) list.push(note("Waiting for Trace: nothing is counted yet."));
-		if (map.cutShort) list.push(note(map.cutShort.message + " Code after it may not have been reached.", "warning", map.cutShort.line));
+		if (map.cutShort) {
+			list.push(note(map.cutShort.message + " Code after it may not have been reached.", "warning", map.cutShort.line));
+			if (map.cutShort.loop) list.push(loopNote(map.cutShort.loop));
+		}
 		if (map.assumed.length) list.push(note("Read as 0, because the program doesn't set them: " + map.assumed.join(", ") + "."));
 		if (map.assumedEmpty.length) list.push(note("System variables KAIJU doesn't know, read as empty: " + map.assumedEmpty.join(", ") + "."));
 		if (map.hiddenLabels) list.push(note(number(map.hiddenLabels) + " N numbers that aren't jumped to, commented or a tool change are left out."));
@@ -80,12 +113,12 @@ function renderNMapHtml(nonce = makeWebviewNonce()) {
 			return ["→ " + row.target + (row.missing ? " doesn't exist" : ""), row.condition ? "if " + row.condition : "always"];
 		}
 		if (row.kind === "call") return ["⇄ " + (row.names.join(", ") || row.target), "call"];
-		if (row.kind === "while") return ["↻ WHILE", row.condition];
+		if (row.kind === "while") return [row.condition ? "↻ WHILE" : "↻ DO", row.condition];
 		return [row.kind === "end" ? "↩ " + row.text : "⤵ " + row.text, ""];
 	}
 
 	function makeRow(row, map) {
-		const node = element("div", "row"), [title, why] = rowText(row);
+		const node = element("div", "row" + (row.inStopLoop ? " in-loop" : "")), [title, why] = rowText(row);
 		node.append(element("span", row.missing ? "missing" : "", title), element("span", "why", why));
 		const count = !map.traced ? "" : row.kind === "while" ? number(row.count, row.open) + (row.count === 1 ? " pass" : " passes") : row.count ? times(row.count, row.open) : row.skipped ? "skipped, not found" : map.cutShort ? "not reached or taken" : row.kind === "call" ? "not run" : "not taken";
 		node.append(element("span", "times", count));
@@ -94,7 +127,7 @@ function renderNMapHtml(nonce = makeWebviewNonce()) {
 	}
 
 	function makeBlock(block, map) {
-		const node = element("div", "block" + (map.traced && !block.runs ? " unrun" : ""));
+		const node = element("div", "block" + (map.traced && !block.runs ? " unrun" : "") + (block.inStopLoop ? " in-loop" : ""));
 		if (block.color) node.style.setProperty("--tool", block.color);
 		const head = element("div", "head");
 		head.append(element("span", "name", block.name), element("span", "comment", block.comment));
@@ -131,7 +164,7 @@ function renderNMapHtml(nonce = makeWebviewNonce()) {
 		const arrows = [];
 		for (const item of placed.values()) for (const [row, offset] of item.rowY) for (const edge of row.edges) {
 			const target = placed.get(edge.to);
-			if (target && !(onlyRan && !edge.count)) arrows.push({ from: item, to: target, y1: item.top + offset, count: edge.count, back: target.index <= item.index });
+			if (target && !(onlyRan && !edge.count)) arrows.push({ from: item, to: target, y1: item.top + offset, count: edge.count, back: target.index <= item.index, inStopLoop: Boolean(edge.inStopLoop) });
 		}
 		const lanes = { true: assignLanes(arrows.filter(arrow => arrow.back)), false: assignLanes(arrows.filter(arrow => !arrow.back)) };
 		const left = MARGIN + lanes.true * LANE + MARGIN, width = left + WIDTH + MARGIN + lanes.false * LANE + MARGIN;
@@ -157,19 +190,19 @@ function renderNMapHtml(nonce = makeWebviewNonce()) {
 
 	function drawArrows(placed, arrows, left, width, height) {
 		const svg = svgElement("svg", { width, height, "aria-hidden": "true" }), defs = svgElement("defs", {});
-		const colors = { forward: "var(--forward)", back: "var(--back)", plain: "var(--plain)" };
+		const colors = { forward: "var(--forward)", back: "var(--back)", plain: "var(--plain)", loop: "var(--loop)" };
 		for (const name of Object.keys(colors)) { const marker = svgElement("marker", { id: "head-" + name, viewBox: "0 0 8 8", refX: 7, refY: 4, markerWidth: 8, markerHeight: 8, markerUnits: "userSpaceOnUse", orient: "auto" }), tip = svgElement("path", { d: "M0 0L8 4L0 8z" }); tip.style.fill = colors[name]; marker.append(tip); defs.append(marker); }
 		svg.append(defs);
 		const add = (d, name, strokeWidth, dashed, from, to) => { const path = svgElement("path", { d, fill: "none", "stroke-width": strokeWidth, "marker-end": "url(#head-" + name + ")" }); path.style.stroke = colors[name]; if (dashed) path.setAttribute("stroke-dasharray", "5 4"); path.dataset.from = from; path.dataset.to = to; svg.append(path); };
 		for (const item of placed.values()) {
 			const next = item.block.next && placed.get(item.block.next.to);
-			if (next && next.index === item.index + 1 && item.block.next.count) add("M" + (left + WIDTH / 2) + " " + (item.top + item.height) + "V" + (next.top - 1), "plain", 1.5, false, item.block.id, next.block.id);
+			if (next && next.index === item.index + 1 && item.block.next.count) add("M" + (left + WIDTH / 2) + " " + (item.top + item.height) + "V" + (next.top - 1), item.block.next.inStopLoop ? "loop" : "plain", item.block.next.inStopLoop ? 2.5 : 1.5, false, item.block.id, next.block.id);
 		}
-		for (const arrow of arrows) {
+		for (const arrow of [...arrows.filter(item => !item.inStopLoop), ...arrows.filter(item => item.inStopLoop)]) {
 			const side = arrow.back ? -1 : 1, edge = arrow.back ? left : left + WIDTH, x = edge + side * (MARGIN + arrow.lane * LANE), turn = arrow.y2 > arrow.y1 ? 1 : -1, radius = Math.min(7, Math.abs(arrow.y2 - arrow.y1) / 2);
 			const d = "M" + edge + " " + arrow.y1 + "H" + (x - side * radius) + "Q" + x + " " + arrow.y1 + " " + x + " " + (arrow.y1 + turn * radius) + "V" + (arrow.y2 - turn * radius) + "Q" + x + " " + arrow.y2 + " " + (x - side * radius) + " " + arrow.y2 + "H" + (edge + side);
-			const name = state.map.traced && !arrow.count ? "plain" : arrow.back ? "back" : "forward";
-			add(d, name, arrow.count ? 1.5 + Math.min(2, Math.log2(arrow.count) * .5) : 1.2, state.map.traced && !arrow.count, arrow.from.block.id, arrow.to.block.id);
+			const name = arrow.inStopLoop ? "loop" : state.map.traced && !arrow.count ? "plain" : arrow.back ? "back" : "forward";
+			add(d, name, arrow.inStopLoop ? 2.5 : arrow.count ? 1.5 + Math.min(2, Math.log2(arrow.count) * .5) : 1.2, state.map.traced && !arrow.count && !arrow.inStopLoop, arrow.from.block.id, arrow.to.block.id);
 		}
 		return svg;
 	}

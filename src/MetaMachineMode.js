@@ -10,11 +10,14 @@ const {
 	getGCodeDialectProfile,
 	getGCodeDialectProfiles,
 	compileMachineCodes,
-	normalizeCodeNames
+	normalizeCodeNames,
+	G_CODE_OPERATIONS,
+	getCustomCyclesVersion
 } = require("./MetaGCodeDialect");
+const { withProgramUnitLengths } = require("./MetaMachineUnits");
 const { MACHINE_FILE_FORMAT, MACHINE_FILE_EXTENSION, getMachinePreset } = require("./MetaMachinePresets");
-const { AFTER_DEFAULTS, normalizeAfterCode, getAfterCodeOptions, parseMachineCommandCodes, checkMachineCommandCodes } = require("./MetaMachineCommands");
-const { parseMacroRanges, formatMacroRanges } = require("./MetaMacroEngine");
+const { AFTER_DEFAULTS, normalizeAfterCode, getAfterCodeOptions, parseMachineCommandCodes, checkMachineCommandCodes, normalizeCommandLabels } = require("./MetaMachineCommands");
+const { parseMacroRanges, formatMacroRanges, setSemicolonCommentReader, getWordRounding } = require("./MetaMacroEngine");
 const { maskProtectedRanges } = require("./MetaTextRanges");
 const { metaText } = require("./MetaText");
 
@@ -22,7 +25,7 @@ const MACHINE_MODE_PROFILES = {
 	mill: {
 		id: "mill",
 		label: metaText("Mill"),
-		statusLabel: "Mill",
+		statusLabel: metaText("Mill"),
 		xAxisMode: "radius",
 		defaultFeedMode: "perMinute",
 		defaultGCodeDialectId: "fanucIso"
@@ -62,8 +65,10 @@ const GENERIC_MACHINE_PROFILE = Object.freeze({
 	cAxisTravel: "direct", rotaryFeedRule: "degrees", rotaryFeedScale: 1,
 	maxSpindleRpm: 0, cssSurfaceSpeedUnit: "program",
 	// Canned-cycle machine parameters (FANUC-style defaults, program units):
-	// G83 clearance above the previous peck, G73 chip-break retract.
-	peckClearance: 1, chipBreakRetract: 0.5,
+	// G83 clearance above the previous peck, G73 chip-break retract, how far a thread pulls
+	// out at its end, in leads (FANUC parameter 5130, Haas Setting 95), and the least a
+	// threading pass cuts when the program doesn't say (FANUC 5140, Haas Setting 99).
+	peckClearance: 1, chipBreakRetract: 0.5, threadPullOut: 1, threadSmallestCut: 0,
 	toolChangeZ: null, toolChangeMaxZ: null, toolChangeZFrame: "work",
 	maxCuttingFeed: null, cuttingFeedUnits: "mm", spindleWarningRpm: null,
 	requireCssLimit: false, warnMillSpindleStopped: false, warnLatheSpindleStopped: false, warnLiveToolStopped: false,
@@ -78,18 +83,36 @@ const GENERIC_MACHINE_PROFILE = Object.freeze({
 	codeNames: Object.freeze({}),
 	// Listed G- and M-codes that aren't moves, such as "G325, M25", and where
 	// the turret is after one of them (see MetaMachineCommands).
-	nonMotionCodes: "", ...AFTER_DEFAULTS,
+	// Each listed code's optional name and group, such as { M80: { name: "Open door", group: "Door" } }.
+	nonMotionCodes: "", nonMotionCodeLabels: Object.freeze({}), ...AFTER_DEFAULTS,
 	// What ";" means mid-line: the end of a block (FANUC, Haas) or the start
 	// of a comment (LinuxCNC, Mach).
 	semicolonMode: "endOfBlock", emptyMacros: "empty",
+	// FANUC NAT (parameter 6004 bit 0): ASIN gives -90..90 and two-argument ATAN
+	// -180..180, not the default 270..90 and 0..360.
+	signedAngles: false,
+	// ROUND in a word, such as X[ROUND[#1]]: to the smallest input step (FANUC, Haas) or
+	// a "wholeNumber" (Mitsubishi, LinuxCNC). A G53 without its own G0 or G1: a rapid
+	// (FANUC), or "modal", at the one that is on (Mitsubishi, LinuxCNC).
+	roundInWords: "inputStep", g53Motion: "rapid",
 	// The unit of the rapid rates: the program's own units per minute (as
 	// before), or fixed mm/min or in/min converted for G20/G21 programs.
 	rapidRateUnits: "program",
 	startupFeedMode: "machine", startupPlane: "xy", startupDistanceMode: "absolute", startupSpindleMode: "fixed"
 });
+// Generic with a fixed type, for programs automatic detection reads wrongly.
+const GENERIC_MILL_PROFILE = Object.freeze({ ...GENERIC_MACHINE_PROFILE, id: "genericMill", label: metaText("Generic Mill"),
+	description: metaText("General-purpose machine that reads every program as a mill."), machineMode: "mill" });
+const GENERIC_LATHE_PROFILE = Object.freeze({ ...GENERIC_MACHINE_PROFILE, id: "genericLathe", label: metaText("Generic Lathe"),
+	description: metaText("General-purpose machine that reads every program as a diameter-mode lathe."), machineMode: "latheDiameter" });
+const BUILT_IN_MACHINE_PROFILES = Object.freeze([GENERIC_MACHINE_PROFILE, GENERIC_MILL_PROFILE, GENERIC_LATHE_PROFILE]);
+const BUILT_IN_MACHINE_IDS = Object.freeze(BUILT_IN_MACHINE_PROFILES.map(profile => profile.id));
+// Built-in machines are read-only, can't be deleted, exported or replaced.
+function isBuiltInMachineId(id) { return BUILT_IN_MACHINE_IDS.includes(id); }
 const machineModeChangeEmitter = new vscode.EventEmitter();
 const workOffsetChangeEmitter = new vscode.EventEmitter();
 const inferredMachineModes = new WeakMap();
+const programUnits = new WeakMap();
 let machineModeContext;
 
 function initializeMachineMode(context) {
@@ -98,13 +121,13 @@ function initializeMachineMode(context) {
 
 function normalizeMachineProfiles(value, { validateGCodeProfiles = true } = {}) {
 	if (!Array.isArray(value)) throw new Error("Machine profiles must be a list.");
-	const ids = new Set(["generic"]);
+	const ids = new Set(BUILT_IN_MACHINE_IDS);
 	const dialectIds = new Set(getGCodeDialectProfiles().map(profile => profile.id));
-	return value.map(raw => {
+	return value.map(raw => nameMachineInErrors(raw, () => {
 		if (!raw || typeof raw !== "object") throw new Error("Invalid machine profile.");
 		const id = typeof raw.id === "string" ? raw.id.trim() : "";
 		const label = typeof raw.label === "string" ? raw.label.trim() : "";
-		if (!/^[a-zA-Z0-9_-]{1,80}$/.test(id) || ids.has(id)) throw new Error("Machine profile IDs must be unique; generic is reserved.");
+		if (!/^[a-zA-Z0-9_-]{1,80}$/.test(id) || ids.has(id)) throw new Error(`Machine profile IDs must be unique; ${BUILT_IN_MACHINE_IDS.join(", ")} are reserved.`);
 		if (!label || label.length > 80) throw new Error("Enter a machine profile name of up to 80 characters.");
 		ids.add(id);
 		if (!["auto", ...Object.keys(MACHINE_MODE_PROFILES)].includes(raw.machineMode)) throw new Error("Select a valid machine type.");
@@ -114,6 +137,7 @@ function normalizeMachineProfiles(value, { validateGCodeProfiles = true } = {}) 
 		if (raw.requiresSemicolons !== undefined && typeof raw.requiresSemicolons !== "boolean") throw new Error("Requires semicolons must be enabled or disabled.");
 		if (raw.requiresPercentDelimiters !== undefined && typeof raw.requiresPercentDelimiters !== "boolean") throw new Error("Requires % delimiters must be enabled or disabled.");
 		if (raw.m97LocalCall !== undefined && typeof raw.m97LocalCall !== "boolean") throw new Error("M97 calls must be enabled or disabled.");
+		if (raw.signedAngles !== undefined && typeof raw.signedAngles !== "boolean") throw new Error("Signed angles must be enabled or disabled.");
 		const customTimes = {};
 		if (raw.customTimes !== undefined && (!raw.customTimes || typeof raw.customTimes !== "object" || Array.isArray(raw.customTimes))) throw new Error("Custom timings must map M codes to seconds.");
 		for (const [code, seconds] of Object.entries(raw.customTimes || {})) {
@@ -126,7 +150,7 @@ function normalizeMachineProfiles(value, { validateGCodeProfiles = true } = {}) 
 		const profile = { id, label, description: String(raw.description || "").slice(0, 240),
 			machineMode: raw.machineMode, gCodeDialectId: raw.gCodeDialectId,
 			cAxisCoordinates: raw.cAxisCoordinates, cAxisResetOnDisable: raw.cAxisResetOnDisable,
-			requiresSemicolons: raw.requiresSemicolons === true, requiresPercentDelimiters: raw.requiresPercentDelimiters === true, m97LocalCall: raw.m97LocalCall === true, customTimes };
+			requiresSemicolons: raw.requiresSemicolons === true, requiresPercentDelimiters: raw.requiresPercentDelimiters === true, m97LocalCall: raw.m97LocalCall === true, signedAngles: raw.signedAngles === true, customTimes };
 		// A missing built-in set is reported above on save, and as "machine
 		// unavailable" when read: its codes are never guessed.
 		if (raw.bindings !== undefined && raw.bindings !== null) {
@@ -146,13 +170,13 @@ function normalizeMachineProfiles(value, { validateGCodeProfiles = true } = {}) 
 			startupFeedMode: ["machine", "perMinute", "perRev"], startupPlane: ["xy", "xz", "yz"],
 			startupDistanceMode: ["absolute", "incremental"], startupSpindleMode: ["fixed", "css"],
 			toolChangeZFrame: ["work", "G54", "G55", "G56", "G57", "G58", "G59", "machine"], cuttingFeedUnits: ["mm", "inch"],
-			semicolonMode: ["endOfBlock", "comment"], emptyMacros: ["empty", "zero"], subprogramNumbers: ["program", "repeatsFirst"], rapidRateUnits: ["program", "mm", "inch"]
+			semicolonMode: ["endOfBlock", "comment"], emptyMacros: ["empty", "zero"], roundInWords: ["inputStep", "wholeNumber"], g53Motion: ["rapid", "modal"], subprogramNumbers: ["program", "repeatsFirst"], rapidRateUnits: ["program", "mm", "inch"]
 		};
 		for (const [key, values] of Object.entries(choices)) {
 			profile[key] = raw[key] === undefined ? GENERIC_MACHINE_PROFILE[key] : raw[key];
 			if (!values.includes(profile[key])) throw new Error(`Select a valid ${key}.`);
 		}
-		for (const key of ["turretStationCount", "maxSpindleRpm", "rotaryFeedScale", "peckClearance", "chipBreakRetract"]) {
+		for (const key of ["turretStationCount", "maxSpindleRpm", "rotaryFeedScale", "peckClearance", "chipBreakRetract", "threadPullOut", "threadSmallestCut"]) {
 			profile[key] = raw[key] === undefined ? GENERIC_MACHINE_PROFILE[key] : raw[key];
 			if (typeof profile[key] !== "number" || !Number.isFinite(profile[key]) || profile[key] < 0) throw new Error(`${key} must be a non-negative number.`);
 		}
@@ -196,8 +220,30 @@ function normalizeMachineProfiles(value, { validateGCodeProfiles = true } = {}) 
 		if (!codesError) Object.assign(profile, normalizeAfterCode(profile));
 		if (!codesError) profile.nonMotionCodes = parseMachineCommandCodes(profile.nonMotionCodes).join(", ");
 		else if (validateGCodeProfiles) throw new Error(codesError);
+		try {
+			profile.nonMotionCodeLabels = normalizeCommandLabels(raw.nonMotionCodeLabels,
+				codesError ? safeMachineCommandCodes(profile.nonMotionCodes) : profile.nonMotionCodes.split(", ").filter(Boolean));
+		} catch (error) { throw new Error(`${label}: ${error.message}`); }
 		return profile;
-	});
+	}));
+}
+
+// Several machines are read and saved together, so an error says whose it is.
+function nameMachineInErrors(raw, read) {
+	try {
+		return read();
+	} catch (error) {
+		const label = typeof raw?.label === "string" ? raw.label.trim().slice(0, 80) : "";
+		if (!label || error.message.startsWith(`${label}: `) || error.message.startsWith(`The codes ${label} `)) throw error;
+		throw new Error(`${label}: ${error.message}`);
+	}
+}
+
+// The codes that can be read from a list that is invalid as a whole, so a
+// stored name isn't lost while the list is being repaired.
+function safeMachineCommandCodes(list) {
+	if (typeof list !== "string") return [];
+	return list.split(/[\s,;]+/).flatMap(text => { try { return parseMachineCommandCodes(text); } catch { return []; } });
 }
 
 // Why a machine's nonMotionCodes list or after-code position can't be used, naming the machine.
@@ -239,17 +285,26 @@ function normalizeMachineIdentity(raw, label) {
 	return identity;
 }
 
+// Generic Machine takes its type and its codes from the Settings made for it.
+function getBuiltInMachineProfiles(document) {
+	const configured = vscode.workspace.getConfiguration("kaijuNC.chronoblade", document && document.uri).get("machineMode", "auto");
+	const machineMode = Object.hasOwn(MACHINE_MODE_PROFILES, configured) ? configured : "auto";
+	return BUILT_IN_MACHINE_PROFILES.map(profile => profile.id === "generic"
+		? { ...profile, machineMode, gCodeDialectId: getConfiguredGCodeDialectId(document, getMachineModeProfile(machineMode)) }
+		: { ...profile });
+}
+
 function getMachineProfiles(document) {
 	const config = vscode.workspace.getConfiguration("kaijuNC.machineProfiles", document && document.uri);
 	// Keep machines editable if their controller profile has since been removed.
-	return [{ ...GENERIC_MACHINE_PROFILE }, ...normalizeMachineProfiles(config.get("customProfiles", getSettingDefault("kaijuNC.machineProfiles.customProfiles")), { validateGCodeProfiles: false })];
+	return [...getBuiltInMachineProfiles(document), ...normalizeMachineProfiles(config.get("customProfiles", getSettingDefault("kaijuNC.machineProfiles.customProfiles")), { validateGCodeProfiles: false })];
 }
 
 // Resolve independently so a malformed, unrelated entry cannot replace a valid
 // selected machine. Saving validates every new or changed machine.
 function getMachineProfileState(document) {
 	const raw = vscode.workspace.getConfiguration("kaijuNC.machineProfiles", document && document.uri).get("customProfiles", []);
-	const profiles = [{ ...GENERIC_MACHINE_PROFILE }], errors = new Map();
+	const profiles = getBuiltInMachineProfiles(document), errors = new Map();
 	if (!Array.isArray(raw)) return { profiles, errors, error: "Machine profiles must be a list." };
 	const counts = new Map();
 	for (const item of raw) counts.set(item?.id, (counts.get(item?.id) || 0) + 1);
@@ -337,6 +392,17 @@ async function saveDocumentWorkOffsets(document, offsets) {
 	workOffsetChangeEmitter.fire(document);
 }
 
+// VS Code gives the next untitled program the same name, so nothing saved for one outlives it.
+async function forgetUntitledDocument(document) {
+	if (document.uri.scheme !== "untitled" || !machineModeContext) return;
+	if (getDocumentWorkOffsets(document) !== undefined) await saveDocumentWorkOffsets(document, undefined);
+	const allProfiles = getStoredMachineModes();
+	const documentKey = getMachineModeDocumentKey(document);
+	if (!Object.prototype.hasOwnProperty.call(allProfiles, documentKey)) return;
+	delete allProfiles[documentKey];
+	await machineModeContext.workspaceState.update(MACHINE_MODE_STORAGE_KEY, allProfiles);
+}
+
 function getDefaultMachineProfileId(document) {
 	return vscode.workspace.getConfiguration("kaijuNC.machineProfiles", document && document.uri).get("defaultProfile", "generic");
 }
@@ -375,9 +441,14 @@ async function saveMachineProfiles(document, profiles) {
 }
 
 async function setDefaultMachineProfile(document, profileId) {
-	if (!getMachineProfiles(document).some(profile => profile.id === profileId)) throw new Error("Machine profile is unavailable.");
+	const state = getMachineProfileState(document);
+	if (!state.profiles.some(profile => profile.id === profileId)) throw new Error(state.errors.get(profileId) || "Machine profile is unavailable.");
 	const config = vscode.workspace.getConfiguration("kaijuNC.machineProfiles", document && document.uri);
-	await config.update("defaultProfile", profileId, machineProfileConfigurationTarget(config, "defaultProfile"));
+	// A machine saved in a workspace doesn't exist in other folders, so it's current only
+	// there. ConfigurationTarget rises from User to Workspace to Workspace Folder.
+	const target = Math.max(machineProfileConfigurationTarget(config, "defaultProfile"),
+		isBuiltInMachineId(profileId) ? vscode.ConfigurationTarget.Global : machineProfileConfigurationTarget(config, "customProfiles"));
+	await config.update("defaultProfile", profileId, target);
 	notifyMachineProfilesChanged();
 }
 
@@ -406,7 +477,7 @@ async function setCurrentMachine(document, profileId) {
 	await setDefaultMachineProfile(document, profileId);
 	await clearPerFileMachineSelections();
 	notifyMachineProfilesChanged();
-	return getMachineProfiles(document).find(profile => profile.id === profileId);
+	return getMachineProfileState(document).profiles.find(profile => profile.id === profileId);
 }
 
 async function clearPerFileMachineSelections() {
@@ -435,13 +506,11 @@ async function migrateToCurrentMachine(document) {
 	if (getConfiguredValue(config, "defaultProfile", undefined) === undefined) {
 		const counts = new Map();
 		for (const entry of entries) {
-			if (entry && entry.machineProfileId && entry.machineProfileId !== "generic") counts.set(entry.machineProfileId, (counts.get(entry.machineProfileId) || 0) + 1);
+			if (entry && entry.machineProfileId && !isBuiltInMachineId(entry.machineProfileId)) counts.set(entry.machineProfileId, (counts.get(entry.machineProfileId) || 0) + 1);
 		}
 		const [mostUsed] = [...counts].sort((left, right) => right[1] - left[1])[0] || [];
-		if (mostUsed && getMachineProfiles(document).some(profile => profile.id === mostUsed)) {
-			await setDefaultMachineProfile(document, mostUsed);
-			chosen = getMachineProfiles(document).find(profile => profile.id === mostUsed);
-		}
+		chosen = mostUsed && getMachineProfileState(document).profiles.find(profile => profile.id === mostUsed);
+		if (chosen) await setDefaultMachineProfile(document, mostUsed);
 	}
 	const cleared = await clearPerFileMachineSelections();
 	notifyMachineProfilesChanged();
@@ -456,7 +525,7 @@ async function migrateToCurrentMachine(document) {
 function makeMachineId(label, existingIds) {
 	const base = String(label || "machine").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60) || "machine";
 	let id = base;
-	for (let index = 2; existingIds.has(id) || id === "generic"; index++) id = `${base}-${index}`;
+	for (let index = 2; existingIds.has(id) || isBuiltInMachineId(id); index++) id = `${base}-${index}`;
 	return id;
 }
 
@@ -493,14 +562,17 @@ function makeMachineFile(machineProfile, { includeOffsets = true } = {}) {
 }
 
 const MACHINE_FILE_MAX_BYTES = 1024 * 1024;
+const OFFSET_FIELDS = ["workOffsets", "workReferenceShift"];
 
-// Validates a machine file (text or object). Returns { machine,
-// preset, warnings } or throws an Error with a plain-language reason.
+// Validates a machine file (text or object). Returns { machine, preset, warnings,
+// missingOffsets } or throws an Error with a plain-language reason. missingOffsets
+// names the offset fields left out of the file, which read as zero.
 function parseMachineFile(input) {
 	let data = input;
 	if (typeof input === "string") {
 		if (input.length > MACHINE_FILE_MAX_BYTES) throw new Error("This file is too large to be a KAIJU machine.");
-		try { data = JSON.parse(input); } catch { throw new Error("This isn't a KAIJU machine file: it isn't valid JSON."); }
+		// Some editors and PowerShell start a UTF-8 file with a byte order mark.
+		try { data = JSON.parse(input.replace(/^\uFEFF/, "")); } catch { throw new Error("This isn't a KAIJU machine file: it isn't valid JSON."); }
 	}
 	if (!data || typeof data !== "object" || Array.isArray(data)) throw new Error("This isn't a KAIJU machine file.");
 	const version = /^kaiju-machine\/(\d+)$/.exec(String(data.format || ""));
@@ -514,7 +586,7 @@ function parseMachineFile(input) {
 	if (unknown.length) warnings.push(`Ignored unknown fields: ${unknown.join(", ")}.`);
 	// A folder belongs to one computer, so one in a file isn't used.
 	const raw = { ...GENERIC_MACHINE_PROFILE, ...data.machine, subprogramFolder: "" };
-	raw.id = typeof raw.id === "string" && raw.id.trim() && raw.id !== "generic" ? raw.id.trim() : makeMachineId(raw.label, new Set());
+	raw.id = typeof raw.id === "string" && raw.id.trim() && !isBuiltInMachineId(raw.id.trim()) ? raw.id.trim() : makeMachineId(raw.label, new Set());
 	if (!getGCodeDialectProfiles().some(profile => profile.id === raw.gCodeDialectId)) {
 		warnings.push(`It uses G-code profile "${raw.gCodeDialectId}", which isn't installed here, so it will use FANUC / ISO.`);
 		raw.gCodeDialectId = "fanucIso";
@@ -523,11 +595,12 @@ function parseMachineFile(input) {
 	const [machine] = normalizeMachineProfiles([raw], { validateGCodeProfiles: false });
 	const codesError = getNonMotionCodesError(machine);
 	if (codesError) throw new Error(codesError);
-	return { machine, preset: data.preset, warnings };
+	return { machine, preset: data.preset, warnings, missingOffsets: OFFSET_FIELDS.filter(key => data.machine[key] === undefined) };
 }
 
 // Adds a machine, with its own codes, to the user's machines.
-// replaceId updates that machine in place instead (same identity, newer file).
+// replaceId updates that machine in place instead (same identity, newer file),
+// keeping its subprogram folder and any offsets the file leaves out.
 async function saveMachineFromFile(document, parsed, { replaceId } = {}) {
 	const scope = document && document.uri;
 	const machineConfig = vscode.workspace.getConfiguration("kaijuNC.machineProfiles", scope);
@@ -535,7 +608,11 @@ async function saveMachineFromFile(document, parsed, { replaceId } = {}) {
 	const keptMachines = existingMachines.filter(profile => profile && profile.id !== replaceId);
 	const machine = { ...parsed.machine };
 	machine.id = replaceId || makeMachineId(machine.id, new Set(keptMachines.map(profile => profile.id)));
-	if (replaceId) machine.subprogramFolder = existingMachines.find(profile => profile && profile.id === replaceId)?.subprogramFolder || "";
+	if (replaceId) {
+		const replaced = existingMachines.find(profile => profile && profile.id === replaceId);
+		machine.subprogramFolder = replaced?.subprogramFolder || "";
+		for (const key of parsed.missingOffsets || []) machine[key] = replaced?.[key];
+	}
 	const nextMachines = replaceId
 		? existingMachines.map(profile => profile && profile.id === replaceId ? machine : profile)
 		: [...existingMachines, machine];
@@ -553,6 +630,7 @@ function getBlockDeleteEnabled(document) {
 function getSemicolonMode(document) {
 	return getMachineModeForDocument(document).motionOptions.semicolonMode === "comment" ? "comment" : "endOfBlock";
 }
+setSemicolonCommentReader(document => getSemicolonMode(document) === "comment");
 
 // "zero" when an empty macro counts as 0 on the current machine, else "empty".
 function getEmptyMacros(document) {
@@ -569,6 +647,8 @@ function getMotionOptions(document) {
 		xAxisMode,
 		cAxisCoordinates: machineSettings && machineSettings.cAxisCoordinates,
 		cAxisResetOnDisable: machineSettings && machineSettings.cAxisResetOnDisable,
+		// Results made with an older version of the user's cycle files aren't reused.
+		cycleFilesVersion: getCustomCyclesVersion() || undefined,
 		...motionOptions
 	};
 }
@@ -691,6 +771,9 @@ function getMachineModeForDocument(document) {
 	if (gCodeDialect.unavailable) profileError = [profileError, `The G-code bindings "${gCodeDialect.id}" this machine uses are unavailable. Choose another machine, or choose its built-in codes on the machine page's Machine tab.`].filter(Boolean).join(" ");
 	const nonMotionCodesError = useMachineSettings ? getNonMotionCodesError(machineProfile, gCodeDialect, profile.id) : undefined;
 	if (nonMotionCodesError) profileError = [profileError, nonMotionCodesError].filter(Boolean).join(" ");
+	const documentUnits = getProgramUnits(document, gCodeDialect, profile, useMachineSettings && machineProfile.semicolonMode);
+	const lengths = withProgramUnitLengths(useMachineSettings ? machineProfile : GENERIC_MACHINE_PROFILE, documentUnits);
+	const { roundInWords, g53Motion } = useMachineSettings ? machineProfile : GENERIC_MACHINE_PROFILE;
 
 	return {
 		profileError,
@@ -701,20 +784,21 @@ function getMachineModeForDocument(document) {
 		motionOptions: {
 			profileError,
 			blockDelete: getBlockDeleteEnabled(document),
+			g53Motion, wordRounding: getWordRounding(roundInWords, documentUnits, profile.id !== "mill"),
 			...(useMachineSettings ? {
 			rapidRates: machineProfile.rapidRates, turretStationCount: machineProfile.turretStationCount, turretIndexing: machineProfile.turretIndexing,
 			cAxisTravel: machineProfile.cAxisTravel, rotaryFeedRule: machineProfile.rotaryFeedRule, rotaryFeedScale: machineProfile.rotaryFeedScale,
 			maxSpindleRpm: machineProfile.maxSpindleRpm, cssSurfaceSpeedUnit: machineProfile.cssSurfaceSpeedUnit,
-			peckClearance: machineProfile.peckClearance, chipBreakRetract: machineProfile.chipBreakRetract,
-			referencePositions: machineProfile.referencePositions,
-			nonMotionCodes: machineProfile.nonMotionCodes,
-			...(getAfterCodeOptions(machineProfile) && { positionAfterCode: getAfterCodeOptions(machineProfile) }),
-			semicolonMode: machineProfile.semicolonMode, emptyMacros: machineProfile.emptyMacros, rapidRateUnits: machineProfile.rapidRateUnits,
+			referencePositions: lengths.referencePositions, toolChangeZ: lengths.toolChangeZ, toolChangeMaxZ: lengths.toolChangeMaxZ,
+			nonMotionCodes: machineProfile.nonMotionCodes, nonMotionCodeLabels: machineProfile.nonMotionCodeLabels,
+			...(getAfterCodeOptions(lengths) && { positionAfterCode: getAfterCodeOptions(lengths) }),
+			semicolonMode: machineProfile.semicolonMode, emptyMacros: machineProfile.emptyMacros, signedAngles: machineProfile.signedAngles === true, rapidRateUnits: machineProfile.rapidRateUnits,
 			startupPlane: machineProfile.startupPlane, startupDistanceMode: machineProfile.startupDistanceMode, startupSpindleMode: machineProfile.startupSpindleMode,
 			defaultFeedMode: machineProfile.startupFeedMode === "machine" ? profile.defaultFeedMode : machineProfile.startupFeedMode
 			} : {}),
-			workOffsets: getDocumentWorkOffsets(document) || (useMachineSettings ? machineProfile.workOffsets : {}),
-			workReferenceShift: useMachineSettings ? machineProfile.workReferenceShift : GENERIC_MACHINE_PROFILE.workReferenceShift
+			peckClearance: lengths.peckClearance, chipBreakRetract: lengths.chipBreakRetract, threadPullOut: lengths.threadPullOut, threadSmallestCut: lengths.threadSmallestCut,
+			workOffsets: getDocumentWorkOffsets(document) || lengths.workOffsets,
+			workReferenceShift: lengths.workReferenceShift
 		},
 		// X convention is part of the selected machine profile. The legacy
 		// chronoblade.xAxisMode setting can otherwise leave an inferred Mill
@@ -728,6 +812,29 @@ function getMachineModeForDocument(document) {
 	};
 }
 
+// "inch" or "mm" as the program's first G20 or G21 says, near its top, or undefined.
+function getProgramUnits(document, gCodeDialect, profile, semicolonMode) {
+	if (!document || !Number.isInteger(document.lineCount)) return undefined;
+	const bindings = gCodeDialect.bindings[profile.id === "mill" ? "mill" : "lathe"];
+	const words = [G_CODE_OPERATIONS.UNITS_INCH, G_CODE_OPERATIONS.UNITS_METRIC].map(operation => bindings[operation] ? `${bindings[operation].letter || "G"}${bindings[operation].code}` : "");
+	const key = `${words.join()} ${semicolonMode}`;
+	const cached = programUnits.get(document);
+	if (cached && cached.version === document.version && cached.key === key) return cached.units;
+	let units;
+	const lineCount = Math.min(document.lineCount, 500);
+	for (let lineNumber = 0; !units && lineNumber < lineCount; lineNumber++) {
+		const text = document.lineAt(lineNumber).text;
+		if (!/\d/.test(text)) continue;
+		const code = maskProtectedRanges(text).toUpperCase();
+		for (const match of (semicolonMode === "comment" ? code.split(";")[0] : code).matchAll(/(?<![A-Z_#])([GM])\s*0*(\d+(?:\.\d+)?)/g)) {
+			const index = words.indexOf(match[1] + Number(match[2]));
+			if (index !== -1) units = ["inch", "mm"][index];
+		}
+	}
+	programUnits.set(document, { version: document.version, key, units });
+	return units;
+}
+
 // Keep this deliberately conservative: ambiguous X/Z programs retain the
 // legacy Lathe (Diameter) fallback, and a saved program profile always wins.
 function inferMachineModeForDocument(document) {
@@ -735,21 +842,25 @@ function inferMachineModeForDocument(document) {
 	const cached = inferredMachineModes.get(document);
 	if (cached && cached.version === document.version) return cached.result;
 
+	// Words are often packed (T1M6, G0X0.Y0.), so a word starts after any
+	// non-letter and ends before the next digit, not at a \b boundary.
+	// G7.1 / G8.1 are other codes, not diameter/radius programming, and FANUC's
+	// G08 P1 / G08 P0 switch look-ahead control, on mills too.
 	const evidence = new Set();
 	let latheRadius = false;
 	for (let lineNumber = 0; lineNumber < document.lineCount; lineNumber++) {
 		const line = maskProtectedRanges(document.lineAt(lineNumber).text).toUpperCase();
-		if (/\bG\s*0*(?:96|97)\b|\bG\s*50\b[^\r\n]*\bS\s*[+-]?(?:\d|\.)/.test(line)) evidence.add("lathe-spindle");
-		if (/\bG\s*0*(?:71|72|75|76)\b/.test(line)) evidence.add("lathe-cycle");
-		if (/\bG\s*0*7\b/.test(line)) evidence.add("lathe-diameter");
-		if (/\bG\s*0*8\b/.test(line)) { evidence.add("lathe-radius"); latheRadius = true; }
-		if (/\b[UW]\s*[+-]?(?:\d|\.)/.test(line)) evidence.add("lathe-incremental-axis");
-		if (/\bT\s*\d{4,}\b/.test(line)) evidence.add("lathe-tool-call");
+		if (/(?<![A-Z])G\s*0*(?:96|97)(?!\d|\.\d)|(?<![A-Z])G\s*0*50(?!\d|\.\d)[^\r\n]*(?<![A-Z])S\s*[+-]?(?:\d|\.)/.test(line)) evidence.add("lathe-spindle");
+		if (/(?<![A-Z])G\s*0*(?:71|72|75|76)(?!\d|\.\d)/.test(line)) evidence.add("lathe-cycle");
+		if (/(?<![A-Z])G\s*0*7(?!\d|\.\d)/.test(line)) evidence.add("lathe-diameter");
+		if (/(?<![A-Z])G\s*0*8(?!\d|\.\d)/.test(line) && !/(?<![A-Z])P/.test(line)) { evidence.add("lathe-radius"); latheRadius = true; }
+		if (/(?<![A-Z])[UW]\s*[+-]?(?:\d|\.)/.test(line)) evidence.add("lathe-incremental-axis");
+		if (/(?<![A-Z])T\s*\d{4,}(?!\d)/.test(line)) evidence.add("lathe-tool-call");
 
-		if (/\bG\s*0*(?:43|49)\b/.test(line)) evidence.add("mill-tool-length");
-		if (/\bG\s*0*(?:81|82|83|84|85|86|87|88|89)\b/.test(line)) evidence.add("mill-cycle");
-		if (/\bM\s*0*6\b/.test(line)) evidence.add("mill-tool-change");
-		if (/\bY\s*[+-]?(?:\d|\.)/.test(line)) evidence.add("mill-y-axis");
+		if (/(?<![A-Z])G\s*0*(?:43|49)(?!\d|\.\d)/.test(line)) evidence.add("mill-tool-length");
+		if (/(?<![A-Z])G\s*0*(?:81|82|83|84|85|86|87|88|89)(?!\d|\.\d)/.test(line)) evidence.add("mill-cycle");
+		if (/(?<![A-Z])M\s*0*6(?!\d|\.\d)/.test(line)) evidence.add("mill-tool-change");
+		if (/(?<![A-Z])Y\s*[+-]?(?:\d|\.)/.test(line)) evidence.add("mill-y-axis");
 	}
 	const latheScore = scoreEvidence(evidence, ["lathe-spindle", "lathe-cycle", "lathe-diameter", "lathe-radius", "lathe-incremental-axis", "lathe-tool-call"]);
 	const millScore = scoreEvidence(evidence, ["mill-tool-length", "mill-cycle", "mill-tool-change", "mill-y-axis"]);
@@ -758,7 +869,8 @@ function inferMachineModeForDocument(document) {
 		? { profileId: latheRadius ? "latheRadius" : "latheDiameter", isConfident: true }
 		: millScore > latheScore && millScore >= 2
 			? { profileId: "mill", isConfident: true }
-			: { profileId: "latheDiameter", isConfident: false };
+			// Such as a main program that leaves the cutting to the files it calls.
+			: { profileId: evidence.has("mill-tool-change") && !latheScore ? "mill" : "latheDiameter", isConfident: false };
 	inferredMachineModes.set(document, { version: document.version, result });
 	return result;
 }
@@ -846,7 +958,10 @@ module.exports = {
 	normalizeMachineWorkOffsets,
 	getDocumentWorkOffsets,
 	saveDocumentWorkOffsets,
+	forgetUntitledDocument,
 	GENERIC_MACHINE_PROFILE,
+	BUILT_IN_MACHINE_IDS,
+	isBuiltInMachineId,
 	normalizeMachineProfiles,
 	getMachineProfiles,
 	getDefaultMachineProfileId,

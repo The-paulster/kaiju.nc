@@ -1,0 +1,74 @@
+{
+  "format": "kaiju-machine/1",
+  "preset": {
+    "id": "mazak-eia-lathe",
+    "version": 1,
+    "confidence": "Identified",
+    "sources": [
+      "Mazak programming manual EIA/ISO, Matrix, H740PB0030E (G-codes, 3-10 to 3-13; program support functions, chapter 14)"
+    ]
+  },
+  "machine": {
+    "label": "Mazak lathe, EIA/ISO (Matrix, series T codes)",
+    "shortName": "Mazak lathe",
+    "control": "Mazatrol Matrix, EIA/ISO, G-code series T",
+    "machineMode": "latheDiameter",
+    "gCodeDialectId": "fanucIso",
+    "description": "Mazak turning center running EIA/ISO programs in G-code series T: G98/G99 feed modes, two-line G70-G76, G83-G89 drilling with G84.2 and G88.2 synchronous tapping, and G90/G92/G94 single passes. Series M, on Integrex e machines, uses the same cycles with 200 added.",
+    "source": "Mazak programming manual EIA/ISO, Matrix, H740PB0030E (G-codes, 3-10 to 3-13; program support functions, chapter 14)",
+    "bindings": {
+      "lathe": {
+        "cycle.rough_cycle_mazak": {
+          "code": 71
+        },
+        "cycle.face_rough_cycle_mazak": {
+          "code": 72
+        },
+        "cycle.face_groove_cycle_mazak": {
+          "code": 74
+        },
+        "cycle.groove_cycle_mazak": {
+          "code": 75
+        },
+        "cycle.thread_passes_cycle_mazak": {
+          "code": 76
+        },
+        "cycle.face_drill_cycle_mazak": {
+          "code": 83
+        },
+        "cycle.side_drill_cycle_mazak": {
+          "code": 87
+        },
+        "cycle.face_tap_cycle_mazak": {
+          "code": 84
+        },
+        "cycle.side_tap_cycle_mazak": {
+          "code": 88
+        },
+        "cycle.face_sync_tap_cycle_mazak": {
+          "code": 84.2
+        },
+        "cycle.side_sync_tap_cycle_mazak": {
+          "code": 88.2
+        },
+        "cycle.face_bore_cycle_mazak": {
+          "code": 85
+        },
+        "cycle.side_bore_cycle_mazak": {
+          "code": 89
+        },
+        "cycle.turn_cycle_mazak": {
+          "code": 90
+        },
+        "cycle.thread_cycle_mazak": {
+          "code": 92
+        },
+        "cycle.face_cycle_mazak": {
+          "code": 94
+        },
+        "cycle.face_peck_cycle_fanuc": null,
+        "cycle.side_peck_cycle_fanuc": null
+      }
+    }
+  }
+}

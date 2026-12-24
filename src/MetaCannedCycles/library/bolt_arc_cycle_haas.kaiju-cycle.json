@@ -1,0 +1,31 @@
+{
+  "format": "kaiju-cycle/1",
+  "id": "cycle.mill.haas.boltArc",
+  "label": "Bolt hole arc - Haas",
+  "shortLabel": "Bolt arc",
+  "code": "G71",
+  "runs": "once",
+  "words": {
+    "I": "radius",
+    "J": "angle of the first hole",
+    "K": "angle between holes, + is counterclockwise",
+    "L": "number of holes"
+  },
+  "counts": [
+    "L"
+  ],
+  "makers": {
+    "Haas": "G71"
+  },
+  "codex": "patterns/patternArc",
+  "example": {
+    "block": "G71 I10. J0. K90. L3",
+    "before": "G99 G81 Z-5. R2. F100. L0",
+    "from": "X0 Y0 Z10",
+    "holes": [
+      "X10 Y0",
+      "X0 Y10",
+      "X-10 Y0"
+    ]
+  }
+}

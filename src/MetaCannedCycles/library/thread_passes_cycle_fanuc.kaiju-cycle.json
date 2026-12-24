@@ -1,0 +1,67 @@
+{
+  "format": "kaiju-cycle/1",
+  "id": "cycle.lathe.fanuc.threadingTwoBlock",
+  "label": "Threading, two-block - FANUC",
+  "code": "G76",
+  "mode": "lathe",
+  "shared": true,
+  "runs": "once",
+  "words": {
+    "X": "bottom of the thread at its end",
+    "Z": "end of the thread",
+    "R": "taper, as a radius",
+    "P": "height of the thread, in the smallest step",
+    "Q": "first cut, in the smallest step",
+    "F": "lead"
+  },
+  "firstLine": {
+    "words": {
+      "P": "finishing passes, pull-out (tenths of the lead) and angle, 2 digits each",
+      "Q": "smallest cut, in the smallest step",
+      "R": "stock for the finishing passes"
+    },
+    "smallestStep": [
+      "Q",
+      "R"
+    ]
+  },
+  "smallestStep": [
+    "P",
+    "Q"
+  ],
+  "ends": "start",
+  "makers": {
+    "FANUC": "G76 (system A), G76 (system B), G78 (system C)",
+    "EMCO": "G78 (WinNC for FANUC 31i, system C)"
+  },
+  "codex": "threading/threadingPasses",
+  "example": {
+    "program": [
+      "G0 X22. Z5.",
+      "G76 P010060 Q100 R50",
+      "G76 X18. Z-20. P1000 Q500 F1.5"
+    ],
+    "moves": [
+      "G0 X19 Z4.7113",
+      "G32 X19 Z-20",
+      "G0 X22 Z-20",
+      "G0 X22 Z5",
+      "G0 X18.5858 Z4.5918",
+      "G32 X18.5858 Z-20",
+      "G0 X22 Z-20",
+      "G0 X22 Z5",
+      "G0 X18.2679 Z4.5",
+      "G32 X18.2679 Z-20",
+      "G0 X22 Z-20",
+      "G0 X22 Z5",
+      "G0 X18.1 Z4.4515",
+      "G32 X18.1 Z-20",
+      "G0 X22 Z-20",
+      "G0 X22 Z5",
+      "G0 X18 Z4.4515",
+      "G32 X18 Z-20",
+      "G0 X22 Z-20",
+      "G0 X22 Z5"
+    ]
+  }
+}

@@ -54,9 +54,13 @@ ID, or replaces one in place by `replaceId`). Machines carry optional identity
 fields: `shortName`, `control`, `source`, `checked`, `basedOn`, `revision`.
 `machinePicker.js` adds Select, Add from preset, Import, Export, Copy and Paste,
 and lists shop machines from `kaijuNC.machineProfiles.shopFolder`
-(default `.kaiju/machines`). Imports always preview and never switch machine.
+(default `.kaiju/machines`). Updating a machine from a file keeps the offsets the file
+leaves out (`missingOffsets`). `revision` rises only on export, above any file at the
+target or in the shop folder that holds the same machine with other content; saving
+never raises it, so a user's own changes don't hide the shop's next revision. The picker
+says so when a shop file differs but isn't newer. Imports always preview and never switch machine.
 Exports ask whether to include work offsets and the toolsetter offset, and never
-add personal details.
+add personal details. Export and Copy refuse a machine that can't be read, with the reason.
 
 Codes belong to the machine: `gCodeDialectId` names a built-in set and the
 optional `bindings` holds the differences from it. `codeNames` holds what Sense calls the
@@ -100,6 +104,23 @@ it. **Browse…** asks the host for a folder.
 default) or `zero`. Trace reads it with `getEmptyMacros(document)`; motion consumers
 read it from the motion options.
 
+**ROUND in a position** (`roundInWords`, Machine tab) is `inputStep` (FANUC and Haas, the
+default) or `wholeNumber` (Mitsubishi and LinuxCNC). The motion options carry it as
+`wordRounding`, worked out from it, the program's units and the machine type
+(`getWordRounding`), and `MetaMacroEngine` applies it.
+
+**G53 without G0 or G1** (`g53Motion`, Machine tab) is `rapid` (FANUC, the default) or
+`modal` (Mitsubishi and LinuxCNC). `getActiveMotionCode` in `MetaMotionEngine` applies it.
+
+Where controls differ, a row is named for what it changes and each choice says what
+happens, with the makers in brackets.
+
+**Signed angles** (`signedAngles`, Machine tab, default off) is FANUC's NAT parameter
+(6004 bit 0). Off, `ASIN` gives 270 to 90 and two-argument `ATAN` 0 to 360; on, -90
+to 90 and -180 to 180. It is part of the motion options, and `MetaMacroEngine` applies
+it (see [meta.md](meta.md)); Sense reads it with `getSignedAngles(document)` from
+`kaijuSense/options.js`.
+
 **Usable macros** (`usableMacros`, Machine tab) is text such as `1-33, 100-199, 1001-`,
 or empty for no check. `MetaMacroEngine.parseMacroRanges` owns the format; saving
 rewrites the list in its standard spelling and refuses a part it can't read. Alert
@@ -121,6 +142,18 @@ shared with the machine and consumed by Alert.
 Saving and importing refuse an entry that isn't a G or M code, is bound on
 Controls or Cycles, or has a fixed meaning. A stored list that is invalid stays
 editable, makes that machine unavailable, and doesn't stop other machines saving.
+The page edits the list as rows of **Code**, **Name** and **Group** with a
+**+ Add code** button; the rows are written back as the `nonMotionCodes` text
+and `nonMotionCodeLabels`, an object such as
+`{ "M80": { "name": "Open door", "group": "Door" } }`. Both are optional per code:
+a name is at most 60 characters, a group at most 30. A label for a code that isn't
+listed is dropped; one that isn't text is refused. Older machines and files
+without the field have no names, and older KAIJU versions ignore it. Codes that
+share a group are modal on the Sense bar; see Data access contracts.
+The two code lists point at each other without sharing a value: a custom timing
+on the Timing tab shows the name of a listed code, and a listed code's row shows
+its time (`4 s on Timing`), which opens the Timing tab. Times are still entered
+and saved only as `customTimes`.
 
 **Turret position after a code** is optional, for one listed G-code (`afterCode`).
 `afterX`/`afterY`/`afterZ` are G53 positions in the machine's X convention and
@@ -131,7 +164,10 @@ These are validated and read with the list above.
 
 **Rapid rate units** (`rapidRateUnits`, Timing tab) is `program` (the
 default: the program's units per minute), `mm` or `inch`; fixed units are
-converted for `G20`/`G21` programs.
+converted for `G20`/`G21` programs. The machine's lengths have no unit setting.
+`getMachineModeForDocument` finds the program's first `G20`/`G21` (`getProgramUnits`, its
+first 500 lines) and gives `motionOptions` the lengths from
+`MetaMachineUnits.withProgramUnitLengths`; `machineProfile` keeps them as entered.
 
 **A ; in the middle of a line** (`semicolonMode`, Machine tab) is
 `endOfBlock` (FANUC, Haas; the default) or `comment` (LinuxCNC, Mach). Trace reads it through
@@ -144,13 +180,28 @@ machine. `getBlockDeleteEnabled(document)` supplies Trace, and
 `motionOptions.blockDelete` supplies the shared motion consumers. It is toggled
 from Quick Toggles.
 
-**Generic Machine** is the immutable starting profile. **New** asks for a name
+**Generic Machine** is the immutable starting profile. Two more built-ins,
+**Generic Mill** (`genericMill`) and **Generic Lathe** (`genericLathe`, Lathe
+Diameter), are Generic Machine with a fixed type and no inference; the bottom
+bar shows the usual `· lathe program?` / `· mill program?` mismatch on them.
+`MetaMachineMode` owns the list (`BUILT_IN_MACHINE_IDS`, `isBuiltInMachineId`):
+built-ins are read-only, can't be deleted, exported or copied as files, and
+their IDs are reserved. **New** asks for a name
 and offers **Copy settings from** any existing profile; **Duplicate** preselects
-the current profile as the source. Copies are independent. **Delete** asks first and takes effect on save; if it
+the current profile as the source. Copies are independent, and don't take the short name,
+the checked mark or the revision, which say which machine the original is. **Delete** asks first and takes effect on save; if it
 removes the current machine, Generic Machine becomes current. **Save machines**
 writes custom profiles to `kaijuNC.machineProfiles.customProfiles` and confirms
 **Machines saved.** New and changed machines must be valid; a machine whose codes
 are unavailable doesn't block the others, and is kept as stored while untouched.
+Machines can also change while a page is open: on another program's page, in the picker or
+through an import. A page without unsaved edits shows the new list (`machines` message);
+one with edits keeps them and adds machines created since. A save compares the page with
+the list it started from (`mergeMachines`) and writes only the fields, machines and
+deletions made on that page. If a machine was changed in both places, the notice names it.
+A field that can't be read stops the save, opens its tab and is named in the notice.
+`kaijuNC.machineProfiles.manage` opens for the program passed to it, the active one, the
+last active one, or any open one, so it also works from the KAIJU Settings page.
 The coordinate-setting row's `workOffsetWrite` (write rule and P-to-frame
 map) is edited in a detail row under it on the Controls tab
 (`offsetDetailHtml`, `applyOffsetField`). The old editor's command,
@@ -160,8 +211,10 @@ Controls tab.
 machine page. The client function is injected with `Function.prototype.toString`
 (one source for the logic) and edits the selected machine's own codes.
 Drafts are kept per machine and built-in set; Duplicate copies them. Rows show the FANUC / ISO
-reference, a changed marker and Reset; taking another function's code clears it
-there with an Undo notice; a search box and mill/lathe tabs (Automatic machines
+reference, a changed marker and Reset; a G10 row's write settings count as a change.
+Taking another function's code clears it there with an Undo notice, whichever tab that
+function is on, and so does resetting a whole tab. Each tab's Undo restores only the rows
+its last change touched; a search box and mill/lathe tabs (Automatic machines
 only) filter rows; cycle rows show their support level and an allowlisted Codex
 link. Codes are saved inside the machine.
 
@@ -170,7 +223,10 @@ current machine for every program (`setCurrentMachine`), visibly confirming it.
 
 Until a machine profile is explicitly applied or a default explicitly chosen,
 Generic Machine preserves legacy Settings and saved machine-mode selections.
-Applying Generic Machine explicitly uses its displayed settings. Existing
+Applying Generic Machine explicitly uses its displayed settings. Its type and codes
+always come from `kaijuNC.chronoblade.machineMode` and
+`kaijuNC.gCodeDialect.defaultProfile`, chosen explicitly or not, and the machine page
+shows those. Existing
 Machine Mode commands remain available; selecting one returns that program to
 legacy mode selection. The separate G-code editor can override a program's
 G-code choice without changing the reusable machine definition. An override
@@ -212,11 +268,12 @@ retains the existing absolute station-number-gap model. The circular model
 applies when both stations are within 1 through the configured count; otherwise
 the previous gap estimate is retained.
 
-**Rotary feed interpretation** defaults to one linear unit per C degree,
-combined by vector length with physical X/Y/Z travel. Alternatives are a
+**Rotary feed interpretation** (C on a lathe, A, B and C on a mill) defaults to one linear unit per
+degree, combined by vector length with physical X/Y/Z travel. Alternatives are a
 configured units-per-degree scale, physical swept distance, or linear-axis
 distance only. Linear-only pure C motion has unknown time. Physical G1 rotary
-length/time integrates the swept path independently of drawing sample count;
+length/time integrates the swept path independently of drawing sample count, and is unknown on a
+mill. The Haas mill preset uses it: Haas's F is a surface speed at Setting 34's or 79's diameter;
 rotary G2/G3 timing remains unknown.
 
 The **Machine** tab includes CSS units (by the program's G20 or G21, m/min, or
@@ -269,9 +326,10 @@ profiles are read-only: the first edit gives the machine its own copy.
 
 Each profile has independent **Mill bindings** and **Lathe bindings**. A row
 names a stable KAIJU function; its binding cell accepts `G98`, or `G50 S` when
-the operation requires and reads a companion `S` word. A blank cell means the
+the operation requires and reads a companion `S` word. The maximum spindle speed clamp
+always reads its `S` (`argumentWord` in its operation definition), so `G50` there means `G50 S`. A blank cell means the
 function is unbound. Assigning a G word clears the previous function bound to
-that word in the same machine table; only position set and the spindle limit can share
+that word in the same machine table; only coordinate system setting and the maximum spindle speed clamp can share
 one (lathe `G50`). C-axis mode on/off rows instead accept
 M words, with `M45`/`M46` bound in both built-in lathe profiles. Mill rows
 leave these operations unbound. This prevents a source block from
@@ -314,7 +372,7 @@ collision rule. Rebinding changes the selector word, while offsets remain stored
 under the corresponding G54-G59 work-frame slots. Vision, Chronoblade and Sense
 consume the same profile-resolved selection. Frame selection alone creates no motion.
 
-**Coordinate setting** accepts a work-offset write binding such as `G10 L2 P`.
+**Programmable data input (offsets)** accepts a work-offset write binding such as `G10 L2 P`.
 The binding editor exposes the write rule and a comma-separated map such as
 `P1=G54, P2=G55`. The map targets the same stable slots as the work frame selectors.
 The built-in FANUC / ISO and DMG MORI tables bind `G10 L2` with `P1`–`P6`
@@ -330,9 +388,30 @@ The saved binding holds `workOffsetWrite` with `l`, `rule`
 (`modal`, `absolute`, or `latheAddresses`), and optional `targets`
 (a map from positive integer P values to G54–G59, defaulting to P1–P6).
 
+The same row can also describe how the control writes tool offset data, such
+as `G10 L10 P5 R0.8 Q3`: under the P map, **Tool offsets** takes the L value,
+an optional **Wear L** for wear offsets written in the same layout, the nose
+radius letter and the tip direction letter. An empty L means this control's
+format isn't known; an empty Wear L means wear lines aren't read; typing into
+any field with no L starts at L10. Only the built-in DMG MORI **Lathe** table
+has one (`L10`, wear `L11`, `R`, `Q`). The saved binding holds
+`toolOffsetWrite` with `l`, optional `wearL`, `radius` and `direction`: the two
+letters differ, are not G, M, N, O, P or L, and the L values differ from each
+other and from the work-offset write's L. Changing the G10 code or its work-offset L keeps it.
+
 ## Canned cycle bindings
 
-Canned cycles have their own section with independent Milling cycles and Lathe cycles tabs, separate from general Mill bindings and Lathe bindings. A Canned cycles Codex link sits directly beneath the cycle tabs; individual entries also have Codex links. The cycle list shows common G commands and implementation status, alongside cycle-cancel and return-plane bindings. FANUC / ISO pre-binds runtime milling entries; copying it preserves these defaults. Existing custom tables inherit new mill slots unless explicitly unbound or claimed by an existing word assignment. Recognised lathe entries are bindable (FANUC / ISO binds their common codes) but never simulated as moves. Actual profile bindings determine interpretation; the common command is informational. See [shared cycle ownership](canned-cycles.md).
+Canned cycles have their own section with independent Milling cycles and Lathe cycles tabs, separate from general Mill bindings and Lathe bindings. A Canned cycles Codex link sits directly beneath the cycle tabs; individual entries also have Codex links. The cycle list shows common G commands and implementation status, alongside cycle-cancel and return-plane bindings. FANUC / ISO pre-binds runtime milling entries; copying it preserves these defaults. Existing custom tables inherit new mill slots unless explicitly unbound or claimed by an existing word assignment. FANUC / ISO also binds the FANUC lathe entries; other makers' are left to the presets and the user. The cycles a machine has a code for are listed first, in an order that stays while codes are edited (`readCycleOrder`). Actual profile bindings determine interpretation; the common command is informational. See [shared cycle ownership](canned-cycles.md).
+
+The machine's cycle parameters (`peckClearance`, `chipBreakRetract` and, for a lathe, `threadPullOut` in leads) are above the list. A lead is the same in both units, so `threadPullOut` isn't converted for an inch program.
+
+The user's own cycles are files (see [cycles made of files](canned-cycles.md#cycles-made-of-files)).
+`cycleFiles.js` finds them in the shop folder of each open folder and in the machines' subprogram folders,
+reads them again when one is saved or changes on disk, and gives them to `MetaGCodeDialect.setCustomCycles`.
+A card that can't be used is named in one message, with a button that opens it. **KAIJU: Make Your Own Canned
+Cycle…** (`kaijuNC.cycle.new`, also **make your own** on the Cycles tab) copies one of KAIJU's under a new name and
+never writes over a file. On the Cycles tab the user's cycles have **Open its files** instead of a Codex link, and a cycle
+whose files are gone is listed only while the machine has a code for it.
 
 ## Automatic inference
 
@@ -340,9 +419,14 @@ With `kaijuNC.chronoblade.machineMode` set to its default **Automatic** value,
 an unassigned program is inspected outside comments and angle-bracket text.
 Strong turning evidence such as CSS (`G96`/`G97`), `G50 S...`, turning cycles,
 diameter/radius programming, U/W moves, or four-digit tool calls selects a
-lathe profile; `G08` selects Lathe (Radius). Strong milling evidence such as
+lathe profile; `G08` selects Lathe (Radius), unless its block has a `P` word (FANUC's
+look-ahead control, `G08 P1` and `G08 P0`). Strong milling evidence such as
 `G43`/`G49`, combined milling-style cycle/tool-change/Y-axis use selects Mill.
-Ambiguous programs retain the prior Lathe (Diameter) fallback. The status item
+Words may be packed with no spaces (`T1M6`, `G0X0.Y0.`); a word starts after
+any non-letter, and `G7.1`/`G8.1` are not read as diameter/radius programming.
+`M6` alone, with nothing that points to a lathe, falls back to Mill: a main program often
+leaves the cutting to the files it calls. Other ambiguous programs retain the prior
+Lathe (Diameter) fallback. The status item
 marks a confident inferred result with **(Auto)** in its tooltip. A saved program selection or
 a specific setting always overrides inference.
 
@@ -365,10 +449,13 @@ and show **Profile unavailable** in the status bar and Alert. Vision and
 Chronoblade replace the report with a repair message and **Open Profiles** action;
 Sense suppresses motion/modal results. Restoring or selecting a valid profile
 restores analysis. Generic/FANUC defaults still apply when no explicit selection
-exists. Invalid machine JSON can be repaired through the editor's Open Settings
+exists. `getMachineProfileState(document)` gives the machines that can be read and, by
+ID, the reason for each that can't; the picker lists both, and choosing a machine uses the
+same list. Invalid machine JSON can be repaired through the editor's Open Settings
 action; strict save validation prevents accidentally overwriting invalid entries.
 
 The machine page preserves the existing Workspace Folder, Workspace, or User
-scope, in that order, and shows **Saved in**. After saving it rereads effective
+scope, in that order, and shows **Saved in**. A machine saved in a workspace is also
+made current in that scope, so other folders keep their own current machine. After saving it rereads effective
 configuration and reports shadowing by another layer instead of claiming success.
 `MetaMachineMode` owns scope selection.

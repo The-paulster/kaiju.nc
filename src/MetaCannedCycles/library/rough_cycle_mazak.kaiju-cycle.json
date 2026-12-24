@@ -1,0 +1,56 @@
+{
+  "format": "kaiju-cycle/1",
+  "label": "Roughing along Z, to a shape - Mazak",
+  "shortLabel": "Roughing cycle",
+  "code": "G71",
+  "mode": "lathe",
+  "runs": "once",
+  "shape": "rough",
+  "words": {
+    "P": "first line of the shape",
+    "Q": "last line of the shape",
+    "U": "stock left on X, as a diameter",
+    "W": "stock left on Z",
+    "D": "depth of cut, as a radius, instead of the first line",
+    "F": "feed"
+  },
+  "firstLine": {
+    "words": {
+      "U": "depth of cut, as a radius",
+      "R": "how far the tool pulls away after a layer"
+    }
+  },
+  "smallestStep": [
+    "D"
+  ],
+  "ends": "start",
+  "makers": {
+    "Mazak": "G71, or G271 with the mill-style codes"
+  },
+  "codex": "turning/roughingAlongZ",
+  "example": {
+    "program": [
+      "G0 X100. Z0.",
+      "G71 P101 Q103 U0.5 W0.5 D4000 F0.5",
+      "N101 G1 X90. F0.5",
+      "N102 Z-20.",
+      "N103 X100."
+    ],
+    "moves": [
+      "G0 X100.5 Z0.5",
+      "G1 X92.5 Z0.5",
+      "G1 X92.5 Z-19.5",
+      "G1 X93.5 Z-19",
+      "G0 X93.5 Z0.5",
+      "G1 X90.5 Z0.5",
+      "G1 X90.5 Z-19.5",
+      "G1 X91.5 Z-19",
+      "G0 X91.5 Z0.5",
+      "G1 X90.5 Z0.5",
+      "G1 X90.5 Z-19.5",
+      "G1 X100.5 Z-19.5",
+      "G0 X100 Z-19.5",
+      "G0 X100 Z0"
+    ]
+  }
+}

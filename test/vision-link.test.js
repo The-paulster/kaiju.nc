@@ -13,7 +13,7 @@ const machine = require("../src/MetaMachineMode");
 const { analyzeVisionRange } = require("../src/MetaMotionEngine");
 const { buildExecutionTrace, getLineOccurrence } = require("../src/MetaExecutionTrace");
 const { getVisionOptions } = require("../src/kaijuVision/options");
-const { numberLineRuns, makeLinkTarget } = require("../src/kaijuVision/link");
+const { changeCursorLines, numberLineRuns, makeLinkTarget } = require("../src/kaijuVision/link");
 const { selectOccurrence, getSelectedOccurrence } = require("../src/kaijuSense/occurrence");
 const { loadRenderer, runVision } = require("./example-webview-harness");
 
@@ -49,17 +49,23 @@ function openPage(document, { asWritten = false } = {}) {
 		})()`));
 	};
 	// Clicks a program point in the X-Y view.
-	page.click = (x, y) => {
+	page.click = (x, y, keys = {}) => {
 		page.sent.length = 0;
 		run(`(() => {
 			const { bounds } = viewStateByKey.get("primary");
-			const event = { clientX: (${x} - bounds.minX) / bounds.width * 400, clientY: (-${y} - bounds.minY) / bounds.height * 300 };
+			const event = { clientX: (${x} - bounds.minX) / bounds.width * 400, clientY: (-${y} - bounds.minY) / bounds.height * 300, ...${JSON.stringify(keys)} };
 			linkPress = { x: event.clientX, y: event.clientY };
 			openRowAt(event, viewer, "primary");
 		})()`);
 		page.flush();
 		const message = page.sent.find(item => item.type === "openVisionMove");
 		return message && `${message.lineNumber}/${message.run}`;
+	};
+	// Ctrl+click: the line it adds, the one it takes out, or the line of a plain click.
+	page.ctrlClick = (x, y) => {
+		const opened = page.click(x, y, { ctrlKey: true });
+		const { add, run: pass, remove } = page.sent.find(item => item.type === "changeVisionLines") || {};
+		return opened || [add === undefined ? "" : `+${add}/${pass}`, remove === undefined ? "" : `-${remove}`].join("");
 	};
 	page.run = run;
 	return page;
@@ -118,6 +124,81 @@ test("the caret's line and the chosen occurrence are the link target", () => {
 	assert.deepEqual(makeLinkTarget(at(3, 5, 2), document).end, 5);
 	const other = makeDocument("G0 X0", { uri: "other.nc" });
 	assert.deepEqual(makeLinkTarget(at(4), other), { uri: "test.nc", start: 4, end: 4, occurrences: {} });
+});
+
+test("several cursors and selections are one link target", () => {
+	const document = makeDocument(PASSES);
+	const at = (start, end = start) => ({ isEmpty: start === end, start: { line: start }, end: { line: end, character: 0 }, active: { line: end } });
+	const target = (...selections) => makeLinkTarget({ document, selection: selections[0], selections }, document);
+	selectOccurrence(document, 5, 1);
+	assert.deepEqual(target(at(8), at(4, 6)), { start: 4, end: 8, ranges: [{ start: 4, end: 5 }, { start: 8, end: 8 }], occurrences: { 5: 1 } });
+	assert.deepEqual(target(at(5), at(4)), { start: 4, end: 5, occurrences: { 5: 1 } });
+
+	const page = openPage(document);
+	const ranges = lines => lines.map(line => ({ start: line, end: line }));
+	const several = lines => page.linked({ start: lines[0], end: lines.at(-1), ranges: ranges(lines) });
+	assert.deepEqual(several([1, 4]), { bright: ["1/0", "4/0"], faint: ["4/1", "4/2"] }, "not the lines between");
+	assert.equal(page.get("linkReadout").textContent, "L2, L5");
+	several([1, 3, 5, 8]);
+	assert.equal(page.get("linkReadout").textContent, "L2, L4, L6 +1");
+	page.click(20, 30);
+	assert.deepEqual(several([1, 3, 5, 8]), {}, "cleared marks stay cleared");
+	assert.notDeepEqual(several([1, 4, 5, 8]), {}, "until other lines are chosen, though from and to the same");
+});
+
+test("Ctrl+click adds a move to the marked ones or takes it out", () => {
+	const page = openPage(makeDocument("G17 T1 M6\nG1 X10. F100.\nY10.\nX0\nY0\nM30"));
+	assert.equal(page.ctrlClick(5, 0), "1/0", "with nothing marked it is a plain click");
+	assert.equal(page.ctrlClick(10, 5), "+2/0", "also before the editor has answered");
+	page.linked({ start: 9, end: 9 });
+	assert.equal(page.ctrlClick(5, 0), "1/0", "a cursor on a line with nothing drawn doesn't count");
+	page.linked({ start: 1, end: 2 });
+	assert.equal(page.ctrlClick(5, 10), "+3/0");
+	assert.equal(page.ctrlClick(10, 5), "-2");
+	page.linked({ start: 1, end: 1 });
+	assert.equal(page.ctrlClick(5, 5), "", "empty space");
+	assert.equal(page.get("linkReadout").hidden, false, "leaves the marks");
+	assert.equal(page.ctrlClick(5, 0), "", "an editor always has a cursor");
+	assert.equal(page.get("linkReadout").hidden, true, "so taking out the last line clears the marks");
+	assert.equal(page.ctrlClick(5, 10), "3/0", "and the next one starts again");
+	page.linked({ start: 3, end: 3 });
+	assert.equal(page.click(5, 0, { metaKey: true }), undefined, "Cmd does the same");
+	assert.equal(page.sent.find(item => item.type === "changeVisionLines").add, 1);
+});
+
+test("Ctrl+click again at one place steps through the moves that overlap there", () => {
+	const page = openPage(makeDocument(PASSES));
+	const mark = (lines, occurrences = {}) => page.linked({ start: lines[0], end: lines.at(-1), occurrences, ranges: lines.map(line => ({ start: line, end: line })) });
+	mark([1, 8]);
+	assert.equal(page.ctrlClick(20, 0), "+4/0");
+	mark([1, 4, 8]);
+	assert.equal(page.ctrlClick(20, 0), "+5/0-4");
+	mark([1, 5, 8]);
+	assert.equal(page.ctrlClick(20, 0), "+4/1-5");
+	mark([1, 4, 8], { 4: 1 });
+	assert.equal(page.ctrlClick(20, 0), "+5/1-4");
+	mark([1, 5, 8], { 5: 2 });
+	page.run("linkClick.key = [5, 2, ''].join(' ')");
+	assert.equal(page.ctrlClick(20, 0), "-5", "then to none");
+	mark([1, 8]);
+	assert.equal(page.ctrlClick(20, 0), "+4/0", "and begins again");
+});
+
+test("lines are added to and taken out of the editor's selections", () => {
+	const { Selection, Position } = vscode;
+	const caret = line => new Selection(new Position(line, 0), new Position(line, 0));
+	const lines = (start, end) => new Selection(new Position(start, 0), new Position(end, 0));
+	const read = selections => selections.map(({ start, end }) => [start.line, start.character, end.line, end.character].join(" "));
+	const change = (selections, what) => read(changeCursorLines(selections, what));
+	assert.deepEqual(change([caret(2)], { add: 5 }), ["5 0 5 0", "2 0 2 0"], "the new one is the main cursor");
+	assert.deepEqual(change([lines(2, 6)], { add: 5 }), ["2 0 6 0"], "already there");
+	assert.deepEqual(change([caret(2), caret(5)], { remove: 2 }), ["5 0 5 0"]);
+	assert.deepEqual(change([caret(2), caret(5)], { add: 7, remove: 5 }), ["7 0 7 0", "2 0 2 0"]);
+	assert.deepEqual(change([lines(2, 8)], { remove: 4 }), ["2 0 4 0", "5 0 8 0"], "out of the middle of a selection");
+	assert.deepEqual(change([lines(2, 8)], { remove: 2 }), ["3 0 8 0"]);
+	assert.deepEqual(change([lines(2, 8)], { remove: 7 }), ["2 0 7 0"], "its last line");
+	assert.deepEqual(change([lines(2, 8)], { remove: 8 }), ["2 0 8 0"], "it ends before line 8");
+	assert.deepEqual(change([caret(2)], { remove: 2 }), []);
 });
 
 test("a looped line's chosen pass is bright and its others faint", () => {
@@ -219,6 +300,21 @@ test("the panel follows the caret and opens a clicked move at its occurrence", a
 	await receive({ type: "openVisionMove", lineNumber: 4, run: 2 });
 	assert.equal(editor.selection.active.line, 4);
 	assert.equal(getSelectedOccurrence(document, 4), 2);
+
+	const shown = [];
+	editor.revealRange = () => {};
+	vscode.window.showTextDocument = async (shownDocument, column, preserveFocus) => { shown.push(preserveFocus); return editor; };
+	await receive({ type: "changeVisionLines", uri: "", add: 5, run: 0 });
+	assert.deepEqual(editor.selections.map(selection => selection.active.line), [5, 4]);
+	assert.equal(getSelectedOccurrence(document, 5), 0);
+	await receive({ type: "changeVisionLines", uri: "", remove: 4 });
+	await receive({ type: "changeVisionLines", uri: "", remove: 5 });
+	assert.deepEqual(editor.selections.map(selection => selection.active.line), [5], "the last cursor stays");
+	assert.deepEqual(shown, [true, true, true], "typing doesn't go to the program");
+	await receive({ type: "changeVisionLines", uri: "file:///elsewhere.nc", add: 1 });
+	assert.equal(shown.length, 3, "only a file the program ran");
+	vscode.window.showTextDocument = async () => editor;
+	await receive({ type: "openVisionMove", lineNumber: 4, run: 2 });
 
 	posted.length = 0;
 	const other = host.makeTextDocument("G0 X1\nM30", "other.nc");

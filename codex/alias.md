@@ -54,6 +54,11 @@ comment-only entry does not assign a macro value. For either style, put the
 definition above the first executable G/M block. If the same numeric macro is
 named more than once, the first name found is used.
 
+A comment with only a macro number, such as `(#100)`, names nothing.
+
+A name can't be written against the next letter, so in `G1X#100Y#101` the numbers stay. The
+message says how many were kept and on which lines; KAIJU Reconstructor adds the spaces.
+
 Names are generated from the comment text: `FINISH ALLOWANCE` becomes
 `#finish_allowance`. Spaces and punctuation become underscores, and letters
 become lowercase. Short, distinct names retain readability in motion blocks.
@@ -119,8 +124,9 @@ address words, not only `X` and `F`.
   `Stock diameter` and `Stock-diameter`, leave both variables numeric. Alias
   shows both declarations.
 - **Document-wide rewrite.** Alias changes matching text throughout the
-  active document, including references in comments outside the defining
-  line. The diff shows the full scope of the edit.
+  active document, including references in comments. Header comments that give
+  a macro its name or default keep their numbers. The diff shows the full
+  scope of the edit.
 - **Mode status.** The right-side Alias indicator reports numeric, alias,
   or mixed mode.
 

@@ -1,0 +1,18 @@
+{
+  "format": "kaiju-cycle/1",
+  "id": "cycle.mill.fanuc.fineBoring",
+  "builtIn": true,
+  "label": "Fine boring - FANUC",
+  "code": "G76",
+  "runs": "hole",
+  "words": {
+    "Z": "depth of the hole",
+    "R": "where drilling starts",
+    "Q": "shift away from the wall, not drawn",
+    "P": "wait at the bottom, in milliseconds",
+    "F": "feed"
+  },
+  "makers": {
+    "FANUC": "G76"
+  }
+}

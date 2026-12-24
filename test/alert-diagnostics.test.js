@@ -4,6 +4,8 @@ const { makeDocument, configurationValues } = require("./helpers");
 const machineMode = require("../src/MetaMachineMode");
 const dialect = require("../src/MetaGCodeDialect");
 const { updateDiagnostics } = require("../src/kaijuAlert/diagnostics");
+const { decomposeDocument } = require("../src/kaijuDecomposition");
+const { buildExecutionTrace, readProgramFlow } = require("../src/MetaExecutionTrace");
 
 test.beforeEach(() => configurationValues.set("kaijuNC.alerts.unboundGCodes.enabled", true));
 test.afterEach(() => configurationValues.delete("kaijuNC.alerts.unboundGCodes.enabled"));
@@ -191,4 +193,88 @@ test("loop markers glued to sequence numbers are matched, and aliases are not ma
 	assert.equal(strayEnd.length, 1);
 	assert.match(strayEnd[0].message, /END1 has no matching WHILE DO1/);
 	assert.deepEqual(messages("(#100 STOPWHILE)\n(#101 LEGEND1)\n#STOPWHILE=1.\n#LEGEND1=2.\nM30"), []);
+});
+
+// Every finding but orphan and unbound ones, as "line:marked text".
+function getMarks(source) {
+	return getDiagnostics(makeDocument(source)).filter(({ code }) => code !== "orphanMacro" && code !== "unboundGCode")
+		.map(({ range }) => `${range.start.line}:${source.split("\n")[range.start.line].slice(range.start.character, range.end.character)}`);
+}
+
+test("a missing decimal is found with a space after the letter", () => {
+	assert.deepEqual(getMarks("G0 X 100 Y -20\nG0 X [10+#1]"), ["0:X 100", "0:Y -20", "1:10"]);
+	assert.deepEqual(getMarks("G0 X 100. Y .5\nG0 X -#1 Y [10.] (X 100)\nT1 M 6\nWHILE [#1 LT 5] DO 1\nEND 1"), []);
+});
+
+test("each block and each branch of a line is checked on its own", () => {
+	assert.deepEqual(getDiagnostics(makeDocument([
+		"IF [#1 EQ 1] THEN G00 X500. ELSE G00 X400.",
+		"IF [#1 EQ 1] THEN G00 X1. ELSE G01 X2. F100.",
+		"G0 X1. ; G1 X2. F100.",
+		"G1 X5. F100. ; G0 X9."
+	].join("\n"))).map(({ code }) => code).filter(code => ["duplicateAddress", "multipleMotionCodes", "rapidFeed"].includes(code)), []);
+	assert.deepEqual(getMarks("IF [#1 EQ 1] THEN G0 X1. X2. ELSE G0 X3. F5.\nM8 ; G0 G1 X1. F1."), ["0:F5.", "0:X2.", "1:G0 G1", "1:G0 G1 X1. F1."]);
+});
+
+test("only an N that starts a block is a sequence number, and a / can come before it", () => {
+	assert.deepEqual(getMarks("#1=1\nIF [#1 EQ 1] GOTO N20\nN10 G0 X1.\nN20 M30"), []);
+	assert.deepEqual(getMarks("G0 X0.\nGOTO100\nG0 X1.\n/N100 G0 X2.\nGOTO200\n/2 N200 M30"), []);
+	assert.deepEqual(getMarks("N50 G0 X1.\n/N50 G0 X2.\nN40 G0 X1. ; N40 X2.\nM30"), ["1:N50", "2:N40", "2:N40", "2:N40 X2."]);
+	const trace = buildExecutionTrace(makeDocument("GOTO100\nM30\n/N100 G0 X2.\nM30"));
+	assert.deepEqual([trace.status, trace.stopLine], ["ready", 3]);
+});
+
+test("N is a parameter number from G10 L50 or L52 to G11", () => {
+	const source = "N10 G10 L52\nN1320 P1 R500.\nN1320 P2 R500.\nN1220 R1.\nN20 G11\nGOTO1320\nN30 M30";
+	assert.deepEqual(getMarks(source), ["5:1320"]);
+	assert.deepEqual(readProgramFlow(makeDocument(source)).labels.map(label => label.text), ["N10", "N20", "N30"]);
+	assert.deepEqual(getMarks("G10L50\nN5R1.\nM30\nO2\nN9\nN5"), ["5:N5"], "it ends with the program");
+	assert.deepEqual(getMarks("G10 L2 P1 X5.\nN9\nN5"), ["2:N5"], "a work offset has no such numbers");
+});
+
+test("a GOTO written against its sequence number is checked", () => {
+	assert.deepEqual(getMarks("GOTO300\nN100GOTO200\nN300 M30"), ["1:200"]);
+});
+
+test("loops that overlap are flagged once, and each program closes its own", () => {
+	assert.deepEqual(getMarks("WHILE [#1 LT 3] DO1\nWHILE [#2 LT 3] DO2\nEND1\nEND2\nM30"), ["2:END1"]);
+	assert.match(getDiagnostics(makeDocument("DO1\nDO2\nEND1\nEND2")).find(({ code }) => !code).message, /END1 comes before END2, but DO2 starts inside DO1\. Loops can't overlap/);
+	assert.deepEqual(getMarks("WHILE [#1 LT 3] DO1\nWHILE [#2 LT 3] DO2\nEND2\nWHILE [#2 LT 3] DO2\nEND2\nEND1\nM30"), []);
+	assert.deepEqual(getMarks("WHILE [#1 LT 3] DO1\nWHILE [#2 LT 3] DO2\nEND1\nM30"), ["1:WHILE [#2 LT 3] DO2"], "a missing END is one mistake");
+	assert.deepEqual(getMarks("O1\nWHILE [#1 LT 3] DO1\nM30\nO2\nEND1\nM99"), ["1:WHILE [#1 LT 3] DO1", "4:END1"]);
+});
+
+test("DO without WHILE repeats until a jump leaves it", async () => {
+	const source = "#1=0\nN5 DO1\n#1=#1+1\nIF [#1 GT 3] GOTO10\nG0 X#1\nEND1\nN10 M30";
+	assert.deepEqual(getMarks(source), []);
+	const runs = [];
+	const trace = buildExecutionTrace(makeDocument(source), { visitLine: lineNumber => runs.push(lineNumber) });
+	assert.equal(trace.status, "ready");
+	assert.equal(runs.filter(lineNumber => lineNumber === 4).length, 3);
+	assert.deepEqual(readProgramFlow(makeDocument(source)).loops.map(loop => [loop.lineNumber, loop.endLine]), [[1, 5]]);
+	assert.match((await decomposeDocument(makeDocument(source), { promptForUnknownMacros: false })).text, /\(\/flow L2: DO1\)/);
+	const endless = buildExecutionTrace(makeDocument("#1=0\nDO1\n#1=#1+1\nEND1\nM30"));
+	assert.equal(endless.status, "repeating");
+	assert.match(endless.stop.message, /DO1 loop can never end/);
+	assert.deepEqual(getMarks("/DO1\nM30\n#DO2=1.\n(DO3)").slice(-1), ["0:DO1"]);
+});
+
+test("text printed with DPRNT or BPRNT isn't checked as code", () => {
+	assert.deepEqual(getMarks("POPEN\nDPRNT[X#1[53]*Y100**#2[20]]\nBPRNT [C** X#1[3] M#10[0]]\nPCLOS\nM30"), []);
+	assert.deepEqual(getMarks("DPRNT[X#1[53]] #2=1.++[Y#1]\n(DPRNT[) #2=[Y#1]"), ["0:Y", "0:++", "1:Y"]);
+});
+
+test("where ; starts a comment, nothing after it is a jump, a loop or a macro", () => {
+	const profile = { ...machineMode.GENERIC_MACHINE_PROFILE, id: "shop", label: "Shop", machineMode: "mill" };
+	const source = "G0 X0. ; GOTO 200\n; WHILE [#1 LT 5] DO1\nM30 ; #100 is the depth";
+	configurationValues.set("kaijuNC.machineProfiles.defaultProfile", "shop");
+	try {
+		configurationValues.set("kaijuNC.machineProfiles.customProfiles", [{ ...profile, semicolonMode: "comment" }]);
+		assert.deepEqual(getDiagnostics(makeDocument(source)), []);
+		configurationValues.set("kaijuNC.machineProfiles.customProfiles", [{ ...profile, semicolonMode: "endOfBlock" }]);
+		assert.ok(getMarks(source).includes("0:200"));
+	} finally {
+		configurationValues.delete("kaijuNC.machineProfiles.customProfiles");
+		configurationValues.delete("kaijuNC.machineProfiles.defaultProfile");
+	}
 });

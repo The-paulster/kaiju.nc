@@ -161,7 +161,7 @@ test("a stored bad list doesn't stop other machines saving, and isn't analysed a
 		const stored = lathe({ nonMotionCodes: bad });
 		configurationValues.set(MACHINES, [stored]);
 		const document = makeDocument(program(BLOCK));
-		const opened = machine.getMachineProfiles(document).filter(item => item.id !== "generic");
+		const opened = machine.getMachineProfiles(document).filter(item => !machine.isBuiltInMachineId(item.id));
 		assert.equal(opened[0].nonMotionCodes, bad, "shown for repair");
 		await machine.saveMachineProfiles(document, [...opened, lathe({ id: "two", label: "Two", nonMotionCodes: "M25" })]);
 		assert.equal(configurationValues.get(MACHINES)[1].nonMotionCodes, "M25");
@@ -243,8 +243,86 @@ test("after-code fields are validated, default to empty and survive export", () 
 
 test("the page has one plain field per machine field", () => {
 	const html = require("../src/kaijuMachineMode/machineProfileEditor").renderMachineProfilesHtml({ profiles: [lathe()], dialects: [], currentId: "nlx", defaultId: "nlx" });
-	for (const key of ["nonMotionCodes", ...Object.keys(machine.GENERIC_MACHINE_PROFILE).filter(name => name.startsWith("after"))]) {
+	for (const key of Object.keys(machine.GENERIC_MACHINE_PROFILE).filter(name => name.startsWith("after"))) {
 		assert.match(html, new RegExp(`<div class="field"><label for="${key}">[^<]+</label><input id="${key}"`), key);
 	}
+	assert.match(html, /<div id="commandRows"[^>]*><\/div><button id="addCommand" type="button">\+ Add code<\/button>/);
 	for (const [, script] of html.matchAll(/<script nonce="[^"]+">([\s\S]*?)<\/script>/g)) new Function(script);
+});
+
+// Names and groups (nonMotionCodeLabels): M80 Open door and M81 Close door in Door.
+const DOOR = { nonMotionCodes: `${CODES}, M80, M81, M254`, nonMotionCodeLabels: {
+	M80: { name: "Open door", group: "Door" }, m081: { name: " Close   door ", group: "Door" }, M254: { name: "Probe on" }, M25: { group: "Tailstock" }, M26: { group: "Tailstock" }
+} };
+
+test("names and groups are kept for listed codes only, and older files have none", () => {
+	const [clean] = machine.normalizeMachineProfiles([lathe({ ...DOOR, nonMotionCodeLabels: { ...DOOR.nonMotionCodeLabels, M99: { name: "Not listed" }, M712: { name: " ", group: "" } } })]);
+	assert.deepEqual(clean.nonMotionCodeLabels, {
+		M80: { name: "Open door", group: "Door" }, M81: { name: "Close door", group: "Door" }, M254: { name: "Probe on" }, M25: { group: "Tailstock" }, M26: { group: "Tailstock" }
+	});
+	assert.deepEqual(machine.normalizeMachineProfiles([lathe()])[0].nonMotionCodeLabels, {}, "a machine saved before names");
+	for (const bad of [[], "M80 Open door", { M80: "Open door" }, { M80: { name: 5 } }, { M80: { name: "x".repeat(61) } }, { M80: { group: "x".repeat(31) } }, { "M80, M81": { name: "Both" } }]) {
+		assert.throws(() => machine.normalizeMachineProfiles([lathe({ ...DOOR, nonMotionCodeLabels: bad })]), /^Error: NLX: /, JSON.stringify(bad));
+	}
+	const back = machine.parseMachineFile(JSON.stringify(machine.makeMachineFile(machine.normalizeMachineProfiles([lathe(DOOR)])[0]))).machine;
+	assert.equal(back.nonMotionCodeLabels.M81.name, "Close door", "shared with the machine file");
+	// A list that can't be used as a whole keeps the names of the codes it can read.
+	const [broken] = machine.normalizeMachineProfiles([lathe({ ...DOOR, nonMotionCodes: "M80, M3" })], { validateGCodeProfiles: false });
+	assert.deepEqual(broken.nonMotionCodeLabels, { M80: { name: "Open door", group: "Door" } });
+});
+
+test("a group's last code is on the Sense bar, following the program as it runs", async () => {
+	use(DOOR);
+	const bar = (source, line, execution) => {
+		const document = makeDocument(source);
+		const { applyModalNames } = require("../src/kaijuSense/statusBar");
+		const options = getSenseOptions(document);
+		const state = applyModalNames(motion.getModalStateAtLine(document, line, options, execution), options);
+		return { text: motion.formatModalStateStatus(state, true), entries: state.modalGroups.filter(entry => entry.command) };
+	};
+	const source = ["G0 X50. Z2.", "M80", "G1 Z-5. F0.2", "M25", "M254", "M81", "G0 X60.", "M30"].join("\n");
+	assert.deepEqual(bar(source, 0).entries, [], "no entry until a code of the group runs");
+	assert.deepEqual(bar(source, 2).entries.map(entry => [entry.code, entry.shortLabel, entry.label]), [["M80", "Open door", "Open door (Door)"]]);
+	assert.match(bar(source, 2).text, /M80 \(Open door\)$/);
+	assert.deepEqual(bar(source, 6).entries.map(entry => [entry.code, entry.shortLabel]), [["M81", "Close door"], ["M25", "Tailstock"]], "in the order the groups were first used");
+	assert.ok(!bar(source, 6).text.includes("M254"), "a code without a group is a one-off");
+	configurationValues.set("kaijuNC.sense.modalNames", { M80: "Not this" });
+	assert.equal(bar(source, 2).entries[0].shortLabel, "Open door", "the machine's own name wins");
+	configurationValues.delete("kaijuNC.sense.modalNames");
+	// A grouped G-code takes its whole block, and still sets its group.
+	use({ ...DOOR, nonMotionCodeLabels: { G325: { name: "Tailstock move", group: "Tailstock" } } });
+	assert.deepEqual(bar(`${BLOCK}\nG0 X1.`, 1).entries.map(entry => entry.code), ["G325"]);
+	use({ ...DOOR, nonMotionCodeLabels: {} });
+	assert.deepEqual(bar(source, 6).entries, [], "no groups, no entries");
+});
+
+test("the bar follows a GOTO past a group's code", async () => {
+	use(DOOR);
+	const trace = require("../src/MetaExecutionTrace");
+	const { getSenseExecution } = require("../src/kaijuSense/occurrence");
+	const document = makeDocument(["M80", "GOTO 10", "M81", "N10 G0 X1.", "M30"].join("\n"), { uri: "door-goto.nc" });
+	configurationValues.set("kaijuNC.trace.debounceMs", 50);
+	trace.scheduleExecutionTrace(document);
+	configurationValues.delete("kaijuNC.trace.debounceMs");
+	for (let tries = 0; tries < 1000 && (!trace.getExecutionTrace(document) || trace.getExecutionTrace(document).status === "running"); tries++) await new Promise(resolve => setTimeout(resolve, 10));
+	const options = getSenseOptions(document);
+	const door = motion.getModalStateAtLine(document, 3, options, getSenseExecution(document, 3).execution).modalGroups.find(entry => entry.command);
+	assert.equal(door.code, "M80");
+});
+
+test("a named code is named in Vision, Chronoblade and Alert", () => {
+	use(DOOR);
+	const result = run(program("M80", "M254", "M435"));
+	assert.deepEqual(result.events.map(row => [row.instruction, row.machineCommand.name]), [
+		["M80 (Open door) not simulated", "Open door"], ["M254 (Probe on) not simulated", "Probe on"], ["M435 not simulated", undefined]
+	]);
+	assert.match(result.events[0].warnings[0], /^M80 Open door: recognised, but not simulated/);
+	assert.match(result.events[2].warnings[0], /^M435 Machine command: recognised/);
+	assert.ok(result.chronoblade.rows.some(row => row.notSimulated && row.instruction === "M80 (Open door)"));
+	const hints = alerts(program("M80")).filter(item => /M80/.test(item.message));
+	assert.equal(hints.length, 1);
+	assert.match(hints[0].message, /^M80 Open door: recognised/);
+	const { readCodeWords } = motion;
+	const document = makeDocument("M80 M435");
+	assert.deepEqual(readCodeWords("M80 M435", getSenseOptions(document)).map(item => [item.word.raw, item.commandName]), [["80", "Open door"], ["435", undefined]]);
 });

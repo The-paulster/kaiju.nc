@@ -34,6 +34,12 @@ test("loops that can still end are never flagged as runaways", () => {
 	const programs = {
 		"exit through GOTO": "#9=1\n#1=0\nWHILE [#9 EQ 1] DO1\n#1=#1+1\nIF [#1 GT 5] GOTO100\nEND1\nN100 #3=#1\nM30",
 		"constant condition with an exit": "#1=0\nWHILE [1 EQ 1] DO1\n#1=#1+1\nIF [#1 GE 4] GOTO100\nEND1\nN100 M30",
+		"exit through a flag": "#1=0\n#2=0\nWHILE [#1 EQ 0] DO1\n#2=#2+1\nIF [#2 GE 5] THEN #1=1\nEND1\nM30",
+		"flag with a name": "(#1 = DONE)\n#done=0\n#2=0\nWHILE [#done EQ 0] DO1\n#2=#2+1\nIF [#2 GE 5] THEN\n#done=1\nENDIF\nEND1\nM30",
+		"flag set through another macro": "#1=0\n#2=0\n#3=1\nWHILE [#1 EQ 0] DO1\n#2=#2+1\nIF [#2 GE 5] THEN #[#3]=1\nEND1\nM30",
+		"counter in an inner loop that is skipped at first": "#1=0\n#2=0\nWHILE [#1 LT 2] DO1\n#2=#2+1\n#3=1\nWHILE [#3 LT #2] DO2\n#1=#1+1\n#3=#3+1\nEND2\nEND1\nM30",
+		"flag set by a modal call": "#100=0\n#101=0\nG66 P9\nWHILE [#100 EQ 0] DO1\nG0 X1.\nEND1\nG67\nM30\nO9\n#101=#101+1\nIF [#101 GE 4] THEN #100=1\nM99",
+		"position that moves later": "G90 G0 X0.\n#2=0\nWHILE [#5001 LT 5.] DO1\n#2=#2+1\nIF [#2 GE 4] THEN G0 X9.\nEND1\nM30",
 		"inner loop re-entered by an outer loop": "#1=0\n#3=0\nWHILE [#1 LT 3] DO1\n#2=0\nWHILE [#2 LT 2] DO2\n#2=#2+1\n#3=#3+1\nEND2\n#1=#1+1\nEND1\nM30",
 		"ordinary counter": "#1=0\nWHILE [#1 LT 5] DO1\n#1=#1+1\nEND1\nM30"
 	};
@@ -60,4 +66,40 @@ test("tracing 100,000 lines of CAM output stays fast", () => {
 	const elapsedMs = Number(process.hrtime.bigint() - started) / 1e6;
 	assert.equal(trace.status, "ready");
 	assert.ok(elapsedMs < 2500, `took ${Math.round(elapsedMs)} ms`);
+});
+
+test("reaching ELSE from the branch above it and from a false IF are different states", () => {
+	const programs = {
+		"after an ENDIF": "#1=0\nN10 IF[#1 LT 3]THEN\n#1=#1+1\nIF[#1 EQ 9]THEN\nG0 X1.\nENDIF\nELSE\nGOTO 20\nENDIF\nGOTO 10\nN20 G0 X100.\nM30",
+		"after a call": "#1=0\nWHILE[#1 LT 4]DO1\nIF[#1 LT 3]THEN\n#1=#1+1\nM98 P2\nELSE\n#1=4\nENDIF\nEND1\nG0 X100.\nM30\nO2\nG0 X1.\nM99"
+	};
+	for (const [name, source] of Object.entries(programs)) {
+		const trace = buildExecutionTrace(makeDocument(source));
+		assert.deepEqual([trace.status, trace.problems], ["ready", []], name);
+	}
+	// Blocks left open by a GOTO don't make every pass look new.
+	for (const source of ["N10\nWHILE[1 EQ 1]DO1\nG0 X1.\nGOTO 10\nEND1\nM30", "#1=1\nN10\nIF[#1 EQ 1]THEN\nG0 X1.\nGOTO 10\nENDIF\nM30"]) {
+		const trace = buildExecutionTrace(makeDocument(source));
+		assert.equal(trace.status, "repeating", source);
+		assert.ok(trace.steps < 20, `stopped after ${trace.steps} steps`);
+	}
+});
+
+test("a long loop doesn't keep every macro's value for each pass", () => {
+	require("node:v8").setFlagsFromString("--expose-gc");
+	const collect = require("node:vm").runInNewContext("gc");
+	const header = Array.from({ length: 200 }, (_, index) => `#${500 + index}=${index}.125`).join("\n");
+	const heap = [];
+	let steps = 0;
+	const trace = buildExecutionTrace(makeDocument(`${header}\n#1=10\nWHILE[#1 LT 20]DO1\n#1=#1-1\nEND1\nM30`), {
+		maxExecutionSteps: 40000,
+		visitLine() {
+			if (++steps % 19000) return;
+			collect();
+			heap.push(process.memoryUsage().heapUsed);
+		}
+	});
+	assert.equal(trace.status, "capped");
+	const megabytes = (heap[1] - heap[0]) / 1e6;
+	assert.ok(megabytes < 8, `6,300 passes took ${megabytes.toFixed(1)} MB`);
 });

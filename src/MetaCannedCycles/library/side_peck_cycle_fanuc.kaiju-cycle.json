@@ -1,0 +1,47 @@
+{
+  "format": "kaiju-cycle/1",
+  "label": "Side drilling, out after each peck - FANUC",
+  "shortLabel": "Side peck drilling",
+  "code": "G87.6",
+  "mode": "lathe",
+  "shared": true,
+  "runs": "hole",
+  "along": "X",
+  "words": {
+    "X": "depth of the hole",
+    "R": "where the feed starts: distance from where the tool is, as a radius",
+    "P": "wait at the bottom, in milliseconds",
+    "Q": "size of every peck, as a radius, in the smallest step",
+    "F": "feed",
+    "K": "number of holes"
+  },
+  "smallestStep": [
+    "Q"
+  ],
+  "fromStart": [
+    "R"
+  ],
+  "everyBlock": [
+    "Q"
+  ],
+  "repeats": "K",
+  "makers": {
+    "FANUC": "G87.6, or G87 with parameter 5101 bit 2 at 1",
+    "EMCO": "G87 (WinNC for FANUC 31i, system C)"
+  },
+  "codex": "turning/liveToolSide",
+  "example": {
+    "program": [
+      "G0 X60. Z-10.",
+      "G87.6 X30. R-2. Q8000 F0.1"
+    ],
+    "moves": [
+      "G0 X56 Z-10",
+      "G1 X40 Z-10",
+      "G0 X56 Z-10",
+      "G0 X42 Z-10",
+      "G1 X30 Z-10",
+      "G0 X60 Z-10"
+    ]
+  }
+}

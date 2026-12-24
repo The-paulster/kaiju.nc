@@ -1,0 +1,37 @@
+{
+  "format": "kaiju-cycle/1",
+  "label": "Side tapping, live tool - Haas",
+  "shortLabel": "Live side tapping",
+  "code": "G195",
+  "mode": "lathe",
+  "runs": "hole",
+  "along": "X",
+  "words": {
+    "X": "bottom of the hole, as a diameter",
+    "R": "where the feed starts, as a diameter",
+    "J": "how many times faster it comes out",
+    "E": "speed the tap spins at to throw off chips after each hole; not timed",
+    "F": "lead",
+    "L": "number of holes, with U or W the distance between them"
+  },
+  "repeats": "L",
+  "startsSpindle": true,
+  "makers": {
+    "Haas": "G195"
+  },
+  "codex": "turning/liveToolSide",
+  "example": {
+    "program": [
+      "G0 X60. Z-10.",
+      "G195 X40. F1.",
+      "Z-20."
+    ],
+    "moves": [
+      "G1 X40 Z-10",
+      "G1 X60 Z-10",
+      "G0 X60 Z-20",
+      "G1 X40 Z-20",
+      "G1 X60 Z-20"
+    ]
+  }
+}

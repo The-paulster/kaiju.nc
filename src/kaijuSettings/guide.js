@@ -52,7 +52,7 @@ const GUIDE = {
 	},
 	"kaijuNC.machineProfiles.shopFolder": {
 		title: vscode.l10n.t("Shop machines folder"),
-		summary: vscode.l10n.t("A workspace folder where your shop keeps shared machine files (*.kaiju-machine.json). Everything in it appears under Shop machines when you choose a machine."),
+		summary: vscode.l10n.t("A workspace folder where your shop keeps shared machine files (*.kaiju-machine.json). Everything in it appears under Shop machines when you choose a machine. Your own canned cycles go there too."),
 		example: ".kaiju/machines/Doosan-Lynx-2600.kaiju-machine.json"
 	},
 	"kaijuNC.alerts.illegalArcs.enabled": {
@@ -93,8 +93,8 @@ const GUIDE = {
 	},
 	"kaijuNC.alerts.notSimulated.enabled": {
 		title: vscode.l10n.t("Recognised but not simulated"), core: true,
-		summary: vscode.l10n.t("A gentle note on blocks KAIJU knows but doesn't draw or time yet, such as lathe G71/G76 cycles, G68 rotation or a ,R/,C corner that can't be applied, and a warning on a G65 call whose program can't be found, so a Vision path or Chronoblade time is never mistaken for complete."),
-		example: vscode.l10n.t("G71 P10 Q20 U0.5 W0.1 F0.25   →  ⓘ recognised, but not simulated yet.")
+		summary: vscode.l10n.t("A gentle note on blocks KAIJU knows but doesn't draw or time yet, such as G68 rotation, a cycle it has no moves for or a ,R/,C corner that can't be applied, and a warning on a G65 call whose program can't be found, so a Vision path or Chronoblade time is never mistaken for complete."),
+		example: vscode.l10n.t("G68 X0. Y0. R45.   →  ⓘ recognised, but not applied yet.")
 	},
 	"kaijuNC.alerts.unboundGCodes.enabled": {
 		title: vscode.l10n.t("Codes not on this machine"),

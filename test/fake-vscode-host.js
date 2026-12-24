@@ -12,6 +12,18 @@ class Position {
 	constructor(line, character) { this.line = line; this.character = character; }
 }
 
+class Range {
+	constructor(startLine, startCharacter, endLine, endCharacter) {
+		if (startLine instanceof Position) {
+			this.start = startLine;
+			this.end = startCharacter;
+		} else {
+			this.start = new Position(startLine, startCharacter);
+			this.end = new Position(endLine, endCharacter);
+		}
+	}
+}
+
 class Selection {
 	constructor(anchorLine, anchorCharacter, activeLine, activeCharacter) {
 		const anchor = anchorLine instanceof Position ? anchorLine : new Position(anchorLine, anchorCharacter);
@@ -73,6 +85,7 @@ function installFakeHost() {
 
 	Object.assign(vscode, {
 		Position,
+		Range,
 		Selection,
 		Hover: class Hover { constructor(contents, range) { this.contents = Array.isArray(contents) ? contents : [contents]; this.range = range; } },
 		Location: class Location { constructor(uri, range) { this.uri = uri; this.range = range; } },
@@ -202,6 +215,7 @@ function installFakeHost() {
 		onDidChangeTextDocument: event("changeDocument"),
 		onDidChangeConfiguration: event("configuration"),
 		onDidCloseTextDocument: event("closeDocument"),
+		onDidSaveTextDocument: event("saveDocument"),
 		onDidOpenTextDocument: event("openDocument")
 	});
 
@@ -221,8 +235,9 @@ function installFakeHost() {
 	host.editorFor = (document, line, character = 0) => {
 		const editor = {
 			document,
-			selection: new Selection(line, character),
 			selections: [new Selection(line, character)],
+			get selection() { return this.selections[0]; },
+			set selection(selection) { this.selections = [selection]; },
 			visibleRanges: [new vscode.Range(0, 0, document.lineCount - 1, 0)],
 			viewColumn: 1,
 			setDecorations(type, ranges) { host.decorations.set(type.key, { type, ranges }); },
@@ -248,7 +263,8 @@ function installFakeHost() {
 		vscode.workspace.workspaceFolders = folder ? [{ uri: makeUri(`file://${folder}`), name: path.posix.basename(folder), index: 0 }] : undefined;
 	};
 
-	host.waitFor = async (condition, description, timeoutMs = 3000) => {
+	// Only a failing test waits this long; a slow machine with coverage on needs more than a few seconds.
+	host.waitFor = async (condition, description, timeoutMs = 15000) => {
 		const started = Date.now();
 		while (!condition()) {
 			if (Date.now() - started > timeoutMs) assert.fail(`Timed out: ${description}`);

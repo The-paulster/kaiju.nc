@@ -1,9 +1,11 @@
 .vscode/**
 .github/**
 test/**
+tools/**
 .vscode-test/**
 coverage/**
 .gitignore
+eslint.config.js
 vsc-extension-quickstart.md
 *.vsix
 KAIJU.NC_PERSONAL_REFERENCE.md
@@ -15,7 +17,7 @@ examples/*.png
 examples/*.gif
 examples/*.webp
 media/kaiju-nc_banner_400.png
-# Translation sources: VS Code ships only the built l10n/bundle.l10n.*.json and package.nls.*.json.
-l10n/ja/**
-l10n/build.js
+# Translation sources: only the built l10n/bundle.l10n.*.json and package.nls.*.json ship.
+l10n/*/**
+l10n/*.js
 l10n/glossary.*

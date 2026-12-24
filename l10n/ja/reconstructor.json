@@ -1,11 +1,12 @@
 {
-  "Open a G-code document before formatting.": "整形するには、Gコードのドキュメントを開いてください。",
-  "KAIJU.NC: No formatting changes needed.": "KAIJU.NC：整形による変更はありません。",
-  "Auto semicolon inserter": "セミコロンの自動挿入",
-  "Add ; after code, before comments": "コードの後、コメントの前に ; を追加",
-  "KAIJU.NC Format Options": "KAIJU.NC 整形オプション",
-  "Choose options, then press Enter. Escape cancels.": "オプションを選択してEnterキーを押してください。Escapeキーでキャンセルできます。",
-  "Decimal places: {0}": "小数点以下の桁数：{0}",
-  "1 digit after the decimal": "小数点以下1桁",
-  "{0} digits after the decimal": "小数点以下{0}桁"
+	"Open a G-code document before toggling a comment.": "コメントを切り替える前に、Gコードのファイルを開いてください。",
+	"Open a G-code document before formatting.": "整形するには、Gコードのドキュメントを開いてください。",
+	"KAIJU.NC: No formatting changes needed.": "KAIJU.NC：整形による変更はありません。",
+	"Decimal places: {0}": "小数点以下の桁数：{0}",
+	"1 digit after the decimal": "小数点以下1桁",
+	"{0} digits after the decimal": "小数点以下{0}桁",
+	"Auto semicolon inserter": "セミコロンの自動挿入",
+	"Add ; after code, before comments": "コードの後、コメントの前に ; を追加",
+	"KAIJU.NC Format Options": "KAIJU.NC 整形オプション",
+	"Choose options, then press Enter. Escape cancels.": "オプションを選択してEnterキーを押してください。Escapeキーでキャンセルできます。"
 }

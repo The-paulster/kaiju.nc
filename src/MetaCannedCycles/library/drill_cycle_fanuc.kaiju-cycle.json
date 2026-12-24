@@ -1,0 +1,16 @@
+{
+  "format": "kaiju-cycle/1",
+  "id": "cycle.mill.fanuc.drilling",
+  "builtIn": true,
+  "label": "Drilling - FANUC",
+  "code": "G81",
+  "runs": "hole",
+  "words": {
+    "Z": "depth of the hole",
+    "R": "where drilling starts",
+    "F": "feed"
+  },
+  "makers": {
+    "FANUC": "G81"
+  }
+}

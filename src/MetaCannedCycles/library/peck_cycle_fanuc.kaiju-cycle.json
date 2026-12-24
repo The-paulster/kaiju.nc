@@ -1,0 +1,17 @@
+{
+  "format": "kaiju-cycle/1",
+  "id": "cycle.mill.fanuc.peckDrilling",
+  "builtIn": true,
+  "label": "Peck drilling - FANUC",
+  "code": "G83",
+  "runs": "hole",
+  "words": {
+    "Z": "depth of the hole",
+    "R": "where drilling starts",
+    "Q": "size of every peck",
+    "F": "feed"
+  },
+  "makers": {
+    "FANUC": "G83"
+  }
+}

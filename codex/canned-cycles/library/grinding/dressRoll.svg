@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 486" width="960" height="486" role="img" aria-labelledby="t d" font-family="Consolas, 'Cascadia Mono', Menlo, monospace"><title id="t">Dress with a turning roll</title><desc id="d">A turning roll runs along the wheel in one of three ways.</desc><defs><linearGradient id="steel" x1="0" x2="1" y1="0" y2="0"><stop offset="0" stop-color="#434951"/><stop offset=".32" stop-color="#a9b1bc"/><stop offset=".6" stop-color="#757d88"/><stop offset="1" stop-color="#353a41"/></linearGradient><linearGradient id="part" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#36434f"/><stop offset="1" stop-color="#232b33"/></linearGradient><linearGradient id="fade" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".45" stop-color="#fff"/></linearGradient><linearGradient id="d11" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#5d5a66"/><stop offset="1" stop-color="#a59db6"/></linearGradient><linearGradient id="d12" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#5d5a66"/><stop offset="1" stop-color="#a59db6"/></linearGradient><linearGradient id="d13" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#5d5a66"/><stop offset="1" stop-color="#a59db6"/></linearGradient></defs><rect width="960" height="486" rx="10" fill="#111214"/><path d="M40 0V486M80 0V486M120 0V486M160 0V486M200 0V486M240 0V486M280 0V486M320 0V486M360 0V486M400 0V486M440 0V486M480 0V486M520 0V486M560 0V486M600 0V486M640 0V486M680 0V486M720 0V486M760 0V486M800 0V486M840 0V486M880 0V486M920 0V486M0 40H960M0 80H960M0 120H960M0 160H960M0 200H960M0 240H960M0 280H960M0 320H960M0 360H960M0 400H960M0 440H960M0 480H960" stroke="#969696" stroke-opacity=".09" fill="none"/>
+<text x="122" y="50" font-size="18" xml:space="preserve"><tspan fill="#d4d4d4">Cycle 1017</tspan> <tspan fill="#d4d4d4">Q1013</tspan> <tspan fill="#ffd500" font-weight="700">Q1018</tspan> <tspan fill="#d4d4d4">Q1024=0, 1 or 2</tspan> <tspan fill="#d4d4d4">Q1019</tspan> <tspan fill="#d4d4d4">Q1020</tspan></text>
+<line x1="44" y1="74" x2="74" y2="74" stroke="#d4d4d4" stroke-width="1" />
+<line x1="44" y1="74" x2="44" y2="44" stroke="#d4d4d4" stroke-width="1" />
+<text x="79" y="78" font-size="14" fill="#d4d4d4" text-anchor="start" font-weight="600" stroke="#111214" stroke-width="3.5" stroke-linejoin="round" paint-order="stroke">+Z</text>
+<text x="44" y="39" font-size="14" fill="#d4d4d4" text-anchor="middle" font-weight="600" stroke="#111214" stroke-width="3.5" stroke-linejoin="round" paint-order="stroke">+X</text>
+<path d="M89 116L271 116L271 270L89 270Z" fill="url(#d11)" opacity="0.85"/>
+<text x="180" y="170" font-size="15" fill="#d4d4d4" text-anchor="middle" font-weight="400" stroke="#111214" stroke-width="3.5" stroke-linejoin="round" paint-order="stroke">wheel</text>
+<path d="M89 244.8L271 244.8L271 270L89 270Z" fill="#ffd500" stroke="none" stroke-width="1.5" opacity="0.4" fill-rule="evenodd"/>
+<path d="M29.5 312L92.5 312L92.5 270L29.5 270Z" fill="url(#steel)" opacity=".75"/><path d="M29.5 270L92.5 270" stroke="#cfe9ff" stroke-width="4" stroke-dasharray="3 3"/>
+<text x="61" y="296" font-size="14" fill="#d4d4d4" text-anchor="middle" font-weight="400" stroke="#111214" stroke-width="3.5" stroke-linejoin="round" paint-order="stroke">roll</text>
+<path d="M389 116L571 116L571 270L389 270Z" fill="url(#d12)" opacity="0.85"/>
+<path d="M329.5 312L392.5 312L392.5 270L329.5 270Z" fill="url(#steel)" opacity=".75"/><path d="M329.5 270L392.5 270" stroke="#cfe9ff" stroke-width="4" stroke-dasharray="3 3"/>
+<path d="M689 116L871 116L871 270L689 270Z" fill="url(#d13)" opacity="0.85"/>
+<path d="M629.5 312L692.5 312L692.5 270L629.5 270Z" fill="url(#steel)" opacity=".75"/><path d="M629.5 270L692.5 270" stroke="#cfe9ff" stroke-width="4" stroke-dasharray="3 3"/>
+<polyline points="61,270 61,261.6 299,261.6 299,253.2 61,253.2 61,244.8 286.8,244.8" fill="none" stroke="#ffd500" stroke-width="2.25" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M294 244.8L285 248.94L285 240.66Z" fill="#ffd500"/>
+<path d="M241.9 261.6L232.9 265.74L232.9 257.46Z" fill="#ffd500" stroke="none" stroke-width="1.5" />
+<path d="M142.74 253.2L151.74 249.06L151.74 257.34Z" fill="#ffd500" stroke="none" stroke-width="1.5" />
+<path d="M170.44 244.8L161.44 248.94L161.44 240.66Z" fill="#ffd500" stroke="none" stroke-width="1.5" />
+<circle cx="61" cy="270" r="5.5" fill="#86c46f" stroke="#111214" stroke-width="1.5"/>
+<text x="480" y="170" font-size="15" fill="#d4d4d4" text-anchor="middle" font-weight="400" stroke="#111214" stroke-width="3.5" stroke-linejoin="round" paint-order="stroke">wheel</text>
+<path d="M389 244.8L571 244.8L571 270L389 270Z" fill="#ffd500" stroke="none" stroke-width="1.5" opacity="0.4" fill-rule="evenodd"/>
+<text x="361" y="296" font-size="14" fill="#d4d4d4" text-anchor="middle" font-weight="400" stroke="#111214" stroke-width="3.5" stroke-linejoin="round" paint-order="stroke">roll</text>
+<polyline points="361,270 599,261.6 361,253.2 599,244.8 373.2,244.8" fill="none" stroke="#ffd500" stroke-width="2.25" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M366 244.8L375 240.66L375 248.94Z" fill="#ffd500"/>
+<path d="M603.46 261.44L594.61 265.9L594.32 257.62Z" fill="#ffd500" stroke="none" stroke-width="1.5" />
+<path d="M413.02 251.36L404.17 255.82L403.88 247.54Z" fill="#ffd500" stroke="none" stroke-width="1.5" />
+<path d="M527.94 244.8L536.94 240.66L536.94 248.94Z" fill="#ffd500" stroke="none" stroke-width="1.5" />
+<circle cx="361" cy="270" r="5.5" fill="#86c46f" stroke="#111214" stroke-width="1.5"/>
+<text x="780" y="170" font-size="15" fill="#d4d4d4" text-anchor="middle" font-weight="400" stroke="#111214" stroke-width="3.5" stroke-linejoin="round" paint-order="stroke">wheel</text>
+<path d="M689 244.8L871 244.8L871 270L689 270Z" fill="#ffd500" stroke="none" stroke-width="1.5" opacity="0.4" fill-rule="evenodd"/>
+<text x="661" y="296" font-size="14" fill="#d4d4d4" text-anchor="middle" font-weight="400" stroke="#111214" stroke-width="3.5" stroke-linejoin="round" paint-order="stroke">roll</text>
+<polyline points="661,270 899,257.4 661,257.4 886.82,245.44" fill="none" stroke="#ffd500" stroke-width="2.25" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M894.01 245.06L885.24 249.67L884.8 241.41Z" fill="#ffd500"/>
+<path d="M843.91 260.32L835.14 264.93L834.7 256.66Z" fill="#ffd500" stroke="none" stroke-width="1.5" />
+<path d="M739.77 257.4L748.77 253.26L748.77 261.54Z" fill="#ffd500" stroke="none" stroke-width="1.5" />
+<path d="M775.03 251.36L766.27 255.97L765.83 247.7Z" fill="#ffd500" stroke="none" stroke-width="1.5" />
+<circle cx="661" cy="270" r="5.5" fill="#86c46f" stroke="#111214" stroke-width="1.5"/>
+<text x="180" y="408" font-size="15" fill="#9a9a9a" text-anchor="middle" font-weight="400">0: steps at the ends</text>
+<text x="480" y="408" font-size="15" fill="#9a9a9a" text-anchor="middle" font-weight="400">1: slopes both ways</text>
+<text x="780" y="408" font-size="15" fill="#9a9a9a" text-anchor="middle" font-weight="400">2: slopes one way,</text>
+<text x="780" y="425" font-size="15" fill="#9a9a9a" text-anchor="middle" font-weight="400">straight back</text>
+<line x1="122" y1="465" x2="152" y2="465" stroke="#ffd500" stroke-width="2.25" />
+<text x="160" y="470" font-size="14" fill="#d4d4d4" text-anchor="start" font-weight="400">feed</text>
+<rect x="217.2" y="458" width="16" height="13" fill="#ffd500" opacity=".34"/>
+<text x="241.2" y="470" font-size="14" fill="#d4d4d4" text-anchor="start" font-weight="400">dressed off</text>
+</svg>

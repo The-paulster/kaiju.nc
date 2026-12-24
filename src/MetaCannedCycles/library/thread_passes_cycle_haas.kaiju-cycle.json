@@ -1,0 +1,57 @@
+{
+  "format": "kaiju-cycle/1",
+  "label": "Threading in passes - Haas",
+  "shortLabel": "Threading passes",
+  "code": "G76",
+  "mode": "lathe",
+  "runs": "once",
+  "words": {
+    "X": "bottom of the thread at its end",
+    "Z": "end of the thread",
+    "K": "height of the thread, as a radius",
+    "D": "depth of the first cut",
+    "I": "taper: X at the start less X at the end, as a radius",
+    "A": "angle of the tool, 0 to 120 degrees",
+    "P": "1 or 3 cuts on one side, 2 or 4 on both; 1 and 2 cut less each time",
+    "Q": "angle the thread starts at, in thousandths of a degree",
+    "F": "lead",
+    "E": "lead, instead of F"
+  },
+  "counts": [
+    "Q"
+  ],
+  "ends": "start",
+  "makers": {
+    "Haas": "G76"
+  },
+  "codex": "threading/threadingPasses",
+  "example": {
+    "program": [
+      "G0 X24. Z5.",
+      "G76 X18. Z-20. K1. D0.5 A60 F1.5"
+    ],
+    "moves": [
+      "G0 X24 Z5.2887",
+      "G0 X19 Z5.2887",
+      "G32 X19 Z-18.5",
+      "G32 X22 Z-20",
+      "G0 X24 Z-20",
+      "G0 X24 Z5.1691",
+      "G0 X18.5858 Z5.1691",
+      "G32 X18.5858 Z-18.5",
+      "G32 X21.5858 Z-20",
+      "G0 X24 Z-20",
+      "G0 X24 Z5.0774",
+      "G0 X18.2679 Z5.0774",
+      "G32 X18.2679 Z-18.5",
+      "G32 X21.2679 Z-20",
+      "G0 X24 Z-20",
+      "G0 X24 Z5",
+      "G0 X18 Z5",
+      "G32 X18 Z-18.5",
+      "G32 X21 Z-20",
+      "G0 X24 Z-20",
+      "G0 X24 Z5"
+    ]
+  }
+}

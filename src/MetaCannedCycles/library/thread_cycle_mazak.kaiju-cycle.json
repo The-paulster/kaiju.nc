@@ -1,0 +1,38 @@
+{
+  "format": "kaiju-cycle/1",
+  "label": "Threading, one pass - Mazak",
+  "shortLabel": "Threading cycle",
+  "code": "G92",
+  "mode": "lathe",
+  "runs": "pass",
+  "words": {
+    "X": "end X",
+    "Z": "end Z",
+    "R": "taper: X at the start less X at the end, as a radius",
+    "I": "the same as R",
+    "F": "lead"
+  },
+  "makers": {
+    "Mazak": "G92, or G292 with the mill-style codes"
+  },
+  "codex": "threading/threadingBox",
+  "example": {
+    "program": [
+      "G0 X26. Z5.",
+      "G92 X19. Z-20. I-1. F1.5",
+      "X18."
+    ],
+    "moves": [
+      "G0 X17 Z5",
+      "G32 X18.88 Z-18.5",
+      "G32 X21.88 Z-20",
+      "G0 X26 Z-20",
+      "G0 X26 Z5",
+      "G0 X16 Z5",
+      "G32 X17.88 Z-18.5",
+      "G32 X20.88 Z-20",
+      "G0 X26 Z-20",
+      "G0 X26 Z5"
+    ]
+  }
+}

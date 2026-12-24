@@ -60,6 +60,16 @@ test("the live tool is on the bar until it stops", () => {
 	assert.ok(!codes(["M13", "M15"], 1, options).includes("M13"));
 });
 
+test("the main spindle's limits don't cap the live tool, in a move or its corner", () => {
+	const live = ["G50 S2500", "G97 S500 M3", "G0 X40. Z0", "M5", "S8000 M13", "G99 G1 Z-10.,R1. F.1", "X60."];
+	const run = lines => motion.analyzeChronobladeRange(makeDocument(lines.join("\n")), undefined, { ...LATHE, maxSpindleRpm: 4000 }).rows.filter(row => row.type === "motion").slice(-3);
+	const [move, corner] = run(live);
+	near(move.timeSeconds, 9 / 800 * 60, 1e-9);
+	near(corner.timeSeconds, Math.PI / 2 / 800 * 60, 1e-3);
+	assert.equal(move.rpmUsed, "8000.000");
+	near(run(live.map(line => line.replace("S8000 M13", "S8000 M3")))[0].timeSeconds, 9 / 250 * 60, 1e-9);
+});
+
 test("a live tool's S is RPM, also after G96, and feed per rev is of the live tool", () => {
 	const time = (...lines) => lastRow(["G0 X40. Z0", ...lines]).timeSeconds;
 	near(time("G96 S200 M3", "M5", "G99", "S1000 M13", "G1 Z-10. F.1"), 6);

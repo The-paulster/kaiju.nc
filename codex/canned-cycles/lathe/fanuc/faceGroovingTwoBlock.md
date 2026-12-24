@@ -5,50 +5,63 @@
 **Common associated command:** `G74`  
 **Machine mode:** Lathe  
 **Entry ID:** `cycle.lathe.fanuc.faceGroovingTwoBlock`  
-**KAIJU support:** Recognised
+**Cycle files:** `face_groove_cycle_fanuc`  
+**KAIJU support:** Simulated
 
-## Controller purpose
+![The tool pecks into the end of the part, steps over in X, and does it again.](facePeck.svg)
 
-Pecks along Z; X stepping can produce multiple face grooves.
+**Steps and makers:** [Face drilling or grooving in pecks](../../library/turning/facePeck.md)
 
-The entry targets the FANUC turning cycle family with conventional system-A/B words, listed in the FANUC Series 0i-D operator's manual (B-64304EN). It does not represent every FANUC G-code system or a Haas variant.
+## What the machine does
 
-## Current KAIJU behavior
+Pecks along Z into the face, backing off a little after each peck so the chip breaks. With `X` and `P` it moves over and pecks again until it reaches `X`, which cuts a wide groove in the face. Without them it drills one hole.
 
-**Recognised.** FANUC / ISO lathe tables bind this entry to its common command,
-and you can rebind or clear it on the machine page's **Cycles** tab. KAIJU knows the
-block is a cycle, so its words are never read as a move: `U` and `W` aren't
-drawn as incremental steps and the cycle's end point isn't drawn as a feed cut.
-The tool stays where the block starts, which is also where the control leaves
-it after the cycle.
+## Words
 
-The cycle itself isn't simulated yet. Vision marks the block with an orange
-**Recognised, not simulated** marker, Chronoblade counts its time as unknown,
-and Alert adds an information note. No pass expansion, finishing-stock
-calculation or thread infeed is drawn. Contour blocks between `P` and `Q` are
-drawn as written.
+First line:
 
-The controller format, parameter units and restrictions must be verified
-against the applicable turning manual before a behaviour script is added.
+| Word | Meaning |
+| --- | --- |
+| R | How far it backs off after a peck |
 
-## Example
+Second line:
 
-Peck drilling on the centreline: 1 mm retract between pecks (`R1.`), down to `Z-30.` in 5 mm pecks (`Q5000`, in the control's least input increment, so no decimal point).
+| Word | Meaning |
+| --- | --- |
+| X | Where the last cut is |
+| Z | Depth |
+| P | Step along X, as a radius, in the smallest step |
+| Q | Size of every peck along Z, in the smallest step |
+| R | How far it moves away at the bottom; without X its sign is the way |
+| F | Feed |
+
+`U` gives X and `W` gives Z as a distance from where the tool is.
+
+## What KAIJU draws and times
+
+**Simulated.** Vision draws every move and Chronoblade times it. A word that isn't in the table is refused with the reason, and the cycle's time then counts as unknown.
+
+- `P` and `Q` count in 0.001 mm without a decimal point: `Q5000` is 5 mm.
+- Leave `R` off the second line when the tool can't move sideways at the bottom, as with a drill. Without `X` its sign says which way the tool moves away: plus is toward X+.
+- The first line's values stay until the program gives others, so a later cycle can leave it out.
 
 ```gcode
-G18 G21 G99
+G21 G18 G99
 G97 S1000 M3
-G0 X0 Z2.
-G74 R1.
-G74 Z-30. Q5000 F0.1
-G0 Z50.
+G0 X0. Z3.
+G74 R0.5
+G74 Z-30. Q8000 F0.1
+G0 X100. Z100.
 M30
 ```
 
-Vision marks each cycle block with the orange *Recognised, not simulated* marker and draws the contour blocks as written; Chronoblade counts the cycles' time as unknown.
+## Commands by machine
 
-## Variant ownership
+| Control | Code |
+| --- | --- |
+| FANUC | `G74` (system A), `G74` (system B), `G76` (system C) |
+| Syntec | `G74` (code types A and B), `G76` (code type C) |
 
-A different controller behavior gets a new entry ID and behavior script. Rebinding
-this entry changes its trigger word; it does not change its parameter format or
-algorithm. New implementations must keep this page and their support label aligned.
+FANUC / ISO lathe tables bind this entry to `G74`. Presets with this cycle: **DN Solutions Lynx 2100 / 2600 (FANUC 0i-TF Plus)**, **FANUC lathe, G-code system A (0i-TF / 30i-TB)**, **FANUC lathe, G-code system B (0i-TF / 30i-TB)**, **FANUC lathe, G-code system C (0i-TF / 30i-TB)** (`G76`), **Mach4 lathe**, **Syntec lathe, code type A**, **Syntec lathe, code type B** and **Syntec lathe, code type C** (`G76`).
+
+The moves come from a macro you can copy and change: see [Make your own cycle](../../make-your-own.md).

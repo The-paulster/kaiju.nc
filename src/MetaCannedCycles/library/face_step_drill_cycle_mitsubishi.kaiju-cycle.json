@@ -1,0 +1,48 @@
+{
+  "format": "kaiju-cycle/1",
+  "label": "Step drilling with a wait after every peck, special format - Mitsubishi",
+  "shortLabel": "Step drilling cycle",
+  "code": "G83.1",
+  "mode": "lathe",
+  "runs": "hole",
+  "words": {
+    "Z": "depth of the hole",
+    "R": "distance from the tool to where the feed starts: a radius, sign ignored",
+    "Q": "size of every peck, as a radius, in the smallest step",
+    "P": "wait after every peck, in milliseconds",
+    "F": "feed",
+    "L": "number of holes"
+  },
+  "smallestStep": [
+    "Q"
+  ],
+  "fromStart": [
+    "R"
+  ],
+  "ignoresSign": [
+    "R"
+  ],
+  "everyBlock": [
+    "Q"
+  ],
+  "repeats": "L",
+  "makers": {
+    "Mitsubishi": "G83.1 (special format, parameter 1265 bit 2 at 1)"
+  },
+  "codex": "turning/liveToolFace",
+  "example": {
+    "program": [
+      "G0 X50. Z5.",
+      "G83.1 Z-18. R-3. Q8000 P200 F0.1"
+    ],
+    "moves": [
+      "G0 X50 Z2",
+      "G1 X50 Z-6",
+      "G0 X50 Z-5.5",
+      "G1 X50 Z-14",
+      "G0 X50 Z-13.5",
+      "G1 X50 Z-18",
+      "G0 X50 Z5"
+    ]
+  }
+}

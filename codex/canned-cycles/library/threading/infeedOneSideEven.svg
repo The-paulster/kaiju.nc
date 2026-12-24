@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 556" width="960" height="556" role="img" aria-labelledby="t d" font-family="Consolas, 'Cascadia Mono', Menlo, monospace"><title id="t">Infeed along one side, equal passes</title><desc id="d">The tip slides down one side and every pass goes in by the same depth.</desc><defs><linearGradient id="steel" x1="0" x2="1" y1="0" y2="0"><stop offset="0" stop-color="#434951"/><stop offset=".32" stop-color="#a9b1bc"/><stop offset=".6" stop-color="#757d88"/><stop offset="1" stop-color="#353a41"/></linearGradient><linearGradient id="part" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#36434f"/><stop offset="1" stop-color="#232b33"/></linearGradient><linearGradient id="fade" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".45" stop-color="#fff"/></linearGradient></defs><rect width="960" height="556" rx="10" fill="#111214"/><path d="M40 0V556M80 0V556M120 0V556M160 0V556M200 0V556M240 0V556M280 0V556M320 0V556M360 0V556M400 0V556M440 0V556M480 0V556M520 0V556M560 0V556M600 0V556M640 0V556M680 0V556M720 0V556M760 0V556M800 0V556M840 0V556M880 0V556M920 0V556M0 40H960M0 80H960M0 120H960M0 160H960M0 200H960M0 240H960M0 280H960M0 320H960M0 360H960M0 400H960M0 440H960M0 480H960M0 520H960" stroke="#969696" stroke-opacity=".09" fill="none"/>
+<text x="122" y="50" font-size="18" xml:space="preserve"><tspan fill="#d4d4d4">G76</tspan> <tspan fill="#e8a87c" font-weight="700">D1500</tspan> <tspan fill="#d4d4d4">A60</tspan> <tspan fill="#d4d4d4">P3</tspan></text>
+<line x1="44" y1="74" x2="74" y2="74" stroke="#d4d4d4" stroke-width="1" />
+<line x1="44" y1="74" x2="44" y2="44" stroke="#d4d4d4" stroke-width="1" />
+<text x="79" y="78" font-size="14" fill="#d4d4d4" text-anchor="start" font-weight="600" stroke="#111214" stroke-width="3.5" stroke-linejoin="round" paint-order="stroke">+Z</text>
+<text x="44" y="39" font-size="14" fill="#d4d4d4" text-anchor="middle" font-weight="600" stroke="#111214" stroke-width="3.5" stroke-linejoin="round" paint-order="stroke">+X</text>
+<g id="part-1" >
+<path d="M149.47 130H650.53V494H149.47Z" fill="url(#part)" stroke="none" stroke-width="1.5" />
+<path d="M149.47 130H650.53" fill="none" stroke="#7d8d9c" stroke-width="1.5" />
+</g>
+<g id="passes-2" >
+<path d="M209.47 130L400 460L590.53 130Z" fill="#111214" stroke="#7d8d9c" stroke-width="1.5" />
+<path d="M209.47 130L400 460L590.53 130Z" fill="#111214" stroke="none" stroke-width="1.5" />
+<path d="M209.47 130L400 460L590.53 130Z" fill="#ffd500" stroke="none" stroke-width="1.5" opacity="0.22" />
+<path d="M209.47 130L400 460L590.53 130Z" fill="none" stroke="#ffd500" stroke-width="1.25" opacity="0.9" />
+<path d="M272.98 130L431.75 405L590.53 130Z" fill="#111214" stroke="none" stroke-width="1.5" />
+<path d="M272.98 130L431.75 405L590.53 130Z" fill="#ffd500" stroke="none" stroke-width="1.5" opacity="0.42" />
+<path d="M272.98 130L431.75 405L590.53 130Z" fill="none" stroke="#ffd500" stroke-width="1.25" opacity="0.9" />
+<path d="M336.49 130L463.51 350L590.53 130Z" fill="#111214" stroke="none" stroke-width="1.5" />
+<path d="M336.49 130L463.51 350L590.53 130Z" fill="#ffd500" stroke="none" stroke-width="1.5" opacity="0.22" />
+<path d="M336.49 130L463.51 350L590.53 130Z" fill="none" stroke="#ffd500" stroke-width="1.25" opacity="0.9" />
+<path d="M400 130L495.26 295L590.53 130Z" fill="#111214" stroke="none" stroke-width="1.5" />
+<path d="M400 130L495.26 295L590.53 130Z" fill="#ffd500" stroke="none" stroke-width="1.5" opacity="0.42" />
+<path d="M400 130L495.26 295L590.53 130Z" fill="none" stroke="#ffd500" stroke-width="1.25" opacity="0.9" />
+<path d="M463.51 130L527.02 240L590.53 130Z" fill="#111214" stroke="none" stroke-width="1.5" />
+<path d="M463.51 130L527.02 240L590.53 130Z" fill="#ffd500" stroke="none" stroke-width="1.5" opacity="0.22" />
+<path d="M463.51 130L527.02 240L590.53 130Z" fill="none" stroke="#ffd500" stroke-width="1.25" opacity="0.9" />
+<path d="M527.02 130L558.77 185L590.53 130Z" fill="#111214" stroke="none" stroke-width="1.5" />
+<path d="M527.02 130L558.77 185L590.53 130Z" fill="#ffd500" stroke="none" stroke-width="1.5" opacity="0.42" />
+<path d="M527.02 130L558.77 185L590.53 130Z" fill="none" stroke="#ffd500" stroke-width="1.25" opacity="0.9" />
+</g>
+<g id="tips-3" >
+<g opacity=".5"><path d="M400 460L607.85 100V72H192.15V100Z" fill="#e6c76a" opacity=".35"/></g>
+<polyline points="558.77,185 532.62,230.3" fill="none" stroke="#ffd500" stroke-width="2.25" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M529.02 236.54L529.93 226.67L537.1 230.81Z" fill="#ffd500"/>
+<polyline points="527.02,240 500.86,285.3" fill="none" stroke="#ffd500" stroke-width="2.25" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M497.26 291.54L498.18 281.67L505.35 285.81Z" fill="#ffd500"/>
+<polyline points="495.26,295 469.11,340.3" fill="none" stroke="#ffd500" stroke-width="2.25" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M465.51 346.54L466.42 336.67L473.59 340.81Z" fill="#ffd500"/>
+<polyline points="463.51,350 437.35,395.3" fill="none" stroke="#ffd500" stroke-width="2.25" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M433.75 401.54L434.67 391.67L441.84 395.81Z" fill="#ffd500"/>
+<polyline points="431.75,405 405.6,450.3" fill="none" stroke="#ffd500" stroke-width="2.25" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M402 456.54L402.91 446.67L410.09 450.81Z" fill="#ffd500"/>
+<circle cx="558.77" cy="185" r="4.5" fill="#d4d4d4" stroke="#111214" stroke-width="1.5"/>
+<circle cx="527.02" cy="240" r="4.5" fill="#d4d4d4" stroke="#111214" stroke-width="1.5"/>
+<circle cx="495.26" cy="295" r="4.5" fill="#d4d4d4" stroke="#111214" stroke-width="1.5"/>
+<circle cx="463.51" cy="350" r="4.5" fill="#d4d4d4" stroke="#111214" stroke-width="1.5"/>
+<circle cx="431.75" cy="405" r="4.5" fill="#d4d4d4" stroke="#111214" stroke-width="1.5"/>
+<circle cx="400" cy="460" r="4.5" fill="#d4d4d4" stroke="#111214" stroke-width="1.5"/>
+</g>
+<g id="depths-4" >
+<line x1="564.77" y1="185" x2="664.53" y2="185" stroke="#9a9a9a" stroke-width="1" stroke-dasharray="2 4" opacity=".7"/>
+<text x="670.53" y="190" font-size="14" fill="#e8a87c" text-anchor="start" font-weight="700" stroke="#111214" stroke-width="3.5" stroke-linejoin="round" paint-order="stroke">1 step</text>
+<line x1="533.02" y1="240" x2="664.53" y2="240" stroke="#9a9a9a" stroke-width="1" stroke-dasharray="2 4" opacity=".7"/>
+<text x="670.53" y="245" font-size="14" fill="#d4d4d4" text-anchor="start" font-weight="400" stroke="#111214" stroke-width="3.5" stroke-linejoin="round" paint-order="stroke">2 steps</text>
+<line x1="501.26" y1="295" x2="664.53" y2="295" stroke="#9a9a9a" stroke-width="1" stroke-dasharray="2 4" opacity=".7"/>
+<text x="670.53" y="300" font-size="14" fill="#d4d4d4" text-anchor="start" font-weight="400" stroke="#111214" stroke-width="3.5" stroke-linejoin="round" paint-order="stroke">3 steps</text>
+<line x1="469.51" y1="350" x2="664.53" y2="350" stroke="#9a9a9a" stroke-width="1" stroke-dasharray="2 4" opacity=".7"/>
+<text x="670.53" y="355" font-size="14" fill="#d4d4d4" text-anchor="start" font-weight="400" stroke="#111214" stroke-width="3.5" stroke-linejoin="round" paint-order="stroke">4 steps</text>
+<line x1="437.75" y1="405" x2="664.53" y2="405" stroke="#9a9a9a" stroke-width="1" stroke-dasharray="2 4" opacity=".7"/>
+<text x="670.53" y="410" font-size="14" fill="#d4d4d4" text-anchor="start" font-weight="400" stroke="#111214" stroke-width="3.5" stroke-linejoin="round" paint-order="stroke">5 steps</text>
+<line x1="406" y1="460" x2="664.53" y2="460" stroke="#9a9a9a" stroke-width="1" stroke-dasharray="2 4" opacity=".7"/>
+<text x="670.53" y="465" font-size="14" fill="#d4d4d4" text-anchor="start" font-weight="400" stroke="#111214" stroke-width="3.5" stroke-linejoin="round" paint-order="stroke">6 steps</text>
+</g>
+<line x1="122" y1="535" x2="152" y2="535" stroke="#ffd500" stroke-width="2.25" />
+<text x="160" y="540" font-size="14" fill="#d4d4d4" text-anchor="start" font-weight="400">how the tip moves between passes</text>
+<rect x="435.6" y="528" width="16" height="13" fill="#ffd500" opacity=".34"/>
+<text x="459.6" y="540" font-size="14" fill="#d4d4d4" text-anchor="start" font-weight="400">one pass, then the next</text>
+</svg>

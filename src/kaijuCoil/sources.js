@@ -48,7 +48,7 @@ function readSources(program, state, lineNumber, execution) {
 		if (tooMany) continue;
 		const text = parts.length === 1 && /^#\w+$/.test(parts[0]) ? parts[0] : show(parts.map(part => typed(part, program.evaluate)).reduce(add));
 		// Changed since, or not a plain position.
-		if (Math.abs(program.evaluate(text) - wanted[name]) < (name === "f" ? 1e-7 : 1e-4)) result[name] = text;
+		if (Math.abs(program.evaluate(text, undefined, name.toUpperCase()) - wanted[name]) < (name === "f" ? 1e-7 : 1e-4)) result[name] = text;
 	}
 	return result;
 }

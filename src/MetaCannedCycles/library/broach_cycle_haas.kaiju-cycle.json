@@ -1,0 +1,56 @@
+{
+  "format": "kaiju-cycle/1",
+  "label": "Broaching - Haas",
+  "shortLabel": "Broaching",
+  "code": "G156",
+  "mode": "lathe",
+  "runs": "hole",
+  "words": {
+    "X": "where the last slice is, as a diameter",
+    "Z": "depth",
+    "I": "thickness of a slice, as a radius",
+    "K": "size of every step along Z",
+    "D": "how far it moves off the wall at the bottom, plus or minus X, as a radius",
+    "C": "where the part is turned to",
+    "F": "feed per minute"
+  },
+  "makers": {
+    "Haas": "G156"
+  },
+  "codex": "milling/broaching",
+  "example": {
+    "program": [
+      "G98 G0 X20. Z5.",
+      "G156 X21. Z-10. I0.25 D-0.2 F1000.",
+      "C90.",
+      "G80"
+    ],
+    "moves": [
+      "G1 X20 Z-10",
+      "G0 X19.6 Z-10",
+      "G0 X19.6 Z5",
+      "G0 X20.5 Z5",
+      "G1 X20.5 Z-10",
+      "G0 X20.1 Z-10",
+      "G0 X20.1 Z5",
+      "G0 X21 Z5",
+      "G1 X21 Z-10",
+      "G0 X20.6 Z-10",
+      "G0 X20.6 Z5",
+      "G0 X20 Z5",
+      "G0 X20 Z5 C90",
+      "G1 X20 Z-10 C90",
+      "G0 X19.6 Z-10 C90",
+      "G0 X19.6 Z5 C90",
+      "G0 X20.5 Z5 C90",
+      "G1 X20.5 Z-10 C90",
+      "G0 X20.1 Z-10 C90",
+      "G0 X20.1 Z5 C90",
+      "G0 X21 Z5 C90",
+      "G1 X21 Z-10 C90",
+      "G0 X20.6 Z-10 C90",
+      "G0 X20.6 Z5 C90",
+      "G0 X20 Z5 C90"
+    ]
+  }
+}

@@ -26,7 +26,7 @@ Set the codes that start and stop the live tool on the machine page's **Controls
 The DMG MORI codes have `M13` and `M14`; the FANUC / ISO codes have none.
 
 - While the live tool is on, `S` is its RPM, also after `G96`. Feed per revolution is per
-  turn of the live tool.
+  turn of the live tool. `G50 S` and the machine's maximum RPM limit only the main spindle.
 - `M03` or `M04` goes back to the spindle.
 - `M05` stops the live tool too, unless a live tool stop has a code of its own.
 
@@ -68,8 +68,8 @@ M46
 
 **How sure we are:** this is from Mitsubishi's M700V Series lathe programming manual,
 section 6.9, and the arcs match the examples there. **Not yet checked on a machine**, or in
-a FANUC manual. Not every lathe has `G07.1`. If yours has `G107` instead, change the code
-on the machine page's **Controls** tab.
+a FANUC manual. Not every lathe has `G07.1`. On FANUC, `G107` is the same code, and so are
+`G112` for `G12.1` and `G113` for `G13.1`: KAIJU reads both.
 
 ## Vision
 

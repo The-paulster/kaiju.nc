@@ -1,0 +1,54 @@
+{
+  "format": "kaiju-cycle/1",
+  "label": "Holes in the face with a live tool, drilled or tapped - Fagor",
+  "shortLabel": "Face drill or tap",
+  "code": "G60",
+  "mode": "lathe",
+  "runs": "once",
+  "words": {
+    "X": "where the holes are",
+    "Z": "where the holes start",
+    "I": "depth from Z; positive drills towards Z-",
+    "Q": "angle of the first hole",
+    "A": "angle from one hole to the next",
+    "J": "number of holes",
+    "B": "first peck; B0 taps",
+    "D": "how far above the hole it starts",
+    "K": "wait at the bottom, in hundredths of a second; tapping has none",
+    "H": "how far it moves back after a peck; without H back to the start",
+    "C": "where rapid stops above the last depth; 1 mm without C",
+    "L": "smallest peck, when R makes them smaller",
+    "R": "drilling: each peck is this many times the last; tapping: kind of tap",
+    "F": "feed",
+    "S": "speed of the live tool; its sign is the way it turns"
+  },
+  "counts": [
+    "J",
+    "K"
+  ],
+  "startsSpindle": true,
+  "makers": {
+    "Fagor": "G60 (8055 T)"
+  },
+  "codex": "turning/liveToolFace",
+  "example": {
+    "program": [
+      "G0 X50. Z10.",
+      "G60 X40. Z0 I15. B10. Q0 A90. J2 D2. K20 C1. F0.1"
+    ],
+    "moves": [
+      "G0 X40 Z2",
+      "G1 X40 Z-10 C0",
+      "G0 X40 Z2 C0",
+      "G0 X40 Z-9 C0",
+      "G1 X40 Z-15 C0",
+      "G0 X40 Z2 C0",
+      "G0 X40 Z2 C90",
+      "G1 X40 Z-10 C90",
+      "G0 X40 Z2 C90",
+      "G0 X40 Z-9 C90",
+      "G1 X40 Z-15 C90",
+      "G0 X40 Z2 C90"
+    ]
+  }
+}

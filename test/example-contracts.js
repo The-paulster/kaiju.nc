@@ -14,7 +14,18 @@ const { inspectOrphanMacros } = require('../src/kaijuOrphanKiller');
 const examplesDirectory = path.resolve(__dirname, '../examples');
 const cases = [
   { file: '01-reconstructor.nc', mode: 'latheDiameter', motions: 8, tools: ['T606'],
-    alerts: [{ line: 'g1x[40-[#100*2]]z-10f.2', token: 'z-10', severity: 1, message: /missing a decimal point/ }] },
+    // Every whole number in the untidy, packed lines, except zeros.
+    alerts: [
+      { line: 'g0x50z5', token: 'x50', severity: 1, message: /"x50" is missing a decimal point/ },
+      { line: 'g0x50z5', token: 'z5', severity: 1, message: /"z5" is missing a decimal point/ },
+      { line: 'g1x0z-20f.18 (compact lowercase input)', token: 'z-20', severity: 1, message: /"z-20" is missing a decimal point/ },
+      { line: 'g1h90w-1', token: 'w-1', severity: 1, message: /"w-1" is missing a decimal point/ },
+      { line: 'g1x[40-[#100*2]]z-10f.2', token: '40', severity: 1, message: /"40" is missing a decimal point/ },
+      { line: 'g1x[40-[#100*2]]z-10f.2', token: '2', severity: 1, message: /"2" is missing a decimal point/ },
+      { line: 'g1x[40-[#100*2]]z-10f.2', token: 'z-10', severity: 1, message: /"z-10" is missing a decimal point/ },
+      { line: 'g0x60z10', token: 'x60', severity: 1, message: /"x60" is missing a decimal point/ },
+      { line: 'g0x60z10', token: 'z10', severity: 1, message: /"z10" is missing a decimal point/ }
+    ] },
   { file: '02-diagnostics-and-orphan-killer.nc', mode: 'latheDiameter', motions: 6, tools: [],
     alerts: [
       { line: 'G01 X#100 Z#199 F#101', token: '#199', severity: 1, message: /used without an assignment or an Alias declaration in this file/ },

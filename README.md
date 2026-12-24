@@ -113,7 +113,7 @@ Reconstructor tidies a program: upper-case codes, spacing, decimals, tool number
 
 KAIJU checks, draws and times every program as the machine you're on, named in the bottom bar. Click it to switch.
 
-- **Start from a preset** for FANUC mills and lathes, Haas NGC, Hurco (ISNC) or DN Solutions Lynx, then give it your own name.
+- **Start from a preset** for FANUC, Haas NGC, Hurco (ISNC) or DN Solutions Lynx, or for a Mitsubishi, Mazak, Syntec, Centroid, Mach4 or Fagor lathe, then give it your own name.
 - **Set its codes like game keybindings**: which G and M words switch each function on your control.
 - **Add safety limits** on the Safety tab, such as the tool change Z range, maximum cutting feed and spindle RPM. Alert warns when a program goes past them.
 - **Share it with your shop** as one `.kaiju-machine.json` file, or put machine files in `.kaiju/machines` in a shared workspace.
@@ -129,6 +129,8 @@ If yours does something KAIJU doesn't know, or gets wrong, please [tell us what 
 - **The control's maker and model**, such as FANUC 0i-MF or Mitsubishi M730, and whether it's a mill or a lathe
 - **A short sample program**, and what the machine does with it
 - **What the manual says**: its name or number and the section, with the few lines that matter. Please don't upload whole manuals.
+
+If you made a canned cycle that's in your control's manual, please [send it in](https://github.com/The-paulster/kaiju.nc/issues/new?template=cycle.yml), so it can be built in for everyone. The KAIJU Codex page *Make your own canned cycle* shows how to make one.
 
 Issues are public, so take out customer names, part numbers and anything else you shouldn't share.
 

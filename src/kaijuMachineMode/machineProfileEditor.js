@@ -1,16 +1,18 @@
 // Role: own machine-profile webview presentation. Shared profiles, validation,
 // defaults, and per-program selection belong to MetaMachineMode.
 const vscode = require("vscode");
-const { localizeWebviewHtml } = require("../MetaWebviewLocalization");
+const { localizeWebviewHtml, sentence } = require("../MetaWebviewLocalization");
 const path = require("path");
 const { randomBytes } = require("crypto");
-const { getBuiltInGCodeDialectProfiles } = require("../MetaGCodeDialect");
+const { isDeepStrictEqual } = require("util");
+const { G_CODE_OPERATIONS, getBuiltInGCodeDialectProfiles } = require("../MetaGCodeDialect");
 const { AFTER_DEFAULTS, AFTER_NUMBER_KEYS } = require("../MetaMachineCommands");
 const { getCannedCycle } = require("../MetaCannedCycles");
+const { openCycleFiles, onDidChangeCycleFiles } = require("./cycleFiles");
 const { getBindingTableData, BINDING_TABLE_STYLES, renderBindingTablePanes, bindingTableClient } = require("./bindingTable");
 const {
-	getMachineProfiles, getDefaultMachineProfileId, getMachineModeForDocument,
-	saveMachineProfiles, setCurrentMachine
+	getMachineProfiles, getDefaultMachineProfileId, getMachineModeForDocument, normalizeMachineProfiles,
+	saveMachineProfiles, setCurrentMachine, BUILT_IN_MACHINE_IDS, isBuiltInMachineId, onDidChangeMachineMode
 } = require("../MetaMachineMode");
 
 const MACHINE_PROFILE_STRINGS = Object.freeze([
@@ -79,11 +81,9 @@ const MACHINE_PROFILE_STRINGS = Object.freeze([
 	"Positive direction",
 	"Negative direction",
 	"Rotary feed interpretation",
-	"Degrees contribute to feed (current default)",
 	"Scaled degrees contribute to feed",
 	"Physical swept distance",
 	"Linear-axis distance only",
-	"Units per C degree",
 	"Tailstock and machine commands",
 	"Codes that aren't moves",
 	"Turret position after a code",
@@ -158,10 +158,6 @@ const MACHINE_PROFILE_STRINGS = Object.freeze([
 	"Reset",
 	"Write rule",
 	"P to work frame",
-	"Search controls",
-	"Search cycles",
-	"Reset controls to defaults",
-	"Reset cycles to defaults",
 	"Shown in the bottom bar, so you always know which machine you're on. Leave it empty to show the full name.",
 	"FANUC and Haas end the block at ;. LinuxCNC and Mach treat the rest of the line as a comment.",
 	"An empty macro: #100=#0, or an argument left out of a G65 call. The usual rule is that EQ and NE tell it from 0, and X#100 is ignored.",
@@ -169,18 +165,14 @@ const MACHINE_PROFILE_STRINGS = Object.freeze([
 	"Only matters for M98 P numbers of five digits or more, without an L.",
 	"Searched when a called program isn't in the program's file or folder: for example, stand-ins for probing macros that are in the control. Keep them apart from your programs, so one isn't loaded over the real macro. A relative path is from the workspace folder.",
 	"The unit of G96 S. By G20/G21: ft/min in an inch program, otherwise m/min.",
-	"Zero leaves the machine limit unspecified. Estimates use the lower of this limit and the program's spindle limit.",
 	"From C350 to C10, the programmed route is -340 degrees; the shortest route is +20 degrees. Incremental H and G91 moves keep their commanded travel. These rules apply to lathe C motion outside polar interpolation.",
 	"Disengagement uses the machine's C-axis mode-off binding.",
-	"The codes this machine's builder added, such as tailstock commands, separated by commas. Take them from this machine's own manual: the same code can mean something else on another machine. Every word on a block with a listed G-code is a parameter: it moves no axis and changes no tool, speed, feed or mode. A listed M-code is only reported; a move on its line still runs. A code bound on Controls or Cycles can't be listed.",
 	"Optional, for one listed G-code that leaves the turret somewhere else, such as one that fetches the tailstock. KAIJU draws no move for it; the next move starts from here. X, Y and Z are machine positions (G53); U, V and W shift X, Y and Z from where they were. Leave a box empty to keep that axis. A letter takes the value from that word on the block instead: V beside X uses the block's V as X. The number is used when the block doesn't have that word.",
 	"Used until the program commands another mode. Feed and spindle values still come from the program.",
 	"Active work coordinates measures Z in the offset in use at each tool change. G54 to G59 always measures in that offset, whichever is in use. When Z was reached in another offset, KAIJU needs both Z offsets, from the Offsets tab or the program, or it skips that tool change.",
 	"Enter the limits in program units. Leave either bound blank to check only the other bound.",
 	"Use KAIJU Quick Toggles → Safety Alerts to pause or resume these checks.",
 	"The unit you entered the rapid rates in. mm/min or in/min are converted for G20 (inch) and G21 (mm) programs.",
-	"Rapid rate is in machine units per minute. Zero leaves rapid time unknown.",
-	"X/Y/Z rates use physical axis travel in machine units/minute. With axis rates, the longest moving-axis time sets the rapid estimate. Acceleration is not included.",
 	"Base time for a tool change, including a move to an adjacent turret station.",
 	"Added for each indexing step beyond an adjacent move. A three-step move adds twice this value to the base time.",
 	"A station count enables wrap-around indexing: on a 12-station turret, 12 to 1 is adjacent in the increasing direction. Zero keeps the existing station-number difference estimate.",
@@ -189,14 +181,10 @@ const MACHINE_PROFILE_STRINGS = Object.freeze([
 	"Where G30 sends each axis, in machine coordinates (G53): P2 (or no P), P3 and P4. They are parameters on the control. X follows the profile’s radius or diameter convention. Leave an axis empty if you don’t know it: KAIJU then doesn’t draw the move there, and the axis is unknown until the program moves it again. G28 goes to machine zero.",
 	"Frame origins relative to G53 machine zero. X/Y/Z use machine units and the selected radius/diameter convention; C uses degrees. Vision and Chronoblade use these unless this program has saved offset overrides. Offsets shift coordinates; selecting another frame does not itself move the tool.",
 	"How far above the last bottom a G83 peck rapids back to before feeding again (a FANUC parameter, in program units). Typical values are 0.5 to 1 mm.",
-	"How far a G73 peck backs off to break the chip (a FANUC parameter, in program units).",
 	"Built in",
 	"Current machine",
 	"This program",
-	"Each C degree counts as one linear unit, combined with X/Y/Z travel. This preserves the current timing rule.",
-	"Each C degree counts as the configured number of linear units, combined with X/Y/Z travel.",
 	"Feed follows the physical swept path, including rotation at the changing radius and simultaneous linear motion.",
-	"Feed follows X/Y/Z travel only. A pure C move has unknown time under this rule.",
 	"M code",
 	"Duration in seconds",
 	"Remove",
@@ -213,25 +201,120 @@ const MACHINE_PROFILE_STRINGS = Object.freeze([
 	"G10 write rule changed.",
 	"G10 P map changed.",
 	"Undo",
-	"Generic Machine uses the built-in bindings. Add or choose your own machine to change them.",
 	"Undone.",
 	"Reset to the FANUC / ISO defaults.",
 	"KAIJU Machines",
 	"Mill",
 	"Subprogram folder",
+	"Each degree counts as 1 mm, combined with X/Y/Z travel, as on FANUC and Mitsubishi. For C on a lathe, and A, B and C on a mill.",
+	"Each degree counts as this many mm, combined with X/Y/Z travel. On a Haas mill it is the diameter in Setting 34 or 79 × 3.1416 / 360.",
+	"Feed follows X/Y/Z travel only. A move that only turns has unknown time under this rule.",
+	"Open its files",
+	"Tool offsets",
+	"Wear L",
+	"Nose radius",
+	"Letter carrying the tool nose radius",
+	"Tip direction",
+	"Letter carrying the tool tip direction",
+	"The tool offset L is a whole number such as 10, or empty if not known.",
+	"The wear L is a whole number such as 11, or empty if none.",
+	"Use one letter other than G, M, N, O, P or L.",
+	"Nose radius and tip direction need different letters.",
+	"The wear L must differ from the tool offset L.",
+	"G10 tool offset write changed.",
+	"G10 tool offset write turned off.",
+	"Other cycles. Type your machine's code to use one.",
+	"Machines saved.",
+	"A field",
+	"Signed angles",
+	"ASIN gives -90 to 90 and ATAN -180 to 180 (FANUC NAT)",
+	"ROUND in a position",
+	"X[ROUND[12.3456]] is X12.346 (FANUC, Haas)",
+	"X[ROUND[12.3456]] is X12 (Mitsubishi, LinuxCNC)",
+	"G53 without G0 or G1",
+	"Always moves at rapid (FANUC)",
+	"Uses the G0 or G1 that is on (Mitsubishi, LinuxCNC)",
+	"1 degree counts as 1 mm (FANUC, Mitsubishi)",
+	"Units per degree",
+	"Group",
+	"+ Add code",
+	"Name:",
+	"Group:",
+	"KAIJU notes it and moves on. A move on the same line still runs.",
+	"what the code does, shown when you hover it and in Vision, Chronoblade and Alert.",
+	"A code already set on the Controls or Cycles tab can't be added here.",
+	" with the changes made on this machine.",
+	". Choose the previous set again before saving to get changed codes back.",
+	sentence("This code takes {0} s in cycle time. Change it on the Timing tab.", "seconds"),
+	sentence("Delete {0} and its codes, offsets and timings? Save machines makes it permanent.", "selected().label"),
+	sentence("Now using the {0} codes{1}", "(builtInCodes(selected())?.label || '')", "(ownCodes.has(codesKey(selected())) ? ' with the changes made on this machine.' : '. Choose the previous set again before saving to get changed codes back.')"),
+	sentence("Each name or group under codes that aren't moves needs its code ({0}).", "unnamed.label"),
+	sentence("Each custom timing needs an M code and non-negative seconds ({0}).", "profile.label"),
+	sentence("Duplicate custom timing for {0} ({1}).", "code", "profile.label"),
+	sentence("Unavailable: {0}", "id"),
+	sentence("L{0} already writes tool offsets. Use another L, or change the tool offset L below.", "write[2]"),
+	sentence("Type a {0} code such as {1}{2}, or leave the cell empty.", "letter", "letter", "(letter === \"M\" ? \"98\" : \"68\")"),
+	sentence("L{0} already writes work offsets. Use another L.", "l"),
+	sentence("{0} uses the built-in bindings. Add or choose your own machine to change them.", "machine.label"),
+	sentence("{0}'s codes are unavailable. Choose its built-in codes on the Machine tab, or change a code to start from {1} (shown here).", "machine.label", "codes.label"),
+	sentence("Using the built-in {0} bindings. Changing a code gives {1} its own.", "codes.label", "machine.label"),
+	sentence("{0} has its own bindings, based on {1}.", "machine.label", "codes.label"),
+	sentence("Nothing matches “{0}”.", "escapeHtml(search)"),
+	sentence("{0} moved from {1} to {2}.", "formatBinding(binding)", "cleared.join(\", \")", "labelOf(operation, mode)"),
+	sentence(" This cleared {0}.", "cleared.join(\", \")"),
+	sentence(" This cleared {0} on the {1} tab.", "cleared.join(\", \")", "(pane === \"cycles\" ? \"Controls\" : \"Cycles\")"),
+	"FANUC parameter 6004 bit 0 (NAT). Off, the FANUC default: ASIN[-0.5] is 330 and ATAN[-1]/[-1] is 225. On: -30 and -135.",
+	"Only for ROUND right inside a word, such as X[ROUND[#1]]. #2=ROUND[#1] is a whole number on every control.",
+	"How fast G53 Z0. moves after a G1, with no G0 on its own line. A Mitsubishi can also be set up to always move it at rapid.",
+	"Zero leaves the machine limit unspecified. Estimates use the lower of this limit and the program's maximum spindle speed clamp (G50 S on a lathe).",
+	"Codes your machine builder added, such as door or tailstock commands. Copy them from this machine's manual: the same code can mean something different on another machine.",
+	"the other words on its line belong to that code. They move no axis and don't change the tool, speed, feed or mode.",
+	"Rapid rates are in the units chosen here. Zero leaves rapid time unknown.",
+	"X/Y/Z rates are for physical axis travel, in the same units. With axis rates, the longest moving-axis time sets the rapid estimate. Acceleration is not included.",
+	"How far a G73 peck, or a lathe’s G83 or G87, backs off to break the chip (a FANUC parameter, in program units).",
+	"Thread pull-out",
+	"How early a G92 thread, or a Haas G76, starts to pull out, in leads: 1 is one lead before the end. FANUC parameter 5130 counts it in tenths, so 10 there is 1 here. On a Haas it’s Setting 95.",
+	"Smallest thread cut",
+	"The least a G76 pass cuts when the program doesn’t say, in program units. 0 is no limit. FANUC parameter 5140, or Setting 99 on a Haas.",
+	"Feed follows the physical swept path, including rotation at the changing radius and simultaneous linear motion. On a mill the radius is not known, so the time is unknown.",
+	"Open door",
+	"Door",
+	"Search controls",
+	"Search cycles",
+	"Reset controls to defaults",
+	"Reset cycles to defaults"
 ]);
 
 function registerMachineProfileEditor(context) {
 	const panels = new Map();
+	const isProgram = document => Boolean(document) && document.languageId === "gcode";
+	let lastProgram;
+	const noteProgram = editor => { if (isProgram(editor?.document)) lastProgram = editor.document; };
+	noteProgram(vscode.window.activeTextEditor);
+	// No program is active while another page is, such as KAIJU Settings.
+	const findProgram = () => {
+		noteProgram(vscode.window.activeTextEditor);
+		const open = (vscode.workspace.textDocuments || []).filter(isProgram);
+		return isProgram(vscode.window.activeTextEditor?.document) || open.includes(lastProgram) ? lastProgram : open[0];
+	};
+	context.subscriptions.push(
+		vscode.window.onDidChangeActiveTextEditor(noteProgram),
+		onDidChangeMachineMode(() => { for (const { refresh } of panels.values()) refresh(); }),
+		onDidChangeCycleFiles(() => {
+			const { operations, cycles } = getBindingTableData();
+			for (const { panel } of panels.values()) void panel.webview.postMessage({ type: "cycles", operations, cycles });
+		})
+	);
 	context.subscriptions.push(vscode.commands.registerCommand("kaijuNC.machineProfiles.manage", (options = {}) => {
-		const document = options.document || vscode.window.activeTextEditor && vscode.window.activeTextEditor.document;
-		if (!document || document.languageId !== "gcode") {
+		const document = options.document || findProgram();
+		if (!isProgram(document)) {
 			vscode.window.showWarningMessage(vscode.l10n.t("Open a G-code document before editing machine profiles."));
 			return;
 		}
 		const key = document.uri.toString();
 		if (panels.has(key)) {
-			const panel = panels.get(key); panel.reveal(vscode.ViewColumn.Beside);
+			const { panel, refresh } = panels.get(key); panel.reveal(vscode.ViewColumn.Beside);
+			refresh();
 			if (["safety", "timing", "controls"].includes(options.tab)) void panel.webview.postMessage({ type: "showTab", tab: options.tab });
 			return;
 		}
@@ -248,21 +331,39 @@ function registerMachineProfileEditor(context) {
 		// A packaged example's own machine isn't one of the user's to edit.
 		const currentMachineId = () => getMachineModeForDocument(document).exampleMachine
 			? getDefaultMachineProfileId(document) : getMachineModeForDocument(document).machineProfile.id;
-		const inspected = vscode.workspace.getConfiguration("kaijuNC.machineProfiles", document.uri).inspect?.("customProfiles");
-		const scope = inspected?.workspaceFolderValue !== undefined ? "Workspace Folder" : inspected?.workspaceValue !== undefined ? "Workspace" : "User";
+		const getScope = key => {
+			const inspected = vscode.workspace.getConfiguration("kaijuNC.machineProfiles", document.uri).inspect?.(key);
+			return inspected?.workspaceFolderValue !== undefined ? "Workspace Folder" : inspected?.workspaceValue !== undefined ? "Workspace" : "User";
+		};
 		const panel = vscode.window.createWebviewPanel("kaijuMachineProfiles", vscode.l10n.t("KAIJU Machines"), vscode.ViewColumn.Beside, { enableScripts: true, retainContextWhenHidden: true });
-		panels.set(key, panel);
+		const getMachines = () => ({ profiles: getMachineProfiles(document), defaultId: getDefaultMachineProfileId(document), currentId: currentMachineId() });
+		let busy = false, shown = JSON.stringify(getMachines());
+		// Machines also change elsewhere: another page, the picker, an import or Settings.
+		const refresh = () => {
+			if (busy) return;
+			let machines;
+			try { machines = getMachines(); } catch { return; } // Saving says which machine can't be read.
+			if (JSON.stringify(machines) === shown) return;
+			shown = JSON.stringify(machines);
+			void panel.webview.postMessage({ type: "machines", ...machines });
+		};
+		panels.set(key, { panel, refresh });
 		context.subscriptions.push(panel);
 		panel.onDidDispose(() => panels.delete(key));
 		panel.webview.html = renderMachineProfilesHtml({ profiles, dialects: getBuiltInGCodeDialectProfiles().map(({ id, label }) => ({ id, label })),
-			defaultId: getDefaultMachineProfileId(document), currentId: currentMachineId(), tab: options.tab, scope,
+			defaultId: getDefaultMachineProfileId(document), currentId: currentMachineId(), tab: options.tab, scope: getScope("customProfiles"),
 			notice: mode.exampleMachine ? vscode.l10n.t("This KAIJU example brings its own machine, {0}. Changes here are to your machines, not the example's.", mode.machineProfile.label) : undefined,
 			bindings: getBindingTableData() });
-		let busy = false;
 		panel.webview.onDidReceiveMessage(async message => {
 			if (message && message.type === "openCodex") {
 				// Allowlisted topics only, never arbitrary paths.
-				if (message.topic === "cannedCycles" || getCannedCycle(message.topic)) await vscode.commands.executeCommand("kaijuNC.codex", message.topic);
+				const cycle = getCannedCycle(message.topic);
+				if (cycle && cycle.file) await openCycleFiles(cycle.file);
+				else if (message.topic === "cannedCycles" || cycle) await vscode.commands.executeCommand("kaijuNC.codex", message.topic);
+				return;
+			}
+			if (message && message.type === "newCycle") {
+				await vscode.commands.executeCommand("kaijuNC.cycle.new");
 				return;
 			}
 			if (message && message.type === "browseFolder") {
@@ -273,11 +374,15 @@ function registerMachineProfileEditor(context) {
 			if (!message || !["save", "use", "default"].includes(message.type) || busy) return;
 			busy = true;
 			try {
-				if (!["generic", ...(Array.isArray(message.profiles) ? message.profiles.map(profile => profile && profile.id) : [])].includes(message.selectedId)) throw new Error(vscode.l10n.t("Select an existing machine profile."));
+				if (![...BUILT_IN_MACHINE_IDS, ...(Array.isArray(message.profiles) ? message.profiles.map(profile => profile && profile.id) : [])].includes(message.selectedId)) throw new Error(vscode.l10n.t("Select an existing machine profile."));
 				const currentId = getDefaultMachineProfileId(document);
-				const deletedCurrent = getMachineProfiles(document).some(profile => profile.id === currentId)
-					&& currentId !== "generic" && !message.profiles.some(profile => profile && profile.id === currentId);
-				await saveMachineProfiles(document, message.profiles);
+				const own = list => list.filter(profile => profile && !isBuiltInMachineId(profile.id));
+				const read = list => normalizeMachineProfiles(own(list), { validateGCodeProfiles: false });
+				const stored = own(getMachineProfiles(document));
+				// The page says which list it started from once that isn't the one it opened with.
+				const { machines, changedTwice } = mergeMachines(stored, read(message.loaded || profiles), read(message.profiles));
+				const deletedCurrent = stored.some(profile => profile.id === currentId) && !machines.some(profile => profile.id === currentId);
+				await saveMachineProfiles(document, machines);
 				let notice = vscode.l10n.t("Machines saved.");
 				if (deletedCurrent && message.type === "save") {
 					await setCurrentMachine(document, "generic");
@@ -286,15 +391,46 @@ function registerMachineProfileEditor(context) {
 				// One current machine for every program ("I'm on this machine").
 				if (message.type === "use" || message.type === "default") {
 					const selected = await setCurrentMachine(document, message.selectedId);
-					notice = selected ? vscode.l10n.t("{0} is now the current machine for every program.", selected.label)
-						: vscode.l10n.t("This machine is now the current machine for every program.");
+					notice = getScope("defaultProfile") === "User"
+						? selected ? vscode.l10n.t("{0} is now the current machine for every program.", selected.label) : vscode.l10n.t("This machine is now the current machine for every program.")
+						: selected ? vscode.l10n.t("{0} is now the current machine for every program in this workspace.", selected.label) : vscode.l10n.t("This machine is now the current machine for every program in this workspace.");
 				}
-				await panel.webview.postMessage({ type: "saved", notice, defaultId: getDefaultMachineProfileId(document), currentId: currentMachineId() });
+				if (changedTwice.length) notice += vscode.l10n.t(" Also changed somewhere else meanwhile: {0}. Check that both changes fit together.", changedTwice.join(", "));
+				const saved = getMachines();
+				shown = JSON.stringify(saved);
+				await panel.webview.postMessage({ type: "saved", notice, ...saved });
 			} catch (error) {
 				await panel.webview.postMessage({ type: "error", notice: error instanceof Error ? error.message : String(error) });
-			} finally { busy = false; }
+			} finally {
+				busy = false;
+				refresh();
+			}
 		});
 	}));
+}
+
+// Puts what the page changed into the machines as they are stored now, which can differ
+// from the list the page started from. A field the page didn't change keeps its stored
+// value. changedTwice names the machines changed both here and elsewhere.
+function mergeMachines(stored, started, page) {
+	const find = (list, id) => list.find(machine => machine.id === id);
+	const differences = (left, right) => [...new Set([...Object.keys(left), ...Object.keys(right)])].filter(key => !isDeepStrictEqual(left[key], right[key]));
+	const machines = [], changedTwice = [];
+	for (const machine of stored) {
+		const before = find(started, machine.id), after = find(page, machine.id);
+		if (!before) machines.push(after || machine);
+		if (!before || !after) continue;
+		const changed = differences(before, after);
+		// Exporting raises the revision without changing a setting.
+		if (changed.length && differences(before, machine).some(key => key !== "revision")) changedTwice.push(after.label);
+		// Bindings are differences from the built-in codes, so the two go together.
+		if (changed.includes("gCodeDialectId") || changed.includes("bindings")) changed.push("gCodeDialectId", "bindings");
+		machines.push({ ...machine, ...Object.fromEntries(changed.map(key => [key, after[key]])) });
+	}
+	for (const machine of page) {
+		if (!find(stored, machine.id) && !isDeepStrictEqual(find(started, machine.id), machine)) machines.push(machine);
+	}
+	return { machines, changedTwice };
 }
 
 // The chosen folder's path, or undefined.
@@ -312,6 +448,7 @@ function renderMachineProfilesHtml(data) {
 	const nonce = randomBytes(18).toString("base64");
 	const { program, ...profileData } = data;
 	if (!profileData.bindings) profileData.bindings = getBindingTableData();
+	profileData.builtInIds = BUILT_IN_MACHINE_IDS;
 	const initial = JSON.stringify(profileData).replace(/</g, "\\u003c");
 	const savedIn = data.scope === "Workspace Folder"
 		? vscode.l10n.t("Saved in: Workspace Folder")
@@ -339,8 +476,16 @@ input[type=checkbox] { width:auto; } textarea { resize:vertical; }
 .pairs { display:grid; grid-template-columns:1fr 1fr; gap:0 16px; } .pairs .field { grid-template-columns:90px minmax(0,1fr); }
 .folder { display:flex; gap:8px; } .folder input { flex:1; min-width:0; }
 .help { color:var(--vscode-descriptionForeground); font-size:.92em; line-height:1.5; }
-.tabs { display:flex; gap:6px; margin:14px 0 10px; border-bottom:1px solid var(--vscode-panel-border); padding-bottom:8px; }
-.timing-row { display:grid; grid-template-columns:minmax(70px,120px) minmax(80px,150px) auto; gap:8px; margin:6px 0; align-items:center; }
+.tabs { display:flex; flex-wrap:wrap; gap:4px 3px; margin:22px 0 14px; border-bottom:3px solid var(--vscode-button-background); }
+.tabs button { padding:9px 17px; font-size:1.12em; font-weight:600; color:var(--vscode-foreground); background:color-mix(in srgb, var(--vscode-foreground) 13%, transparent); border:1px solid var(--vscode-contrastBorder, transparent); border-bottom:0; border-radius:6px 6px 0 0; }
+.tabs button:hover { background:color-mix(in srgb, var(--vscode-foreground) 24%, transparent); }
+.tabs button.primary { color:var(--vscode-button-foreground); background:var(--vscode-button-background); }
+.command-row { display:grid; grid-template-columns:minmax(70px,100px) minmax(100px,1fr) minmax(80px,150px) minmax(0,auto) auto; gap:8px; margin:6px 0; align-items:center; }
+.command-header { margin-bottom:0; color:var(--vscode-descriptionForeground); font-size:.92em; }
+.code-name { color:var(--vscode-descriptionForeground); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+button.code-link { background:none; border:0; padding:0 2px; color:var(--vscode-textLink-foreground); white-space:nowrap; }
+button.code-link:hover { text-decoration:underline; }
+.timing-row { display:grid; grid-template-columns:minmax(70px,120px) minmax(80px,150px) minmax(0,1fr) auto; gap:8px; margin:6px 0; align-items:center; }
 #notice { margin:8px 0; } #notice.error { color:var(--vscode-errorForeground); }
 #createForm, #deleteForm { padding:8px; border:1px solid var(--vscode-panel-border); margin:8px 0; }
 #createForm label { display:block; margin:6px 0; } [hidden] { display:none!important; }
@@ -372,27 +517,39 @@ ${BINDING_TABLE_STYLES}
 <div class="field"><label for="requiresSemicolons">Requires semicolons</label><div><input id="requiresSemicolons" type="checkbox"> <label for="requiresSemicolons">Add ; when formatting</label></div></div>
 <div class="field"><label for="requiresPercentDelimiters">Requires % delimiters</label><div><input id="requiresPercentDelimiters" type="checkbox"> <label for="requiresPercentDelimiters">Add % at the start and end when formatting</label></div></div>
 <div class="field"><label for="emptyMacros">Empty macros</label><select id="emptyMacros" title="An empty macro: #100=#0, or an argument left out of a G65 call. The usual rule is that EQ and NE tell it from 0, and X#100 is ignored."><option value="empty">Not the same as 0 (usual)</option><option value="zero">Same as 0</option></select></div>
+<div class="field"><label for="signedAngles">Signed angles</label><div><input id="signedAngles" type="checkbox" title="FANUC parameter 6004 bit 0 (NAT). Off, the FANUC default: ASIN[-0.5] is 330 and ATAN[-1]/[-1] is 225. On: -30 and -135."> <label for="signedAngles">ASIN gives -90 to 90 and ATAN -180 to 180 (FANUC NAT)</label></div></div>
+<div class="field"><label for="roundInWords">ROUND in a position</label><select id="roundInWords" title="Only for ROUND right inside a word, such as X[ROUND[#1]]. #2=ROUND[#1] is a whole number on every control."><option value="inputStep">X[ROUND[12.3456]] is X12.346 (FANUC, Haas)</option><option value="wholeNumber">X[ROUND[12.3456]] is X12 (Mitsubishi, LinuxCNC)</option></select></div>
 <div class="field"><label for="usableMacros">Usable macros</label><input id="usableMacros" maxlength="1000" placeholder="Not checked" aria-describedby="usableMacrosHelp"></div>
 <p id="usableMacrosHelp" class="help">The macros programs on this machine can use, such as 1-33, 100-199, 500-999, 1001-. Alert warns about any other. Include the system variables you use; 1001- is 1001 and up. Leave it empty for no check.</p>
 <div class="field"><label for="subprogramNumbers">Subprogram numbers</label><select id="subprogramNumbers" title="Only matters for M98 P numbers of five digits or more, without an L."><option value="program">M98 P31000 runs O31000</option><option value="repeatsFirst">M98 P31000 runs O1000 three times (older FANUC)</option></select></div>
 <div class="field"><label for="m97LocalCall">M97</label><div><input id="m97LocalCall" type="checkbox"> <label for="m97LocalCall">M97 P21 calls N21 in this program (Haas)</label></div></div>
 <div class="field"><label for="subprogramFolder">Subprogram folder</label><div class="folder"><input id="subprogramFolder" maxlength="500" placeholder="None" aria-describedby="subprogramFolderHelp"><button id="browseFolder" type="button">Browse…</button></div></div>
 <p id="subprogramFolderHelp" class="help">Searched when a called program isn't in the program's file or folder: for example, stand-ins for probing macros that are in the control. Keep them apart from your programs, so one isn't loaded over the real macro. A relative path is from the workspace folder.</p>
+<div class="field"><label for="g53Motion">G53 without G0 or G1</label><select id="g53Motion" title="How fast G53 Z0. moves after a G1, with no G0 on its own line. A Mitsubishi can also be set up to always move it at rapid."><option value="rapid">Always moves at rapid (FANUC)</option><option value="modal">Uses the G0 or G1 that is on (Mitsubishi, LinuxCNC)</option></select></div>
 <div class="field"><label for="cssSurfaceSpeedUnit">CSS surface-speed units</label><select id="cssSurfaceSpeedUnit" title="The unit of G96 S. By G20/G21: ft/min in an inch program, otherwise m/min."><option value="program">By G20/G21</option><option value="mPerMin">m/min</option><option value="sfm">ft/min</option></select></div>
 <div class="field"><label for="maxSpindleRpm">Maximum spindle RPM</label><input id="maxSpindleRpm" type="number" min="0" step="any" required></div>
-<p class="help">Zero leaves the machine limit unspecified. Estimates use the lower of this limit and the program's spindle limit.</p>
+<p class="help">Zero leaves the machine limit unspecified. Estimates use the lower of this limit and the program's maximum spindle speed clamp (G50 S on a lathe).</p>
 <h2>C-axis</h2>
 <div class="field"><label for="cAxisCoordinates">Coordinates after a move</label><select id="cAxisCoordinates"><option value="wrapped">Wrap angle to 0–360°</option><option value="continuous">Continuous angle (can exceed 360°)</option></select></div>
 <div class="field"><label for="cAxisResetOnDisable">Reset on disengagement</label><div><input id="cAxisResetOnDisable" type="checkbox"> <label for="cAxisResetOnDisable">Reset C to zero</label></div></div>
 <div class="field"><label for="cAxisTravel">Absolute C travel</label><select id="cAxisTravel"><option value="direct">Use programmed angle</option><option value="shortest">Shortest route</option><option value="positive">Positive direction</option><option value="negative">Negative direction</option></select></div>
 <p class="help">From C350 to C10, the programmed route is -340 degrees; the shortest route is +20 degrees. Incremental H and G91 moves keep their commanded travel. These rules apply to lathe C motion outside polar interpolation.</p>
-<div class="field"><label for="rotaryFeedRule">Rotary feed interpretation</label><select id="rotaryFeedRule"><option value="degrees">Degrees contribute to feed (current default)</option><option value="scaledDegrees">Scaled degrees contribute to feed</option><option value="physical">Physical swept distance</option><option value="linearOnly">Linear-axis distance only</option></select></div>
-<div class="field"><label for="rotaryFeedScale">Units per C degree</label><input id="rotaryFeedScale" type="number" min="0" step="any" required></div>
+<div class="field"><label for="rotaryFeedRule">Rotary feed interpretation</label><select id="rotaryFeedRule"><option value="degrees">1 degree counts as 1 mm (FANUC, Mitsubishi)</option><option value="scaledDegrees">Scaled degrees contribute to feed</option><option value="physical">Physical swept distance</option><option value="linearOnly">Linear-axis distance only</option></select></div>
+<div class="field"><label for="rotaryFeedScale">Units per degree</label><input id="rotaryFeedScale" type="number" min="0" step="any" required></div>
 <p id="rotaryFeedHelp" class="help"></p>
 <p class="help">Disengagement uses the machine's C-axis mode-off binding.</p>
 <h2>Tailstock and machine commands</h2>
-<div class="field"><label for="nonMotionCodes">Codes that aren't moves</label><input id="nonMotionCodes" maxlength="1000" placeholder="None" aria-describedby="nonMotionCodesHelp"></div>
-<p id="nonMotionCodesHelp" class="help">The codes this machine's builder added, such as tailstock commands, separated by commas. Take them from this machine's own manual: the same code can mean something else on another machine. Every word on a block with a listed G-code is a parameter: it moves no axis and changes no tool, speed, feed or mode. A listed M-code is only reported; a move on its line still runs. A code bound on Controls or Cycles can't be listed.</p>
+<h3 id="nonMotionCodesHeading">Codes that aren't moves</h3>
+<div id="commandHeader" class="command-row command-header" aria-hidden="true"><span>Code</span><span>Name</span><span>Group</span><span></span><span></span></div>
+<div id="commandRows" role="group" aria-labelledby="nonMotionCodesHeading" aria-describedby="nonMotionCodesHelp"></div><button id="addCommand" type="button">+ Add code</button>
+<div id="nonMotionCodesHelp" class="help"><p>Codes your machine builder added, such as door or tailstock commands. Copy them from this machine's manual: the same code can mean something different on another machine.</p>
+<ul>
+<li><b>M-code:</b> KAIJU notes it and moves on. A move on the same line still runs.</li>
+<li><b>G-code:</b> the other words on its line belong to that code. They move no axis and don't change the tool, speed, feed or mode.</li>
+<li><b>Name:</b> what the code does, shown when you hover it and in Vision, Chronoblade and Alert.</li>
+<li>${vscode.l10n.t("{0} codes that switch each other, such as M80 {1} and M81 {2} in group {3}. The Sense bar shows the last one used. Leave it empty for a code that just does one thing.", `<b>${vscode.l10n.t("Group:")}</b>`, `<i>${vscode.l10n.t("Open door")}</i>`, `<i>${vscode.l10n.t("Close door")}</i>`, `<i>${vscode.l10n.t("Door")}</i>`)}</li>
+</ul>
+<p>A code already set on the Controls or Cycles tab can't be added here.</p></div>
 <h3>Turret position after a code</h3>
 <div class="field"><label for="afterCode">Code</label><input id="afterCode" maxlength="20" placeholder="None" aria-describedby="afterCodeHelp"></div>
 <div class="pairs">${["X", "Y", "Z", "U", "V", "W"].map(axis => `<div class="field"><label for="after${axis}">${axis}</label><input id="after${axis}" type="number" step="any" placeholder="Unchanged"></div>
@@ -427,12 +584,12 @@ ${BINDING_TABLE_STYLES}
 <h2>Motion &amp; tool timing</h2>
 <div class="field"><label for="rapidRate">G0 rapid rate</label><input id="rapidRate" type="number" min="0" step="any" required></div>
 <div class="field"><label for="rapidRateUnits">Rapid rate units</label><select id="rapidRateUnits" title="The unit you entered the rapid rates in. mm/min or in/min are converted for G20 (inch) and G21 (mm) programs."><option value="program">Program units per minute (as the program)</option><option value="mm">mm/min</option><option value="inch">in/min</option></select></div>
-<p class="help">Rapid rate is in machine units per minute. Zero leaves rapid time unknown.</p>
+<p class="help">Rapid rates are in the units chosen here. Zero leaves rapid time unknown.</p>
 <div class="field"><label for="rapidX">X rapid rate</label><input id="rapidX" type="number" min="0" step="any" placeholder="Use G0 rapid rate"></div>
 <div class="field"><label for="rapidY">Y rapid rate</label><input id="rapidY" type="number" min="0" step="any" placeholder="Use G0 rapid rate"></div>
 <div class="field"><label for="rapidZ">Z rapid rate</label><input id="rapidZ" type="number" min="0" step="any" placeholder="Use G0 rapid rate"></div>
 <div class="field"><label for="rapidC">C rapid rate (degrees/min)</label><input id="rapidC" type="number" min="0" step="any" placeholder="Unknown"></div>
-<p class="help">X/Y/Z rates use physical axis travel in machine units/minute. With axis rates, the longest moving-axis time sets the rapid estimate. Acceleration is not included.</p>
+<p class="help">X/Y/Z rates are for physical axis travel, in the same units. With axis rates, the longest moving-axis time sets the rapid estimate. Acceleration is not included.</p>
 <div class="field"><label for="toolChangeSeconds">Tool change (seconds)</label><input id="toolChangeSeconds" type="number" min="0" step="any" aria-describedby="toolChangeHelp" required></div>
 <p id="toolChangeHelp" class="help">Base time for a tool change, including a move to an adjacent turret station.</p>
 <div class="field"><label for="extraStationSeconds">Extra station (seconds)</label><input id="extraStationSeconds" type="number" min="0" step="any" aria-describedby="extraStationHelp" required></div>
@@ -463,7 +620,11 @@ ${renderBindingTablePanes({ beforeCycles: `<h2>Cycle parameters</h2>
 <div class="field"><label for="peckClearance">G83 peck clearance</label><input id="peckClearance" type="number" min="0" step="any" required></div>
 <p class="help">How far above the last bottom a G83 peck rapids back to before feeding again (a FANUC parameter, in program units). Typical values are 0.5 to 1 mm.</p>
 <div class="field"><label for="chipBreakRetract">G73 chip-break retract</label><input id="chipBreakRetract" type="number" min="0" step="any" required></div>
-<p class="help">How far a G73 peck backs off to break the chip (a FANUC parameter, in program units).</p>` })}
+<p class="help">How far a G73 peck, or a lathe’s G83 or G87, backs off to break the chip (a FANUC parameter, in program units).</p>
+<div id="threadFields"><div class="field"><label for="threadPullOut">Thread pull-out</label><input id="threadPullOut" type="number" min="0" step="any" required></div>
+<p class="help">How early a G92 thread, or a Haas G76, starts to pull out, in leads: 1 is one lead before the end. FANUC parameter 5130 counts it in tenths, so 10 there is 1 here. On a Haas it’s Setting 95.</p>
+<div class="field"><label for="threadSmallestCut">Smallest thread cut</label><input id="threadSmallestCut" type="number" min="0" step="any" required></div>
+<p class="help">The least a G76 pass cuts when the program doesn’t say, in program units. 0 is no limit. FANUC parameter 5140, or Setting 99 on a Haas.</p></div>` })}
 </form></section></main>
 <script nonce="${nonce}">
 const api = acquireVsCodeApi();
@@ -472,7 +633,9 @@ const byId = id => document.getElementById(id);
 const copy = value => JSON.parse(JSON.stringify(value));
 let profiles = copy(initial.profiles), selectedId = initial.currentId, defaultId = initial.defaultId, currentId = initial.currentId;
 let dirty = false, busy = false;
-const keys = ['label','shortName','control','source','description','peckClearance','chipBreakRetract','toolChangeZ','toolChangeMaxZ','toolChangeZFrame','maxCuttingFeed','cuttingFeedUnits','spindleWarningRpm','requireCssLimit','warnMillSpindleStopped','warnLatheSpindleStopped','warnLiveToolStopped','nonMotionCodes',${Object.keys(AFTER_DEFAULTS).map(key => `'${key}'`).join(",")},'semicolonMode','emptyMacros','usableMacros','subprogramNumbers','m97LocalCall','subprogramFolder','rapidRateUnits','machineMode','gCodeDialectId','rapidRate','toolChangeSeconds','extraStationSeconds','cAxisCoordinates','cAxisResetOnDisable','requiresSemicolons','requiresPercentDelimiters','cssSurfaceSpeedUnit','maxSpindleRpm','cAxisTravel','rotaryFeedRule','rotaryFeedScale','startupFeedMode','startupPlane','startupDistanceMode','startupSpindleMode','turretStationCount','turretIndexing','rapidX','rapidY','rapidZ','rapidC'];
+// The list the page started from, once it isn't the one it opened with.
+let loaded;
+const keys = ['label','shortName','control','source','description','peckClearance','chipBreakRetract','threadPullOut','threadSmallestCut','toolChangeZ','toolChangeMaxZ','toolChangeZFrame','maxCuttingFeed','cuttingFeedUnits','spindleWarningRpm','requireCssLimit','warnMillSpindleStopped','warnLatheSpindleStopped','warnLiveToolStopped',${Object.keys(AFTER_DEFAULTS).map(key => `'${key}'`).join(",")},'semicolonMode','emptyMacros','signedAngles','roundInWords','g53Motion','usableMacros','subprogramNumbers','m97LocalCall','subprogramFolder','rapidRateUnits','machineMode','gCodeDialectId','rapidRate','toolChangeSeconds','extraStationSeconds','cAxisCoordinates','cAxisResetOnDisable','requiresSemicolons','requiresPercentDelimiters','cssSurfaceSpeedUnit','maxSpindleRpm','cAxisTravel','rotaryFeedRule','rotaryFeedScale','startupFeedMode','startupPlane','startupDistanceMode','startupSpindleMode','turretStationCount','turretIndexing','rapidX','rapidY','rapidZ','rapidC'];
 const axisKeys = { rapidX: 'x', rapidY: 'y', rapidZ: 'z', rapidC: 'c' };
 const shiftKeys = { workShiftX: 'x', workShiftY: 'y', workShiftZ: 'z' };
 keys.push(...Object.keys(shiftKeys));
@@ -480,22 +643,25 @@ const offsetKeys = {};
 for (const code of ['G54','G55','G56','G57','G58','G59']) for (const axis of ['x','y','z','c']) { const id = 'offset-' + code + '-' + axis; offsetKeys[id] = { code, axis }; keys.push(id); }
 const referenceKeys = {};
 for (const number of [2,3,4]) for (const axis of ['x','y','z']) { const id = 'reference-' + number + '-' + axis; referenceKeys[id] = { number, axis }; keys.push(id); }
-const checkboxes = new Set(['cAxisResetOnDisable','requiresSemicolons','requiresPercentDelimiters','m97LocalCall','requireCssLimit','warnMillSpindleStopped','warnLatheSpindleStopped','warnLiveToolStopped']);
-const numeric = new Set(['rapidRate','toolChangeSeconds','extraStationSeconds','maxSpindleRpm','rotaryFeedScale','turretStationCount','peckClearance','chipBreakRetract']);
+const checkboxes = new Set(['cAxisResetOnDisable','requiresSemicolons','requiresPercentDelimiters','m97LocalCall','signedAngles','requireCssLimit','warnMillSpindleStopped','warnLatheSpindleStopped','warnLiveToolStopped']);
+const numeric = new Set(['rapidRate','toolChangeSeconds','extraStationSeconds','maxSpindleRpm','rotaryFeedScale','turretStationCount','peckClearance','chipBreakRetract','threadPullOut','threadSmallestCut']);
 // Numbers that may be empty.
 const optionalNumeric = new Set(['toolChangeZ','toolChangeMaxZ','maxCuttingFeed','spindleWarningRpm',${AFTER_NUMBER_KEYS.map(key => `'${key}'`).join(",")}]);
 const timingDrafts = new Map();
 const selected = () => profiles.find(profile => profile.id === selectedId) || profiles[0];
+// Generic Machine, Generic Mill and Generic Lathe: read-only, never saved.
+const builtIn = id => initial.builtInIds.includes(id);
 function option(select, value, label) { const node = document.createElement('option'); node.value = value; node.textContent = label; select.append(node); }
 function notice(text, error) { byId('notice').textContent = text || ''; byId('notice').classList.toggle('error', !!error); }
 function controls() {
  byId('save').disabled = !dirty || busy;
  byId('use').disabled = busy || (selectedId === defaultId && !dirty);
  for (const id of ['newProfile','copyProfile','createProfile','cancelCreate','confirmDelete','cancelDelete']) byId(id).disabled = busy;
- byId('deleteProfile').disabled = busy || selected().id === 'generic';
- for (const key of keys) byId(key).disabled = busy || selected().id === 'generic';
- byId('addTiming').disabled = byId('browseFolder').disabled = busy || selected().id === 'generic';
- for (const row of byId('customTimes').children) for (const field of row.children) field.disabled = busy || selected().id === 'generic';
+ byId('deleteProfile').disabled = busy || builtIn(selected().id);
+ for (const key of keys) byId(key).disabled = busy || builtIn(selected().id);
+ byId('addTiming').disabled = byId('browseFolder').disabled = byId('addCommand').disabled = busy || builtIn(selected().id);
+ for (const row of byId('commandRows').children) for (const field of row.children) field.disabled = busy || builtIn(selected().id);
+ for (const row of byId('customTimes').children) for (const field of row.children) field.disabled = busy || builtIn(selected().id);
 }
 function list() {
  byId('profileList').replaceChildren();
@@ -503,7 +669,7 @@ function list() {
   const button = document.createElement('button'); button.type = 'button'; button.className = 'choice' + (profile.id === selectedId ? ' selected' : '');
   button.textContent = profile.label; button.title = profile.label; button.disabled = busy;
   const small = document.createElement('small');
-  small.textContent = [profile.id === 'generic' ? 'Built in' : '', profile.id === defaultId ? 'Current machine' : '', profile.id === currentId && currentId !== defaultId ? 'This program' : '', profile.shortName ? '“' + profile.shortName + '”' : ''].filter(Boolean).join(' · ');
+  small.textContent = [builtIn(profile.id) ? 'Built in' : '', profile.id === defaultId ? 'Current machine' : '', profile.id === currentId && currentId !== defaultId ? 'This program' : '', profile.shortName ? '“' + profile.shortName + '”' : ''].filter(Boolean).join(' · ');
   button.append(small); button.onclick = () => { selectedId = profile.id; render(); }; byId('profileList').append(button);
  }
 }
@@ -520,7 +686,7 @@ function render() {
  }
  feedHelp();
  safetyFields();
- renderTimes(); list(); controls();
+ renderTimes(); renderCommands(); list(); controls();
  if (typeof bindingTable !== 'undefined') bindingTable.render();
 }
 function safetyFields() {
@@ -528,15 +694,16 @@ function safetyFields() {
  const lathe = getCodes(profile).bindings?.lathe;
  byId('warnMillSpindleStoppedField').hidden = profile.machineMode.startsWith('lathe');
  byId('warnLatheSpindleStoppedField').hidden = profile.machineMode === 'mill';
- byId('requireCssLimitField').hidden = profile.machineMode === 'mill' || !lathe?.['spindle.css'];
+ byId('threadFields').hidden = profile.machineMode === 'mill';
+ byId('requireCssLimitField').hidden = profile.machineMode === 'mill' || !lathe?.['${G_CODE_OPERATIONS.SPINDLE_CSS}'];
  byId('warnLiveToolStoppedField').hidden = profile.machineMode === 'mill' || !(lathe?.['liveTool.clockwise'] || lathe?.['liveTool.counterclockwise']);
 }
 function feedHelp() {
  const help = {
-  degrees: 'Each C degree counts as one linear unit, combined with X/Y/Z travel. This preserves the current timing rule.',
-  scaledDegrees: 'Each C degree counts as the configured number of linear units, combined with X/Y/Z travel.',
-  physical: 'Feed follows the physical swept path, including rotation at the changing radius and simultaneous linear motion.',
-  linearOnly: 'Feed follows X/Y/Z travel only. A pure C move has unknown time under this rule.'
+  degrees: 'Each degree counts as 1 mm, combined with X/Y/Z travel, as on FANUC and Mitsubishi. For C on a lathe, and A, B and C on a mill.',
+  scaledDegrees: 'Each degree counts as this many mm, combined with X/Y/Z travel. On a Haas mill it is the diameter in Setting 34 or 79 × 3.1416 / 360.',
+  physical: 'Feed follows the physical swept path, including rotation at the changing radius and simultaneous linear motion. On a mill the radius is not known, so the time is unknown.',
+  linearOnly: 'Feed follows X/Y/Z travel only. A move that only turns has unknown time under this rule.'
  };
  byId('rotaryFeedHelp').textContent = help[selected().rotaryFeedRule] || help.degrees;
  byId('rotaryFeedScale').parentElement.hidden = selected().rotaryFeedRule !== 'scaledDegrees';
@@ -559,7 +726,11 @@ byId('cyclesTab').onclick = () => setTab('cycles');
 const ownCodes = new Map();
 const codesKey = machine => machine.id + '|' + machine.gCodeDialectId;
 const builtInCodes = machine => initial.bindings.builtIns.find(codes => codes.id === machine.gCodeDialectId);
-for (const machine of profiles) if (machine.bindings && builtInCodes(machine)) addOwnCodes(machine, machine.bindings);
+profiles.forEach(readOwnCodes);
+function readOwnCodes(machine) {
+ ownCodes.delete(codesKey(machine));
+ if (machine.bindings && builtInCodes(machine)) addOwnCodes(machine, machine.bindings);
+}
 function addOwnCodes(machine, changes) {
  const base = builtInCodes(machine), bindings = copy(base.bindings);
  for (const mode of ['mill','lathe']) Object.assign(bindings[mode], copy(changes?.[mode] || {}));
@@ -578,14 +749,18 @@ const bindingTable = (${bindingTableClient.toString()})({
  getMachine: () => selected(),
  getCodes,
  isLocked: () => busy,
+ isBuiltIn: id => builtIn(id),
  markDirty: () => { markDirty(); safetyFields(); },
- openCodex: topic => api.postMessage({ type: 'openCodex', topic })
+ openCodex: topic => api.postMessage({ type: 'openCodex', topic }),
+ newCycle: () => api.postMessage({ type: 'newCycle' })
 });
 function draftTimes(profile) {
  if (!timingDrafts.has(profile.id)) timingDrafts.set(profile.id, Object.entries(profile.customTimes || {}).map(([code, seconds]) => ({ code, seconds })));
  return timingDrafts.get(profile.id);
 }
-function markDirty() { dirty = true; controls(); }
+function markDirty() { clearSaved(); dirty = true; controls(); }
+// The first edit after a save: "Machines saved." is no longer the whole story.
+function clearSaved() { if (!dirty) notice(''); }
 function renderTimes() {
  byId('customTimes').replaceChildren();
  draftTimes(selected()).forEach((entry, index) => {
@@ -593,12 +768,74 @@ function renderTimes() {
   const code = document.createElement('input'); code.value = entry.code; code.placeholder = 'M05'; code.setAttribute('aria-label', 'M code');
   const seconds = document.createElement('input'); seconds.type = 'number'; seconds.min = '0'; seconds.step = 'any'; seconds.value = entry.seconds; seconds.setAttribute('aria-label', 'Duration in seconds');
   const remove = document.createElement('button'); remove.type = 'button'; remove.textContent = 'Remove';
-  code.addEventListener('input', () => { entry.code = code.value; markDirty(); });
-  seconds.addEventListener('input', () => { entry.seconds = seconds.value === '' ? null : Number(seconds.value); markDirty(); });
+  const name = document.createElement('span'); name.className = 'code-name';
+  code.addEventListener('input', () => { entry.code = code.value; refreshCodeLinks(); markDirty(); });
+  seconds.addEventListener('input', () => { entry.seconds = seconds.value === '' ? null : Number(seconds.value); refreshCodeLinks(); markDirty(); });
   remove.onclick = () => { draftTimes(selected()).splice(index, 1); renderTimes(); markDirty(); };
-  row.append(code, seconds, remove); byId('customTimes').append(row);
+  row.append(code, seconds, name, remove); byId('customTimes').append(row);
+ }); refreshCodeLinks();
+}
+// The machine's own codes, one row each: the code, an optional name and an
+// optional group. The rows are written back to the machine on every change.
+const commandDrafts = new Map();
+function draftCommands(profile) {
+ if (!commandDrafts.has(profile.id)) {
+  const labels = profile.nonMotionCodeLabels || {};
+  commandDrafts.set(profile.id, String(profile.nonMotionCodes || '').split(/[\\s,;]+/).filter(Boolean)
+   .map(code => ({ code, name: labels[code]?.name || '', group: labels[code]?.group || '' })));
+ }
+ return commandDrafts.get(profile.id);
+}
+function syncCommands(profile) {
+ const rows = draftCommands(profile).filter(entry => entry.code.trim());
+ profile.nonMotionCodes = rows.map(entry => entry.code.trim()).join(', ');
+ const labels = {};
+ for (const entry of rows) if (entry.name.trim() || entry.group.trim()) labels[entry.code.trim()] = { name: entry.name.trim(), group: entry.group.trim() };
+ profile.nonMotionCodeLabels = labels;
+}
+function renderCommands() {
+ const drafts = draftCommands(selected());
+ byId('commandHeader').hidden = !drafts.length;
+ byId('commandRows').replaceChildren();
+ drafts.forEach((entry, index) => {
+  const row = document.createElement('div'); row.className = 'command-row';
+  const field = (key, placeholder, label, maxLength) => {
+   const input = document.createElement('input'); input.value = entry[key]; input.placeholder = placeholder; input.maxLength = maxLength; input.setAttribute('aria-label', label);
+   input.addEventListener('input', () => { entry[key] = input.value; syncCommands(selected()); refreshCodeLinks(); markDirty(); });
+   return input;
+  };
+  const remove = document.createElement('button'); remove.type = 'button'; remove.textContent = '×'; remove.title = 'Remove'; remove.setAttribute('aria-label', 'Remove ' + (entry.code || 'code'));
+  remove.onclick = () => { draftCommands(selected()).splice(index, 1); syncCommands(selected()); renderCommands(); markDirty(); };
+  const timed = document.createElement('button'); timed.type = 'button'; timed.className = 'code-link'; timed.onclick = () => setTab('timing');
+  row.append(field('code', 'M80', 'Code', 12), field('name', 'Open door', 'Name', 60), field('group', 'Door', 'Group', 30), timed, remove);
+  byId('commandRows').append(row);
+ }); refreshCodeLinks();
+}
+// The two lists point at each other: a timed code's name on the Timing tab, and
+// a listed code's time beside its row. Each value is still entered in one place.
+const codeKey = text => { const match = /^([GM])0*(\\d+(?:\\.\\d+)?)$/i.exec(String(text || '').trim()); return match ? match[1].toUpperCase() + Number(match[2]) : ''; };
+function refreshCodeLinks() {
+ const profile = selected();
+ const names = {};
+ for (const entry of draftCommands(profile)) if (codeKey(entry.code) && entry.name.trim()) names[codeKey(entry.code)] = entry.name.trim();
+ const times = {};
+ for (const entry of draftTimes(profile)) if (codeKey(entry.code) && typeof entry.seconds === 'number' && Number.isFinite(entry.seconds) && entry.seconds >= 0) times[codeKey(entry.code)] = entry.seconds;
+ draftTimes(profile).forEach((entry, index) => {
+  const name = byId('customTimes').children[index]?.children[2]; if (!name) return;
+  name.textContent = names[codeKey(entry.code)] || ''; name.title = name.textContent;
+ });
+ draftCommands(profile).forEach((entry, index) => {
+  const timed = byId('commandRows').children[index]?.children[3]; if (!timed) return;
+  const seconds = times[codeKey(entry.code)];
+  timed.hidden = seconds === undefined;
+  timed.textContent = seconds === undefined ? '' : seconds + ' s on Timing';
+  timed.title = seconds === undefined ? '' : 'This code takes ' + seconds + ' s in cycle time. Change it on the Timing tab.';
  });
 }
+byId('addCommand').onclick = () => {
+ draftCommands(selected()).push({ code: '', name: '', group: '' }); renderCommands(); markDirty();
+ byId('commandRows').lastElementChild?.firstElementChild?.focus();
+};
 byId('browseFolder').onclick = () => api.postMessage({ type: 'browseFolder', id: selectedId, folder: byId('subprogramFolder').value });
 byId('addTiming').onclick = () => { draftTimes(selected()).push({ code: '', seconds: 0 }); renderTimes(); markDirty(); };
 function openCreate(duplicate) {
@@ -610,7 +847,7 @@ function openCreate(duplicate) {
 byId('newProfile').onclick = () => openCreate(false);
 byId('copyProfile').onclick = () => openCreate(true);
 byId('deleteProfile').onclick = () => {
- if (busy || selected().id === 'generic') return;
+ if (busy || builtIn(selected().id)) return;
  byId('createForm').hidden = true;
  byId('deleteText').textContent = 'Delete ' + selected().label + ' and its codes, offsets and timings? Save machines makes it permanent.'
   + (selectedId === defaultId ? ' It is the current machine, so Generic Machine becomes current.' : '');
@@ -618,7 +855,7 @@ byId('deleteProfile').onclick = () => {
 };
 byId('cancelDelete').onclick = () => { byId('deleteForm').hidden = true; };
 byId('confirmDelete').onclick = () => {
- const machine = selected(); if (busy || machine.id === 'generic') return;
+ const machine = selected(); if (busy || builtIn(machine.id)) return;
  profiles.splice(profiles.indexOf(machine), 1);
  selectedId = 'generic'; dirty = true; render();
  notice(machine.label + ' will be deleted when you save. Close this page without saving to keep it.');
@@ -627,13 +864,17 @@ byId('cancelCreate').onclick = () => { byId('createForm').hidden = true; };
 byId('createProfile').onclick = () => {
  const label = byId('newName').value.trim(); if (!label || label.length > 80) { notice('Enter a name of up to 80 characters.', true); return; }
  const source = profiles.find(profile => profile.id === byId('copyFrom').value); if (!source) return;
- const profile = copy(source); profile.id = 'machine-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2,8); profile.label = label;
+ const profile = copy(source);
+ // These say which machine the source is, not how it is set up.
+ for (const key of ['shortName','checked','revision']) delete profile[key];
+ profile.id = 'machine-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2,8); profile.label = label;
  timingDrafts.set(profile.id, copy(draftTimes(source)));
  const sourceCodes = ownCodes.get(codesKey(source)); if (sourceCodes) ownCodes.set(codesKey(profile), copy(sourceCodes));
  profiles.push(profile); selectedId = profile.id; dirty = true; byId('createForm').hidden = true; notice(''); render();
 };
 for (const key of keys) byId(key).addEventListener('input', () => {
- if (selected().id === 'generic' || busy) return;
+ if (builtIn(selected().id) || busy) return;
+ clearSaved();
  if (offsetKeys[key]) { const {code, axis} = offsetKeys[key]; selected().workOffsets = { ...selected().workOffsets, [code]: { ...selected().workOffsets?.[code], [axis]: byId(key).value === '' ? null : Number(byId(key).value) } }; }
  else if (shiftKeys[key]) selected().workReferenceShift = { ...selected().workReferenceShift, [shiftKeys[key]]: byId(key).value === '' ? null : Number(byId(key).value) };
  else if (referenceKeys[key]) { const {number, axis} = referenceKeys[key]; selected().referencePositions = { ...selected().referencePositions, [number]: { ...selected().referencePositions?.[number], [axis]: byId(key).value === '' ? null : Number(byId(key).value) } }; }
@@ -651,8 +892,10 @@ function send(type) {
  if (profiles.some(profile => Object.values(profile.workOffsets || {}).some(offset => ['x','y','z','c'].some(axis => offset[axis] !== undefined && (typeof offset[axis] !== 'number' || !Number.isFinite(offset[axis])))))) { setTab('offsets'); notice('Each work offset needs finite X/Y/Z/C values.', true); return; }
  if (profiles.some(profile => !profile.label.trim() || [...numeric].some(key => typeof profile[key] !== 'number' || !Number.isFinite(profile[key]) || profile[key] < 0))) { notice('Each profile needs a name and valid non-negative timings.', true); return; }
  if (profiles.some(profile => !Number.isSafeInteger(profile.turretStationCount) || (profile.rotaryFeedRule === 'scaledDegrees' && profile.rotaryFeedScale <= 0) || Object.values(profile.rapidRates || {}).some(rate => rate !== null && (typeof rate !== 'number' || !Number.isFinite(rate) || rate < 0)))) { notice('Check the station count, axis rates, and angular feed scale.', true); return; }
+ const unnamed = profiles.find(profile => !builtIn(profile.id) && draftCommands(profile).some(entry => !entry.code.trim() && (entry.name.trim() || entry.group.trim())));
+ if (unnamed) { selectedId = unnamed.id; render(); setTab('machine'); notice("Each name or group under codes that aren't moves needs its code (" + unnamed.label + ").", true); return; }
  const output = [];
- for (const profile of profiles.filter(profile => profile.id !== 'generic')) {
+ for (const profile of profiles.filter(profile => !builtIn(profile.id))) {
   const customTimes = {};
   for (const entry of draftTimes(profile)) {
    const match = /^M0*([0-9]+)$/i.exec(entry.code.trim());
@@ -670,9 +913,31 @@ function send(type) {
   notice('Minimum Z must be at or below maximum Z. Feed and RPM limits must be positive or blank.', true);
   return;
  }
- if (!byId('fields').reportValidity()) return;
+ if (!byId('fields').reportValidity()) {
+  // The browser can't point at a field on a tab that isn't open.
+  const field = byId('fields').querySelector(':invalid'), pane = field.closest('[role=tabpanel]');
+  if (pane) setTab(pane.id.replace('Pane', ''));
+  notice((field.getAttribute('aria-label') || field.labels?.[0]?.textContent || 'A field') + ': ' + field.validationMessage, true);
+  byId('fields').reportValidity();
+  return;
+ }
  busy = true; notice('Saving…'); controls(); list();
- api.postMessage({ type, profiles: output, selectedId });
+ api.postMessage({ type, profiles: output, loaded, selectedId });
+}
+// Shows the machines as they are now. Unsaved edits stay, beside machines added since.
+function takeOver(message) {
+ defaultId = message.defaultId; currentId = message.currentId;
+ const started = loaded || initial.profiles;
+ const added = (message.profiles || []).filter(machine => !started.some(known => known.id === machine.id));
+ if (dirty) {
+  loaded = [...started, ...added];
+  for (const machine of copy(added)) if (!profiles.some(known => known.id === machine.id)) { profiles.push(machine); readOwnCodes(machine); }
+ } else if (message.profiles) {
+  loaded = message.profiles;
+  profiles = copy(loaded); profiles.forEach(readOwnCodes);
+  timingDrafts.clear(); commandDrafts.clear();
+ }
+ offerUnavailableCodes();
 }
 byId('save').onclick = () => send('save'); byId('use').onclick = () => send('use');
 byId('fields').onsubmit = event => event.preventDefault();
@@ -681,18 +946,29 @@ window.addEventListener('message', event => {
  if (message && message.type === 'showTab' && ['safety','timing','controls'].includes(message.tab)) { setTab(message.tab); return; }
  if (message && message.type === 'folder') {
   const machine = profiles.find(profile => profile.id === message.id);
-  if (!machine || machine.id === 'generic' || busy) return;
+  if (!machine || builtIn(machine.id) || busy) return;
   machine.subprogramFolder = message.folder; markDirty(); render();
   return;
  }
+ if (message && message.type === 'cycles') {
+  Object.assign(initial.bindings, { operations: message.operations, cycles: message.cycles }); bindingTable.render();
+  return;
+ }
+ if (message && message.type === 'machines') {
+  takeOver(message);
+  if (dirty) { controls(); list(); } else { bindingTable.clearNotices(); render(); }
+  return;
+ }
  if (!message || !['saved','error'].includes(message.type)) return;
- busy = false; if (message.type === 'saved') { dirty = false; defaultId = message.defaultId; currentId = message.currentId; }
+ busy = false; if (message.type === 'saved') { dirty = false; takeOver(message); render(); }
  notice(message.notice, message.type === 'error'); controls(); list();
 });
 for (const dialect of initial.dialects) option(byId('gCodeDialectId'), dialect.id, dialect.label);
-for (const id of new Set(profiles.map(profile => profile.gCodeDialectId))) {
- if (!initial.dialects.some(dialect => dialect.id === id)) option(byId('gCodeDialectId'), id, 'Unavailable: ' + id);
+const offeredCodes = new Set(initial.dialects.map(dialect => dialect.id));
+function offerUnavailableCodes() {
+ for (const { gCodeDialectId: id } of profiles) if (!offeredCodes.has(id)) { offeredCodes.add(id); option(byId('gCodeDialectId'), id, 'Unavailable: ' + id); }
 }
+offerUnavailableCodes();
 render();
 setTab(['safety','timing','offsets','controls','cycles'].includes(initial.tab) ? initial.tab : 'machine');
 if (initial.notice) notice(initial.notice);

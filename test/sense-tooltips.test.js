@@ -201,14 +201,31 @@ test("warnings come before the positions", async () => {
 	assert.equal(text.match(/drawn as programmed|chord distance/g).length, 1, "the reason is given once");
 });
 
+test("a macro on a line Trace didn't reach shows the value assigned, whatever follows it", async () => {
+	const document = await open("GOTO 99;\n#50=6.;\n#51=7. #52=[#51+1.](EIGHT);\nG1 X#50 Y#51 Z#52;\nN99 M30;");
+	const shown = [];
+	for (const macro of ["#50", "#51", "#52"]) shown.push(/Resolved (.*?) No executed value/.exec(readable(await hoverAt(document, 3, macro)))?.[1]);
+	assert.deepEqual(shown, ["6", "7", "8"]);
+});
+
 test("a macro shows its name, and how its values changed", async () => {
 	const document = await open(MILL);
 	const counter = await hoverAt(document, lineOf(document, "G01 X["), "#110");
 	assert.match(readable(counter), /^#110 PASS 1\/12 KAIJU Sense Resolved 1 Occurrence Value 1 1 2 2 3 3 4 4 5 5 Occurrence Value 8 8 9 9 10 10 11 11 12 12 Source Line 3/);
-	assert.equal((counter.value.match(/charts-green/g) || []).length, 8, "the first of each run has nothing to compare with");
+	assert.equal((counter.value.match(/charts-green/g) || []).length, 9, "only the first occurrence has nothing before it");
 	assert.match(readable(await hoverAt(document, lineOf(document, "G01 X["), "#100")), /^#100 STEP OVER/);
 	const unknown = await open("G00 X#999\nM30");
 	assert.match(readable(await hoverAt(unknown, 0, "#999")), /^#999 KAIJU Sense No definition found/);
+});
+
+test("each row's first value is coloured against the occurrence before it", async () => {
+	const document = await open("#1=0\nWHILE [#1 LT 30] DO1\n#1=#1+1\nG0 X#1\nEND1\nM30", "mill", 0);
+	const uncoloured = async () => [...(await hoverAt(document, 3, "#1")).value.matchAll(/<br>&nbsp;((?:&nbsp;)*)(<span[^>]*>)?<samp>([^<]*)</g)].filter(match => !match[2]).map(match => match[3]);
+	assert.deepEqual(await uncoloured(), ["1"], "26 rose from 25");
+	await clickLink(await hoverAt(document, 3, "#1"), "Occurrence 26");
+	for (let step = 0; step < 11; step++) await clickLink(await hoverAt(document, 3, "G0"), "Previous");
+	assert.match(readable(await hoverAt(document, 3, "#1")), /Resolved 15 Occurrence Value 13 13 14 14 15 15/);
+	assert.deepEqual(await uncoloured(), [], "13 rose from 12");
 });
 
 test("the arrows choose another occurrence and read the tooltip again", async () => {
@@ -324,7 +341,8 @@ test("the bottom bar's tooltip lists every code and its meaning", async () => {
 	await open(MILL, "mill", 6);
 	const tooltip = readable(host.statusBarItems.find(item => item.visible && item.tooltip && /Modal state/.test(item.tooltip.value)).tooltip);
 	assert.match(tooltip, /^Modal state at the cursor, line 7 KAIJU Sense/);
-	for (const entry of ["G01 Linear", "G90 <Absolute>", "G94 Feed/min", "M03 Spindle CW"]) assert.ok(tooltip.includes(entry), `${entry}: ${tooltip}`);
+	// The tooltip gives full names; the bar itself gives the short ones.
+	for (const entry of ["G01 Linear interpolation", "G90 <Absolute>", "G94 Feed per minute", "M03 Spindle on, CW", "G54 Work coordinate system 1"]) assert.ok(tooltip.includes(entry), `${entry}: ${tooltip}`);
 });
 
 test("the machine's own name for a code comes first, then the setting's", async () => {
@@ -339,6 +357,16 @@ test("the machine's own name for a code comes first, then the setting's", async 
 	assert.match(item.text, /G00 \(Rapid\) G90 \(Setting 90\).* M03 \(<Forward>\)/);
 	assert.match(readable(item.tooltip), /M03 <Forward>/);
 	assertRenders(item.tooltip);
+	// Coloured, one item per code: still the short name on the bar, the full one in the tooltip.
+	configurationValues.set("kaijuNC.sense.statusBarSyntaxColors", true);
+	const wcs = host.makeTextDocument("G90 G00 X1. M3\nG54 M8", `tooltips-${documents++}.nc`);
+	await machine.setMachineProfile(wcs, "named");
+	await host.showEditor(wcs, 1);
+	const texts = host.statusBarItems.filter(candidate => candidate.visible && candidate.tooltip && /Modal state/.test(candidate.tooltip.value)).map(candidate => candidate.text);
+	for (const text of ["G00 (Rapid)", "G90 (Setting 90)", "M03 (<Forward>)", "G54 (WCS 1)", "M08 (Flood)"]) assert.ok(texts.includes(text), `${text}: ${texts}`);
+	const colored = host.statusBarItems.find(candidate => candidate.visible && candidate.text === "G54 (WCS 1)");
+	assert.match(readable(colored.tooltip), /G54 Work coordinate system 1/);
+	assert.match(readable(colored.tooltip), /M08 Flood coolant on/);
 });
 
 test("program text can't add HTML, icons or a code block to a tooltip", async () => {
@@ -378,4 +406,14 @@ test("every colour stays readable on dark and light themes", () => {
 		}
 		for (const { settings } of rules) assert.ok(getContrast(getColor(settings.foreground), background) >= 4.5, settings.foreground);
 	}
+});
+
+test("a macro the run gave a value shows it without a definition, and an assumed zero doesn't", async () => {
+	const document = await open("G65 P3 A7. B2.\n#[100+9]=12.\nG0 X0. Y0. Z0.\nG1 X#109 F100.\nG1 X[#5041+1.]\n#3=#999+1\nG1 X#998\nM30\nO3\nG1 X#1 Y#2 F50.\nM99");
+	const at = async (line, macro) => readable(await hoverAt(document, line, macro));
+	assert.equal(await at(3, "#109"), "#109 KAIJU Sense Resolved 12");
+	assert.equal(await at(4, "#5041"), "#5041 KAIJU Sense Resolved 12");
+	assert.equal(await at(9, "#1"), "#1 KAIJU Sense Resolved 7");
+	assert.equal(await at(9, "#2"), "#2 KAIJU Sense Resolved 2");
+	for (const [line, macro] of [[5, "#999"], [6, "#998"]]) assert.match(await at(line, macro), /No definition found/, macro);
 });

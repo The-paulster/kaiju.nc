@@ -142,7 +142,7 @@ const WEBVIEW_STRINGS = Object.freeze([
 	"Source / stored values",
 	"Configuration layers",
 	"No matching settings.",
-	"JSON copied.",
+	"JSON copied."
 ]);
 
 function renderFileSettingsHtml(snapshot) {

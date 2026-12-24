@@ -3,12 +3,17 @@
 const vscode = require("vscode");
 const {
 	getCommentRanges,
-	isInsideRange
+	isInsideRange,
+	maskSemicolonComment
 } = require("../MetaTextRanges");
+const { getSemicolonMode } = require("../MetaMachineMode");
+const { maskProgramLines } = require("../MetaSubprograms");
 const {
 	buildAliasEntries,
 	buildMacroAliasMap,
 	evaluateNumericExpression,
+	findMacroAssignments,
+	applyMachineMacroRules,
 	normalizeMacro,
 	resolveMacroAlias,
 	setMacroValue
@@ -19,7 +24,7 @@ const {
 } = require("../MetaExecutionTrace");
 const { advancePathWalk, getMacroValueAtLine } = require("../MetaMotionEngine");
 const { createHoverCard, escapeHtml, getHoverStyle } = require("./hoverCard");
-const { areHoverValuesColored, getSenseOptions } = require("./options");
+const { areHoverValuesColored, getSenseOptions, getSignedAngles } = require("./options");
 const { getOccurrencePlace, getSenseExecution, readAfterWalk } = require("./occurrence");
 
 const WALK_SLICE_MS = 12;
@@ -92,24 +97,29 @@ function provideMacroHover(document, position, token) {
 	const card = createHoverCard(getHoverStyle(areHoverValuesColored(document)));
 	const badge = card.badge(hoveredMacro, "macro");
 
-	if (!definition) {
+	const reading = getMacroReading(document, position, hoveredMacro, macroAliases, definition && definition.numericValue);
+	// Without a definition the run can still know it: a call's argument, a system variable,
+	// a computed address. One it only assumed is 0 doesn't count.
+	if (!definition && (!reading.history || getExecutionTrace(document).assumptions.has(resolvedMacro))) {
 		card.header(badge).warnings([vscode.l10n.t("No definition found above or in document.")]);
 		return new vscode.Hover(card.markdown());
 	}
 
 	const resolvedNumber = resolvedMacro !== normalizeMacro(hoveredMacro) ? resolvedMacro : "";
 	const render = reading => {
-		card.header(badge, { title: definition.name, subtitle: resolvedNumber, stepper: reading.stepper });
+		card.header(badge, { title: definition && definition.name, subtitle: resolvedNumber, stepper: reading.stepper });
 		card.rule();
 		addMacroValues(card, reading);
+		if (!definition) return new vscode.Hover(card.markdown());
 		card.rule();
 		card.facts([{ icon: "symbol-variable", label: vscode.l10n.t("Source"), value: escapeHtml(definition.identityLabel) }]);
 		if (definition.identityLineText.trim()) card.code(definition.identityLineText);
 		return new vscode.Hover(card.markdown());
 	};
 
-	const reading = getMacroReading(document, position, hoveredMacro, macroAliases, definition.numericValue);
-	const unread = reading.history ? getShownOccurrences(reading).flat().filter(index => getRecordedValue(reading.history, index) === undefined) : [];
+	// Each row's first value is compared with the one before it.
+	const unread = reading.history ? getShownOccurrences(reading).flatMap(row => [row[0] - 1, ...row])
+		.filter(index => index >= 0 && getRecordedValue(reading.history, index) === undefined) : [];
 	if (!unread.length) return render(reading);
 	return readMacroValues(document, position.line, resolvedMacro, unread, token)
 		.then(walked => walked && render({ ...reading, walked }));
@@ -132,7 +142,9 @@ function getMacroReading(document, position, macro, macroAliases, staticValue) {
 
 function getRecordedValue(history, index) {
 	if (history.values) return history.values[index];
-	return index < RECORDED_AT_ENDS ? history.first[index] : history.last[index - (history.count - RECORDED_AT_ENDS)];
+	if (index < RECORDED_AT_ENDS) return history.first[index];
+	const fromLast = index - (history.count - RECORDED_AT_ENDS);
+	return fromLast === -1 ? history.beforeLast : history.last[fromLast];
 }
 
 // Occurrences to show, by row: all up to ten, or else those around the selected
@@ -220,7 +232,8 @@ function formatMacroValue(value) {
 }
 
 function getMacroAtPosition(document, position) {
-	const line = document.lineAt(position.line).text;
+	const text = document.lineAt(position.line).text;
+	const line = getSemicolonMode(document) === "comment" ? maskSemicolonComment(text) : text;
 	const commentRanges = getCommentRanges(line);
 
 	if (isInsideRange(position.character, commentRanges)) {
@@ -244,7 +257,7 @@ function getMacroAtPosition(document, position) {
 
 function buildMacroDefinitionTable(document, macroAliases) {
 	const definitions = new Map();
-	const macroValues = new Map();
+	const macroValues = applyMachineMacroRules(new Map(), { signedAngles: getSignedAngles(document) });
 
 	for (const entry of buildAliasEntries(document)) {
 		const normalizedMacro = normalizeMacro(entry.macro);
@@ -277,23 +290,19 @@ function buildMacroDefinitionTable(document, macroAliases) {
 		}
 	}
 
+	const semicolonComments = getSemicolonMode(document) === "comment";
+
 	for (let lineNumber = 0; lineNumber < document.lineCount; lineNumber++) {
 		const line = document.lineAt(lineNumber).text;
-		const commentRanges = getCommentRanges(line);
-		const assignmentRegex = /#(?:\d+|[A-Za-z_][A-Za-z0-9_]*)\s*=\s*/g;
+		const [codeLine] = maskProgramLines([line], semicolonComments);
 
-		let match;
-		while ((match = assignmentRegex.exec(line)) !== null) {
-			const macro = match[0].match(/#(?:\d+|[A-Za-z_][A-Za-z0-9_]*)/)[0];
-			const normalizedMacro = normalizeMacro(macro);
-			const resolvedMacro = resolveMacroAlias(normalizedMacro, macroAliases);
-
-			if (isInsideRange(match.index, commentRanges)) {
+		for (const { macro: normalizedMacro, value } of findMacroAssignments(codeLine)) {
+			// Which macro an indirect one (#[...]) assigns depends on the run.
+			if (normalizedMacro.startsWith("#[")) {
 				continue;
 			}
 
-			const valueStart = match.index + match[0].length;
-			const value = extractValueAfterEquals(line, valueStart);
+			const resolvedMacro = resolveMacroAlias(normalizedMacro, macroAliases);
 			const numericValue = evaluateNumericExpression(value, macroValues, macroAliases);
 			const previousDefinition = definitions.get(normalizedMacro) || definitions.get(resolvedMacro);
 			const name = previousDefinition && previousDefinition.name
@@ -341,17 +350,6 @@ function buildMacroDefinitionTable(document, macroAliases) {
 	}
 
 	return definitions;
-}
-
-function extractValueAfterEquals(line, valueStart) {
-	let valueEnd = line.length;
-
-	const commentStart = line.indexOf("(", valueStart);
-	if (commentStart !== -1) {
-		valueEnd = commentStart;
-	}
-
-	return line.slice(valueStart, valueEnd).trim();
 }
 
 function extractFirstComment(line) {

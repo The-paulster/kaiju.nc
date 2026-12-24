@@ -27,7 +27,7 @@ const COIL_DISPLAY_STRINGS = Object.freeze([
 	"Worked out",
 	"Worked out. Click the name to hold it.",
 	"Given. Click the name to let go of it.",
-	"Stop",
+	"Stop"
 ]);
 
 function renderCoilHtml(nonce = makeWebviewNonce()) {

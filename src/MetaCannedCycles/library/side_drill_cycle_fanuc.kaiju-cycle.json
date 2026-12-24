@@ -1,0 +1,53 @@
+{
+  "format": "kaiju-cycle/1",
+  "id": "cycle.lathe.fanuc.sideDrilling",
+  "label": "Side drilling - FANUC",
+  "code": "G87",
+  "mode": "lathe",
+  "shared": true,
+  "runs": "hole",
+  "along": "X",
+  "words": {
+    "X": "depth of the hole",
+    "R": "where the feed starts: distance from where the tool is, as a radius",
+    "P": "wait at the bottom, in milliseconds",
+    "Q": "size of every peck, as a radius, in the smallest step",
+    "F": "feed",
+    "K": "number of holes"
+  },
+  "smallestStep": [
+    "Q"
+  ],
+  "fromStart": [
+    "R"
+  ],
+  "everyBlock": [
+    "Q"
+  ],
+  "repeats": "K",
+  "makers": {
+    "FANUC": "G87, or G87.5",
+    "Syntec": "G87"
+  },
+  "codex": "turning/liveToolSide",
+  "example": {
+    "program": [
+      "G0 X60. Z-10.",
+      "G87 X30. R-2. Q8000 F0.1",
+      "Z-20. Q8000"
+    ],
+    "moves": [
+      "G0 X56 Z-10",
+      "G1 X40 Z-10",
+      "G0 X41 Z-10",
+      "G1 X30 Z-10",
+      "G0 X60 Z-10",
+      "G0 X60 Z-20",
+      "G0 X56 Z-20",
+      "G1 X40 Z-20",
+      "G0 X41 Z-20",
+      "G1 X30 Z-20",
+      "G0 X60 Z-20"
+    ]
+  }
+}

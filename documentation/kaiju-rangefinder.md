@@ -11,7 +11,9 @@ selection UI and its N-label item/span helpers.
 ## Connections
 
 - Uses `MetaToolModel` for tool ranges.
-- Uses `MetaTextRanges` while recognizing N labels.
+- Uses `MetaSubprograms` (`createLabelReader`, `maskProgramLines`) to recognize N labels, and
+  `MetaMachineMode` for whether `;` starts a comment. A label may follow `/`; the N of a
+  parameter written by `G10 L50`/`L52` is none.
 
 ## Boundary
 

@@ -1,0 +1,62 @@
+{
+  "format": "kaiju-cycle/1",
+  "label": "Pecking into the face - Mitsubishi",
+  "shortLabel": "Face groove cycle",
+  "code": "G74",
+  "mode": "lathe",
+  "runs": "once",
+  "words": {
+    "X": "where the last cut is",
+    "Z": "depth",
+    "P": "step along X, as a radius, in the smallest step",
+    "Q": "size of every peck along Z, in the smallest step",
+    "R": "how far it moves away at the bottom; with a minus not after the first cut",
+    "I": "the same as P, in the special format",
+    "K": "the same as Q, in the special format",
+    "D": "the same as R, in the special format",
+    "F": "feed"
+  },
+  "firstLine": {
+    "words": {
+      "R": "how far it backs off after a peck"
+    }
+  },
+  "smallestStep": [
+    "P",
+    "Q",
+    "I",
+    "K",
+    "D"
+  ],
+  "ends": "start",
+  "makers": {
+    "Mitsubishi": "G74"
+  },
+  "codex": "turning/facePeck",
+  "example": {
+    "program": [
+      "G0 X30. Z1.",
+      "G74 R0.5",
+      "G74 X22. Z-6. P2000 Q4000 R-0.4 F0.1"
+    ],
+    "moves": [
+      "G1 X30 Z-3",
+      "G0 X30 Z-2.5",
+      "G1 X30 Z-6",
+      "G0 X30 Z1",
+      "G0 X26 Z1",
+      "G1 X26 Z-3",
+      "G0 X26 Z-2.5",
+      "G1 X26 Z-6",
+      "G0 X26.8 Z-6",
+      "G0 X26.8 Z1",
+      "G0 X22 Z1",
+      "G1 X22 Z-3",
+      "G0 X22 Z-2.5",
+      "G1 X22 Z-6",
+      "G0 X22.8 Z-6",
+      "G0 X22.8 Z1",
+      "G0 X30 Z1"
+    ]
+  }
+}

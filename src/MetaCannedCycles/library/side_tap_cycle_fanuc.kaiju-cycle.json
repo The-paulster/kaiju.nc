@@ -1,0 +1,39 @@
+{
+  "format": "kaiju-cycle/1",
+  "id": "cycle.lathe.fanuc.sideTapping",
+  "label": "Side tapping - FANUC",
+  "code": "G88",
+  "mode": "lathe",
+  "shared": true,
+  "runs": "hole",
+  "along": "X",
+  "words": {
+    "X": "depth of the hole",
+    "R": "where the feed starts: distance from where the tool is, as a radius",
+    "P": "wait at the bottom, in milliseconds",
+    "F": "feed",
+    "K": "number of holes"
+  },
+  "fromStart": [
+    "R"
+  ],
+  "repeats": "K",
+  "makers": {
+    "FANUC": "G88",
+    "Syntec": "G88",
+    "EMCO": "G88 (WinNC for FANUC 31i, system C)"
+  },
+  "codex": "turning/liveToolSide",
+  "example": {
+    "program": [
+      "G0 X60. Z-10.",
+      "G88 X40. R-2. P500 F1."
+    ],
+    "moves": [
+      "G0 X56 Z-10",
+      "G1 X40 Z-10",
+      "G1 X56 Z-10",
+      "G0 X60 Z-10"
+    ]
+  }
+}

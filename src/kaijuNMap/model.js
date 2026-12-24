@@ -2,6 +2,7 @@
 // and arrows. Sections belong to ../MetaProgramSections.js and every run and
 // jump count to ../MetaExecutionTrace.js; nothing is executed here.
 const vscode = require("vscode");
+const { localizeMetaText } = require("../MetaText");
 const { getLineOccurrence, getAssumedMacros } = require("../MetaExecutionTrace");
 const { getProgramSections } = require("../MetaProgramSections");
 const { TOOL_COLORS } = require("../MetaToolModel");
@@ -15,7 +16,9 @@ const CUT_SHORT = new Set(["capped", "repeating", "error"]);
 function buildNMap(document, trace) {
 	const jumps = trace ? trace.jumps : new Map();
 	const calls = trace ? trace.calls : new Map();
-	const { sections, toolGroups, flow, hiddenLabels } = getProgramSections(document, [...jumps.values(), ...calls.values()].flatMap(targets => [...targets.keys()]));
+	const returns = trace ? trace.returns : new Map();
+	const callsFromFiles = trace ? trace.callsFromFiles : new Map();
+	const { sections, toolGroups, flow, hiddenLabels } = getProgramSections(document, [...jumps.values(), ...calls.values(), callsFromFiles].flatMap(targets => [...targets.keys()]));
 	const blocks = makeBlocks(sections, toolGroups, flow);
 	const blockAt = makeBlockFinder(blocks);
 	const runsOf = line => (trace && getLineOccurrence(trace, line)?.count) || 0;
@@ -33,14 +36,15 @@ function buildNMap(document, trace) {
 
 	blocks.forEach((block, index) => {
 		block.rows.sort((left, right) => left.line - right.line);
-		if (trace) addCounts(block, blocks[index - 1], { blockAt, jumps, calls, runsOf, cutShort, loopEnds });
+		if (trace) addCounts(block, blocks[index - 1], { blockAt, jumps, calls, callsFromFiles, returns, runsOf, cutShort, loopEnds, arrivedAt: trace.stoppedOnArrival ? trace.stopLine : undefined });
 	});
 	if (cutShort) markOpenCounts(blocks, jumps, [trace.stopLine, ...trace.stopCallLines]);
+	const stopLoop = cutShort && trace.stop && trace.stop.loop ? markStopLoop(blocks, blockAt, trace.stop.loop) : undefined;
 	return {
 		blocks,
 		hiddenLabels,
 		traced: Boolean(trace),
-		cutShort: cutShort ? { line: trace.stopLine, message: getStopMessage(trace) } : undefined,
+		cutShort: cutShort ? { line: trace.stopLine, message: getStopMessage(trace), ...(stopLoop ? { loop: stopLoop } : {}) } : undefined,
 		assumed: trace ? getAssumedMacros(trace).zero : [],
 		assumedEmpty: trace ? getAssumedMacros(trace).empty : []
 	};
@@ -78,7 +82,9 @@ function makeBlockFinder(blocks) {
 function addGotoRow(goto, blockAt, jumps) {
 	const block = blockAt(goto.lineNumber);
 	if (!block) return;
-	const taken = jumps.get(goto.lineNumber) || new Map();
+	const all = jumps.get(goto.lineNumber) || new Map();
+	// A line can have two, after THEN and after ELSE.
+	const taken = goto.computed ? all : new Map([...all].filter(([line]) => line === goto.targetLine));
 	const lines = goto.computed ? [...taken.keys()] : goto.targetLine === undefined ? [] : [goto.targetLine];
 	const edges = lines.filter(line => blockAt(line)).map(line => ({ to: blockAt(line).id, count: taken.get(line) || 0 }));
 	block.rows.push({
@@ -145,7 +151,7 @@ function makeFlowEdges(targets, block, blockAt) {
 	}).map(([line, count]) => ({ to: blockAt(line).id, count }));
 }
 
-function addCounts(block, previous, { blockAt, jumps, calls, runsOf, cutShort, loopEnds }) {
+function addCounts(block, previous, { blockAt, jumps, calls, callsFromFiles, returns, runsOf, cutShort, loopEnds, arrivedAt }) {
 	let back = 0;
 	let arrivedByArrow = 0;
 	let loopPasses = 0;
@@ -161,7 +167,10 @@ function addCounts(block, previous, { blockAt, jumps, calls, runsOf, cutShort, l
 			if (line >= block.line) back += count;
 		}
 	}
-	for (const targets of calls.values()) arrivedByArrow += targets.get(block.line) || 0;
+	// The way back from a call isn't drawn, but M99 P didn't run on from the block above.
+	for (const targets of [...calls.values(), callsFromFiles, ...returns.values()]) arrivedByArrow += targets.get(block.line) || 0;
+	// The last jump, when Trace stopped before running the line it went to.
+	if (arrivedAt === block.line) arrivedByArrow--;
 	block.runs = runsOf(block.line) - loopPasses;
 	const entries = block.runs - back;
 	if (!cutShort && back && entries > 1) block.perEntry = { entries, each: block.runs / entries };
@@ -178,14 +187,69 @@ function markOpenCounts(blocks, jumps, stopLines) {
 	}
 }
 
+// Highlights the exact blocks, rows, jump arrows and fallthrough arrows of the
+// loop that stopped Trace (from `trace.stop.loop`).
+function markStopLoop(blocks, blockAt, loop) {
+	const cycle = loop.jumps && loop.jumps.length ? loop.jumps : [{ from: loop.back, to: loop.top }];
+	const indexById = new Map(blocks.map((block, index) => [block.id, index]));
+	const blockIds = [];
+	const seenIds = new Set();
+	const visitBlock = block => {
+		if (!block) return;
+		block.inStopLoop = true;
+		if (!seenIds.has(block.id)) {
+			seenIds.add(block.id);
+			blockIds.push(block.id);
+		}
+	};
+	let current = loop.top;
+	for (const jump of cycle) {
+		const startBlock = blockAt(current);
+		const fromBlock = blockAt(jump.from);
+		const toBlock = blockAt(jump.to);
+		if (startBlock && fromBlock) {
+			const startIndex = indexById.get(startBlock.id);
+			const endIndex = indexById.get(fromBlock.id);
+			if (startIndex !== undefined && endIndex !== undefined && startIndex <= endIndex) {
+				for (let index = startIndex; index <= endIndex; index++) {
+					visitBlock(blocks[index]);
+					if (index < endIndex && blocks[index].next && blocks[index].next.to === blocks[index + 1].id) {
+						blocks[index].next.inStopLoop = true;
+					}
+				}
+			}
+		} else {
+			visitBlock(startBlock);
+			visitBlock(fromBlock);
+		}
+		if (fromBlock && toBlock) {
+			const row = fromBlock.rows.find(item => item.line === jump.from);
+			if (row) {
+				row.inStopLoop = true;
+				for (const edge of row.edges) if (edge.to === toBlock.id) edge.inStopLoop = true;
+			}
+		}
+		visitBlock(toBlock);
+		current = jump.to;
+	}
+	return {
+		top: loop.top,
+		back: loop.back,
+		blocks: blockIds.map(id => {
+			const block = blocks[indexById.get(id)];
+			return { id: block.id, name: block.name, line: block.line };
+		})
+	};
+}
+
 function getStopMessage(trace) {
 	const problem = trace.problems.findLast(item => item.lineNumber === trace.stopLine) || trace.problems[trace.problems.length - 1];
-	return problem ? problem.message : vscode.l10n.t("Trace stopped here.");
+	return problem ? localizeMetaText(problem.message, vscode.l10n.bundle) : vscode.l10n.t("Trace stopped here.");
 }
 
 function formatCondition(condition) {
 	if (!condition) return "";
-	return condition.trim().replace(/^\[([\s\S]*)\]$/, "$1").replace(/\s*\b(EQ|NE|GT|GE|LT|LE|AND|OR|XOR)\b\s*|(?<=[\d\].])(EQ|NE|GT|GE|LT|LE|AND|OR|XOR)(?=[-#\d[.])/gi, (match, spaced, compact) => ` ${(spaced || compact).toUpperCase()} `).trim();
+	return condition.trim().replace(/^\[([\s\S]*)\]$/, "$1").replace(/\s*\b(EQ|NE|GT|GE|LT|LE|AND|OR|XOR)\b\s*|(?<=[\d\].])(EQ|NE|GT|GE|LT|LE|AND|OR|XOR)(?=[-#\d[.]|[A-Z]{2,5}\s*\[)/gi, (match, spaced, compact) => ` ${(spaced || compact).toUpperCase()} `).trim();
 }
 
 function sum(values) {

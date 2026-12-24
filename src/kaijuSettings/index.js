@@ -5,9 +5,9 @@
 // the owning modules.
 const vscode = require("vscode");
 const { localizeMetaText } = require("../MetaText");
-const { localizeWebviewHtml } = require("../MetaWebviewLocalization");
+const { localizeWebviewHtml, sentence } = require("../MetaWebviewLocalization");
 const { makeWebviewNonce, escapeScriptJson } = require("../MetaWebviewSecurity");
-const { getMachineProfiles, setCurrentMachine } = require("../MetaMachineMode");
+const { getMachineProfileState, setCurrentMachine } = require("../MetaMachineMode");
 const { getGCodeDialectProfiles } = require("../MetaGCodeDialect");
 const { GROUPS, GUIDE, groupFor } = require("./guide");
 const { settingsPictures } = require("./pictures");
@@ -43,7 +43,9 @@ const SETTINGS_PAGE_STRINGS = Object.freeze([
 	"G00 (Rapid)",
 	"G90 (Absolute)",
 	"Bottom bar preview: modal codes on the left, the current machine on the right",
-	"An arc over a chord: the radius must reach at least half the chord, within the tolerance"
+	"An arc over a chord: the radius must reach at least half the chord, within the tolerance",
+	sentence("Default: {0}", "escapeHtml(formatValue(setting.default))"),
+	sentence("half the chord may exceed R by up to {0}", "tolerance")
 ]);
 
 const FORMAT_SAMPLE = "G0 X10 Z2\nG1 Z-2.5 F.2\nT1 M6\nG43 H1 Z50\nG81 X5 Y5 Z-10 R2 F100 K3";
@@ -113,7 +115,7 @@ function titleFromKey(key) {
 // shown by name instead of as an ID to type.
 function getDynamicChoices(document) {
 	return {
-		"kaijuNC.machineProfiles.defaultProfile": getMachineProfiles(document).map(machine => ({ value: machine.id, label: localizeMetaText(machine.label, vscode.l10n.bundle) })),
+		"kaijuNC.machineProfiles.defaultProfile": getMachineProfileState(document).profiles.map(machine => ({ value: machine.id, label: localizeMetaText(machine.label, vscode.l10n.bundle) })),
 		"kaijuNC.gCodeDialect.defaultProfile": getGCodeDialectProfiles().map(profile => ({ value: profile.id, label: profile.label }))
 	};
 }
@@ -226,7 +228,7 @@ async function handleMessage(message) {
 			if (message.key === "kaijuNC.machineProfiles.defaultProfile") await setCurrentMachine(document, value);
 			else await config.update(message.key, value, getUpdateTarget(config, message.key));
 		} else if (message.type === "reset") {
-			validateUpdate(message.key, getSettingSchemas().find(entry => entry.key === message.key)?.schema.default ?? null);
+			if (!getSettingSchemas().some(entry => entry.key === message.key)) throw new Error(vscode.l10n.t("That isn't a KAIJU setting."));
 			await config.update(message.key, undefined, getUpdateTarget(config, message.key));
 		} else if (message.type === "openJson") {
 			if (getSettingSchemas().some(entry => entry.key === message.key)) await vscode.commands.executeCommand("workbench.action.openSettings", message.key);
@@ -242,10 +244,11 @@ async function showSettingsPage(focusKey) {
 	if (panel) {
 		panel.reveal(vscode.ViewColumn.Active);
 	} else {
+		const data = getPageData();
 		panel = vscode.window.createWebviewPanel("kaijuSettings", vscode.l10n.t("KAIJU Settings"), vscode.ViewColumn.Active, { enableScripts: true, retainContextWhenHidden: true, localResourceRoots: [] });
 		panel.onDidDispose(() => { panel = undefined; });
 		panel.webview.onDidReceiveMessage(handleMessage);
-		panel.webview.html = renderSettingsHtml(getPageData(), focusKey);
+		panel.webview.html = renderSettingsHtml(data, focusKey);
 		return;
 	}
 	void panel.webview.postMessage({ type: "data", data: getPageData(), focusKey });
@@ -401,9 +404,46 @@ function settingsClient(pictures) {
 			html += "<section class=\"group\" id=\"group-" + group.id + "\"><h2>" + escapeHtml(group.title) + "</h2><p class=\"intro\">" + escapeHtml(group.intro) + "</p>"
 				+ exampleBox(data.examples[group.id]) + settings.map(card).join("") + "</section>";
 		}
-		main.innerHTML = html || "<p class=\"empty\">No settings match. Try another word, or show All.</p>";
+		html = html || "<p class=\"empty\">No settings match. Try another word, or show All.</p>";
+		const focused = document.activeElement;
+		if (focused && focused !== main && main.contains(focused)) {
+			const next = document.createElement("main");
+			next.innerHTML = html;
+			const { id } = focused.closest("article.setting") || {};
+			redrawAround(main, next, focused);
+			const control = document.activeElement !== focused && id && document.getElementById(id)?.querySelector(".control input, .control select, .control button");
+			if (control) control.focus({ preventScroll: true });
+		} else {
+			main.innerHTML = html;
+		}
 		nav.innerHTML = navHtml;
 		window.scrollTo(0, scroll);
+	}
+	// Replaces everything except the control that has the focus. Taking a field out while
+	// it's being edited would save half of what was typed and lose the rest.
+	function redrawAround(node, next, focused) {
+		if (node === focused) return updateControl(node, next);
+		node.className = next.className;
+		const kept = [...node.children].find(child => child.contains(focused)), index = [...node.children].indexOf(kept);
+		const match = [...next.children].find((child, at) => kept.id ? child.id === kept.id : at === index && child.tagName === kept.tagName);
+		const siblings = [...next.childNodes], place = siblings.indexOf(match);
+		if (!match) return node.replaceChildren(...siblings);
+		for (const child of [...node.childNodes]) if (child !== kept) child.remove();
+		kept.before(...siblings.slice(0, place));
+		kept.after(...siblings.slice(place + 1));
+		redrawAround(kept, match, focused);
+	}
+	// Shows the saved value, unless the field holds text that isn't saved yet.
+	function updateControl(node, next) {
+		if (node.type === "checkbox") node.checked = next.checked;
+		else if (node.tagName === "SELECT") {
+			if (node.innerHTML !== next.innerHTML) node.innerHTML = next.innerHTML;
+			node.value = next.value;
+		} else if (node.tagName === "INPUT") {
+			const unedited = node.value === node.defaultValue;
+			if (unedited && node.value !== next.value) node.value = next.value;
+			if ((unedited || node.value === next.value) && node.defaultValue !== next.defaultValue) node.defaultValue = next.defaultValue;
+		}
 	}
 	function redrawPictures(liveValues) {
 		for (const node of document.querySelectorAll("[data-picture]")) {
@@ -437,7 +477,10 @@ function settingsClient(pictures) {
 	document.addEventListener("click", event => {
 		const target = event.target.closest ? event.target.closest("button") : undefined;
 		if (!target) return;
-		if (target.getAttribute("data-reset")) api.postMessage({ type: "reset", key: target.getAttribute("data-reset") });
+		if (target.getAttribute("data-reset")) {
+			delete errors[target.getAttribute("data-reset")];
+			api.postMessage({ type: "reset", key: target.getAttribute("data-reset") });
+		}
 		else if (target.getAttribute("data-json")) api.postMessage({ type: "openJson", key: target.getAttribute("data-json") });
 		else if (target.getAttribute("data-command")) api.postMessage({ type: "command", command: target.getAttribute("data-command") });
 		else if (target.getAttribute("data-filter")) {

@@ -1,0 +1,34 @@
+{
+  "format": "kaiju-cycle/1",
+  "label": "Bolt hole circle - Mitsubishi",
+  "shortLabel": "Bolt circle",
+  "code": "G34",
+  "runs": "once",
+  "words": {
+    "X": "center",
+    "Y": "center",
+    "I": "radius",
+    "J": "angle of the first hole",
+    "K": "number of holes, - goes clockwise"
+  },
+  "counts": [
+    "K"
+  ],
+  "makers": {
+    "Mitsubishi": "G34",
+    "Mazak": "G34.1",
+    "Syntec": "G134"
+  },
+  "codex": "patterns/patternCircle",
+  "example": {
+    "block": "G34 X20. Y20. I10. J0. K-4",
+    "before": "G99 G81 Z-5. R2. F100. L0",
+    "from": "X0 Y0 Z10",
+    "holes": [
+      "X30 Y20",
+      "X20 Y10",
+      "X10 Y20",
+      "X20 Y30"
+    ]
+  }
+}

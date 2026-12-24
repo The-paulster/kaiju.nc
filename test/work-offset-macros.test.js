@@ -153,6 +153,13 @@ test("on a lathe the first two are X and Z", () => {
 	assert.deepEqual(readsOf("#5222=20.\nG54 G0 Z5.\n#1=#5222\n#2=#5002"), { "#1": 20, "#2": 5 });
 });
 
+test("offsets are shown with the decimals asked for", () => {
+	const shown = decimals => rowsOf("G54 G0 X1.\n#5221=-11.6469\nG52 X.0005\nG92 X2.0625\nM30", { ...MILL, humanFormat: { minimumDecimalPlaces: decimals, maximumDecimalPlaces: decimals } })
+		.filter(row => row.type !== "motion").map(row => row.instruction).join(" | ");
+	assert.match(shown(4), /G54 X-11\.6469 \| G52 shifts work frames X\+0\.0005 \| G92 shifts work frames X[+-]\d+\.\d{4}(?!\d)/);
+	assert.match(shown(3), /G54 X-11\.647 \|/);
+});
+
 test("only these numbers are offsets", () => {
 	assert.deepEqual(writesOf("#5200=1. #5209=1. #5211=1. #5220=1. #5230=1. #5339=1. #5341=1. #7001=1.\nG54 G0 X1."), []);
 	assert.deepEqual(getAssumedMacros(traceOf("#5220=1.\n#1=#5220\n#2=#5231")), { zero: ["#5231"], empty: [] });

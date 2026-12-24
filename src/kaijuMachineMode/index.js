@@ -8,6 +8,7 @@ const { getAliasOptions } = require("../kaijuAlias/options");
 const { getGCodeDialectProfiles } = require("../MetaGCodeDialect");
 const { registerMachineProfileEditor } = require("./machineProfileEditor");
 const { registerMachinePicker, describeType, isLatheType } = require("./machinePicker");
+const { registerCycleFiles } = require("./cycleFiles");
 const {
 	MACHINE_MODE_PROFILES,
 	initializeMachineMode,
@@ -16,6 +17,7 @@ const {
 	migrateToCurrentMachine,
 	setMachineMode,
 	setGCodeDialect,
+	forgetUntitledDocument,
 	notifyMachineProfilesChanged,
 	onDidChangeMachineMode
 } = require("../MetaMachineMode");
@@ -38,8 +40,8 @@ function registerKaijuMachineMode(context) {
 			const document = getActiveDocument();
 			const selected = await setMachineMode(document, profile.id);
 			vscode.window.showInformationMessage(document
-				? vscode.l10n.t("KAIJU machine mode for this program set to {0}.", selected.label)
-				: vscode.l10n.t("KAIJU machine mode set to {0}.", selected.label));
+				? vscode.l10n.t("KAIJU machine mode for this program set to {0}.", localizeMetaText(selected.label, vscode.l10n.bundle))
+				: vscode.l10n.t("KAIJU machine mode set to {0}.", localizeMetaText(selected.label, vscode.l10n.bundle)));
 		}));
 	}
 	for (const dialect of getGCodeDialectProfiles()) {
@@ -47,15 +49,17 @@ function registerKaijuMachineMode(context) {
 			const document = getActiveDocument();
 			const selected = await setGCodeDialect(document, dialect.id);
 			vscode.window.showInformationMessage(document
-				? vscode.l10n.t("KAIJU G-code profile for this program set to {0}.", selected.label)
-				: vscode.l10n.t("KAIJU fallback G-code profile set to {0}.", selected.label));
+				? vscode.l10n.t("KAIJU G-code profile for this program set to {0}.", localizeMetaText(selected.label, vscode.l10n.bundle))
+				: vscode.l10n.t("KAIJU fallback G-code profile set to {0}.", localizeMetaText(selected.label, vscode.l10n.bundle)));
 		}));
 	}
+	context.subscriptions.push(vscode.workspace.onDidCloseTextDocument(document => { void forgetUntitledDocument(document); }));
 	registerMachineProfileEditor(context);
 	// The old G-code Profile editor's command opens its replacement.
 	context.subscriptions.push(vscode.commands.registerCommand("kaijuNC.gCodeDialect.manage", () =>
 		vscode.commands.executeCommand("kaijuNC.machineProfiles.manage", { tab: "controls" })));
 	registerMachinePicker(context);
+	registerCycleFiles(context);
 	registerMachineModeStatusBar(context);
 	void announceCurrentMachineMigration();
 }
@@ -101,7 +105,7 @@ function registerMachineModeStatusBar(context) {
 		}),
 		vscode.workspace.onDidChangeConfiguration(event => {
 			if (event.affectsConfiguration("kaijuNC.machineProfiles")) notifyMachineProfilesChanged();
-			if (event.affectsConfiguration("kaijuNC.gCodeDialect.defaultProfile")) notifyMachineProfilesChanged();
+			if (event.affectsConfiguration("kaijuNC.gCodeDialect.defaultProfile") || event.affectsConfiguration("kaijuNC.chronoblade.machineMode")) notifyMachineProfilesChanged();
 			if (
 				event.affectsConfiguration("kaijuNC.chronoblade.machineMode")
 				|| event.affectsConfiguration("kaijuNC.gCodeDialect.defaultProfile")

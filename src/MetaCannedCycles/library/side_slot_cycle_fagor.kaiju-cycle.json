@@ -1,0 +1,47 @@
+{
+  "format": "kaiju-cycle/1",
+  "label": "Slots along Z in the side with a live tool - Fagor",
+  "shortLabel": "Side slots",
+  "code": "G62",
+  "mode": "lathe",
+  "runs": "once",
+  "words": {
+    "X": "where the slot starts",
+    "Z": "where the slot starts",
+    "L": "length of the slot; positive mills towards Z-",
+    "I": "depth of the slot, as a radius",
+    "Q": "angle of the first slot",
+    "A": "angle from one slot to the next",
+    "J": "number of slots",
+    "D": "how far above the part it starts, as a radius",
+    "F": "feed along the slot; it goes in at the feed from before",
+    "S": "speed of the live tool; its sign is the way it turns"
+  },
+  "counts": [
+    "J"
+  ],
+  "startsSpindle": true,
+  "makers": {
+    "Fagor": "G62 (8055 T)"
+  },
+  "codex": "turning/slotsAroundPart",
+  "example": {
+    "program": [
+      "G0 X50. Z10. F0.3",
+      "G62 X40. Z-5. L20. I3. Q0 A90. J2 D2. F0.1"
+    ],
+    "moves": [
+      "G0 X44 Z-5",
+      "G1 X34 Z-5 C0",
+      "G1 X34 Z-25 C0",
+      "G0 X44 Z-25 C0",
+      "G0 X44 Z-5 C0",
+      "G0 X44 Z-5 C90",
+      "G1 X34 Z-5 C90",
+      "G1 X34 Z-25 C90",
+      "G0 X44 Z-25 C90",
+      "G0 X44 Z-5 C90"
+    ]
+  },
+  "keepsFeed": true
+}

@@ -1,20 +1,18 @@
-// The translation files themselves: the built bundle is current, every
-// translation answers an English string the extension really shows, and the
-// parts a translator must not change (placeholders, `code`, links, G-code)
-// survive in every translation. The English guard (english-baseline.test.js)
-// and the Japanese run (japanese.test.js) cover the extension's behaviour.
+// The translations themselves, for every language with a folder in l10n/: the built files
+// are current, every translation answers a string KAIJU.NC really shows, and the parts a
+// translator must not change (placeholders, `code`, links, icons) survive. Also the
+// rules of the two ways text is translated outside vscode.l10n.t: metaText and the pages'
+// overlay. languages.test.js covers how the extension behaves in another language.
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
-const { localizeWebviewHtml } = require("../src/MetaWebviewLocalization");
-const { buildBundle, render, bundlePath } = require("../l10n/build");
-const { l10nCalls, metaTextCalls } = require("./l10n-sources");
+const { localizeWebviewHtml, sentence, findUnusedStrings } = require("../src/MetaWebviewLocalization");
+const { buildLanguage, readFragments } = require("../l10n/build");
+const { collectStrings, getLanguages, readText, root, sourceFiles } = require("../l10n/strings");
 const { metaText, localizeMetaText } = require("../src/MetaText");
 
-const root = path.join(__dirname, "..");
-const readJson = file => JSON.parse(fs.readFileSync(path.join(root, file), "utf8"));
-const messageOf = entry => typeof entry === "string" ? entry : entry.message;
+const manifestEnglish = JSON.parse(readText(path.join(root, "package.nls.json")));
 
 // What a translator keeps exactly as it is.
 function untouchable(text) {
@@ -23,45 +21,50 @@ function untouchable(text) {
 		...[...text.matchAll(/`[^`]+`/g)].map(match => match[0]),
 		...[...text.matchAll(/\]\(([^)]+)\)/g)].map(match => `(${match[1]})`),
 		...[...text.matchAll(/\$\([a-z-]+\)/g)].map(match => match[0])
-	].sort();
+	].sort().join(" ");
 }
 
-const fragmentsDirectory = path.join(root, "l10n", "ja");
-const runtime = fs.existsSync(bundlePath) ? readJson("l10n/bundle.l10n.ja.json") : {};
-const manifestEnglish = readJson("package.nls.json");
-const manifestJapanese = fs.existsSync(path.join(root, "package.nls.ja.json")) ? readJson("package.nls.ja.json") : {};
-
-test("the Japanese runtime bundle is built from the current fragments", () => {
-	assert.equal(fs.readFileSync(bundlePath, "utf8"), render(buildBundle()), "run npm run l10n:build");
+test("every package.nls.json key is used in package.json, and every %key% has its English", () => {
+	const manifest = readText(path.join(root, "package.json"));
+	const used = new Set([...manifest.matchAll(/"%([^"%]+)%"/g)].map(match => match[1]));
+	assert.deepEqual(Object.keys(manifestEnglish).filter(key => !used.has(key)), []);
+	assert.deepEqual([...used].filter(key => !Object.hasOwn(manifestEnglish, key)), []);
 });
 
-test("every manifest translation has an English key, and nothing else", () => {
-	assert.deepEqual(Object.keys(manifestJapanese).filter(key => !Object.hasOwn(manifestEnglish, key)), []);
-	const manifest = fs.readFileSync(path.join(root, "package.json"), "utf8");
-	assert.deepEqual(Object.keys(manifestEnglish).filter(key => !manifest.includes(`"%${key}%"`)), [], "every package.nls.json key is used");
-	assert.deepEqual([...manifest.matchAll(/"%([^"%]+)%"/g)].map(match => match[1]).filter(key => !Object.hasOwn(manifestEnglish, key)), [], "every %key% has English");
-});
+for (const language of getLanguages()) {
+	test(`${language}: the built files are current`, () => {
+		for (const [file, text] of Object.entries(buildLanguage(language))) assert.equal(readText(path.join(root, file)), text, `${file}: run npm run l10n:build`);
+	});
 
-test("translations keep placeholders, `code`, link targets and icons exactly", () => {
-	const problems = [];
-	for (const [english, japanese] of Object.entries(runtime)) {
-		if (!messageOf(japanese).trim()) problems.push(`empty: ${english}`);
-		else if (JSON.stringify(untouchable(english)) !== JSON.stringify(untouchable(messageOf(japanese)))) problems.push(`${english} -> ${messageOf(japanese)}`);
-	}
-	for (const [key, japanese] of Object.entries(manifestJapanese)) {
-		const english = messageOf(manifestEnglish[key] ?? "");
-		if (!messageOf(japanese).trim()) problems.push(`empty: ${key}`);
-		else if (JSON.stringify(untouchable(english)) !== JSON.stringify(untouchable(messageOf(japanese)))) problems.push(`${key}: ${english} -> ${messageOf(japanese)}`);
-	}
-	assert.deepEqual(problems, []);
-});
+	test(`${language}: every translation answers a string and keeps its placeholders, \`code\`, links and icons`, t => {
+		const strings = collectStrings();
+		const missing = new Set([...strings.keys(), ...Object.keys(manifestEnglish)]), unknown = [], changed = [];
+		for (const [name, fragment] of readFragments(language)) {
+			const isManifest = name === "manifest.json";
+			for (const [key, translation] of Object.entries(fragment)) {
+				assert.equal(typeof translation, "string", `${name}: ${key}`);
+				if (isManifest ? !Object.hasOwn(manifestEnglish, key) : !strings.has(key)) { unknown.push(`${name}: ${key}`); continue; }
+				if (!translation) continue;
+				missing.delete(key);
+				if (untouchable(isManifest ? manifestEnglish[key] : key) !== untouchable(translation)) changed.push(`${name}: ${key} -> ${translation}`);
+			}
+		}
+		assert.deepEqual(changed, []);
+		assert.deepEqual(unknown, [], `no longer in KAIJU.NC: npm run l10n:language -- ${language} takes them out`);
+		if (missing.size) t.diagnostic(`${missing.size} strings show in English in ${language}: npm run l10n:language -- ${language} adds them to its files\n  ${[...missing].join("\n  ")}`);
+	});
+}
 
-test("translation fragments are plain JSON objects of strings", () => {
-	for (const name of fs.readdirSync(fragmentsDirectory).filter(file => file.endsWith(".json"))) {
-		const fragment = JSON.parse(fs.readFileSync(path.join(fragmentsDirectory, name), "utf8"));
-		assert.equal(Object.prototype.toString.call(fragment), "[object Object]", name);
-		for (const [key, value] of Object.entries(fragment)) assert.equal(typeof value, "string", `${name}: ${key}`);
+// vscode.l10n.t looks a message up by its exact English, so it is written out at the call.
+test("every l10n.t call passes its English as a literal", () => {
+	const bad = [];
+	for (const file of sourceFiles()) {
+		const source = fs.readFileSync(file, "utf8");
+		for (const match of source.matchAll(/\bl10n\.t\(\s*([^\s])/g)) {
+			if (!["\"", "'", "{"].includes(match[1])) bad.push(`${path.relative(root, file)}:${source.slice(0, match.index).split("\n").length}`);
+		}
 	}
+	assert.deepEqual(bad, []);
 });
 
 test("the webview overlay leaves a page byte for byte alone in English", () => {
@@ -91,26 +94,15 @@ test("the webview overlay translates only whole display strings", () => {
 		'<script>x = "それは\'"; y = \'It\\\'s\'</script>', "a quote is escaped for its literal; a literal written with escapes is left alone");
 });
 
-// Coverage: new text has to arrive with its Japanese.
-// Missing Japanese is a warning, not a failure: VS Code shows the English, and
-// a change never has to wait for a translator. Wrapping is still required (the
-// ratchet in japanese.test.js fails on unwrapped English).
-function warnUntranslated(t, missing, where) {
-	if (missing.length) t.diagnostic(`${missing.length} without Japanese yet (shown in English; ${where}):\n  ${missing.join("\n  ")}`);
-}
-
-test("manifest strings without Japanese are reported", t => {
-	warnUntranslated(t, Object.keys(manifestEnglish).filter(key => !Object.hasOwn(manifestJapanese, key)), "add them to package.nls.ja.json");
-});
-
-test("vscode.l10n.t strings without Japanese are reported", t => {
-	warnUntranslated(t, [...l10nCalls()].filter(([english]) => !Object.hasOwn(runtime, english)).map(([english, file]) => `${file}: ${english}`),
-		"add them to the owner's l10n/ja fragment, then npm run l10n:build");
-});
-
-test("metaText templates without Japanese are reported", t => {
-	warnUntranslated(t, [...metaTextCalls()].filter(([english]) => !Object.hasOwn(runtime, english)).map(([english, file]) => `${file}: ${english}`),
-		"add them to l10n/ja/meta.json, then npm run l10n:build");
+test("the webview overlay translates a sentence the script builds from pieces, in any order", () => {
+	const page = '<script>a = "No moves on " + lines.name + " in this report."; b = \'<b>Pinned to L\' + (line + 1) + \'</b>\'; c = "Entered " + count + " times: " + each;</script>';
+	const strings = [sentence("No moves on {0} in this report.", "lines.name"), sentence("Pinned to L{0}", "(line + 1)"), sentence("Entered {0} times: {1}", "count", "each")];
+	assert.deepEqual(findUnusedStrings(page, strings), []);
+	assert.deepEqual(findUnusedStrings(page, ["Gone", sentence("Gone {0}", "x")]), ["Gone", "Gone {0}"]);
+	assert.equal(localizeWebviewHtml(page, strings, undefined), page);
+	const out = localizeWebviewHtml(page, strings, { "No moves on {0} in this report.": "「{0}」なし", "Pinned to L{0}": "L{0} に'固定' <中>", "Entered {0} times: {1}": "{1}{0}" });
+	const run = new Function("lines", "line", "count", "each", `let a, b, c; ${out.replace(/<\/?script>/g, "")} return [a, b, c];`);
+	assert.deepEqual(run({ name: "N10" }, 4, 2, 3), ["「N10」なし", "<b>L5 に'固定' &lt;中&gt;</b>", "32"], "numbers side by side aren't added up");
 });
 
 test("metaText returns the English unchanged, and localizeMetaText translates it where it is shown", () => {

@@ -1,0 +1,38 @@
+{
+  "format": "kaiju-cycle/1",
+  "id": "cycle.lathe.fanuc.faceBoring",
+  "label": "Face boring - FANUC",
+  "code": "G85",
+  "mode": "lathe",
+  "shared": true,
+  "runs": "hole",
+  "words": {
+    "Z": "depth of the hole",
+    "R": "where the feed starts: distance from where the tool is, as a radius",
+    "P": "wait at the bottom, in milliseconds",
+    "F": "feed",
+    "K": "number of holes"
+  },
+  "fromStart": [
+    "R"
+  ],
+  "repeats": "K",
+  "makers": {
+    "FANUC": "G85",
+    "Syntec": "G85",
+    "EMCO": "G85 (WinNC for FANUC 31i, system C)"
+  },
+  "codex": "turning/liveToolFace",
+  "example": {
+    "program": [
+      "G0 X50. Z5.",
+      "G85 Z-15. R-3. P500 F0.1"
+    ],
+    "moves": [
+      "G0 X50 Z2",
+      "G1 X50 Z-15",
+      "G1 X50 Z2",
+      "G0 X50 Z5"
+    ]
+  }
+}

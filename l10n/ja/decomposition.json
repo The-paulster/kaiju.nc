@@ -1,10 +1,10 @@
 {
-  "Open a G-code document before using KAIJU Decomposition.": "KAIJU Decomposition を使用する前にGコードのドキュメントを開いてください。",
-  "KAIJU Decomposition": "KAIJU Decomposition",
-  "Example: 12.5": "入力例 12.5",
-  "Enter a numeric value.": "数値を入力してください。",
-  "Line {0}: enter a numeric value for {1}": "{0}行目の{1}に数値を入力してください。",
-  "KAIJU Decomposition opened an execution trace as a temporary document.": "KAIJU Decomposition が実行トレースを一時ドキュメントとして開きました。",
-  "KAIJU Decomposition opened an execution trace as a temporary document. 1 warning added.": "KAIJU Decomposition が実行トレースを一時ドキュメントとして開きました。警告を1件追加しました。",
-  "KAIJU Decomposition opened an execution trace as a temporary document. {0} warnings added.": "KAIJU Decomposition が実行トレースを一時ドキュメントとして開きました。警告を{0}件追加しました。"
+	"Open a G-code document before using KAIJU Decomposition.": "KAIJU Decomposition を使用する前にGコードのドキュメントを開いてください。",
+	"KAIJU Decomposition opened an execution trace as a temporary document.": "KAIJU Decomposition が実行トレースを一時ドキュメントとして開きました。",
+	"KAIJU Decomposition opened an execution trace as a temporary document. 1 warning added.": "KAIJU Decomposition が実行トレースを一時ドキュメントとして開きました。警告を1件追加しました。",
+	"KAIJU Decomposition opened an execution trace as a temporary document. {0} warnings added.": "KAIJU Decomposition が実行トレースを一時ドキュメントとして開きました。警告を{0}件追加しました。",
+	"KAIJU Decomposition": "KAIJU Decomposition",
+	"{0}: enter a numeric value for {1}": "{0}: {1}に数値を入力してください。",
+	"Example: 12.5": "入力例 12.5",
+	"Enter a numeric value.": "数値を入力してください。"
 }

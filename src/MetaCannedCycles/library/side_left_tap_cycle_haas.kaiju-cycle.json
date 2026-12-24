@@ -1,0 +1,41 @@
+{
+  "format": "kaiju-cycle/1",
+  "label": "Side tapping, live tool, left hand - Haas",
+  "shortLabel": "Live left side tapping",
+  "code": "G196",
+  "mode": "lathe",
+  "runs": "hole",
+  "along": "X",
+  "words": {
+    "X": "bottom of the hole, as a diameter",
+    "R": "where the feed starts, as a diameter",
+    "J": "how many times faster it comes out",
+    "E": "speed the tap spins at to throw off chips after each hole; not timed",
+    "F": "lead",
+    "L": "number of holes, with U or W the distance between them"
+  },
+  "repeats": "L",
+  "startsSpindle": true,
+  "makers": {
+    "Haas": "G196"
+  },
+  "codex": "turning/liveToolSide",
+  "example": {
+    "program": [
+      "G0 X60. Z-10.",
+      "G196 X40. R54. F1.",
+      "Z-20."
+    ],
+    "moves": [
+      "G0 X54 Z-10",
+      "G1 X40 Z-10",
+      "G1 X54 Z-10",
+      "G0 X60 Z-10",
+      "G0 X60 Z-20",
+      "G0 X54 Z-20",
+      "G1 X40 Z-20",
+      "G1 X54 Z-20",
+      "G0 X60 Z-20"
+    ]
+  }
+}

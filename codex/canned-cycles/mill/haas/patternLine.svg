@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 604" width="960" height="604" role="img" aria-labelledby="t d" font-family="Consolas, 'Cascadia Mono', Menlo, monospace"><title id="t">Holes on a line</title><desc id="d">Evenly spaced holes on a straight line at an angle.</desc><defs><linearGradient id="steel" x1="0" x2="1" y1="0" y2="0"><stop offset="0" stop-color="#434951"/><stop offset=".32" stop-color="#a9b1bc"/><stop offset=".6" stop-color="#757d88"/><stop offset="1" stop-color="#353a41"/></linearGradient><linearGradient id="part" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#36434f"/><stop offset="1" stop-color="#232b33"/></linearGradient><linearGradient id="fade" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".45" stop-color="#fff"/></linearGradient></defs><rect width="960" height="604" rx="10" fill="#111214"/><path d="M40 0V604M80 0V604M120 0V604M160 0V604M200 0V604M240 0V604M280 0V604M320 0V604M360 0V604M400 0V604M440 0V604M480 0V604M520 0V604M560 0V604M600 0V604M640 0V604M680 0V604M720 0V604M760 0V604M800 0V604M840 0V604M880 0V604M920 0V604M0 40H960M0 80H960M0 120H960M0 160H960M0 200H960M0 240H960M0 280H960M0 320H960M0 360H960M0 400H960M0 440H960M0 480H960M0 520H960M0 560H960M0 600H960" stroke="#969696" stroke-opacity=".09" fill="none"/>
+<text x="122" y="50" font-size="18" xml:space="preserve"><tspan fill="#d4d4d4">G35</tspan> <tspan fill="#5b9df0" font-weight="700">X-42.</tspan> <tspan fill="#5b9df0" font-weight="700">Y-28.</tspan> <tspan fill="#35cfc0" font-weight="700">I23.</tspan> <tspan fill="#8fd3f4" font-weight="700">J30.</tspan> <tspan fill="#b9d36c" font-weight="700">K5</tspan></text>
+<line x1="44" y1="74" x2="74" y2="74" stroke="#d4d4d4" stroke-width="1" />
+<line x1="44" y1="74" x2="44" y2="44" stroke="#d4d4d4" stroke-width="1" />
+<text x="79" y="78" font-size="14" fill="#d4d4d4" text-anchor="start" font-weight="600" stroke="#111214" stroke-width="3.5" stroke-linejoin="round" paint-order="stroke">+X</text>
+<text x="44" y="39" font-size="14" fill="#d4d4d4" text-anchor="middle" font-weight="600" stroke="#111214" stroke-width="3.5" stroke-linejoin="round" paint-order="stroke">+Y</text>
+<g id="part-1" >
+<path d="M785.2 320L785.2 108.4L214.8 108.4L214.8 531.6L785.2 531.6L785.2 320Z" fill="url(#part)" stroke="#7d8d9c" stroke-width="1.5" />
+</g>
+<g id="guides-2" >
+<line x1="306.8" y1="448.8" x2="435.6" y2="448.8" stroke="#9a9a9a" stroke-width="1" />
+<line x1="306.8" y1="448.8" x2="729.07" y2="205" stroke="#9a9a9a" stroke-width="1" stroke-dasharray="4 5"/>
+</g>
+<g id="holes-3" >
+<circle cx="306.8" cy="448.8" r="23" fill="#111214" stroke="#7d8d9c" stroke-width="1.5"/>
+<circle cx="306.8" cy="448.8" r="23" fill="#ffd500" opacity=".3"/>
+<circle cx="398.43" cy="395.9" r="23" fill="#111214" stroke="#7d8d9c" stroke-width="1.5"/>
+<circle cx="398.43" cy="395.9" r="23" fill="#ffd500" opacity=".3"/>
+<circle cx="490.05" cy="343" r="23" fill="#111214" stroke="#7d8d9c" stroke-width="1.5"/>
+<circle cx="490.05" cy="343" r="23" fill="#ffd500" opacity=".3"/>
+<circle cx="581.68" cy="290.1" r="23" fill="#111214" stroke="#7d8d9c" stroke-width="1.5"/>
+<circle cx="581.68" cy="290.1" r="23" fill="#ffd500" opacity=".3"/>
+<circle cx="673.3" cy="237.2" r="23" fill="#111214" stroke="#7d8d9c" stroke-width="1.5"/>
+<circle cx="673.3" cy="237.2" r="23" fill="#ffd500" opacity=".3"/>
+</g>
+<g id="moves-4" >
+<polyline points="247,274 302.85,437.26" fill="none" stroke="#ff8800" stroke-width="2.25" stroke-linejoin="round" stroke-linecap="butt" stroke-dasharray="8 6"/>
+<path d="M305.18 444.07L298.35 436.89L306.19 434.21Z" fill="#ff8800"/>
+<circle cx="257.98" cy="367.87" r="10.5" fill="#111214" stroke="#ff8800" stroke-width="1.5"/>
+<text x="257.98" y="372.57" font-size="14" fill="#d4d4d4" text-anchor="middle" font-weight="700">1</text>
+<polyline points="306.8,448.8 387.86,402" fill="none" stroke="#ff8800" stroke-width="2.25" stroke-linejoin="round" stroke-linecap="butt" stroke-dasharray="8 6"/>
+<path d="M394.1 398.4L388.37 406.49L384.23 399.31Z" fill="#ff8800"/>
+<circle cx="342.61" cy="405.03" r="10.5" fill="#111214" stroke="#ff8800" stroke-width="1.5"/>
+<text x="342.61" y="409.73" font-size="14" fill="#d4d4d4" text-anchor="middle" font-weight="700">2</text>
+<polyline points="398.43,395.9 479.49,349.1" fill="none" stroke="#ff8800" stroke-width="2.25" stroke-linejoin="round" stroke-linecap="butt" stroke-dasharray="8 6"/>
+<path d="M485.72 345.5L480 353.59L475.86 346.41Z" fill="#ff8800"/>
+<polyline points="490.05,343 571.11,296.2" fill="none" stroke="#ff8800" stroke-width="2.25" stroke-linejoin="round" stroke-linecap="butt" stroke-dasharray="8 6"/>
+<path d="M577.35 292.6L571.62 300.69L567.48 293.51Z" fill="#ff8800"/>
+<polyline points="581.68,290.1 662.74,243.3" fill="none" stroke="#ff8800" stroke-width="2.25" stroke-linejoin="round" stroke-linecap="butt" stroke-dasharray="8 6"/>
+<path d="M668.97 239.7L663.25 247.79L659.11 240.61Z" fill="#ff8800"/>
+<circle cx="247" cy="274" r="5.5" fill="#86c46f" stroke="#111214" stroke-width="1.5"/>
+<circle cx="306.8" cy="448.8" r="4.5" fill="#d4d4d4" stroke="#111214" stroke-width="1.5"/>
+<circle cx="398.43" cy="395.9" r="4.5" fill="#d4d4d4" stroke="#111214" stroke-width="1.5"/>
+<circle cx="490.05" cy="343" r="4.5" fill="#d4d4d4" stroke="#111214" stroke-width="1.5"/>
+<circle cx="581.68" cy="290.1" r="4.5" fill="#d4d4d4" stroke="#111214" stroke-width="1.5"/>
+<circle cx="673.3" cy="237.2" r="4.5" fill="#d4d4d4" stroke="#111214" stroke-width="1.5"/>
+</g>
+<g id="labels-5" >
+<path d="M373.5 448.8L373.25 442.99L372.49 437.22L371.23 431.54L369.48 425.99L367.25 420.61L364.56 415.45" fill="none" stroke="#8fd3f4" stroke-width="1.5" />
+<path d="M364.56 415.45L371.36 420.93L365.15 424.16Z" fill="#8fd3f4" stroke="none" stroke-width="1.5" />
+<text x="388.48" y="440.86" font-size="16" fill="#8fd3f4" text-anchor="middle" font-weight="700" stroke="#111214" stroke-width="3.5" stroke-linejoin="round" paint-order="stroke">J</text>
+<text x="306.8" y="487.8" font-size="15" fill="#5b9df0" text-anchor="middle" font-weight="700" stroke="#111214" stroke-width="3.5" stroke-linejoin="round" paint-order="stroke">X Y</text>
+<line x1="490.05" y1="343" x2="507.55" y2="373.31" stroke="#35cfc0" stroke-width="1" opacity=".5"/>
+<line x1="581.68" y1="290.1" x2="599.18" y2="320.41" stroke="#35cfc0" stroke-width="1" opacity=".5"/>
+<line x1="505.05" y1="368.98" x2="596.68" y2="316.08" stroke="#35cfc0" stroke-width="1.5" />
+<line x1="507.55" y1="373.31" x2="502.55" y2="364.65" stroke="#35cfc0" stroke-width="1.5" />
+<line x1="599.18" y1="320.41" x2="594.18" y2="311.75" stroke="#35cfc0" stroke-width="1.5" />
+<text x="558.86" y="362.53" font-size="16" fill="#35cfc0" text-anchor="middle" font-weight="700" stroke="#111214" stroke-width="3.5" stroke-linejoin="round" paint-order="stroke">I</text>
+<text x="665.6" y="361.8" font-size="15" fill="#b9d36c" text-anchor="middle" font-weight="700" stroke="#111214" stroke-width="3.5" stroke-linejoin="round" paint-order="stroke">K holes</text>
+</g>
+<line x1="122" y1="583" x2="152" y2="583" stroke="#ff8800" stroke-width="2.25" stroke-dasharray="8 6"/>
+<text x="160" y="588" font-size="14" fill="#d4d4d4" text-anchor="start" font-weight="400">rapid, above the part</text>
+<rect x="349.79999999999995" y="576" width="16" height="13" fill="#ffd500" opacity=".34"/>
+<text x="373.8" y="588" font-size="14" fill="#d4d4d4" text-anchor="start" font-weight="400">hole made here</text>
+</svg>

@@ -1,10 +1,10 @@
 {
-  "Safety Alerts: On.": "安全警告はオンです。",
-  "Safety Alerts: Off.": "安全警告はオフです。",
-  "Block Delete: On.": "オプショナルブロックスキップはオンです。",
-  "Block Delete: Off.": "オプショナルブロックスキップはオフです。",
-  "Unbound G-code Alerts: On.": "未割り当てGコードの警告はオンです。",
-  "Unbound G-code Alerts: Off.": "未割り当てGコードの警告はオフです。",
-  "Out-of-Order N Alerts: On.": "Nシーケンス番号の順序違反の警告はオンです。",
-  "Out-of-Order N Alerts: Off.": "Nシーケンス番号の順序違反の警告はオフです。"
+	"Safety Alerts: On.": "安全警告はオンです。",
+	"Safety Alerts: Off.": "安全警告はオフです。",
+	"Block Delete: On.": "オプショナルブロックスキップはオンです。",
+	"Block Delete: Off.": "オプショナルブロックスキップはオフです。",
+	"Unbound G-code Alerts: On.": "未割り当てGコードの警告はオンです。",
+	"Unbound G-code Alerts: Off.": "未割り当てGコードの警告はオフです。",
+	"Out-of-Order N Alerts: On.": "Nシーケンス番号の順序違反の警告はオンです。",
+	"Out-of-Order N Alerts: Off.": "Nシーケンス番号の順序違反の警告はオフです。"
 }

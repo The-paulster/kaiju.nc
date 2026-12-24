@@ -4,7 +4,7 @@
 const { makeWebviewNonce, escapeScriptJson } = require("../MetaWebviewSecurity");
 const vscode = require("vscode");
 const { localizeMetaText } = require("../MetaText");
-const { localizeWebviewHtml } = require("../MetaWebviewLocalization");
+const { localizeWebviewHtml, sentence } = require("../MetaWebviewLocalization");
 const { G_CODE_OPERATIONS, G_CODE_OPERATION_DEFINITIONS, getGCodeWordForOperation } = require("../MetaGCodeDialect");
 const {
 	analyzeVisionRange,
@@ -18,12 +18,14 @@ const {
 	onDidChangeExecutionTrace,
 	scheduleExecutionTrace,
 	getAssumedMacros,
+	describeTraceStop,
 	attachTraceOutputLines
 } = require("../MetaExecutionTrace");
 const { decomposeDocument } = require("../kaijuDecomposition");
-const { onDidChangeMachineMode, getDocumentWorkOffsets, saveDocumentWorkOffsets } = require("../MetaMachineMode");
-const { MACRO_REGEX, buildAliasEntries, buildMacroAliasMap, normalizeMacro, resolveMacroAlias } = require("../MetaMacroEngine");
+const { onDidChangeMachineMode, getDocumentWorkOffsets, getMachineModeForDocument, saveDocumentWorkOffsets } = require("../MetaMachineMode");
+const { MACRO_REGEX, buildAliasEntries, buildInitialMacroDefaults, buildMacroAliasMap, isLocalMacro, normalizeMacro, resolveMacroAlias } = require("../MetaMacroEngine");
 const { maskProtectedRanges } = require("../MetaTextRanges");
+const { isSamePath } = require("../MetaSubprograms");
 const {
 	UNROLLED_VISION_PLANE,
 	VISION_COORDINATE_FRAME_CODES,
@@ -36,18 +38,24 @@ const {
 const { AXIS_COLORS, CUT_COLOR, CYCLE_COLOR, RAPID_COLOR } = require("../MetaPalette");
 const { createReportSource } = require("../MetaReportSource");
 const { onDidChangeSelectedOccurrence, selectOccurrence } = require("../kaijuSense/occurrence");
-const { getChosenLines, makeLinkTarget, nameLines, numberLineRuns } = require("./link");
+const { changeCursorLines, getChosenLines, joinLines, makeLinkTarget, nameLines, numberLineRuns } = require("./link");
 const { makePlaybackSteps } = require("./playback");
-const { createCodeHighlighter, getCodeHighlightCss, grammar } = require("./codeHighlight");
 
 const visionSource = createReportSource();
-// The lines Isolate was used on.
-const filterSource = createReportSource();
+// The lines Isolate was used on, a source for each part.
+let filterSources = [];
 let visionPanel;
 let visionState;
 let visionContext;
-// The program version the panel shows.
+// The program the panel shows, its version, and the other files it ran.
+let shownDocument;
 let shownVersion;
+let shownFiles = new Set();
+let calledFileEdits = 0;
+let shownFileEdits = 0;
+// What the report is of, and the run of the command that opened it.
+let reportKey;
+let reportRun = 0;
 // The editor the report last followed.
 let linkEditor;
 
@@ -56,8 +64,14 @@ function registerKaijuVisionWebview(context) {
 	context.subscriptions.push(
 		vscode.workspace.onDidChangeTextDocument(event => {
 			visionSource.noteEdit(event);
-			filterSource.noteEdit(event);
-			if (isVisionSource(event.document)) sendLinkTarget(findVisibleEditor(event.document));
+			for (const source of filterSources) source.noteEdit(event);
+			// VS Code also reports a save here, without changes.
+			const isCalledFile = shownFiles.has(getReportUri(event.document)) && event.contentChanges.length > 0;
+			if (isCalledFile) calledFileEdits++;
+			if (isCalledFile || isVisionSource(event.document)) sendLinkTarget(findVisibleEditor(event.document));
+		}),
+		vscode.workspace.onDidCloseTextDocument(document => {
+			void forgetUntitledProgram(document);
 		}),
 		vscode.window.onDidChangeTextEditorSelection(event => sendLinkTarget(event.textEditor)),
 		vscode.window.onDidChangeActiveTextEditor(editor => sendLinkTarget(editor)),
@@ -100,14 +114,19 @@ async function runKaijuVision() {
 
 async function showVisionPanel(editor, mode, options) {
 	visionSource.capture(editor);
-	filterSource.clear();
+	filterSources = [];
+	linkEditor = editor;
+	const selected = mode === "selection" ? visionSource.getSelectedRange(editor.document) : undefined;
+	reportKey = [editor.document.uri.toString(), ...(selected ? [selected.start.line, selected.end.line] : [])].join(" ");
+	reportRun++;
 	visionState = {
 		documentUriText: editor.document.uri.toString(),
 		mode,
 		options
 	};
 
-	if (!visionPanel) {
+	const isNewPanel = !visionPanel;
+	if (isNewPanel) {
 		visionPanel = vscode.window.createWebviewPanel(
 			"kaijuVision",
 			vscode.l10n.t("KAIJU Vision"),
@@ -123,7 +142,7 @@ async function showVisionPanel(editor, mode, options) {
 			visionState = undefined;
 			linkEditor = undefined;
 			visionSource.clear();
-			filterSource.clear();
+			filterSources = [];
 		});
 
 		visionPanel.webview.onDidReceiveMessage(async message => {
@@ -132,7 +151,9 @@ async function showVisionPanel(editor, mode, options) {
 			}
 			if (message.type === "visionReady") {
 				const current = getVisionSourceEditor();
-				if (current) sendLinkTarget(findVisibleEditor(current.document));
+				const active = vscode.window.activeTextEditor;
+				if (current) sendLinkTarget(active && active.document.languageId === "gcode" ? active
+					: linkEditor && !linkEditor.document.isClosed ? linkEditor : findVisibleEditor(current.document));
 				return;
 			}
 			if (!getVisionSourceEditor() && message.type !== "offsetDraft") {
@@ -143,6 +164,10 @@ async function showVisionPanel(editor, mode, options) {
 				const document = getVisionSourceEditor()?.document;
 				if (document) await vscode.commands.executeCommand("kaijuNC.machineProfiles.manage", { document });
 				return;
+			}
+			// A playback page always says Trace; the report it left keeps its own Motion data.
+			if (visionState && visionState.playbackLocked && message.options && message.type !== "setVisionAnalysis") {
+				message.options.analysisMode = visionState.options.analysisMode;
 			}
 
 			if (message.type === "saveOffsets") {
@@ -172,13 +197,17 @@ async function showVisionPanel(editor, mode, options) {
 				await openVisionMove(message);
 				return;
 			}
+			if (message.type === "changeVisionLines") {
+				await changeVisionLines(message);
+				return;
+			}
 			if (message.type === "getChosenLines") {
 				sendChosenLines();
 				return;
 			}
 			if (message.type === "setLineFilter") {
 				if (message.lines && linkEditor) captureLineFilter(linkEditor, message.lines);
-				else filterSource.clear();
+				else filterSources = [];
 				return;
 			}
 			if (message.type === "setVisionAnalysis") {
@@ -193,18 +222,20 @@ async function showVisionPanel(editor, mode, options) {
 			if (message.type === "startVisionPlayback") {
 				const editor = getVisionSourceEditor();
 				if (editor) {
-					const options = makeVisionOptions(editor.document, Object.assign({}, visionState.options, {
-						analysisMode: "trace",
-						playbackAutoStart: true
-					}));
-					options.playbackAutoStart = true;
+					const options = makeVisionOptions(editor.document, visionState.options);
 					visionState = {
 						documentUriText: editor.document.uri.toString(),
 						mode: visionState.mode,
 						options,
 						playbackLocked: true
 					};
-					await renderVisionPanel(editor, visionState.mode, options);
+					let isPlaying = false;
+					try {
+						isPlaying = await renderVisionPanel(editor, visionState.mode, Object.assign({}, options, { playbackAutoStart: true }));
+					} finally {
+						// Without a playback to show, Live goes on.
+						if (visionState) visionState.playbackLocked = isPlaying === true;
+					}
 				}
 				return;
 			}
@@ -227,7 +258,7 @@ async function showVisionPanel(editor, mode, options) {
 				if (editor) {
 					await saveDocumentVisionSettings(editor.document, message.options || {});
 					const options = makeVisionOptions(editor.document, message.options || {});
-					visionState = { documentUriText: editor.document.uri.toString(), mode: visionState.mode, options };
+					visionState = Object.assign({}, visionState, { options });
 					if (options.live) {
 						// An unchanged program is not traced again, so no trace event
 						// would arrive: refresh now to catch up with edits made while off.
@@ -239,12 +270,13 @@ async function showVisionPanel(editor, mode, options) {
 			if (message.type === "saveVisionSettings") {
 				const editor = getVisionSourceEditor();
 				if (editor) {
+					const inputs = JSON.stringify(getDocumentVisionTraceInputs(editor.document));
 					await saveDocumentVisionSettings(editor.document, message.options || {});
-					visionState = {
-						documentUriText: editor.document.uri.toString(),
-						mode: visionState.mode,
-						options: makeVisionOptions(editor.document, message.options || {})
-					};
+					visionState = Object.assign({}, visionState, { options: makeVisionOptions(editor.document, message.options || {}) });
+					// The override box turns the values applied with it on and off.
+					if (!visionState.playbackLocked && inputs !== JSON.stringify(getDocumentVisionTraceInputs(editor.document))) {
+						await renderVisionPanel(editor, visionState.mode, visionState.options);
+					}
 				}
 			}
 			if (message.type === "saveMacroInputs") {
@@ -260,6 +292,7 @@ async function showVisionPanel(editor, mode, options) {
 	}
 
 	await renderVisionPanel(editor, mode, options);
+	if (isNewPanel) await compactVisionPanelEditorGroup(options);
 }
 
 async function saveOffsetsFromWebview(offsets, referenceFrame, rawOptions) {
@@ -274,7 +307,7 @@ async function saveOffsetsFromWebview(offsets, referenceFrame, rawOptions) {
 	const normalizedReferenceFrame = normalizeVisionReferenceFrame(referenceFrame);
 	await saveDocumentVisionWorkOffsets(editor.document, normalizedOffsets);
 	await saveDocumentVisionReferenceFrame(editor.document, normalizedReferenceFrame);
-	await saveDocumentVisionSettings(editor.document, rawOptions);
+	await saveDocumentVisionSettings(editor.document, rawOptions, true);
 
 	const options = makeVisionOptions(editor.document, Object.assign({}, rawOptions, {
 		workOffsets: normalizedOffsets,
@@ -323,7 +356,7 @@ async function resetOffsetsFromWebview(rawOptions) {
 	delete settings.referenceFrame;
 	delete settings.initialPosition;
 	settings.offsetsDirty = false;
-	await saveDocumentVisionSettings(editor.document, settings);
+	await saveDocumentVisionSettings(editor.document, settings, true);
 	const options = makeVisionOptions(editor.document, settings);
 	const mode = visionState && visionState.mode ? visionState.mode : "whole";
 	visionState = { documentUriText: editor.document.uri.toString(), mode, options };
@@ -349,20 +382,18 @@ function makeVisionOptions(document, rawOptions = {}) {
 
 async function resetVisionPlaneForMachineMode(document) {
 	if (!document || document.languageId !== "gcode") return;
+	if (!visionState || visionState.documentUriText !== document.uri.toString()) return;
 	const defaults = getVisionOptions(document);
-	const isCurrentProgram = visionState && visionState.documentUriText === document.uri.toString();
-	const plane = isCurrentProgram && visionState.options.machineMode === defaults.machineMode
-		? visionState.options.plane
-		: defaults.plane;
+	const plane = visionState.options.machineMode === defaults.machineMode ? visionState.options.plane : defaults.plane;
 	const settings = Object.assign({}, getDocumentVisionSettings(document), { plane });
 	await saveDocumentVisionSettings(document, settings);
 
-	if (!visionState || visionState.documentUriText !== document.uri.toString()) return;
 	const refreshed = Object.assign({}, visionState.options, { plane });
 	if (!refreshed.offsetsDirty) delete refreshed.workOffsets;
 	const options = makeVisionOptions(document, refreshed);
-	visionState = Object.assign({}, visionState, { options });
-	if (!visionState.playbackLocked || options.profileError) {
+	// Playback ends with an unavailable machine, so that the report comes back with a machine.
+	visionState = Object.assign({}, visionState, { options, playbackLocked: visionState.playbackLocked && !options.profileError });
+	if (!visionState.playbackLocked) {
 		const editor = getVisionSourceEditor();
 		if (editor && editor.document.uri.toString() === document.uri.toString()) {
 			await renderVisionPanel(editor, visionState.mode, options);
@@ -376,6 +407,7 @@ function normalizeVisionPanelSettings(value = {}) {
 		showTraceLine: value.showTraceLine !== false,
 		plane: value.plane,
 		useToolColors: value.useToolColors === true,
+		useDepthColors: value.useDepthColors === true && value.useToolColors !== true,
 		initialPosition: normalizeVisionInitialPosition(value.initialPosition),
 		showLabels: value.showLabels !== false,
 		showWcsNumbers: value.showWcsNumbers === true,
@@ -396,14 +428,33 @@ function normalizeVisionGridSize(value) {
 
 function getDocumentVisionSettings(document) {
 	const all = visionContext && visionContext.workspaceState ? visionContext.workspaceState.get("kaijuVision.settingsByDocument", {}) : {};
-	return Object.assign({}, all[getVisionDocumentKey(document)] || {});
+	const saved = Object.assign({}, all[getVisionDocumentKey(document)] || {});
+	// A plane is kept for the machine type it was saved with.
+	if (saved.planeMachineMode && saved.planeMachineMode !== getMachineModeForDocument(document).profile.id) delete saved.plane;
+	return saved;
 }
 
-async function saveDocumentVisionSettings(document, settings) {
+// The assumed start may be a preview, so only Apply and Reset save it.
+async function saveDocumentVisionSettings(document, settings, savesStart = false) {
 	if (!visionContext || !visionContext.workspaceState) return;
 	const all = Object.assign({}, visionContext.workspaceState.get("kaijuVision.settingsByDocument", {}));
-	all[getVisionDocumentKey(document)] = normalizeVisionPanelSettings(settings);
+	const { initialPosition } = savesStart ? settings : getDocumentVisionSettings(document);
+	all[getVisionDocumentKey(document)] = Object.assign(normalizeVisionPanelSettings(Object.assign({}, settings, { initialPosition })), {
+		planeMachineMode: getMachineModeForDocument(document).profile.id
+	});
 	await visionContext.workspaceState.update("kaijuVision.settingsByDocument", all);
+}
+
+// VS Code gives the next untitled program the same name, so nothing saved for one outlives it.
+async function forgetUntitledProgram(document) {
+	if (document.uri.scheme !== "untitled" || !visionContext || !visionContext.workspaceState) return;
+	const documentKey = getVisionDocumentKey(document);
+	for (const store of ["kaijuVision.settingsByDocument", "kaijuVision.macroInputsByDocument", "kaijuVision.referenceFramesByDocument"]) {
+		const all = Object.assign({}, visionContext.workspaceState.get(store, {}));
+		if (!Object.prototype.hasOwnProperty.call(all, documentKey)) continue;
+		delete all[documentKey];
+		await visionContext.workspaceState.update(store, all);
+	}
 }
 
 function getDocumentVisionWorkOffsets(document) {
@@ -454,9 +505,28 @@ function isVisionSource(document) {
 	return Boolean(current) && current.document === document;
 }
 
+// A document's address as the report has it. A folder setting can be typed in other
+// capitals than the editor has.
+function getReportUri(document) {
+	const uri = document.uri.toString();
+	if (shownFiles.has(uri) || document.uri.scheme !== "file") return uri;
+	return [...shownFiles].find(item => isSamePath(vscode.Uri.parse(item).fsPath, document.uri.fsPath)) || uri;
+}
+
 function findVisibleEditor(document) {
 	const shows = editor => editor && editor.document === document;
 	return shows(vscode.window.activeTextEditor) ? vscode.window.activeTextEditor : (vscode.window.visibleTextEditors || []).find(shows);
+}
+
+// Whether the program, or a file it runs, is no longer what the report shows.
+function isReportStale(document) {
+	if (document !== shownDocument) {
+		// Closed and opened again: the same program only with the same text.
+		if (!shownDocument || shownDocument.version !== shownVersion || shownDocument.getText() !== document.getText()) return true;
+		shownDocument = document;
+		shownVersion = document.version;
+	}
+	return document.version !== shownVersion || calledFileEdits !== shownFileEdits;
 }
 
 // Tells the report which lines the caret is on. Once the program is edited, its
@@ -464,9 +534,9 @@ function findVisibleEditor(document) {
 function sendLinkTarget(editor) {
 	const current = visionPanel && getVisionSourceEditor();
 	if (!current || !editor || editor.document.languageId !== "gcode") return;
-	const stale = current.document.version !== shownVersion;
+	const stale = isReportStale(current.document);
 	linkEditor = editor;
-	void visionPanel.webview.postMessage({ type: "linkTarget", stale, target: stale ? undefined : makeLinkTarget(editor, current.document) });
+	void visionPanel.webview.postMessage({ type: "linkTarget", stale, target: stale ? undefined : makeLinkTarget(editor, current.document, getReportUri(editor.document)) });
 }
 
 // Answers the report's Isolate. The report sends setLineFilter if it uses the
@@ -475,49 +545,73 @@ function sendChosenLines() {
 	const { document } = getVisionSourceEditor();
 	const chosen = linkEditor && !linkEditor.document.isClosed && getChosenLines(linkEditor);
 	const problem = !chosen ? vscode.l10n.t("Select lines in the program, or put the caret in an N block.")
-		: document.version !== shownVersion ? vscode.l10n.t("The program was edited. Turn on Live, or run KAIJU Vision again.")
+		: isReportStale(document) ? vscode.l10n.t("The program was edited. Turn on Live, or run KAIJU Vision again.")
 		: undefined;
 	void visionPanel.webview.postMessage({ type: "chosenLines", problem, lines: problem ? undefined : makeLineFilter(linkEditor.document, chosen, document) });
 }
 
 // Holds whole lines of an editor, so that they follow its edits.
-function captureLineFilter({ document, viewColumn }, { start, end }) {
-	filterSource.capture({ document, viewColumn, selection: new vscode.Selection(start, 0, end + 1, 0) });
+function captureLineFilter({ document, viewColumn }, lines) {
+	filterSources = (lines.ranges || [lines]).map(({ start, end }) => {
+		const source = createReportSource();
+		source.capture({ document, viewColumn, selection: new vscode.Selection(start, 0, end + 1, 0) });
+		return source;
+	});
 }
 
 // The lines Isolate was used on, where they are now.
 function getLineFilter(sourceDocument) {
-	const filtered = filterSource.get();
-	const range = filtered && filterSource.getSelectedRange(filtered.document);
-	return range && makeLineFilter(filtered.document, { start: range.start.line, end: range.end.line }, sourceDocument);
+	filterSources = filterSources.filter(source => !source.isDeleted());
+	const filtered = filterSources.length ? filterSources[0].get() : undefined;
+	if (!filtered) return undefined;
+	const ranges = filterSources.map(source => source.getSelectedRange(filtered.document));
+	return makeLineFilter(filtered.document, joinLines(ranges.map(({ start, end }) => ({ start: start.line, end: end.line }))), sourceDocument);
 }
 
-// { uri, start, end, name }, with `uri` set for another program's file, as in a link target.
-function makeLineFilter(document, { start, end }, sourceDocument) {
-	return { uri: document === sourceDocument ? "" : document.uri.toString(), start, end, name: nameLines(document, { start, end }) };
+// { uri, start, end, ranges, name }, with `uri` set for another program's file, as in
+// a link target.
+function makeLineFilter(document, lines, sourceDocument) {
+	return { uri: document === sourceDocument ? "" : getReportUri(document), ...lines, name: nameLines(document, lines) };
 }
 
 // Goes to the line of a move clicked in the report, at the run of it that made
 // the move. Ignores a click on a report the program has since left.
 async function openVisionMove({ lineNumber, run, externalUri, externalLine }) {
 	const { document } = getVisionSourceEditor();
-	if (document.version !== shownVersion) return;
+	if (isReportStale(document)) return;
 	if (!externalUri) selectOccurrence(document, lineNumber, run);
 	await revealVisionSourceLine(lineNumber, externalUri, externalLine);
 }
 
+// Ctrl+click in the report: a cursor on another line, one line's taken away, or
+// both. Vision keeps the focus, so that typing can't go to every cursor.
+async function changeVisionLines({ uri, add, run, remove }) {
+	const { document } = getVisionSourceEditor();
+	if (isReportStale(document)) return;
+	const file = await getVisionFile(uri);
+	if (!file || file.document.languageId !== "gcode") return;
+	if (!uri && Number.isInteger(add)) selectOccurrence(document, add, run);
+	const editor = await vscode.window.showTextDocument(file.document, file.viewColumn, true);
+	const selections = changeCursorLines(editor.selections, { add, remove });
+	if (selections.length) editor.selections = selections;
+	if (Number.isInteger(add)) editor.revealRange(new vscode.Range(add, 0, add, 0), vscode.TextEditorRevealType.InCenterIfOutsideViewport);
+}
+
+// The report's program, or another file as { document, viewColumn }.
+async function getVisionFile(externalUri) {
+	const source = getVisionSourceEditor();
+	if (!externalUri || !source) return source;
+	// Only a file the report has run.
+	if (!shownFiles.has(externalUri)) return undefined;
+	return { document: await vscode.workspace.openTextDocument(vscode.Uri.parse(externalUri)), viewColumn: source.viewColumn };
+}
+
 async function revealVisionSourceLine(rawLineNumber, externalUri, externalLine) {
-	let editor = getVisionSourceEditor();
+	const editor = await getVisionFile(externalUri);
 	const lineNumber = Math.floor(Number(externalUri ? externalLine : rawLineNumber));
 
-	// Only a file this program's Trace has run.
-	if (externalUri && editor) {
-		const trace = getDetailedExecutionTrace(editor.document, { includeExecutionEntries: true });
-		if (!trace.executionEntries.some(entry => entry.external && entry.external.uri === externalUri)) return;
-		editor = { document: await vscode.workspace.openTextDocument(vscode.Uri.parse(externalUri)), viewColumn: editor.viewColumn };
-	}
-
-	if (!editor || editor.document.languageId !== "gcode" || !Number.isFinite(lineNumber)) {
+	// A called file can have any name, and so any language.
+	if (!editor || !externalUri && editor.document.languageId !== "gcode" || !Number.isFinite(lineNumber)) {
 		return;
 	}
 
@@ -531,7 +625,7 @@ async function revealVisionSourceLine(rawLineNumber, externalUri, externalLine) 
 const VISION_PROFILE_STRINGS = Object.freeze([
 	"Machine unavailable",
 	"Motion analysis is unavailable until the machine is repaired or another machine is chosen.",
-	"Open Machines",
+	"Open Machines"
 ]);
 
 // Shown instead of the report while the machine or its codes can't be loaded.
@@ -541,6 +635,7 @@ function renderProfileUnavailableHtml(profileError) {
 	return localizeWebviewHtml(html, VISION_PROFILE_STRINGS, vscode.l10n.bundle);
 }
 
+// Answers whether the page it shows has a playback.
 async function renderVisionPanel(editor, mode, options) {
 	if (options.profileError) {
 		visionPanel.webview.html = renderProfileUnavailableHtml(options.profileError);
@@ -554,7 +649,8 @@ async function renderVisionPanel(editor, mode, options) {
 	}
 
 	const version = editor.document.version;
-	const traceResult = options.analysisMode === "trace" ? await getVisionTrace(editor.document, options.playbackAutoStart === true) : undefined;
+	const fileEdits = calledFileEdits;
+	const traceResult = options.analysisMode === "trace" || options.playbackAutoStart === true ? await getVisionTrace(editor.document, options.playbackAutoStart === true) : undefined;
 	if (options.preserveOnUnusableTrace && traceResult && !isUsableVisionTrace(traceResult.trace)) {
 		showLiveTraceWarning(makeLiveTraceWarning(traceResult.trace));
 		return false;
@@ -569,16 +665,24 @@ async function renderVisionPanel(editor, mode, options) {
 	result.executionTrace = options.playbackAutoStart === true && traceResult && traceResult.trace && isUsableVisionTrace(traceResult.trace)
 		? traceResult.trace
 		: undefined;
-	if (result.executionTrace) result.playbackSteps = makePlaybackSteps(editor.document, range, analysisOptions);
+	if (result.executionTrace) {
+		result.playbackSteps = makePlaybackSteps(editor.document, range, analysisOptions);
+		options = Object.assign({}, options, { analysisMode: "trace" });
+	}
 	result.traceWarning = traceResult && traceResult.warning;
+	result.sourceTrace = analysisOptions.executionTrace;
 	if (analysisOptions.executionTrace) numberLineRuns(result.rows, analysisOptions.executionTrace.executionEntries);
 	result.lineFilter = getLineFilter(editor.document);
+	Object.assign(result, { reportKey, reportRun });
 
 	visionPanel.title = vscode.l10n.t("KAIJU Vision");
+	shownDocument = editor.document;
 	shownVersion = version;
+	shownFileEdits = fileEdits;
+	shownFiles = new Set();
+	for (const { external } of analysisOptions.executionTrace ? analysisOptions.executionTrace.executionEntries : []) if (external) shownFiles.add(external.uri);
 	visionPanel.webview.html = renderVisionHtml(editor.document, mode, options, result);
-	await compactVisionPanelEditorGroup(options);
-	return true;
+	return Boolean(result.executionTrace);
 }
 
 async function refreshLiveVision(document) {
@@ -590,7 +694,11 @@ async function refreshLiveVision(document) {
 	if (!trace || trace.status === "running") {
 		return;
 	}
-	if (!isUsableVisionTrace(trace) && visionState.options.analysisMode === "trace") {
+	// The program's own Trace knows nothing of the values applied in Vision, which can be
+	// what makes it readable. With any, the refresh below traces with them and decides.
+	const inputs = getDocumentVisionTraceInputs(document);
+	const hasMacroValues = Object.keys(inputs.initialValues).length + Object.keys(inputs.overrides).length > 0;
+	if (!isUsableVisionTrace(trace) && !hasMacroValues && visionState.options.analysisMode === "trace") {
 		showLiveTraceWarning(makeLiveTraceWarning(trace));
 		return;
 	}
@@ -618,8 +726,8 @@ function makeLiveTraceWarning(traceOrError) {
 	const isTrace = traceOrError && typeof traceOrError === "object" && typeof traceOrError.status === "string";
 	const details = [];
 	if (isTrace) {
-		details.push(vscode.l10n.t("The newest trace is {0}.", traceOrError.status));
-		for (const problem of traceOrError.problems || []) {
+		details.push(...describeTraceStop(traceOrError));
+		for (const problem of traceOrError.problems.filter(problem => problem !== traceOrError.stop?.problem)) {
 			details.push(vscode.l10n.t("Line {0}: {1}", Number(problem.lineNumber) + 1, problem.message));
 		}
 	} else if (traceOrError) {
@@ -658,7 +766,7 @@ async function getVisionTrace(document, includePlaybackData = false) {
 			: vscode.l10n.t("Decomposition line data has {0} warnings.", count));
 	}
 	if (!isUsableVisionTrace(trace)) {
-		warningItems.push(vscode.l10n.t("Trace is {0}.", trace.status));
+		warningItems.push(...describeTraceStop(trace));
 		warningItems.push(vscode.l10n.t("Vision is showing as-written motion."));
 	}
 	return {
@@ -677,14 +785,33 @@ function getDocumentVisionTraceInputs(document) {
 	const saved = Object.assign({}, all[getVisionDocumentKey(document)] || {});
 	const initialValues = {};
 	const overrides = {};
+	const isOverriding = getDocumentVisionSettings(document).overrideProgramInitialValues !== false;
+	const variables = Object.keys(saved).length ? getVisionMacroVariables(document) : [];
+	const initialized = new Set(variables.filter(variable => variable.initialized).map(variable => variable.macro));
 	for (const [macro, entry] of Object.entries(saved)) {
 		if (!entry || !Number.isFinite(Number(entry.value))) continue;
-		(entry.override ? overrides : initialValues)[macro] = Number(entry.value);
+		if (entry.override && isOverriding) overrides[macro] = Number(entry.value);
+		// A value the program sets itself is hidden in the panel, and isn't used.
+		else if (!initialized.has(macro)) initialValues[macro] = Number(entry.value);
 	}
 	return { initialValues, overrides };
 }
 
-function getVisionMacroVariables(document) {
+// The lines of other files a trace ran, each once: { code, ownLocals }. ownLocals is
+// set inside a macro call, whose #1 to #33 come from its arguments.
+function getCalledLines(trace) {
+	const lines = new Map();
+	const calls = [];
+	for (const { external, codeLine, call } of trace && trace.executionEntries || []) {
+		const ownLocals = calls.length > 0 && calls[calls.length - 1];
+		if (external && codeLine && !(lines.get(external)?.ownLocals === false)) lines.set(external, { code: codeLine, ownLocals });
+		if (call && call.kind === "call") calls.push(ownLocals || call.ownLocals === true);
+		else if (call && call.kind === "return") calls.pop();
+	}
+	return [...lines.values()];
+}
+
+function getVisionMacroVariables(document, calledLines = []) {
 	const macros = new Set();
 	const initialized = new Set();
 	const aliases = buildMacroAliasMap(document);
@@ -699,33 +826,40 @@ function getVisionMacroVariables(document) {
 			for (const match of code.matchAll(/#(?:\d+|[A-Za-z_][A-Za-z0-9_]*)\s*=/g)) initialized.add(resolveMacroAlias(normalizeMacro(match[0].match(MACRO_REGEX)[0]), aliases));
 		}
 	}
-	for (const entry of buildAliasEntries(document)) {
-		if (/\{\s*[-+]?(?:\d+(?:\.\d*)?|\.\d+)\s*\}\s*$/.test(String(entry.comment || ""))) {
-			initialized.add(resolveMacroAlias(normalizeMacro(entry.macro), aliases));
+	for (const { code, ownLocals } of calledLines) {
+		for (const [name] of code.matchAll(MACRO_REGEX)) {
+			const macro = resolveMacroAlias(normalizeMacro(name), aliases);
+			if (!ownLocals || !isLocalMacro(macro)) macros.add(macro);
 		}
 	}
+	for (const macro of buildInitialMacroDefaults(document, aliases).keys()) initialized.add(resolveMacroAlias(macro, aliases));
 	return [...macros].sort((left, right) => left.localeCompare(right, undefined, { numeric: true })).map(macro => ({ macro, label: aliasLabels.get(macro) || macro, initialized: initialized.has(macro) }));
 }
 
-function getVisionProgramAxes(document) {
+function getVisionProgramAxes(document, calledLines = []) {
 	const axes = [];
+	// Not in a name such as FIX[ or #c1, nor a corner's ,C.
 	const axisPatterns = {
-		x: /X(?=[-+#.\d\[])/i,
-		y: /Y(?=[-+#.\d\[])/i,
-		z: /Z(?=[-+#.\d\[])/i,
-		c: /C(?=[-+#.\d\[])/i
+		x: /(?<![A-Z])X(?=\s*[-+#.\d\[])/i,
+		y: /(?<![A-Z])Y(?=\s*[-+#.\d\[])/i,
+		z: /(?<![A-Z])Z(?=\s*[-+#.\d\[])/i,
+		c: /(?<![A-Z]|,\s*)C(?=\s*[-+#.\d\[])/i
 	};
 
+	const isIn = (axis, code) => axisPatterns[axis].test(code.replace(MACRO_REGEX, "#"));
+
 	for (const axis of ["x", "y", "z", "c"]) {
-		for (let lineNumber = 0; lineNumber < document.lineCount; lineNumber++) {
-			if (axisPatterns[axis].test(maskVisionMacroText(document.lineAt(lineNumber).text))) {
-				axes.push(axis);
-				break;
-			}
-		}
+		let isUsed = calledLines.some(({ code }) => isIn(axis, code));
+		for (let lineNumber = 0; !isUsed && lineNumber < document.lineCount; lineNumber++) isUsed = isIn(axis, maskVisionMacroText(document.lineAt(lineNumber).text));
+		if (isUsed) axes.push(axis);
 	}
 
 	return axes;
+}
+
+// What the page plays of an executed line. The rest of it can be half the page's size.
+function makePlaybackEntry({ executionIndex, lineNumber, external, sourceLine, traceLine, decompositionLineNumber, effectiveCodeLine, macroChanges, macroDisplayPrecisionChanges }) {
+	return { executionIndex, lineNumber, external, sourceLine, traceLine, decompositionLineNumber, effectiveCodeLine, macroChanges, macroDisplayPrecisionChanges };
 }
 
 function maskVisionMacroText(line) {
@@ -807,9 +941,7 @@ const VISION_STRINGS = Object.freeze([
 	"Plane",
 	"Unrolled cylinder",
 	"View",
-	"Toggle a synchronized second projection",
 	"Dual View",
-	"Single View",
 	"Shared axis",
 	"X horizontal",
 	"X vertical",
@@ -822,8 +954,6 @@ const VISION_STRINGS = Object.freeze([
 	"Show only the lines selected in the editor, or the N block its caret is in",
 	"Isolate",
 	"Fit View",
-	"Zoom -",
-	"Zoom +",
 	"Motion table",
 	"Play program",
 	"Program playback",
@@ -846,7 +976,6 @@ const VISION_STRINGS = Object.freeze([
 	"Recently updated",
 	"Close macro values",
 	"Value",
-	"View zoom",
 	"Show all moves again",
 	"Open Motion table to see which offset writes were skipped.",
 	"Work-offset warning",
@@ -900,20 +1029,14 @@ const VISION_STRINGS = Object.freeze([
 	"WCS numbers",
 	"Endpoints",
 	"Zero lines",
-	"Tool colors",
 	"Legend",
-	"Draw a subtle program-unit grid behind the toolpath.",
 	"Grid",
 	"Program units between grid lines.",
 	"Size",
 	"Tools",
-	"Program initial value",
-	"No initial value",
 	"Reset to defaults",
 	"Values replace header macro initialisations before the first executable G/M block. With override off, only macros without an initial value are shown.",
 	"Override program initial values",
-	"Program state",
-	"Initial value",
 	"No macro variables in this program.",
 	"None",
 	"No motion rows found.",
@@ -922,6 +1045,45 @@ const VISION_STRINGS = Object.freeze([
 	"Start",
 	"Distance",
 	"Notes",
+	"Color by",
+	"Starting values",
+	"Motion data: the path as the program runs, or each line read once as written",
+	"Node line: show the source program's lines, or the Trace output's",
+	"Refresh this report as the program changes",
+	"Show two views that move together",
+	"Shared axis: the one both views show",
+	"Show only the lines selected in the editor, or the N block its caret is in. Ctrl+click moves to select several.",
+	"Click the ends of two moves for the distance between them. Esc clears.",
+	"Measure",
+	"Zoom",
+	"Fit View: show the whole path",
+	"Zoom out",
+	"Zoom in",
+	"Program units between grid lines",
+	"Grid size",
+	"Click to show or hide. Double-click for only this one.",
+	"Show or hide them all",
+	"Click the end of a move.",
+	"Vision WebGL shader failed to compile.",
+	"Vision WebGL program failed to link.",
+	"Moves of the line the editor's caret is on.",
+	"Moves of the lines selected in the editor.",
+	" Ctrl+click a move to add it or take it out. Click empty space or press Esc to clear.",
+	"C-axis engagement",
+	"C-axis cancellation",
+	"Chronoblade time",
+	", below",
+	", above",
+	"Around",
+	sentence("View from {0} {1}{2}", "signedAxis(plane.across, corner[0] === \"p\" ? 1 : -1)", "signedAxis(plane.away, corner[1] === \"p\" ? 1 : -1)", "(below ? \", below\" : \", above\")"),
+	sentence("No moves on {0} in this report.", "lines.name"),
+	sentence("The Tools or WCS list hides {0}.", "lines.name"),
+	sentence("Only {0} ×", "lineFilter.name"),
+	sentence("Event {0} / {1}", "(playback.cursor + 1)", "playback.entries.length"),
+	sentence(". {0} moves or events have no known time; each plays as one step.", "steps.untimed"),
+	sentence("The editor's line runs {0} times. The chosen occurrence is bright and the others faint. Click another move, or choose an occurrence in a Sense tooltip or Macro Hunter.", "link.runs"),
+	sentence("Merged node · {0} entries · scroll to browse · click an entry for its line, or the node to release", "items.length"),
+	sentence("From {0}. Click the end of another move.", "svgEscape(from.line)")
 ]);
 
 // Meta's words on a row, in the display language: the page only shows them.
@@ -935,7 +1097,6 @@ function localizeVisionRow(row) {
 
 function renderVisionHtml(document, mode, options, result) {
 	const nonce = makeWebviewNonce();
-	const codeHighlightCss = getCodeHighlightCss(vscode.workspace.getConfiguration("editor", document.uri).get("tokenColorCustomizations"));
 	const coordinateFrameLabels = getVisionCoordinateFrameLabels(options);
 	const coordinateFrameNumbers = { G53: "M" };
 	for (let number = 1; number <= 6; number++) {
@@ -952,8 +1113,9 @@ function renderVisionHtml(document, mode, options, result) {
 	const cuttingMotionLabel = result.motionDisplayWords && result.motionDisplayWords.cutting.length
 		? result.motionDisplayWords.cutting.join("/")
 		: "Cutting";
-	const macroVariables = getVisionMacroVariables(document);
-	const programAxes = getVisionProgramAxes(document);
+	const calledLines = getCalledLines(result.sourceTrace);
+	const macroVariables = getVisionMacroVariables(document, calledLines);
+	const programAxes = getVisionProgramAxes(document, calledLines);
 	const hasCylinderMoves = result.rows.some(row => (row.points || []).some(point => Number.isFinite(point.s)));
 	if (options.plane === UNROLLED_VISION_PLANE && !hasCylinderMoves) options = { ...options, plane: getVisionOptions(document).plane };
 	const savedMacroInputs = visionContext && visionContext.workspaceState
@@ -964,10 +1126,13 @@ function renderVisionHtml(document, mode, options, result) {
 		coordinateFrameLabels,
 		workFrameDisplayOffsets: Object.fromEntries(VISION_COORDINATE_FRAME_CODES.map(code => [code, getWorkFrameDisplayOffset(code, options)])),
 		workFrameOrigins: result.workFrameOrigins || {},
+		units: result.programUnits === "inch" ? "in" : result.programUnits || "",
 		rows: vscode.l10n.bundle ? result.rows.map(localizeVisionRow) : result.rows,
 		positionEvents: result.positionEvents || [],
 		options,
 		lineFilter: result.lineFilter,
+		reportKey: result.reportKey,
+		reportRun: result.reportRun,
 		rangeText,
 		sourceName: document.fileName || document.uri.toString(),
 		summary,
@@ -975,7 +1140,7 @@ function renderVisionHtml(document, mode, options, result) {
 		programAxes,
 		playback: result.executionTrace && Array.isArray(result.executionTrace.executionEntries)
 			? {
-				entries: result.executionTrace.executionEntries,
+				entries: result.executionTrace.executionEntries.map(makePlaybackEntry),
 				initialMacroValues: result.executionTrace.initialMacroValues || {},
 				steps: result.playbackSteps || [],
 				autoStart: options.playbackAutoStart === true
@@ -1024,9 +1189,9 @@ function renderVisionHtml(document, mode, options, result) {
 		.controls {
 			display: flex;
 			flex-wrap: wrap;
-			align-items: end;
-			gap: 10px;
-			margin: 0 0 10px;
+			align-items: center;
+			gap: 6px;
+			margin: 0 0 4px;
 		}
 
 		label {
@@ -1065,6 +1230,52 @@ function renderVisionHtml(document, mode, options, result) {
 			background: var(--vscode-button-hoverBackground);
 		}
 
+		/* A list shows its choice; its name is kept for screen readers. */
+		.controls label:not(.checkbox) { gap: 0; font-size: 0; }
+		.controls select {
+			min-width: 0;
+			padding: 3px 4px;
+			border-color: var(--vscode-panel-border);
+			border-radius: 4px;
+			color: var(--vscode-foreground);
+			background: transparent;
+			font-size: 12px;
+		}
+		.controls option { color: var(--vscode-dropdown-foreground); background: var(--vscode-dropdown-background); }
+		.controls button {
+			padding: 3px 7px;
+			border: 1px solid var(--vscode-contrastBorder, transparent);
+			color: var(--vscode-foreground);
+			background: transparent;
+			font-size: 12px;
+		}
+		.controls button:hover { background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, .2)); }
+		.controls button[aria-pressed="true"],
+		.controls button[aria-expanded="true"] {
+			border-color: var(--vscode-contrastActiveBorder, transparent);
+			color: var(--vscode-list-activeSelectionForeground, #fff);
+			background: var(--vscode-list-activeSelectionBackground, #04395e);
+		}
+		.controls button:focus-visible, .controls select:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: 0; }
+		.controls button:disabled, .controls select:disabled { opacity: .45; cursor: default; }
+
+		.zoom-group {
+			display: inline-flex;
+			align-items: center;
+			margin-left: 6px;
+			border: 1px solid var(--vscode-panel-border);
+			border-radius: 4px;
+		}
+		.zoom-group .zoom-readout { min-width: 42px; font-size: 12px; text-align: center; }
+
+		.controls .playback-button {
+			height: 26px;
+			color: var(--vscode-button-foreground);
+			background: var(--vscode-button-background);
+			font-size: 15px;
+		}
+		.controls .playback-button:hover { background: var(--vscode-button-hoverBackground); }
+
 		.playback-button {
 			display: inline-grid;
 			place-items: center;
@@ -1077,12 +1288,12 @@ function renderVisionHtml(document, mode, options, result) {
 			font-family: var(--vscode-font-family);
 		}
 
-		.playback-button.stop {
+		.controls .playback-button.stop {
 			background: var(--vscode-inputValidation-errorBackground, #a1260d);
 			color: var(--vscode-inputValidation-errorForeground, #ffffff);
 		}
 
-		.playback-button.stop:hover {
+		.controls .playback-button.stop:hover {
 			background: var(--vscode-inputValidation-errorBorder, #f14c4c);
 		}
 
@@ -1102,157 +1313,153 @@ function renderVisionHtml(document, mode, options, result) {
 			background: var(--vscode-editorWidget-background, var(--vscode-editor-background));
 		}
 
-		.playback-panel.open { display: grid; }
-		.playback-actions { display: flex; align-items: center; gap: 6px; }
+		.playback-panel.open { display: grid; grid-template-columns: minmax(0, 1fr); }
+		.playback-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 		.playback-actions button { min-width: 30px; padding: 5px 8px; }
 		.playback-actions .playback-play { min-width: 58px; }
 		.playback-actions select { width: auto; min-width: 0; flex: 0 0 auto; }
-		.playback-scrubber { flex: 1 1 160px; min-width: 100px; }
+		.playback-track { flex: 1 1 100px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 3px; min-width: 100px; }
+		.playback-scrubber { width: 100%; min-width: 0; margin: 0; }
+		/* As wide as the scrubber's own travel, which stops half a thumb from each end. */
+		.playback-tools { display: flex; gap: 1px; height: 15px; margin: 0 7px; }
+		.playback-tools[hidden] { display: none; }
+		/* A name that doesn't fit wraps out of sight. */
+		.playback-actions .playback-tools button {
+			display: flex;
+			flex: 1 1 0;
+			flex-wrap: wrap;
+			justify-content: center;
+			min-width: 2px;
+			height: 100%;
+			padding: 0;
+			overflow: hidden;
+			border-radius: 0;
+			color: #000;
+			background: var(--tool-color);
+			opacity: .45;
+			font: 600 10px/15px var(--vscode-font-family);
+		}
+		.playback-tools button::before { content: ""; height: 100%; }
+		.playback-actions .playback-tools button:hover { opacity: .8; }
+		.playback-actions .playback-tools button[aria-current="true"] { opacity: 1; }
 		.playback-position { color: var(--vscode-descriptionForeground); font-size: 12px; white-space: nowrap; }
 		.playback-code { cursor: pointer; outline: none; }
 		.playback-code:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: 3px; }
 		.playback-line { color: var(--vscode-descriptionForeground); font-size: 12px; }
 		.playback-context { display: grid; gap: 1px; font: 12px/1.45 var(--vscode-editor-font-family, monospace); }
-		.playback-context-line { display: grid; grid-template-columns: 6ch minmax(0, 1fr); gap: 8px; padding: 1px 5px; border-radius: 2px; color: var(--vscode-descriptionForeground); }
-		.playback-context-line code { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+		.playback-context-line { display: grid; grid-template-columns: 6ch minmax(50%, 1fr) minmax(0, auto); gap: 8px; padding: 1px 5px; border-left: 4px solid var(--tool-color, transparent); border-radius: 2px; color: var(--vscode-descriptionForeground); }
+		.playback-context-line > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 		.playback-context-line.current { color: var(--vscode-editor-foreground); background: var(--vscode-list-activeSelectionBackground); }
-		${codeHighlightCss}
 		.playback-macro-panel { display: none; position: fixed; z-index: 8; top: 8px; right: 8px; bottom: 16px; box-sizing: border-box; width: 390px; overflow: auto; padding: 8px; border: 1px solid var(--vscode-panel-border); border-radius: 4px; background: var(--vscode-editorWidget-background, var(--vscode-editor-background)); }
 		.playback-macro-panel.open { display: block; animation: playback-macro-slide-in .12s ease-out; }
 		.playback-macro-header { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; font-size: 12px; }
 		.playback-macro-header strong { margin-right: auto; }
 		.playback-macro-header select { min-width: 0; padding: 3px 5px; font-size: 11px; }
 		.playback-macro-close { min-width: 24px; padding: 3px 7px; }
-		.playback-macro-panel table { width: 100%; min-width: max-content; font-size: 11px; }
+		.playback-macro-panel table { width: 100%; font-size: 11px; }
 		.playback-macro-panel th { position: static; }
 		.playback-macro-panel td, .playback-macro-panel th { padding: 2px 5px; white-space: nowrap; }
+		/* An alias gives way to the value. */
+		.playback-macro-panel td:nth-child(2):not(.note) { width: 100%; max-width: 0; overflow: hidden; text-overflow: ellipsis; }
 		.playback-macro-panel th:last-child, .playback-macro-panel td:last-child { width: 14ch; min-width: 14ch; text-align: right; }
 		@keyframes playback-macro-slide-in { from { transform: translateX(12px); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
 		@media (max-width: 700px) { body.playback-macros-open { padding-right: 294px; } .playback-macro-panel { width: 278px; } }
+		/* No room beside the drawing: under the code lines. */
+		@media (max-width: 560px) { body.playback-macros-open { padding-right: 16px; } .playback-macro-panel { position: static; width: auto; max-height: 25vh; } }
 		tr[data-playback-index] { cursor: pointer; }
 
-		.offset-panel {
-			display: none;
-			border-top: 1px solid var(--vscode-panel-border);
-			border-bottom: 1px solid var(--vscode-panel-border);
-			padding: 10px 0;
-			margin: 0 0 12px;
-		}
-
-		.offset-panel.open {
-			display: block;
-		}
-
-		.offset-panel table {
-			font-size: 12px;
-		}
-
-		.offset-panel th {
-			position: static;
-		}
-
-		.offset-panel input[type="number"],
-		.offset-panel input[type="text"] {
-			width: 100%;
-			box-sizing: border-box;
-			color: var(--vscode-input-foreground);
-			background: var(--vscode-input-background);
-			border: 1px solid var(--vscode-input-border, var(--vscode-panel-border));
-			padding: 3px 5px;
-		}
-
-		.offset-panel input[type="number"]:disabled {
-			color: var(--vscode-disabledForeground, var(--vscode-descriptionForeground));
-			background: var(--vscode-input-background);
-			opacity: 0.55;
-		}
-
-		.offset-actions {
-			display: flex;
-			gap: 8px;
-			margin-top: 8px;
-		}
-
+		/* One of the View, Offsets and Macro panels is open at a time. */
 		.control-panel {
 			display: none;
-			border-top: 1px solid var(--vscode-panel-border);
-			border-bottom: 1px solid var(--vscode-panel-border);
-			padding: 10px 0;
-			margin: 0 0 12px;
-		}
-
-		.control-panel.open { display: block; }
-		.control-panel .offset-actions { margin-top: 0; }
-
-		.macro-panel {
-			display: none;
-			border-top: 1px solid var(--vscode-panel-border);
-			border-bottom: 1px solid var(--vscode-panel-border);
-			padding: 10px 0;
-			margin: 0 0 12px;
+			flex: 0 0 auto;
+			flex-wrap: wrap;
+			gap: 6px 18px;
+			align-items: center;
+			box-sizing: border-box;
 			max-height: 45vh;
 			overflow: auto;
-		}
-
-		.macro-panel.open { display: block; }
-		.macro-panel input[type="number"] { width: 12ch; }
-		.macro-panel th { position: static; }
-
-		.visibility-groups {
-			display: grid;
-			grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-			gap: 12px;
-		}
-
-		.view-panel-section + .view-panel-section {
-			border-top: 1px solid var(--vscode-panel-border);
-			margin-top: 10px;
-			padding-top: 10px;
-		}
-
-		.visibility-group-title {
-			font-size: 12px;
-			font-weight: 600;
 			margin: 0 0 6px;
+			padding: 6px 0;
+			border: solid var(--vscode-panel-border);
+			border-width: 1px 0;
+			font-size: 12px;
 		}
+		.control-panel.open { display: flex; }
+		.control-panel button { padding: 3px 9px; font-size: 12px; }
+		.control-panel label { display: inline-flex; align-items: center; gap: 5px; }
+		.control-panel input:not([type="checkbox"], [type="radio"]), .control-panel select {
+			box-sizing: border-box;
+			width: 9ch;
+			min-width: 0;
+			height: 22px;
+			padding: 0 5px;
+			border: 1px solid var(--vscode-input-border, var(--vscode-panel-border));
+			border-radius: 3px;
+			color: var(--vscode-input-foreground);
+			background: var(--vscode-input-background);
+			font: inherit;
+		}
+		.control-panel select { width: auto; }
+		.control-panel input:disabled { opacity: .55; }
 
-		.visibility-options {
+		.panel-group { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+		.visibility-group-title { margin: 0 4px 0 0; color: var(--vscode-descriptionForeground); }
+
+		/* A switch: its checkbox is unseen, and its text shows the state. */
+		.control-panel .chip { position: relative; }
+		.chip input[type="checkbox"] { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+		.chip span {
 			display: flex;
-			flex-wrap: wrap;
-			gap: 6px 12px;
+			align-items: center;
+			gap: 5px;
+			height: 20px;
+			padding: 0 7px;
+			border: 1px solid var(--vscode-panel-border);
+			border-radius: 4px;
+			color: var(--vscode-descriptionForeground);
+			white-space: nowrap;
 		}
+		.chip:hover span { background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, .2)); }
+		.chip input:checked + span {
+			border-color: var(--vscode-contrastActiveBorder, transparent);
+			color: var(--vscode-list-activeSelectionForeground, #fff);
+			background: var(--vscode-list-activeSelectionBackground, #04395e);
+		}
+		.chip input:focus-visible + span { outline: 1px solid var(--vscode-focusBorder); }
+		/* Tools and work frames are usually all shown, so the hidden ones stand out. */
+		.chip.shown-item span { padding: 0 5px; border-color: transparent; text-decoration: line-through; opacity: .6; }
+		.chip.shown-item span::before { content: ""; width: 7px; height: 7px; border: 1px solid var(--tool-color, currentColor); border-radius: 2px; }
+		.chip.shown-item input:checked + span { color: var(--vscode-foreground); background: transparent; text-decoration: none; opacity: 1; }
+		.chip.shown-item input:checked + span::before { background: var(--tool-color, currentColor); }
+		.chip.shown-item:hover input + span { background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, .2)); }
+		.control-panel .panel-link { padding: 2px 6px; color: var(--vscode-textLink-foreground, #3794ff); background: transparent; }
+		.control-panel .panel-link:hover { text-decoration: underline; }
 
-		.visibility-options label {
-			min-height: 22px;
-		}
+		.offset-panel { align-items: flex-start; }
+		.offset-panel p { margin: 0; color: var(--vscode-descriptionForeground); }
+		.offset-panel table { width: auto; }
+		.offset-panel th { position: static; padding-right: 6px; }
+		.offset-panel th, .offset-panel td { height: 24px; border: 0; padding: 0 6px 0 0; line-height: 24px; vertical-align: middle; }
+		.offset-panel td [type="checkbox"], .offset-panel td [type="radio"] { display: block; margin: 0 auto; }
+		.offset-panel input[data-offset-note] { width: 16ch; }
+		.offset-side { display: grid; gap: 6px; padding-top: 4px; }
+
+		.macro-fields { flex: 1 1 100%; display: grid; grid-template-columns: repeat(auto-fill, 180px); gap: 4px 18px; }
+		.macro-fields label { display: flex; gap: 6px; }
+		.macro-fields label[hidden] { display: none; }
+		.macro-fields label > span { flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+		.control-panel .macro-fields input { flex: 0 0 auto; width: 11ch; }
 
 		.filter-readout { padding: 0 6px; font-size: 12px; line-height: 18px; color: var(--vscode-editorWarning-foreground); background: transparent; border: 1px solid currentColor; }
 		.filter-readout:hover { background: var(--vscode-toolbar-hoverBackground, transparent); }
 		.filter-readout[hidden] { display: none; }
 
-		.grid-size {
-			display: inline-flex;
-			align-items: center;
-			gap: 5px;
-			color: var(--vscode-descriptionForeground);
-			font-size: 12px;
-		}
-
-		.grid-size input {
-			width: 7ch;
-			box-sizing: border-box;
-			color: var(--vscode-input-foreground);
-			background: var(--vscode-input-background);
-			border: 1px solid var(--vscode-input-border, var(--vscode-panel-border));
-			padding: 2px 4px;
-			font: inherit;
-		}
 		.summary {
 			flex: 0 0 auto;
 			display: flex;
 			flex-wrap: wrap;
 			gap: 14px;
-			margin: 0 0 12px;
+			margin: 0 0 6px;
 			font-size: 12px;
 		}
 
@@ -1288,7 +1495,7 @@ function renderVisionHtml(document, mode, options, result) {
 			background: transparent;
 			overflow: hidden;
 			position: relative;
-			cursor: grab;
+			cursor: default;
 			user-select: none;
 			touch-action: none;
 		}
@@ -1322,8 +1529,10 @@ function renderVisionHtml(document, mode, options, result) {
 			background: var(--vscode-editor-background);
 		}
 
-		.viewer.dragging {
-			cursor: grabbing;
+		.viewer-slot.measuring .viewer { cursor: crosshair; }
+
+		.viewer-slot .viewer.dragging {
+			cursor: move;
 		}
 
 		.viewer canvas,
@@ -1343,7 +1552,13 @@ function renderVisionHtml(document, mode, options, result) {
 			pointer-events: none;
 		}
 
-		.viewer svg.vision-iso-grid { pointer-events: none; }
+		.viewer svg.vision-iso-grid, .viewer svg.vision-marks { pointer-events: none; }
+		.vision-marks { --mark: var(--vscode-foreground, #d4d4d4); --mark-under: var(--vscode-editor-background, #1e1e1e); }
+		.vision-marks polyline { fill: none; stroke: var(--mark); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+		.vision-marks .under { stroke: var(--mark-under); stroke-width: 8; stroke-opacity: .75; }
+		.vision-marks circle { fill: none; stroke: var(--mark); stroke-width: 2; }
+		.vision-marks circle.near { stroke-dasharray: 3 2.5; }
+		.vision-marks .tape { stroke-width: 1.5; stroke-dasharray: 5 4; stroke-linecap: butt; }
 		.vision-iso-grid path { fill: none; stroke: var(--vscode-foreground, #d4d4d4); stroke-width: 1; vector-effect: non-scaling-stroke; }
 		.vision-iso-grid .iso-plane { stroke-opacity: .34; fill: var(--vscode-foreground, #d4d4d4); fill-opacity: .025; }
 		.vision-iso-grid .iso-lines { stroke-opacity: .13; }
@@ -1503,6 +1718,55 @@ function renderVisionHtml(document, mode, options, result) {
 			pointer-events: none;
 		}
 
+		.measure-readout {
+			position: absolute;
+			left: 50%;
+			bottom: 14px;
+			z-index: 9;
+			box-sizing: border-box;
+			max-width: calc(100% - 20px);
+			display: flex;
+			flex-wrap: wrap;
+			align-items: baseline;
+			gap: 2px 12px;
+			padding: 7px 10px;
+			transform: translateX(-50%);
+			border: 1px solid var(--vscode-panel-border, #3c3c3c);
+			border-radius: 4px;
+			background: var(--vision-overlay-background);
+			color: var(--vscode-editorHoverWidget-foreground, #d4d4d4);
+			box-shadow: 0 4px 12px rgba(0, 0, 0, .35);
+			font: 12px/1.5 var(--vscode-editor-font-family, monospace);
+			pointer-events: none;
+		}
+		.measure-readout[hidden] { display: none; }
+		.measure-readout strong { font-size: 15px; }
+		.measure-readout span { white-space: nowrap; }
+		.measure-readout .lines { color: var(--vscode-descriptionForeground, #9ca3af); }
+
+		.depth-key {
+			position: absolute;
+			top: 50%;
+			right: 12px;
+			z-index: 7;
+			display: flex;
+			flex-direction: column;
+			align-items: flex-end;
+			gap: 4px;
+			transform: translateY(-50%);
+			color: var(--vscode-foreground, #d4d4d4);
+			font: 11px var(--vscode-editor-font-family, monospace);
+			pointer-events: none;
+		}
+		.depth-key[hidden] { display: none; }
+		.depth-key.beside-iso { right: 172px; }
+		.depth-key div { width: 9px; height: min(150px, 30vh); border-radius: 2px; }
+
+		.move-line { color: var(--vscode-descriptionForeground, #9ca3af); }
+		.move-line strong { color: var(--vscode-editorHoverWidget-foreground, #d4d4d4); }
+		.move-facts { display: flex; gap: 12px; }
+		.move-tool { display: inline-block; width: 8px; height: 8px; margin-right: 5px; border-radius: 2px; }
+
 		.playback-position-readout.open { display: flex; }
 		.playback-position-axis { white-space: nowrap; }
 
@@ -1631,20 +1895,20 @@ function renderVisionHtml(document, mode, options, result) {
 <body>
 	<section class="controls">
 		<label>Motion data
-			<select id="analysisMode">
+			<select id="analysisMode" title="Motion data: the path as the program runs, or each line read once as written">
 				<option value="trace"${options.analysisMode === "trace" ? " selected" : ""}>Trace</option>
 				<option value="asWritten"${options.analysisMode === "asWritten" ? " selected" : ""}>As written</option>
 			</select>
 		</label>
 		<label>Node line
-			<select id="lineData"${options.analysisMode === "asWritten" ? " disabled" : ""}>
+			<select id="lineData" title="Node line: show the source program's lines, or the Trace output's"${options.analysisMode === "asWritten" ? " disabled" : ""}>
 				<option value="source"${options.analysisMode !== "trace" || !options.showTraceLine ? " selected" : ""}>Source program</option>
 				<option value="trace"${options.analysisMode === "trace" && options.showTraceLine ? " selected" : ""}>Trace output</option>
 			</select>
 		</label>
-		<label class="checkbox"><input type="checkbox" id="live"${options.live ? " checked" : ""}> Live</label>
+		<label class="checkbox" title="Refresh this report as the program changes"><input type="checkbox" id="live"${options.live ? " checked" : ""}> Live</label>
 		<label id="planeControl" class="plane-control">Plane
-			<select id="plane">
+			<select id="plane" title="Plane">
 				<option value="xy"${options.plane === "xy" ? " selected" : ""}>X-Y</option>
 				<option value="yx"${options.plane === "yx" ? " selected" : ""}>Y-X</option>
 				<option value="xz"${options.plane === "xz" ? " selected" : ""}>X-Z</option>
@@ -1656,9 +1920,9 @@ function renderVisionHtml(document, mode, options, result) {
 			</select>
 		</label>
 		<button id="viewToggle">View</button>
-		<button id="dualViewToggle" type="button" aria-pressed="false" title="Toggle a synchronized second projection">Dual View</button>
+		<button id="dualViewToggle" type="button" aria-pressed="false" title="Show two views that move together">Dual View</button>
 		<label id="sharedAxisControl" class="shared-axis-control" hidden>Shared axis
-			<select id="sharedAxis">
+			<select id="sharedAxis" title="Shared axis: the one both views show">
 				<option value="xHorizontal">X horizontal</option>
 				<option value="xVertical">X vertical</option>
 				<option value="yHorizontal">Y horizontal</option>
@@ -1669,10 +1933,14 @@ function renderVisionHtml(document, mode, options, result) {
 		</label>
 		<button id="offsetsToggle">Offsets</button>
 		<button id="macrosToggle">Macro</button>
-		<button id="isolate" type="button" title="Show only the lines selected in the editor, or the N block its caret is in">Isolate</button>
-		<button id="fit">Fit View</button>
-		<button id="zoomOut">Zoom -</button>
-		<button id="zoomIn">Zoom +</button>
+		<button id="isolate" type="button" title="Show only the lines selected in the editor, or the N block its caret is in. Ctrl+click moves to select several.">Isolate</button>
+		<button id="measureToggle" type="button" aria-pressed="false" title="Click the ends of two moves for the distance between them. Esc clears.">Measure</button>
+		<span class="zoom-group" role="group" aria-label="Zoom">
+			<button id="fit" type="button" title="Fit View: show the whole path">Fit</button>
+			<button id="zoomOut" type="button" title="Zoom out" aria-label="Zoom out">&#8722;</button>
+			<span id="zoomLabel" class="zoom-readout" title="Zoom">100%</span>
+			<button id="zoomIn" type="button" title="Zoom in" aria-label="Zoom in">+</button>
+		</span>
 		${workOffsetRows.length ? '<button id="motionTableToggle" type="button" aria-expanded="false" aria-controls="visionTableWrap">Motion table</button>' : ""}
 		<button id="playbackToggle" class="playback-button" type="button" title="Play program" aria-label="Play program">&#9654;</button>
 	</section>
@@ -1692,7 +1960,10 @@ function renderVisionHtml(document, mode, options, result) {
 			</select>
 			<button id="playbackBack" type="button" title="Previous event" aria-label="Previous event">&#9664;</button>
 			<button id="playbackForward" type="button" title="Next event" aria-label="Next event">&#9654;</button>
-			<input id="playbackScrubber" class="playback-scrubber" type="range" min="1" value="1" aria-label="Playback position">
+			<div class="playback-track">
+				<div id="playbackTools" class="playback-tools" hidden></div>
+				<input id="playbackScrubber" class="playback-scrubber" type="range" min="1" value="1" aria-label="Playback position">
+			</div>
 			<span id="playbackTime" class="playback-position"></span>
 			<span id="playbackPosition" class="playback-position"></span>
 			<button id="playbackMacrosToggle" type="button" title="Show macro values" aria-expanded="false" aria-controls="playbackMacroPanel">Macros</button>
@@ -1707,10 +1978,10 @@ function renderVisionHtml(document, mode, options, result) {
 	${renderVisionOffsetPanel(options.workOffsets, options.referenceFrame, options.initialPosition, options.offsetPanelOpen, coordinateFrameLabels, options.offsetsDirty ? vscode.l10n.t("Preview — not applied") : options.workOffsetsSource === "program" ? vscode.l10n.t("Using program overrides") : vscode.l10n.t("Using machine defaults"), options.workReferenceShift)}
 	${renderVisionMacroPanel(macroVariables, savedMacroInputs, options.overrideProgramInitialValues)}
 	<section class="summary">
-		<span>${escapeHtml(vscode.l10n.t("{0} move(s)", summary.moveCount))}</span>
-		<span>${escapeHtml(vscode.l10n.t("{0} total distance", formatNumber(summary.totalDistance, options.humanFormat)))}</span>
-		${summary.unknownRows ? `<span>${escapeHtml(vscode.l10n.t("{0} row(s) have incomplete path data", summary.unknownRows))}</span>` : ""}
-		<span class="legend"><span><span class="swatch" style="background: var(--rapid)"></span>${escapeHtml(rapidMotionLabel)}</span><span><span class="swatch" style="background: var(--cut)"></span>${escapeHtml(cuttingMotionLabel)}</span><span id="zoomLabel" class="zoom-readout" title="View zoom">100%</span></span>
+		<span>${vscode.l10n.t("{0} move(s)", escapeHtml(summary.moveCount))}</span>
+		<span>${vscode.l10n.t("{0} total distance", escapeHtml(formatNumber(summary.totalDistance, options.humanFormat)))}</span>
+		${summary.unknownRows ? `<span>${vscode.l10n.t("{0} row(s) have incomplete path data", escapeHtml(summary.unknownRows))}</span>` : ""}
+		<span class="legend"><span><span class="swatch" style="background: var(--rapid)"></span>${escapeHtml(rapidMotionLabel)}</span><span><span class="swatch" style="background: var(--cut)"></span>${escapeHtml(cuttingMotionLabel)}</span></span>
 		<span id="linkReadout" class="zoom-readout" hidden></span>
 		<button id="filterReadout" class="filter-readout" type="button" title="Show all moves again" hidden></button>
 		<span id="filterProblem" class="note" role="status" hidden></span>
@@ -1759,6 +2030,8 @@ function renderVisionHtml(document, mode, options, result) {
 		<div id="visionTooltip" class="vision-tooltip"></div>
 		<div id="markerLegend" class="vision-marker-legend"></div>
 		<div id="playbackPositionReadout" class="playback-position-readout" aria-live="polite"></div>
+		<div id="depthKey" class="depth-key" hidden><span id="depthKeyTop"></span><div id="depthKeyScale"></div><span id="depthKeyBottom"></span></div>
+		<div id="measureReadout" class="measure-readout" role="status" hidden></div>
 	</div>
 	${renderRows(result.rows, options.humanFormat)}
 
@@ -1766,9 +2039,12 @@ function renderVisionHtml(document, mode, options, result) {
 	<script nonce="${nonce}">
 		const vscode = acquireVsCodeApi();
 		const data = JSON.parse(document.getElementById("vision-data").textContent);
-		const highlightCode = (${createCodeHighlighter})(${escapeScriptJson(grammar)}, svgEscape);
 		const savedWebviewState = vscode.getState() || {};
-		const savedViewport = savedWebviewState.viewport && (savedWebviewState.dualView === true || String(savedWebviewState.viewport.plane).replace(/^iso_.*/, "iso") === data.options.plane)
+		// The view is kept for the same program and lines; what is hidden, and the open
+		// panel, until Vision is run again.
+		const savedView = savedWebviewState.reportKey === data.reportKey ? savedWebviewState : {};
+		const savedRun = savedWebviewState.reportRun === data.reportRun ? savedWebviewState : {};
+		const savedViewport = savedView.viewport && (savedWebviewState.dualView === true || String(savedWebviewState.viewport.plane).replace(/^iso_.*/, "iso") === data.options.plane)
 			? savedWebviewState.viewport
 			: undefined;
 		const planeSelect = document.getElementById("plane");
@@ -1787,6 +2063,7 @@ function renderVisionHtml(document, mode, options, result) {
 		const playbackBack = document.getElementById("playbackBack");
 		const playbackForward = document.getElementById("playbackForward");
 		const playbackScrubber = document.getElementById("playbackScrubber");
+		const playbackTools = document.getElementById("playbackTools");
 		const playbackPosition = document.getElementById("playbackPosition");
 		const playbackCode = document.getElementById("playbackCode");
 		const playbackContext = document.getElementById("playbackContext");
@@ -1802,6 +2079,7 @@ function renderVisionHtml(document, mode, options, result) {
 		const gridInput = document.getElementById("grid");
 		const gridSizeInput = document.getElementById("gridSize");
 		const toolColorsInput = document.getElementById("toolColors");
+		const depthColorsInput = document.getElementById("depthColors");
 		const markerLegendToggle = document.getElementById("markerLegendToggle");
 		const viewToggle = document.getElementById("viewToggle");
 		const viewPanel = document.getElementById("viewPanel");
@@ -1815,8 +2093,11 @@ function renderVisionHtml(document, mode, options, result) {
 		const viewer = document.getElementById("viewer");
 		const secondaryViewer = document.getElementById("secondaryViewer");
 		const tooltip = document.getElementById("visionTooltip");
+		const isoControl = document.getElementById("isoControl");
 		const markerLegend = document.getElementById("markerLegend");
 		const playbackPositionReadout = document.getElementById("playbackPositionReadout");
+		const measureToggle = document.getElementById("measureToggle");
+		const measureReadout = document.getElementById("measureReadout");
 		const tableWrap = document.getElementById("visionTableWrap");
 		const tableBody = document.getElementById("visionTableBody");
 		const motionTableToggle = document.getElementById("motionTableToggle");
@@ -1830,7 +2111,7 @@ function renderVisionHtml(document, mode, options, result) {
 		let labelCacheRunId = 0;
 		const prewarmJobs = new Map();
 		let zoom = savedViewport && Number.isFinite(Number(savedViewport.zoom)) ? Math.max(1, Number(savedViewport.zoom)) : 1;
-		const hasSavedWorldPan = savedWebviewState.worldPan
+		const hasSavedWorldPan = savedViewport && savedWebviewState.worldPan
 			&& ["x", "y", "z"].every(axis => Number.isFinite(Number(savedWebviewState.worldPan[axis])))
 		let worldPan = hasSavedWorldPan
 			? { x: Number(savedWebviewState.worldPan.x), y: Number(savedWebviewState.worldPan.y), z: Number(savedWebviewState.worldPan.z) }
@@ -1850,10 +2131,12 @@ function renderVisionHtml(document, mode, options, result) {
 		let isoRevision = 0;
 		const isoExtentsCache = new Map();
 		const positionLineCache = new WeakMap();
-		// Above this many moves, isometric settles and labels in the background.
-		const isoLargeProgram = data.rows.length > 2000;
+		// Above this many moves, labels are built in the background and 3D settles late.
+		const largeProgram = data.rows.length > 2000;
 		let isoSettleTimer;
-		let isoLabelJob;
+		// Labels being built in the background, and the last ones shown, by plane.
+		const labelJobs = new Map();
+		const shownLabels = new Map();
 		const isoGrid = Object.assign({ xy: true, xz: true, yz: true }, savedWebviewState.isoGrid);
 		const sharedAxisModes = ["xHorizontal", "xVertical", "yHorizontal", "yVertical", "zHorizontal", "zVertical"];
 		let sharedAxis = sharedAxisModes.includes(savedWebviewState.sharedAxis)
@@ -1884,18 +2167,29 @@ function renderVisionHtml(document, mode, options, result) {
 		let dragState;
 		let pinnedTooltip;
 		let playbackMacroSortMode = "number";
-		// The lines the editor's caret or selection is on; undefined when the program
-		// has changed since the report.
+		// The lines the editor's cursors and selections are on; undefined when the
+		// program has changed since the report.
 		let linkTarget;
+		// A clicked move's line is on its way to being the target.
+		let linkAwaited = false;
 		let linkStale = false;
 		let linkRevision = 0;
 		// The lines whose marks were cleared, until the target is another place.
-		let clearedLinkPlace = savedWebviewState.clearedLinkPlace;
+		let clearedLinkPlace = savedView.clearedLinkPlace;
+		// The Tools and WCS boxes that are off.
+		let hiddenItems = savedRun.hiddenItems || { tools: [], wcs: [] };
+		let openPanelId = savedRun.openPanelId;
+		let framesUnfolded = savedRun.framesUnfolded === true;
 		let linkPress;
 		let linkClick;
+		// The move under the mouse, when no node is.
+		let hoveredMove;
+		// picks are the one or two move ends chosen, and near the one under the mouse,
+		// each { point, line, plane }.
+		const measure = { active: false, picks: [], near: undefined };
 		// The chosen run of each line of another file, which only the report numbers.
 		const externalLinkRuns = new Map();
-		// The only lines shown, as { uri, start, end, name }.
+		// The only lines shown, as { uri, start, end, ranges, name }.
 		let lineFilter = data.lineFilter;
 		const linkIndexes = new WeakMap();
 
@@ -1911,9 +2205,21 @@ function renderVisionHtml(document, mode, options, result) {
 				isoCamera,
 				isoGrid,
 				clearedLinkPlace,
+				reportKey: data.reportKey,
+				reportRun: data.reportRun,
+				hiddenItems,
+				openPanelId,
+				offsetPlace,
+				framesUnfolded,
 				playbackSpeed: playbackSpeed.value
 			}));
 		}
+		// From the highest cut to the lowest, as [share, red, green, blue].
+		const DEPTH_COLORS = {
+			"depth": { stops: [[0, 255, 236, 130], [0.35, 255, 150, 60], [0.65, 226, 70, 120], [1, 90, 110, 255]], rapid: "#5b4a38", unknown: "#8a8a8a" },
+			"depth light": { stops: [[0, 196, 132, 0], [0.35, 214, 84, 24], [0.65, 186, 28, 104], [1, 40, 52, 190]], rapid: "#d3c4b2", unknown: "#8a8a8a" }
+		};
+		let depthRange;
 		const PLAYBACK_STEP_SECONDS = 0.35;
 		if (savedWebviewState.playbackSpeed) playbackSpeed.value = savedWebviewState.playbackSpeed;
 
@@ -1996,12 +2302,10 @@ function renderVisionHtml(document, mode, options, result) {
 			viewerSlot.classList.toggle("dual-view", dualView);
 			secondaryViewer.hidden = !dualView;
 			dualViewToggle.setAttribute("aria-pressed", String(dualView));
-			dualViewToggle.textContent = dualView ? "Single View" : "Dual View";
 			updateIsoControl();
 		}
 
 		function updateIsoControl() {
-			const isoControl = document.getElementById("isoControl");
 			isoControl.hidden = dualView || planeSelect.value !== "iso";
 			const plane = planes["iso_" + isoCorner];
 			const signedAxis = (entry, sign) => (entry.sign * sign > 0 ? "+" : "-") + entry.axis.toUpperCase();
@@ -2055,13 +2359,18 @@ function renderVisionHtml(document, mode, options, result) {
 		updateDualViewControls();
 
 
+		// Whether the offsets differ from what is saved.
+		let offsetsDirty = data.options.offsetsDirty === true;
+
 		function collectVisionOptions() {
 			return {
 				offsetPanelOpen: offsetPanel.classList.contains("open"),
+				offsetsDirty,
 				analysisMode: analysisModeSelect.value,
 				showTraceLine: lineDataSelect.value === "trace",
 				plane: planeSelect.value,
 				useToolColors: toolColorsInput.checked,
+				useDepthColors: depthColorsInput.checked,
 				workOffsets: collectWorkOffsets(),
 				referenceFrame: collectReferenceFrame(),
 				initialPosition: collectInitialPosition(),
@@ -2093,17 +2402,23 @@ function renderVisionHtml(document, mode, options, result) {
 		const offsetReferenceOrigin = Object.assign({ x: 0, y: 0, z: 0, c: 0 },
 			(data.options.workOffsets || {})[data.options.referenceFrame || "G53"]);
 
+		// Without the noise that adding or subtracting Ref. leaves in the last digits.
+		function roundOffset(value) {
+			return Number(value.toFixed(6));
+		}
+
 		function collectWorkOffsets() {
 			const offsets = {};
 
 			document.querySelectorAll("[data-offset-code]").forEach(row => {
 				const code = row.getAttribute("data-offset-code");
+				const read = axis => roundOffset((Number(row.querySelector("[data-offset-axis='" + axis + "']").value) || 0) + offsetReferenceOrigin[axis]);
 				offsets[code] = {
 					showZeroLines: row.querySelector("[data-offset-zero]").checked,
-					x: (Number(row.querySelector("[data-offset-axis='x']").value) || 0) + offsetReferenceOrigin.x,
-					y: (Number(row.querySelector("[data-offset-axis='y']").value) || 0) + offsetReferenceOrigin.y,
-					z: (Number(row.querySelector("[data-offset-axis='z']").value) || 0) + offsetReferenceOrigin.z,
-					c: (Number(row.querySelector("[data-offset-axis='c']").value) || 0) + offsetReferenceOrigin.c,
+					x: read("x"),
+					y: read("y"),
+					z: read("z"),
+					c: read("c"),
 					note: row.querySelector("[data-offset-note]").value || ""
 				};
 			});
@@ -2125,8 +2440,75 @@ function renderVisionHtml(document, mode, options, result) {
 			};
 		}
 
+		function postOffsets(type) {
+			vscode.postMessage({ type, offsets: collectWorkOffsets(), referenceFrame: collectReferenceFrame(), options: collectVisionOptions() });
+		}
+
+		function draftOffsets() {
+			offsetsDirty = true;
+			document.getElementById("offsetSource").textContent = "Preview — not applied";
+			postOffsets("offsetDraft");
+		}
+
+		// A preview replaces the page. It waits for a pause in the typing, and for the
+		// mouse button to come up, as the click would be lost with the page.
+		const OFFSET_PREVIEW_DELAY = 300;
+		let previewDue = false;
+		let previewTimer;
+		let mouseIsDown = false;
+
 		function previewOffsets() {
-			vscode.postMessage({ type: "previewOffsets", offsets: collectWorkOffsets(), referenceFrame: collectReferenceFrame(), options: collectVisionOptions() });
+			draftOffsets();
+			previewDue = true;
+			schedulePreview();
+		}
+
+		function cancelPreview() {
+			previewDue = false;
+			window.clearTimeout(previewTimer);
+		}
+
+		function schedulePreview() {
+			window.clearTimeout(previewTimer);
+			if (!previewDue || mouseIsDown) return;
+			previewTimer = window.setTimeout(() => {
+				previewDue = false;
+				postOffsets("previewOffsets");
+			}, OFFSET_PREVIEW_DELAY);
+		}
+
+		function setMouseDown(isDown) {
+			mouseIsDown = isDown;
+			schedulePreview();
+		}
+
+		// The control of the Offsets panel in use, so that a page that replaces this one goes
+		// on there: { index, before, typed }, with the text typed after the text before it.
+		const offsetControls = [...document.querySelectorAll("#offsetPanel input, #offsetPanel select, #offsetPanel button")];
+		let offsetPlace = savedRun.offsetPlace;
+
+		function keepOffsetPlace(place) {
+			offsetPlace = place;
+			saveViewport();
+		}
+
+		// A number field gives no text for an unfinished number such as "-" or "5.".
+		function getTypedText(input, inserted) {
+			if (input.value || !input.validity.badInput) return input.value;
+			if (inserted === "-") return inserted;
+			const before = (offsetPlace.typed ?? offsetPlace.before) || "";
+			return inserted ? before + inserted : before.slice(0, -1);
+		}
+
+		function restoreOffsetPlace() {
+			const control = offsetPlace && offsetControls[offsetPlace.index];
+			if (!control || !offsetPanel.classList.contains("open")) return;
+			const { typed } = offsetPlace;
+			if (control.closest("[hidden]")) moreFrames.click();
+			control.focus();
+			if (control.select) control.select();
+			// As if typed again, so that leaving the field previews it.
+			if (typed !== undefined) document.execCommand(typed ? "insertText" : "delete", false, typed);
 		}
 
 		function selectOffsetReference(referenceInput) {
@@ -2140,7 +2522,7 @@ function renderVisionHtml(document, mode, options, result) {
 			document.querySelectorAll("[data-offset-code]").forEach(row => {
 				for (const axis of ["x", "y", "z", "c"]) {
 					const input = row.querySelector("[data-offset-axis='" + axis + "']");
-					input.value = String((Number(input.value) || 0) - pivot[axis]);
+					input.value = String(roundOffset((Number(input.value) || 0) - pivot[axis]));
 					input.disabled = row === selectedRow;
 				}
 			});
@@ -2166,13 +2548,25 @@ function renderVisionHtml(document, mode, options, result) {
 
 		// A call's line has all the moves made in it.
 		function isRowOnLines(row, lines) {
-			const isOn = line => line >= lines.start && line <= lines.end;
+			const isOn = line => isLineOn(lines, line);
 			return getRowLinkLines(row).some(place => place.uri === lines.uri && isOn(place.line))
-				|| !lines.uri && (row.callLines || []).some(isOn);
+				|| (row.callLines || []).some(call => typeof call === "number" ? !lines.uri && isOn(call) : call.uri === lines.uri && isOn(call.line));
+		}
+
+		// Whether a line is in { start, end }, or in one of its sorted ranges.
+		function isLineOn({ start, end, ranges }, line) {
+			if (line < start || line > end || !ranges) return line >= start && line <= end;
+			let low = 0, high = ranges.length - 1;
+			while (low < high) {
+				const middle = (low + high) >> 1;
+				if (ranges[middle].end < line) low = middle + 1;
+				else high = middle;
+			}
+			return line >= ranges[low].start;
 		}
 
 		function getVisibilityKey(visibility) {
-			const lines = visibility.lines ? "::" + [visibility.lines.start, visibility.lines.end, visibility.lines.uri].join(" ") : "";
+			const lines = visibility.lines ? "::" + getLinkPlace(visibility.lines) : "";
 			return [...visibility.tools].sort().join("|") + "::" + [...visibility.wcs].sort().join("|") + lines;
 		}
 
@@ -2358,19 +2752,36 @@ function renderVisionHtml(document, mode, options, result) {
 			isoCamera = makeIsoCamera(right, up);
 			planes.iso_free = makeFreePlane();
 			projectedPlaneCache.delete("iso_free");
-			if (isoCorner !== "free") { isoCorner = "free"; updateIsoControl(); }
+			if (isoCorner !== "free") leaveIsoCorner();
 			if (!previewIsoRotation()) render();
+		}
+
+		// The free camera fits more than a corner does; the zoom keeps the part's size.
+		function leaveIsoCorner() {
+			const { bounds, fitHeight } = viewStateByKey.get("primary"), { worldBox } = getViewScene("primary");
+			if (worldBox) zoom *= getFitHeight(getFreeRotationBounds(worldBox, planes.iso_free), bounds.width / bounds.height) / fitHeight;
+			zoomLabel.textContent = Math.round(zoom * 100) + "%";
+			isoCorner = "free";
+			updateIsoControl();
 		}
 
 		function getIsoBoxCentre(box) {
 			return { x: (box.min.x + box.max.x) / 2, y: (box.min.y + box.max.y) / 2, z: (box.min.z + box.max.z) / 2 };
 		}
 
-		// A fixed enclosing sphere keeps the scale steady while rotating.
+		function getIsoBoxBounds({ min, max }, plane) {
+			const corners = [min.x, max.x].flatMap(x => [min.y, max.y].flatMap(y => [min.z, max.z].map(z => project({ x, y, z }, plane))));
+			return makeBounds([{ projectedPoints: corners }], [], [], []);
+		}
+
+		// A fixed enclosing sphere keeps the scale steady while rotating. It is no smaller
+		// than a corner's view, as leaving one can't zoom out below 100%.
 		function getFreeRotationBounds(box, plane) {
 			const middle = project(getIsoBoxCentre(box), plane);
-			const diameter = Math.max(1, Math.hypot(box.max.x - box.min.x, box.max.y - box.min.y, box.max.z - box.min.z));
-			return { minX: middle.x - diameter / 2, minY: middle.y - diameter / 2, width: diameter, height: diameter };
+			const corner = getIsoBoxBounds(box, planes.iso_pn);
+			const diameter = Math.hypot(box.max.x - box.min.x, box.max.y - box.min.y, box.max.z - box.min.z);
+			const width = Math.max(diameter, corner.width), height = Math.max(diameter, corner.height);
+			return { minX: middle.x - width / 2, minY: middle.y - height / 2, width, height };
 		}
 
 		// While dragging, the GPU rotates one uploaded copy of the 3D path. The full
@@ -2414,12 +2825,13 @@ function renderVisionHtml(document, mode, options, result) {
 				+ (zeroLinesInput.checked ? renderZeroAxes(bounds, plane) : "")
 				+ renderCompass(bounds, plane, size, unitsPerPixel * data.options.compassOffsetX, unitsPerPixel * data.options.compassOffsetY, size * 0.16) + '</svg>';
 			overlayHost._markup = undefined;
+			drawMarks(viewer, plane, bounds);
 		}
 
 		function uploadWebglOrbitScene(renderer, state, scene) {
 			const centre = getIsoBoxCentre(scene.worldBox);
 			const playbackMap = state.playback && state.playback.motionIndexByExecutionIndex;
-			const key = [scene.key, state.useToolColors, state.lineScale].join();
+			const key = [scene.key, state.colorBy, state.lineScale].join();
 			if (renderer.orbitKey === key && renderer.orbitPlaybackMap === playbackMap) return;
 			const rows = [...(state.sceneRows || []), ...(state.sceneCycles || [])];
 			const values = new Float32Array(rows.reduce((sum, row) => sum + Math.max(0, (row.points || []).length - 1), 0) * 13);
@@ -2429,7 +2841,7 @@ function renderVisionHtml(document, mode, options, result) {
 				const points = row.points || [];
 				if (points.length < 2) continue;
 				const cycle = row.type === "cycle", rapid = !cycle && row.motionCode === 0;
-				const color = webglColor(cycle ? getCycleStrokeColor(row, state.useToolColors) : getMotionStrokeColor(row, state.useToolColors));
+				const color = webglColor(cycle ? getCycleStrokeColor(row, state.colorBy) : getMotionStrokeColor(row, state.colorBy));
 				const motion = getWebglMotionIndex(row, state);
 				const width = (cycle ? 1.45 : rapid ? 1.1 : 1.4) * state.lineScale;
 				for (let index = 1; index < points.length; index++) {
@@ -2675,7 +3087,6 @@ function renderVisionHtml(document, mode, options, result) {
 					if (projectedPoint) {
 						projected.toolChanges.push(Object.assign(Object.create(row), {
 							projectedPoint,
-							labelCoordinateLine: makePlaneCoordinateLine(row.position || row.point, plane, data.options.humanFormat, data.options.trimLabelTrailingZeros !== false),
 							labelHoverHtml: { row, tool: true }
 						}));
 					}
@@ -2700,9 +3111,7 @@ function renderVisionHtml(document, mode, options, result) {
 							projectedPoints: points,
 							projectedEnd: end,
 							projectedBounds: makePointSetBounds(points),
-							startCoordinateLine: getCachedPositionLine(row.start),
 							startHoverHtml: { row, position: row.start, start: true },
-							endCoordinateLine: getCachedPositionLine(row.end),
 							endHoverHtml: { row, position: row.end }
 						}));
 					}
@@ -2740,30 +3149,31 @@ function renderVisionHtml(document, mode, options, result) {
 				Object.assign(visible, extents);
 				if (visible.worldBox) {
 					// Fit the whole projected box so the plane grids are never cropped.
-					const { min, max } = visible.worldBox;
-					const corners = [min.x, max.x].flatMap(x => [min.y, max.y].flatMap(y => [min.z, max.z].map(z => project({ x, y, z }, projected.plane))));
-					visible.bounds = makeBounds([{ projectedPoints: corners }], [], [], []);
-					if (projected.plane.free) visible.bounds = getFreeRotationBounds(visible.worldBox, projected.plane);
+					visible.bounds = (projected.plane.free ? getFreeRotationBounds : getIsoBoxBounds)(visible.worldBox, projected.plane);
 				}
 			}
 			if (!visible.bounds) visible.bounds = makeBounds(visible.rows, visible.cycles, visible.toolChanges, visible.events);
-			if (iso) {
-				// Isometric scenes are short-lived and WebGL draws the whole path, so
-				// the linear fallback is cheaper than indexing every new angle.
-				visible.rowIndex = { linear: true, rows: visible.rows };
-				visible.cycleIndex = { linear: true, rows: visible.cycles };
-			} else try {
-				visible.rowIndex = buildPathIndex(visible.rows);
-				visible.cycleIndex = buildPathIndex(visible.cycles);
+			visible.iso = iso;
+			visibleSceneCache.set(projected, visible);
+			return visible;
+		}
+
+		// WebGL draws the whole path, so only the Canvas renderer needs the rows in
+		// view: index a scene when it first draws it.
+		function getScenePathIndexes(scene) {
+			if (scene.pathIndexes) return scene.pathIndexes;
+			const { rows, cycles } = scene;
+			// Isometric scenes are short-lived, so scanning is cheaper than indexing
+			// every new angle.
+			if (scene.iso) return scene.pathIndexes = { rows: { linear: true, rows }, cycles: { linear: true, rows: cycles } };
+			try {
+				return scene.pathIndexes = { rows: buildPathIndex(rows), cycles: buildPathIndex(cycles) };
 			} catch (error) {
 				// Keep Vision usable and expose the original failure in Developer Tools.
 				// queryPathIndex recognises these row-only fallback nodes.
 				console.error("KAIJU Vision spatial index build failed; using the safe linear fallback.", error);
-				visible.rowIndex = { rows: visible.rows };
-				visible.cycleIndex = { rows: visible.cycles };
+				return scene.pathIndexes = { rows: { rows }, cycles: { rows: cycles } };
 			}
-			visibleSceneCache.set(projected, visible);
-			return visible;
 		}
 
 		// A packed R-tree groups neighbouring path bounds rather than adjacent source
@@ -2946,23 +3356,15 @@ function renderVisionHtml(document, mode, options, result) {
 				return { minX: -10, minY: -10, width: 20, height: 20 };
 			}
 
-			const spanX = Math.max(0.001, maxX - minX);
-			const spanY = Math.max(0.001, maxY - minY);
-			const pad = Math.max(spanX, spanY) * 0.08 || 1;
-
-			minX -= pad;
-			maxX += pad;
-			minY -= pad;
-			maxY += pad;
-
-			const centerX = minX + (maxX - minX) / 2;
-			const centerY = minY + (maxY - minY) / 2;
+			const span = Math.max(maxX - minX, maxY - minY);
+			// A single place gets a view one unit wide.
+			const pad = span < 0.001 ? 0.5 : span * 0.08;
 
 			return {
-				minX: centerX - Math.max(1, maxX - minX) / 2,
-				minY: centerY - Math.max(1, maxY - minY) / 2,
-				width: Math.max(1, maxX - minX),
-				height: Math.max(1, maxY - minY)
+				minX: minX - pad,
+				minY: minY - pad,
+				width: maxX - minX + pad * 2,
+				height: maxY - minY + pad * 2
 			};
 		}
 
@@ -3009,13 +3411,32 @@ function renderVisionHtml(document, mode, options, result) {
 				&& point.y <= bounds.minY + bounds.height + padding;
 		}
 
+		// A view is at least 0.001 units high, and higher where coordinates are large: SVG
+		// holds them in 32 bits, and closer up its marks would leave the path.
+		function limitZoom(value) {
+			for (const viewKey of dualView ? ["primary", "secondary"] : ["primary"]) {
+				const { fitBounds, fitHeight } = viewStateByKey.get(viewKey) || {};
+				if (!fitBounds) continue;
+				const { minX, minY, width, height } = fitBounds;
+				const farthest = Math.max(Math.abs(minX), Math.abs(minX + width), Math.abs(minY), Math.abs(minY + height));
+				value = Math.min(value, fitHeight / Math.max(0.001, farthest * 0.0003));
+			}
+			return Math.max(1, value);
+		}
+
+		// -1 for a wheel turned up, 1 for down and 0 for a swipe sideways. Some systems
+		// report a wheel turned with Shift as sideways.
+		function getWheelDirection({ deltaX, deltaY, shiftKey }) {
+			return Math.sign(deltaY || (shiftKey ? deltaX : 0));
+		}
+
 		function setZoom(nextZoom, event, viewKey = "primary") {
 			const state = viewStateByKey.get(viewKey);
 			const targetViewer = viewKey === "secondary" ? secondaryViewer : viewer;
 			const planeKey = viewKey === "secondary" ? getSecondaryPlaneKey() : getPrimaryPlaneKey();
 			const plane = planes[planeKey] || planes.xz;
 			if (!state || !state.fitBounds) {
-				zoom = Math.max(1, nextZoom);
+				zoom = limitZoom(nextZoom);
 				zoomLabel.textContent = Math.round(zoom * 100) + "%";
 				saveViewport();
 				render();
@@ -3027,7 +3448,7 @@ function renderVisionHtml(document, mode, options, result) {
 			const fitHeight = state.fitHeight || getZoomFitHeight(state.fitBounds, viewportAspect);
 			const oldBounds = zoomBounds(state.fitBounds, viewportAspect, plane, fitHeight);
 			const oldZoom = zoom;
-			zoom = Math.max(1, nextZoom);
+			zoom = limitZoom(nextZoom);
 
 			if (event && oldZoom !== zoom) {
 				const ratioX = Math.max(0, Math.min(1, (event.clientX - rect.left) / Math.max(1, rect.width)));
@@ -3060,34 +3481,18 @@ function renderVisionHtml(document, mode, options, result) {
 			render();
 		}
 
+		// As much as a drawing's place can need at any zoom, without the last digits' noise.
 		function round(value) {
-			return Math.round(value * 10000) / 10000;
+			return Number(Number(value).toPrecision(10));
 		}
 
+		// As MetaHumanFormat's formatHumanNumber, except that labels can drop the zeros.
 		function formatAxisNumber(value, humanFormat, trimTrailingZeros = false) {
-			const maximum = Math.max(0, Math.min(9, Number(humanFormat && humanFormat.maximumDecimalPlaces) || 3));
-			const configuredMinimum = Math.max(0, Math.min(maximum, Number(humanFormat && humanFormat.minimumDecimalPlaces) || 0));
-			const minimum = trimTrailingZeros ? 0 : configuredMinimum;
-			let text = Number(value).toFixed(maximum);
-
-			if (maximum > minimum) {
-				while (text.includes(".") && text.endsWith("0") && countDecimalPlaces(text) > minimum) {
-					text = text.slice(0, -1);
-				}
-
-				if (text.endsWith(".") && minimum === 0 && !trimTrailingZeros) {
-					text = text.slice(0, -1);
-				}
-			}
-
-			return text;
+			const { minimumDecimalPlaces: minimum = 3, maximumDecimalPlaces = 3 } = humanFormat || {};
+			const [whole, decimals = ""] = Number(value).toFixed(Math.max(minimum, maximumDecimalPlaces)).replace(/^-(?=[0.]+$)/, "").split(".");
+			return whole + "." + decimals.replace(/0+$/, "").padEnd(trimTrailingZeros ? 0 : minimum, "0");
 		}
 
-		function countDecimalPlaces(text) {
-			const decimalIndex = text.indexOf(".");
-
-			return decimalIndex === -1 ? 0 : text.length - decimalIndex - 1;
-		}
 		function svgEscape(value) {
 			return String(value)
 				.replace(/&/g, "&amp;")
@@ -3096,10 +3501,24 @@ function renderVisionHtml(document, mode, options, result) {
 				.replace(/"/g, "&quot;");
 		}
 
+		// Each pane fills whole screen pixels: a stretched canvas has blurred, dimmer lines.
 		function sizeViewer() {
 			const rect = viewerSlot.getBoundingClientRect();
-			viewerGrid.style.width = Math.max(1, Math.floor(rect.width)) + "px";
-			viewerGrid.style.height = Math.max(1, Math.floor(rect.height)) + "px";
+			viewerSlot._size = rect.width + "x" + rect.height;
+			const ratio = window.devicePixelRatio || 1;
+			const [width, height] = [rect.width, rect.height].map(size => Math.max(1, Math.floor(size * ratio + 0.05)));
+			const gap = Math.max(1, Math.round(ratio)), pane = Math.max(1, Math.floor((width - gap) / 2));
+			viewerGrid.style.width = (dualView ? pane * 2 + gap : width) / ratio + "px";
+			viewerGrid.style.height = height / ratio + "px";
+			viewerGrid.style.gridTemplateColumns = dualView ? "repeat(2, " + pane / ratio + "px)" : "";
+			viewerGrid.style.gap = dualView ? gap / ratio + "px" : "";
+			placeMarkerLegend();
+		}
+
+		// A canvas's size in screen pixels. The browser's own rounding of its size is let go.
+		function getCanvasPixels({ width, height }) {
+			const ratio = window.devicePixelRatio || 1;
+			return { ratio, width: Math.max(1, Math.round(width * ratio)), height: Math.max(1, Math.round(height * ratio)) };
 		}
 
 		function makePlaybackCheckpoints() {
@@ -3168,16 +3587,21 @@ function renderVisionHtml(document, mode, options, result) {
 			const showTrace = analysisModeSelect.value === "trace" && lineDataSelect.value === "trace";
 			playbackPosition.textContent = "Event " + (playback.cursor + 1) + " / " + playback.entries.length;
 			playbackScrubber.value = String(playback.cursor + 1);
-			const start = Math.max(0, playback.cursor - 2);
-			const end = Math.min(playback.entries.length, playback.cursor + 3);
-			playbackContext.innerHTML = playback.entries.slice(start, end).map((contextEntry, offset) => {
+			markPlaybackTool();
+			// Always five lines, where there are so many, so that the drawing keeps its height.
+			const start = Math.max(0, Math.min(playback.cursor - 2, playback.entries.length - 5));
+			playbackContext.innerHTML = playback.entries.slice(start, start + 5).map((contextEntry, offset) => {
 				const index = start + offset;
-				const lineNumber = showTrace && Number.isFinite(contextEntry.decompositionLineNumber)
+				const isOutputLine = showTrace && Number.isFinite(contextEntry.decompositionLineNumber);
+				const lineNumber = isOutputLine
 					? contextEntry.decompositionLineNumber
 					: contextEntry.external ? contextEntry.external.name + ":" + (contextEntry.external.lineNumber + 1) : Number(contextEntry.lineNumber) + 1;
 				const external = contextEntry.external ? ' data-external-uri="' + escapeAttribute(contextEntry.external.uri) + '" data-external-line="' + contextEntry.external.lineNumber + '"' : '';
 				const code = showTrace ? (contextEntry.traceLine || contextEntry.sourceLine) : contextEntry.sourceLine;
-				return '<div class="playback-context-line' + (index === playback.cursor ? ' current' : '') + '" data-source-line="' + contextEntry.lineNumber + '"' + external + ' title="Open source line ' + (Number(contextEntry.lineNumber) + 1) + '"><span>' + (showTrace ? 'T' : 'S') + svgEscape(lineNumber) + '</span><code>' + highlightCode(code || '') + '</code></div>';
+				const tool = playback.tools.find(({ start, to }) => index >= start && index < to);
+				const color = tool && tool.color ? ' style="--tool-color:' + escapeAttribute(boostToolColor(tool.color)) + '"' : "";
+				return '<div class="playback-context-line' + (index === playback.cursor ? ' current' : '') + '"' + color + ' data-source-line="' + contextEntry.lineNumber + '"' + external + ' title="Open ' + (contextEntry.external ? escapeAttribute(contextEntry.external.name) + ', line ' + (contextEntry.external.lineNumber + 1) : 'source line ' + (Number(contextEntry.lineNumber) + 1)) + '"><span>' + (isOutputLine ? 'T' : 'S') + svgEscape(lineNumber) + '</span><code>' + svgEscape(code || '') + '</code>'
+					+ (index === playback.cursor && tool ? '<span>' + svgEscape([tool.tool, tool.name].filter(Boolean).join(" · ")) + '</span>' : "") + '</div>';
 			}).join("");
 			if (!playbackMacroPanel.classList.contains("open")) return;
 			const aliases = new Map((data.macroVariables || []).map(variable => [variable.macro, variable.label]));
@@ -3190,7 +3614,7 @@ function renderVisionHtml(document, mode, options, result) {
 				return left.localeCompare(right, undefined, { numeric: true });
 			});
 			playbackMacroValues.innerHTML = values.length
-				? values.map(([macro, value]) => '<tr><td><code>' + svgEscape(macro) + '</code></td><td>' + svgEscape(aliases.get(macro) || '—') + '</td><td><code>' + svgEscape(formatPlaybackMacroValue(value, playback.macroDisplayPrecisions.get(macro))) + '</code></td></tr>').join("")
+				? values.map(([macro, value]) => '<tr><td><code>' + svgEscape(macro) + '</code></td><td title="' + escapeAttribute(aliases.get(macro) || '') + '">' + svgEscape(aliases.get(macro) || '—') + '</td><td><code>' + svgEscape(formatPlaybackMacroValue(value, playback.macroDisplayPrecisions.get(macro))) + '</code></td></tr>').join("")
 				: '<tr><td class="note" colspan="3">No resolved macro values yet.</td></tr>';
 		}
 
@@ -3225,6 +3649,53 @@ function renderVisionHtml(document, mode, options, result) {
 				if (low) lastUpdates.set(macro, indexes[low - 1]);
 			}
 			return lastUpdates;
+		}
+
+		// The events each tool works in: { tool, color, name, start, from, to, seconds },
+		// from start, its tool change, to the next one. The first also has the events
+		// before it (from). The name is the comment on the tool's line, or on an N line
+		// since the last cut.
+		function getPlaybackTools(rows, entryCount, steps) {
+			const tools = [];
+			let change, note = "";
+			for (const row of rows) {
+				if (!Number.isFinite(row.executionIndex)) continue;
+				if (row.type === "label") note = row.comment || note;
+				if (row.type === "tool") change = row;
+				if (row.type !== "motion" && row.type !== "cycle") continue;
+				const last = tools[tools.length - 1], tool = row.tool || "";
+				if (!last || last.tool !== tool) {
+					const changed = change && change.tool === tool ? change : undefined;
+					const comment = String(changed && changed.sourceLine || "").match(/[(]([^()]+)[)]/);
+					const start = (changed || row).executionIndex;
+					tools.push({ tool, color: row.toolColor, start, from: last ? start : 0, to: entryCount, seconds: 0,
+						name: (comment ? comment[1] : note.replace(/[()]/g, "")).trim() });
+					if (last) last.to = tools[tools.length - 1].from;
+				}
+				if (row.type === "cycle" || row.motionCode !== 0) note = "";
+			}
+			let current = 0;
+			for (const [index, , seconds] of steps) {
+				while (current < tools.length && index >= tools[current].to) current++;
+				if (tools[current]) tools[current].seconds += seconds || 0;
+			}
+			return tools;
+		}
+
+		function renderPlaybackTools() {
+			playback.tools = getPlaybackTools(data.rows, playback.entries.length, data.playback.steps || []);
+			playbackTools.hidden = playback.tools.length < 2;
+			if (playbackTools.hidden) return;
+			playbackTools.innerHTML = playback.tools.map(({ tool, color, name, from, to, seconds }) =>
+				'<button type="button" tabindex="-1" data-from="' + from + '" style="flex-grow:' + (to - from) + ';--tool-color:' + escapeAttribute(color ? boostToolColor(color) : "#888888")
+				+ '" title="' + escapeAttribute([tool || "No tool", name, formatPlaybackTime(seconds)].filter(Boolean).join(" · ")) + '"><span>' + svgEscape(tool || "No tool") + '</span></button>').join("");
+		}
+
+		function markPlaybackTool() {
+			for (const [index, button] of [...playbackTools.children || []].entries()) {
+				const { from, to } = playback.tools[index];
+				button.setAttribute("aria-current", String(playback.cursor >= from && playback.cursor < to));
+			}
 		}
 
 		function setPlaybackMacroDockOpen(isOpen) {
@@ -3297,6 +3768,17 @@ function renderVisionHtml(document, mode, options, result) {
 		function getPlaybackEnd() {
 			const steps = getPlaybackSteps();
 			return lineFilter && steps.length ? steps[steps.length - 1].entry : playback.entries.length - 1;
+		}
+
+		// The next entry of the program, or of the isolated lines, macro lines too.
+		function getNextPlaybackEntry() {
+			const end = getPlaybackEnd();
+			let next = playback.cursor + 1;
+			if (lineFilter) {
+				playback.callLinesByEntry ||= new Map(data.playback.steps.map(([index, , , callLines]) => [index, callLines]));
+				while (next < end && !isPlaybackEntryOnLines(next, playback.callLinesByEntry.get(next))) next++;
+			}
+			return Math.min(next, end);
 		}
 
 		// The first step after the cursor's entry.
@@ -3377,13 +3859,13 @@ function renderVisionHtml(document, mode, options, result) {
 		}
 
 		// The current block's path so far, which the retained path leaves out.
-		function renderPlaybackProgress(plane, visibility, useToolColors, lineScale) {
+		function renderPlaybackProgress(plane, visibility, colorBy, lineScale) {
 			const progress = playback && playback.active && playback.progress;
 			if (!progress || !progress.step.row) return "";
 			const moves = [...progress.step.rows.map(row => [row, 1]), [progress.step.row, progress.fraction]];
 			return moves.filter(([row]) => isRowVisible(row, visibility)).map(([row, fraction]) => {
 				const points = getPlaybackPath(row, fraction).map(point => project(point, plane)).filter(Boolean);
-				return points.length < 2 ? "" : '<polyline fill="none" vector-effect="non-scaling-stroke" stroke="' + escapeAttribute(getMotionStrokeColor(row, useToolColors)) + '" stroke-width="' + (row.motionCode === 0 ? 1.1 : 1.4) * lineScale + '"' + (row.motionCode === 0 ? ' stroke-dasharray="8 6"' : '') + ' points="' + points.map(point => point.x + "," + point.y).join(" ") + '" />';
+				return points.length < 2 ? "" : '<polyline fill="none" vector-effect="non-scaling-stroke" stroke="' + escapeAttribute(getMotionStrokeColor(row, colorBy)) + '" stroke-width="' + (row.motionCode === 0 ? 1.1 : 1.4) * lineScale + '"' + (row.motionCode === 0 ? ' stroke-dasharray="8 6"' : '') + ' points="' + points.map(point => point.x + "," + point.y).join(" ") + '" />';
 			}).join("");
 		}
 
@@ -3401,11 +3883,11 @@ function renderVisionHtml(document, mode, options, result) {
 				playback.frame = window.requestAnimationFrame(advancePlayback);
 			} else if (playing) {
 				playback.timer = window.setInterval(() => {
-					if (playback.cursor >= playback.entries.length - 1) {
+					if (playback.cursor >= getPlaybackEnd()) {
 						setPlaybackPlaying(false);
 						return;
 					}
-					setPlaybackCursor(playback.cursor + 1);
+					setPlaybackCursor(getNextPlaybackEntry());
 				}, PLAYBACK_STEP_SECONDS * 1000);
 			}
 		}
@@ -3422,7 +3904,10 @@ function renderVisionHtml(document, mode, options, result) {
 			playbackToggle.title = "Exit playback";
 			playbackToggle.setAttribute("aria-label", "Exit playback");
 			playbackScrubber.max = String(playback.entries.length);
+			setMeasuring(false);
+			measureToggle.disabled = true;
 			restorePlaybackMacroValues(playback.cursor);
+			renderPlaybackTools();
 			updatePlaybackPanel();
 			updatePlaybackTime();
 			playbackCode.focus();
@@ -3440,9 +3925,17 @@ function renderVisionHtml(document, mode, options, result) {
 		}
 
 		function renderFrame() {
+			// A frame drawn during a drag, such as playback's, is drawn where the drag has got to.
+			if (dragState && dragState.pendingProjectedPan) setProjectedPan(dragState.plane, dragState.pendingProjectedPan, dragState.startWorldPan);
 			if (playback && playback.active) {
 				playback.currentMotionIndex = getCurrentPlaybackMotionIndex(playback);
 				if (playback.progress && playback.motionIndexByExecutionIndex.has(playback.cursor)) playback.currentMotionIndex--;
+			}
+			// Projecting the whole path again for each angle would be too slow to follow the mouse.
+			if (dragState && dragState.rotated && previewIsoRotation()) {
+				// The position is the same from any angle.
+				if (playback && playback.active) updatePlaybackPositionReadout(getCurrentPlaybackPosition(getProjectedPlaneData("iso_pn", planes.iso_pn)));
+				return;
 			}
 			sizeViewer();
 			dualFitUnitsPerPixel = undefined;
@@ -3456,6 +3949,8 @@ function renderVisionHtml(document, mode, options, result) {
 			}
 			renderViewport(viewer, getPrimaryPlaneKey(), "primary");
 			if (dualView) renderViewport(secondaryViewer, getSecondaryPlaneKey(), "secondary");
+			// A saved zoom can be too close for this report.
+			if (limitZoom(zoom) < zoom) setZoom(zoom);
 		}
 
 		function renderViewport(viewerElement, planeKey, viewKey) {
@@ -3482,7 +3977,8 @@ function renderVisionHtml(document, mode, options, result) {
 			const showZeroLines = zeroLinesInput.checked;
 			const showGrid = gridInput.checked && !plane.iso;
 			const gridSize = normalizeGridSize(gridSizeInput.value);
-			const useToolColors = toolColorsInput.checked;
+			const colorBy = getPathColoring();
+			if (viewKey === "primary") updateDepthKey(colorBy);
 			const unitsPerPixel = bounds.height / Math.max(1, viewerRect.height);
 			const labelFontSize = unitsPerPixel * data.options.labelFontSize;
 			const compassSize = unitsPerPixel * data.options.compassSize;
@@ -3491,7 +3987,7 @@ function renderVisionHtml(document, mode, options, result) {
 			const compassTextSize = unitsPerPixel * data.options.compassSize * 0.16;
 			const endpointSize = unitsPerPixel * data.options.endpointSize;
 			const arrowSize = unitsPerPixel * 8 * data.options.arrowSize;
-			const endpointLabelOutline = unitsPerPixel * 1.5;
+			const endpointLabelOutline = unitsPerPixel * 4;
 			const lineScale = data.options.lineThickness;
 
 			if (viewKey === "primary" && visibilityKey !== currentTableVisibilityKey) {
@@ -3507,38 +4003,41 @@ function renderVisionHtml(document, mode, options, result) {
 				return;
 			}
 
+			const svgId = viewKey === "primary" ? "vision-svg" : "vision-svg-secondary";
+			const canvasId = viewKey === "primary" ? "vision-canvas" : "vision-canvas-secondary";
+			let canvas = document.getElementById(canvasId);
+			if (!canvas) {
+				viewerElement.innerHTML = '<svg class="vision-iso-grid" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="none" aria-hidden="true"></svg><canvas id="' + canvasId + '" class="vision-canvas"></canvas><div class="vision-overlay-host"></div><svg class="vision-marks" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"></svg>';
+				canvas = document.getElementById(canvasId);
+			}
+			const webgl = data.options.renderer !== "canvas" && getWebglRenderer(canvas);
+			const gpuDots = Boolean(webgl && !webgl.lost);
 			const zoomBucket = getZoomBucket(zoom);
 			const rotating = Boolean(dragState && dragState.rotated);
-			const labelEntry = playbackActive || rotating ? { mergeDistance: 0, labelSize: 0, targets: [], spatialCells: new Map(), spatialCellSize: 1 }
-				: (plane.iso && isoLargeProgram ? getIsoLabelEntry : getLabelCacheEntry)({ planeKey, plane, visibilityKey, showLabels, showWcsNumbers, showEndpoints, zoomBucket, viewportAspect, fitBounds, fitHeight, viewerSize: Math.max(1, viewerRect.height), rows, cycles, toolChanges, events });
+			const labelContext = { planeKey, plane, visibilityKey, showLabels, showWcsNumbers, showEndpoints, gpuDots, zoomBucket, viewportAspect, fitBounds, fitHeight, viewerSize: Math.max(1, viewerRect.height), rows, cycles, toolChanges, events };
+			const labelEntry = playbackActive || rotating ? makeEmptyLabelEntry() : getLabelEntry(labelContext);
 			currentLabelEntryByViewer.set(viewerElement, labelEntry);
 			if (viewKey === "primary") currentLabelEntry = labelEntry;
-			if (!playbackActive && !(plane.iso && isoLargeProgram) && !plane.free) scheduleLabelCachePrewarm({ planeKey, plane, visibilityKey, showLabels, showWcsNumbers, showEndpoints, zoomBucket, viewportAspect, fitBounds, fitHeight, viewerSize: Math.max(1, viewerRect.height), rows, cycles, toolChanges, events });
-			const visibleLabelTargets = playbackActive || rotating ? [] : queryLabelCacheEntry(labelEntry, bounds, Math.max(labelEntry.mergeDistance, labelEntry.labelSize * 8));
+			if (!playbackActive && labelEntry.key === makeLabelCacheKey(labelContext) && !(plane.iso && largeProgram) && !plane.free) scheduleLabelCachePrewarm(labelContext);
+			// Labels are laid out for a zoom level; keep their size on screen between levels.
+			const labelScale = labelEntry.unitsPerPixel ? unitsPerPixel / labelEntry.unitsPerPixel : 1;
+			const visibleLabelTargets = playbackActive || rotating ? [] : scaleLabelTargets(queryLabelCacheEntry(labelEntry, bounds, Math.max(labelEntry.mergeDistance, labelEntry.labelSize * 8 * labelScale)), labelScale);
 			const drawBounds = expandBounds(bounds, Math.max(unitsPerPixel * 48, labelEntry.mergeDistance));
-			const canvasRows = queryPathIndex(visible.rowIndex, drawBounds);
-			const canvasCycles = queryPathIndex(visible.cycleIndex, drawBounds);
 			const currentPlaybackDot = getCurrentPlaybackDot(projected);
 			// The unrolled cylinder leaves out every other move.
 			const positions = plane.v === "s" && playback && playback.active ? getProjectedPlaneData("iso_pn", planes.iso_pn) : projected;
 			if (viewKey === "primary") updatePlaybackPositionReadout(getCurrentPlaybackPosition(positions));
-			const labelsAndMarkers = layoutPointLabels(visibleLabelTargets, { labelSize: labelEntry.labelSize, labelOffset: labelEntry.labelOffset, labelHitboxPadding: labelEntry.labelHitboxPadding }).map(target => renderPointLabel(target, labelFontSize, endpointLabelOutline)).join("");
+			const labelsAndMarkers = layoutPointLabels(visibleLabelTargets, { labelSize: labelFontSize, labelOffset: unitsPerPixel * data.options.labelOffset, compass: getCompassBox(bounds, compassSize, compassOffsetX, compassOffsetY), dots: visibleLabelTargets.length ? getDotsWithin(labelEntry.dots, bounds, endpointSize) : [] })
+				.map(target => renderPointLabel(target, labelFontSize, endpointLabelOutline)).join("");
 			const zeroAxes = showZeroLines ? renderZeroAxes(bounds, plane) : "";
 			const resetConnectors = renderPositionResetConnectors(visible.positionEvents, bounds, playbackActive ? playback.cursor : undefined);
 			const compass = renderCompass(bounds, plane, compassSize, compassOffsetX, compassOffsetY, compassTextSize);
-			const playbackDot = renderPlaybackProgress(plane, visibility, useToolColors, lineScale) + renderPlaybackDotSvg(currentPlaybackDot, unitsPerPixel);
-			const svgId = viewKey === "primary" ? "vision-svg" : "vision-svg-secondary";
-			const canvasId = viewKey === "primary" ? "vision-canvas" : "vision-canvas-secondary";
+			const playbackDot = renderPlaybackProgress(plane, visibility, colorBy, lineScale) + renderPlaybackDotSvg(currentPlaybackDot, unitsPerPixel);
 			const overlaySvg = '<svg id="' + svgId + '" class="vision-overlay" xmlns="http://www.w3.org/2000/svg" viewBox="' + [bounds.minX, bounds.minY, bounds.width, bounds.height].map(round).join(" ") + '" preserveAspectRatio="none" role="img" aria-label="KAIJU Vision ' + plane.label + ' path">' +
 				'<style>' +
-					'.zero-line{stroke:#6f6f6f;stroke-width:' + 0.8 * lineScale + ';stroke-dasharray:6 5;vector-effect:non-scaling-stroke;}.position-reset{stroke:#9a9a9a;stroke-width:1;stroke-dasharray:2 4;stroke-opacity:.75;vector-effect:non-scaling-stroke;}.compass{fill:var(--vscode-foreground,#d4d4d4);font-family:Consolas,monospace;font-weight:600;}.endpoint-label,.start-label{fill:var(--vscode-foreground,#d4d4d4);font-family:Consolas,monospace;}.endpoint-label{stroke:#000;stroke-linejoin:round;paint-order:stroke fill;}.tool-change-label{font-family:Consolas,monospace;font-weight:600;stroke:#000;stroke-linejoin:round;paint-order:stroke fill;}.point-label{text-anchor:middle;}.cycle-point{fill:${CYCLE_COLOR};stroke:var(--vscode-editor-background,#1e1e1e);stroke-width:' + 0.85 * lineScale + ';vector-effect:non-scaling-stroke;}.tool-change-dot{fill:#88ff00;stroke:var(--vscode-editor-background,#1e1e1e);stroke-width:' + 0.85 * lineScale + ';vector-effect:non-scaling-stroke;}.endpoint{fill:var(--vscode-foreground,#d4d4d4);stroke:var(--vscode-editor-background,#1e1e1e);stroke-width:' + 0.75 * lineScale + ';vector-effect:non-scaling-stroke;}.endpoint-program-end{fill:#7f1d1d;}.endpoint-optional-stop{fill:#dcdc6b;}.endpoint-speed-change{fill:#ff2b2b;}.endpoint-compensation{fill:#1f7a3a;}.endpoint-compensation-cancel{fill:#8e44ad;}.endpoint-not-simulated{fill:#ffa24c;}.endpoint-subprogram-enter,.endpoint-subprogram-leave{fill:#2ec4b6;}.start-point{fill:#6A9955;stroke:var(--vscode-editor-background,#1e1e1e);stroke-width:' + 0.85 * lineScale + ';vector-effect:non-scaling-stroke;}.arrow-rapid{fill:${RAPID_COLOR};}.arrow-cut{fill:${CUT_COLOR};}' +
+					'.zero-line{stroke:#6f6f6f;stroke-width:' + 0.8 * lineScale + ';stroke-dasharray:6 5;vector-effect:non-scaling-stroke;}.position-reset{stroke:#9a9a9a;stroke-width:1;stroke-dasharray:2 4;stroke-opacity:.75;vector-effect:non-scaling-stroke;}.compass{fill:var(--vscode-foreground,#d4d4d4);font-family:Consolas,monospace;font-weight:600;}.endpoint-label,.start-label{fill:var(--vscode-foreground,#d4d4d4);font-family:Consolas,monospace;}.endpoint-label,.start-label{stroke:var(--vscode-editor-background,#000);stroke-linejoin:round;paint-order:stroke fill;}.wcs-number{stroke:none;font-weight:700;}.wcs-number-back{fill:var(--vscode-editor-background,#1e1e1e);stroke:var(--vscode-foreground,#d4d4d4);stroke-opacity:.45;vector-effect:non-scaling-stroke;}.point-label{text-anchor:middle;}.cycle-point{fill:${CYCLE_COLOR};stroke:var(--vscode-editor-background,#1e1e1e);stroke-width:' + 0.85 * lineScale + ';vector-effect:non-scaling-stroke;}.tool-change-dot{fill:#88ff00;stroke:var(--vscode-editor-background,#1e1e1e);stroke-width:' + 0.85 * lineScale + ';vector-effect:non-scaling-stroke;}.endpoint{fill:var(--vscode-foreground,#d4d4d4);stroke:var(--vscode-editor-background,#1e1e1e);stroke-width:' + 0.75 * lineScale + ';vector-effect:non-scaling-stroke;}.endpoint-program-end{fill:#7f1d1d;}.endpoint-optional-stop{fill:#dcdc6b;}.endpoint-speed-change{fill:#ff2b2b;}.endpoint-compensation{fill:#1f7a3a;}.endpoint-compensation-cancel{fill:#8e44ad;}.endpoint-not-simulated{fill:#ffa24c;}.endpoint-subprogram-enter,.endpoint-subprogram-leave{fill:#2ec4b6;}.start-point{fill:#6A9955;stroke:var(--vscode-editor-background,#1e1e1e);stroke-width:' + 0.85 * lineScale + ';vector-effect:non-scaling-stroke;}.arrow-rapid{fill:${RAPID_COLOR};}.arrow-cut{fill:${CUT_COLOR};}' +
 				'</style>' + zeroAxes + resetConnectors + compass + playbackDot + labelsAndMarkers + '</svg>';
 
-			let canvas = document.getElementById(canvasId);
-			if (!canvas) {
-				viewerElement.innerHTML = '<svg class="vision-iso-grid" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="none" aria-hidden="true"></svg><canvas id="' + canvasId + '" class="vision-canvas"></canvas><div class="vision-overlay-host"></div>';
-				canvas = document.getElementById(canvasId);
-			}
 			updateIsoGridLayer(viewerElement, plane, visible, bounds, gridSize);
 			const overlayHost = viewerElement.querySelector(".vision-overlay-host");
 			if (overlayHost._markup !== overlaySvg) {
@@ -3546,7 +4045,8 @@ function renderVisionHtml(document, mode, options, result) {
 				overlayHost.innerHTML = overlaySvg;
 				overlayHost._markup = overlaySvg;
 			}
-			drawCanvasLayer({ canvasId, sceneToken: visible, link, planeKey, rows: canvasRows, cycles: canvasCycles, sceneRows: rows, sceneCycles: cycles, bounds, showGrid, gridSize, useToolColors, endpointSize, arrowSize, unitsPerPixel, lineScale, playback, playbackActive, currentPlaybackDot });
+			drawMarks(viewerElement, plane, bounds);
+			drawCanvasLayer({ canvasId, sceneToken: visible, link, planeKey, drawBounds, dots: labelEntry.dots, sceneRows: rows, sceneCycles: cycles, bounds, showGrid, gridSize, colorBy, endpointSize, arrowSize, unitsPerPixel, lineScale, playback, playbackActive, currentPlaybackDot });
 		}
 
 		function getZoomBucket(value) {
@@ -3571,34 +4071,44 @@ function renderVisionHtml(document, mode, options, result) {
 
 			const entry = buildLabelCacheEntry(context, key);
 
-			if (labelCacheLimitBytes > 0) {
-				labelCache.set(key, entry);
-				labelCacheBytes += entry.bytes;
-				evictLabelCache(context.zoomBucket);
-			}
+			cacheLabelEntry(entry, context.zoomBucket);
 
 			return entry;
 		}
 
-		// Builds a large isometric view's labels in short slices, drawing the path
-		// first. One view is kept: each angle and zoom needs its own layout.
-		function getIsoLabelEntry(context) {
+		function makeEmptyLabelEntry() {
+			return { mergeDistance: 0, labelSize: 0, targets: [], spatialCells: new Map(), spatialCellSize: 1, hoverItemsById: new Map(), hoverHtmlById: new Map() };
+		}
+
+		function getLabelEntry(context) {
+			if (!largeProgram) return getLabelCacheEntry(context);
 			const key = makeLabelCacheKey(context);
+			if (labelCacheLimitBytes > 0 && labelCache.has(key)) return keepShownLabels(context, getLabelCacheEntry(context));
+			return getBackgroundLabelEntry(context, key);
+		}
+
+		// Builds a large program's labels in short slices, drawing the path first.
+		// Until they are ready, the last ones for the same plane and options stay,
+		// at their size on screen. An isometric layout isn't cached: each angle and
+		// zoom needs its own.
+		function getBackgroundLabelEntry(context, key) {
 			const generation = labelCacheRunId;
-			if (isoLabelJob && isoLabelJob.key === key && isoLabelJob.generation === generation) {
-				return isoLabelJob.entry || isoLabelJob.empty;
-			}
-			const job = { key, generation, entry: undefined, empty: { mergeDistance: 0, labelSize: 0, targets: [], spatialCells: new Map(), spatialCellSize: 1 } };
-			isoLabelJob = job;
+			const current = labelJobs.get(context.planeKey);
+			if (current && current.key === key && current.generation === generation) return current.entry || current.waiting;
+			const shown = shownLabels.get(context.planeKey);
+			const job = { key, generation, entry: undefined, waiting: shown && shown.key === makeShownLabelsKey(context) ? shown.entry : makeEmptyLabelEntry() };
+			labelJobs.set(context.planeKey, job);
 			const builder = buildLabelCacheEntrySteps(context, key);
 			const work = () => {
-				if (isoLabelJob !== job || job.generation !== labelCacheRunId) return;
+				if (labelJobs.get(context.planeKey) !== job || job.generation !== labelCacheRunId) return;
 				if (!dragState) {
 					const stop = performance.now() + 8;
 					let step;
 					do { step = builder.next(); } while (!step.done && performance.now() < stop);
 					if (step.done) {
 						job.entry = step.value;
+						if (!(context.plane && context.plane.iso)) cacheLabelEntry(job.entry, context.zoomBucket);
+						keepShownLabels(context, job.entry);
 						render();
 						return;
 					}
@@ -3606,7 +4116,29 @@ function renderVisionHtml(document, mode, options, result) {
 				window.setTimeout(work, dragState ? 100 : 0);
 			};
 			window.setTimeout(work, 0);
-			return job.empty;
+			return job.waiting;
+		}
+
+		function keepShownLabels(context, entry) {
+			shownLabels.set(context.planeKey, { key: makeShownLabelsKey(context), entry });
+			return entry;
+		}
+
+		// What labels must share to stand in for each other at another zoom.
+		function makeShownLabelsKey(context) {
+			return [labelCacheRunId, context.plane && context.plane.free ? context.plane.revision : "", context.visibilityKey,
+				context.showLabels, context.showWcsNumbers, context.showEndpoints, context.gpuDots].join("::");
+		}
+
+		function cacheLabelEntry(entry, zoomBucket) {
+			if (labelCacheLimitBytes <= 0 || labelCache.has(entry.key)) return;
+			labelCache.set(entry.key, entry);
+			labelCacheBytes += entry.bytes;
+			evictLabelCache(zoomBucket);
+		}
+
+		function scaleLabelTargets(targets, scale) {
+			return Math.abs(scale - 1) < 0.000001 ? targets : targets.map(target => Object.assign({}, target, { pointSize: target.pointSize * scale }));
 		}
 
 		function scheduleIsoSettle() {
@@ -3632,6 +4164,7 @@ function renderVisionHtml(document, mode, options, result) {
 				context.showLabels ? "labels" : "markers",
 				context.showWcsNumbers ? "wcs-numbers" : "no-wcs-numbers",
 				context.showEndpoints ? "endpoints" : "no-endpoints",
+				context.gpuDots ? "gpu-dots" : "svg-dots",
 				Math.round((Number(context.viewportAspect) || 1) * 1000) / 1000,
 				Number(context.fitHeight) || 0,
 				context.viewerSize,
@@ -3658,10 +4191,10 @@ function renderVisionHtml(document, mode, options, result) {
 				lastUsed: Date.now(),
 				currentDistance: Math.abs(context.zoomBucket - getZoomBucket(zoom)),
 				labelSize: metrics.labelSize,
-				labelOffset: metrics.labelOffset,
-				labelHitboxPadding: metrics.labelHitboxPadding,
+				unitsPerPixel: bucketUnitsPerPixel,
 				mergeDistance: bucketUnitsPerPixel * data.options.pointMergeDistance,
 				targets: [],
+				dots: undefined,
 				spatialCells: new Map(),
 				hoverItemsById: new Map(),
 				hoverHtmlById: new Map(),
@@ -3678,27 +4211,144 @@ function renderVisionHtml(document, mode, options, result) {
 				}
 			}
 			const collapsedTargets = yield* collapseLabelTargetSteps(targets, context.plane, data.options.humanFormat, entry.mergeDistance, context.showLabels);
+			yield* thinCrowdedDots(collapsedTargets, bucketUnitsPerPixel);
 
 			entry.targets = [];
 			entry.nextHoverId = 1;
 			entry.spatialCellSize = Math.max(entry.mergeDistance, entry.labelSize * 8, 0.000001);
+			const nodes = [];
+			const dots = [];
 			for (let i = 0; i < collapsedTargets.length; i += 128) {
 				const chunk = collapsedTargets.slice(i, i + 128);
 				assignHoverIds(entry, chunk);
-				entry.targets = chunk;
+				entry.targets = chunk.filter(target => !(context.gpuDots && isPlainDot(target)));
+				if (entry.targets.length < chunk.length) dots.push(...chunk.filter(target => target.showMarker && isPlainDot(target)));
+				nodes.push(...entry.targets);
 				indexLabelTargets(entry);
 				yield;
 			}
-			entry.targets = collapsedTargets;
+			entry.targets = nodes;
+			if (dots.length) entry.dots = makeLabelDots(dots);
 			entry.bytes = estimateLabelCacheEntryBytes(entry);
 			return entry;
+		}
+
+		// An endpoint with no meaning of its own.
+		function isPlainEndpoint(target) {
+			return target.pointClass === "endpoint" && target.kind === "endpoint" && !(target.markerSlices && target.markerSlices.length);
+		}
+
+		// One with nothing written at it either. WebGL draws these: a dense view has too
+		// many for SVG.
+		function isPlainDot(target) {
+			return isPlainEndpoint(target) && !target.labelLine && !target.coordinateLine && !(target.wcsNumbers && target.wcsNumbers.length);
+		}
+
+		// Shrinks plain endpoints with more than two others within 18 pixels, and leaves
+		// out those with seven, which would cover the path, and what is written at them.
+		// Points within 2 pixels count as one.
+		function* thinCrowdedDots(targets, unitsPerPixel) {
+			const spotSize = unitsPerPixel * 2, reach = unitsPerPixel * 18;
+			const getKey = (point, size) => Math.floor(point.x / size) * 67108864 + Math.floor(point.y / size);
+			const scales = new Map(), cells = new Map();
+			const plain = targets.filter(isPlainEndpoint);
+			for (const [index, { point }] of plain.entries()) {
+				if (index % 512 === 511) yield;
+				const spot = getKey(point, spotSize);
+				if (scales.has(spot)) continue;
+				scales.set(spot, undefined);
+				const cell = getKey(point, reach);
+				if (cells.has(cell)) cells.get(cell).push(point);
+				else cells.set(cell, [point]);
+			}
+			const countNear = point => {
+				const cell = getKey(point, reach);
+				let near = 0;
+				for (const x of [0, -67108864, 67108864]) for (const y of [0, -1, 1]) {
+					for (const other of cells.get(cell + x + y) || []) {
+						if (Math.hypot(other.x - point.x, other.y - point.y) <= reach && ++near > 7) return near;
+					}
+				}
+				return near;
+			};
+			for (const [index, target] of plain.entries()) {
+				if (index % 512 === 511) yield;
+				const spot = getKey(target.point, spotSize);
+				if (scales.get(spot) === undefined) scales.set(spot, Math.min(1, (9 - countNear(target.point)) / 6));
+				const scale = scales.get(spot);
+				if (scale < 0.25) Object.assign(target, { showMarker: false, labelLine: "", coordinateLine: "", wcsNumbers: [] });
+				else {
+					target.dotScale = scale;
+					target.pointSize *= scale;
+				}
+			}
+		}
+
+		// The dots WebGL draws inside bounds, as labels need them to keep clear.
+		function getDotsWithin(dots, bounds, dotSize) {
+			const found = [];
+			for (let index = 0; dots && index < dots.count; index++) {
+				const x = dots.points[index * 2], y = dots.points[index * 2 + 1];
+				if (x >= bounds.minX && x <= bounds.minX + bounds.width && y >= bounds.minY && y <= bounds.minY + bounds.height) found.push({ point: { x, y }, pointSize: dotSize * dots.scales[index] });
+			}
+			return found;
+		}
+
+		function makeLabelDots(targets) {
+			const points = new Float64Array(targets.length * 2);
+			const scales = new Float32Array(targets.length);
+			const hoverIds = new Array(targets.length);
+			targets.forEach((target, index) => {
+				points[index * 2] = target.point.x;
+				points[index * 2 + 1] = target.point.y;
+				scales[index] = target.dotScale || 1;
+				hoverIds[index] = target.hoverId;
+			});
+			return { points, scales, hoverIds, count: targets.length };
+		}
+
+		// The marker or label under the mouse, as { hoverId, merged, markerKeys }.
+		function getNodeAt(event, targetViewer, viewKey, element = event.target) {
+			const hit = element && element.closest ? element.closest(".point-label-hit") : undefined;
+			if (hit) return { hoverId: hit.getAttribute("data-tooltip-id"), merged: hit.getAttribute("data-tooltip-merged") === "true", markerKeys: (hit.getAttribute("data-marker-keys") || "").split(",").filter(Boolean) };
+			const entry = currentLabelEntryByViewer.get(targetViewer);
+			const state = viewStateByKey.get(viewKey);
+			if (!entry || !entry.dots || !state || !state.bounds) return undefined;
+			const point = getPointAt(event, targetViewer, state.bounds);
+			const hoverId = findLabelDot(entry.dots, point, (data.options.endpointSize + 0.375 * data.options.lineThickness) * point.units);
+			return hoverId ? { hoverId, merged: (entry.hoverItemsById.get(hoverId) || []).length > 1, markerKeys: [] } : undefined;
+		}
+
+		// A press captures the pointer for a drag, so a click's own target is the viewer.
+		function getClickedNode(event, targetViewer, viewKey) {
+			return getNodeAt(event, targetViewer, viewKey, document.elementFromPoint ? document.elementFromPoint(event.clientX, event.clientY) : event.target);
+		}
+
+		// The last drawn dot over the point. Cells are indexed on the first look.
+		function findLabelDot(dots, point, radius) {
+			if (!dots.cells || radius > dots.cellSize) {
+				dots.cellSize = radius * 4;
+				dots.cells = new Map();
+				for (let index = 0; index < dots.count; index++) {
+					const key = Math.floor(dots.points[index * 2] / dots.cellSize) * 67108864 + Math.floor(dots.points[index * 2 + 1] / dots.cellSize);
+					const cell = dots.cells.get(key);
+					if (cell) cell.push(index);
+					else dots.cells.set(key, [index]);
+				}
+			}
+			let found = -1;
+			const lastX = Math.floor((point.x + radius) / dots.cellSize), lastY = Math.floor((point.y + radius) / dots.cellSize);
+			for (let x = Math.floor((point.x - radius) / dots.cellSize); x <= lastX; x++) for (let y = Math.floor((point.y - radius) / dots.cellSize); y <= lastY; y++) {
+				for (const index of dots.cells.get(x * 67108864 + y) || []) {
+					if (index > found && Math.hypot(dots.points[index * 2] - point.x, dots.points[index * 2 + 1] - point.y) <= radius) found = index;
+				}
+			}
+			return found < 0 ? undefined : dots.hoverIds[found];
 		}
 
 		function makeLabelMetrics(unitsPerPixel) {
 			return {
 				labelSize: unitsPerPixel * data.options.labelFontSize,
-				labelOffset: unitsPerPixel * data.options.labelOffset,
-				labelHitboxPadding: unitsPerPixel * 8,
 				endpointSize: unitsPerPixel * data.options.endpointSize,
 				startPointSize: unitsPerPixel * data.options.startPointSize,
 				toolChangeSize: unitsPerPixel * 4,
@@ -3708,14 +4358,14 @@ function renderVisionHtml(document, mode, options, result) {
 
 		function makeLabelTargetsForCache(context, metrics) {
 			const targets = [];
-			const cycleTargets = context.cycles.map(cycle => makePointLabelTarget(cycle.projectedPoint, metrics.cyclePointSize, "cycle-point", "endpoint-label", context.showLabels ? "L" + getDisplayedVisionLineNumber(cycle) + " " + cycle.instruction : "", context.showLabels ? cycle.labelCoordinateLine : "", { kind: "cycle", position: cycle.end, hoverItems: [cycle.labelHoverHtml], showMarker: context.showEndpoints }));
+			const cycleTargets = context.cycles.map(cycle => makePointLabelTarget(cycle.projectedPoint, metrics.cyclePointSize, "cycle-point", "endpoint-label", context.showLabels ? getVisionLineLabel(cycle) + " " + cycle.instruction : "", context.showLabels ? cycle.labelCoordinateLine : "", { kind: "cycle", position: cycle.end, hoverItems: [cycle.labelHoverHtml], showMarker: context.showEndpoints }));
 			const toolTargets = context.toolChanges.map(toolChange => makeToolChangeLabelTarget(toolChange, context.showLabels, metrics.toolChangeSize, context.showEndpoints));
 			const eventTargets = context.events.map(event => makePointLabelTarget(event.projectedPoint, metrics.endpointSize, event.markerClass || "endpoint endpoint-stop", "endpoint-label", context.showLabels ? event.instruction : "", context.showLabels ? event.labelCoordinateLine : "", { kind: event.markerKind || "event", position: event.position, hoverItems: [event.labelHoverHtml], showMarker: context.showEndpoints }));
 			const firstRow = context.rows[0];
 			const firstPoint = firstRow && firstRow.projectedPoints[0];
 
 			if (firstPoint && !context.skipStart) {
-				targets.push(makePointLabelTarget(firstPoint, metrics.startPointSize, "start-point", "start-label", context.showLabels ? "START" : "", context.showLabels ? firstRow.startCoordinateLine : "", { kind: "start", position: firstRow.start, hoverItems: [firstRow.startHoverHtml], showMarker: context.showEndpoints }));
+				targets.push(makePointLabelTarget(firstPoint, metrics.startPointSize, "start-point", "start-label", context.showLabels ? "START" : "", context.showLabels ? getCachedPositionLine(firstRow.start) : "", { kind: "start", position: firstRow.start, hoverItems: [firstRow.startHoverHtml], showMarker: context.showEndpoints }));
 			}
 
 			targets.push(...cycleTargets);
@@ -3729,7 +4379,7 @@ function renderVisionHtml(document, mode, options, result) {
 					continue;
 				}
 
-				targets.push(makePointLabelTarget(end, metrics.endpointSize, row.markerClass || "endpoint", "endpoint-label", context.showLabels ? "L" + getDisplayedVisionLineNumber(row) : "", context.showLabels ? row.endCoordinateLine : "", { kind: row.markerKind || "endpoint", position: row.end, hoverItems: [row.endHoverHtml], showMarker: context.showEndpoints }));
+				targets.push(makePointLabelTarget(end, metrics.endpointSize, row.markerClass || "endpoint", "endpoint-label", context.showLabels ? getVisionLineLabel(row) : "", context.showLabels ? getCachedPositionLine(row.end) : "", { kind: row.markerKind || "endpoint", position: row.end, hoverItems: [row.endHoverHtml], showMarker: context.showEndpoints }));
 			}
 
 			return targets.map(target => Object.assign(target, {
@@ -3817,6 +4467,10 @@ function renderVisionHtml(document, mode, options, result) {
 			};
 		}
 
+		// More than fit in any panel. The pinned list has the rest, a part at a time.
+		const TOOLTIP_ENTRIES = 24;
+		const PINNED_ENTRIES = 200;
+
 		function getCachedTooltipHtml(entry, hoverId) {
 			if (!entry || !hoverId) {
 				return "";
@@ -3826,8 +4480,10 @@ function renderVisionHtml(document, mode, options, result) {
 				return entry.hoverHtmlById.get(hoverId);
 			}
 
-			const items = getCachedTooltipItems(entry, hoverId);
-			const html = '<div class="tooltip-item">' + items.join("") + '</div>';
+			const count = (entry.hoverItemsById.get(hoverId) || []).length;
+			const items = getCachedTooltipItems(entry, hoverId, 0, TOOLTIP_ENTRIES);
+			const html = (count > TOOLTIP_ENTRIES ? '<div class="pinned-tooltip-title">' + count + ' entries here · click to browse them</div>' : "")
+				+ '<div class="tooltip-item">' + items.join("") + '</div>';
 			entry.hoverHtmlById.set(hoverId, html);
 			const addedBytes = html.length * 2;
 			entry.bytes += addedBytes;
@@ -3838,16 +4494,16 @@ function renderVisionHtml(document, mode, options, result) {
 			return html;
 		}
 
-		function getCachedTooltipItems(entry, hoverId) {
+		function getCachedTooltipItems(entry, hoverId, from = 0, to = undefined) {
 			const items = entry && hoverId ? entry.hoverItemsById.get(hoverId) || [] : [];
-			return items.map(item => typeof item === "string" ? item : item.tool
+			return items.slice(from, to).map(item => typeof item === "string" ? item : item.tool
 				? makeToolChangeHoverHtml(item.row)
 				: makePointHoverHtml(item.position, item.start ? Object.assign({}, item.row, { instruction: "START" }) : item.row, item.start));
 		}
 
 		function estimateLabelCacheEntryBytes(entry) {
 			// Conservative accounting for target objects, index cells and shared row references.
-			return entry.targets.length * 768 + entry.spatialCells.size * 128 + entry.hoverItemsById.size * 128;
+			return entry.targets.length * 768 + (entry.dots ? entry.dots.count * 48 : 0) + entry.spatialCells.size * 128 + entry.hoverItemsById.size * 128;
 		}
 
 		function evictLabelCache(currentBucket) {
@@ -3895,11 +4551,7 @@ function renderVisionHtml(document, mode, options, result) {
 					const step = builder.next();
 					if (step.done) {
 						const entry = step.value;
-						if (!labelCache.has(entry.key)) {
-							labelCache.set(entry.key, entry);
-							labelCacheBytes += entry.bytes;
-							evictLabelCache(context.zoomBucket);
-						}
+						cacheLabelEntry(entry, context.zoomBucket);
 						builder = undefined;
 					}
 				}
@@ -4023,8 +4675,8 @@ function renderVisionHtml(document, mode, options, result) {
 				toolChangeSize,
 				"tool-change-dot",
 				"endpoint-label",
-				showLabels ? "T[1]" : "",
-				showLabels ? toolChange.labelCoordinateLine : "",
+				showLabels ? toolChange.tool || toolChange.instruction : "",
+				"",
 				{ kind: "tool", position: toolChange.position || toolChange.point, hoverItems: [toolChange.labelHoverHtml], showMarker }
 			);
 		}
@@ -4039,14 +4691,13 @@ function renderVisionHtml(document, mode, options, result) {
 		}
 
 		function makePointHoverHtml(position, row, isStart) {
-			const showTraceLine = analysisModeSelect.value === "trace" && lineDataSelect.value === "trace" && row && row.traceLine && Number.isFinite(row.decompositionLineNumber);
-			const displayedLineNumber = getDisplayedVisionLineNumber(row);
-			const lineLabel = Number.isFinite(displayedLineNumber) ? "L" + displayedLineNumber : "";
+			const showTraceLine = isTraceLineShown(row);
+			const lineLabel = getVisionLineLabel(row);
 			const instruction = row && row.instruction ? row.instruction : "";
 			const lines = ['<div class="tooltip-line">' + svgEscape((lineLabel + " " + instruction).trim()) + '</div>'];
 			lines.push('<div class="tooltip-line">' + svgEscape(getNodeWcsLabel(row, isStart)) + '</div>');
 			const codeLine = showTraceLine ? row.traceLine : row && row.sourceLine;
-			if (codeLine) lines.push('<div class="tooltip-line">' + highlightCode(codeLine.trim()) + '</div>');
+			if (codeLine) lines.push('<div class="tooltip-line">' + svgEscape(codeLine.trim()) + '</div>');
 			if (row && row.machiningMode) lines.push('<div class="tooltip-line">' + svgEscape(row.machiningMode) + '</div>');
 
 			for (const axis of ["x", "y", "z", "c"]) {
@@ -4061,7 +4712,7 @@ function renderVisionHtml(document, mode, options, result) {
 		}
 
 		function makeToolChangeHoverHtml(toolChange) {
-			const lineLabel = Number.isFinite(toolChange.lineNumber) ? "L" + toolChange.lineNumber : "";
+			const lineLabel = getVisionLineLabel(toolChange);
 			const previousTool = toolChange.previousTool || "";
 			const currentTool = toolChange.tool || toolChange.instruction || "";
 			const previousColor = toolChange.previousToolColor || "var(--vscode-foreground,#d4d4d4)";
@@ -4094,8 +4745,8 @@ function renderVisionHtml(document, mode, options, result) {
 			// Dense views merge by screen position like the 2D planes do; keeping
 			// every depth apart would draw thousands of overlapping labels.
 			const matchDepth = targets.length <= 4000;
-			// Merged groups can chain along a whole path. In a dense isometric view,
-			// keep every label but drop markers that would overlap another one.
+			// In a dense isometric view, keep every label but drop markers that would
+			// overlap another one.
 			const markerCells = !matchDepth && tolerance > 0 && Number.isFinite(targets[0].point.depth) ? new Set() : undefined;
 			const groups = [];
 			const exactGroups = new Map();
@@ -4116,14 +4767,15 @@ function renderVisionHtml(document, mode, options, result) {
 						groups.push(group);
 					}
 				} else {
+					// Measured from the group's first point: a path of short moves is many
+					// nodes, each with the moves near it, and not one.
 					group = findNearbyLabelGroup(target, spatialCells, tolerance, matchDepth);
 
 					if (!group) {
 						group = [];
 						groups.push(group);
+						addLabelTargetToSpatialCells(target, group, spatialCells, tolerance);
 					}
-
-					addLabelTargetToSpatialCells(target, group, spatialCells, tolerance);
 				}
 
 				group.push(target);
@@ -4151,7 +4803,7 @@ function renderVisionHtml(document, mode, options, result) {
 
 			for (let dx = -1; dx <= 1; dx++) {
 				for (let dy = -1; dy <= 1; dy++) {
-					const entries = spatialCells.get((cell.x + dx) + "," + (cell.y + dy));
+					const entries = spatialCells.get((cell.x + dx) * 67108864 + cell.y + dy);
 
 					if (!entries) {
 						continue;
@@ -4172,10 +4824,10 @@ function renderVisionHtml(document, mode, options, result) {
 
 		function addLabelTargetToSpatialCells(target, group, spatialCells, tolerance) {
 			const cell = makeMergeCell(target.point, tolerance);
-			const key = cell.x + "," + cell.y;
-			const entries = spatialCells.get(key) || [];
-			entries.push({ target, group });
-			spatialCells.set(key, entries);
+			const key = cell.x * 67108864 + cell.y;
+			const entries = spatialCells.get(key);
+			if (entries) entries.push({ target, group });
+			else spatialCells.set(key, [{ target, group }]);
 		}
 
 		function makeMergeCell(point, tolerance) {
@@ -4190,7 +4842,7 @@ function renderVisionHtml(document, mode, options, result) {
 		function makeCollapsedLabelTargets(group, plane, humanFormat, showLabels) {
 			const representative = chooseRepresentativeTarget(group);
 			const sourcePosition = representative.sourcePosition || (group.find(target => target.sourcePosition) || {}).sourcePosition;
-			const toolCount = group.filter(target => target.kind === "tool").length;
+			const tools = [...new Set(group.filter(target => target.kind === "tool").map(target => target.labelLine))];
 			const hoverItems = group.flatMap(target => target.hoverItems && target.hoverItems.length
 				? target.hoverItems
 				: ['<div class="tooltip-row"><div class="tooltip-line">' + svgEscape([target.labelLine, target.coordinateLine].filter(Boolean).join(" ")) + '</div></div>']);
@@ -4201,8 +4853,10 @@ function renderVisionHtml(document, mode, options, result) {
 			const collapsedTarget = Object.assign({}, representative, {
 				pointSize: mergedPointSize,
 				wcsNumbers: [...new Set(group.flatMap(target => target.wcsNumbers || []))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true })),
-				labelLine: showLabels ? makeCollapsedLabelText(group.length, toolCount, sourcePosition, plane, humanFormat, data.options.trimLabelTrailingZeros !== false) : "",
-				coordinateLine: "",
+				// The tools called there, or the first line and how many more there are.
+				labelLine: !showLabels ? "" : tools.length ? tools.slice(0, 3).join(" ") + (tools.length > 3 ? " +" + (tools.length - 3) : "")
+					: representative.labelLine + " +" + (group.length - 1),
+				coordinateLine: showLabels && !tools.length ? makePlaneCoordinateLine(sourcePosition, plane, humanFormat, data.options.trimLabelTrailingZeros !== false) : "",
 				markerSlices,
 				showMarker: representative.showMarker,
 				isMerged: true,
@@ -4214,10 +4868,10 @@ function renderVisionHtml(document, mode, options, result) {
 					labelLine: "",
 					wcsNumbers: [],
 					coordinateLine: "",
-					// A normal endpoint carries no additional semantic meaning. Once a
-					// merged point has a semantic marker, do not let its separate grey
-					// endpoint circle paint over that marker.
-					showMarker: markerSlices && markerSlices.length ? false : target.showMarker,
+					// The merged marker has the colours of the others with a meaning, and
+					// covers the plain ones under it.
+					showMarker: target.showMarker && !(markerSlices && markerSlices.length
+						&& (getMarkerSlice(target) || getPointDistance(target.point, representative.point) <= mergedPointSize)),
 					isMerged: true,
 					hoverItems
 				}));
@@ -4293,24 +4947,6 @@ function renderVisionHtml(document, mode, options, result) {
 			return group.slice().sort((a, b) => (priority[b.kind] || 0) - (priority[a.kind] || 0))[0] || group[0];
 		}
 
-		function makeCollapsedLabelText(count, toolCount, position, plane, humanFormat, trimTrailingZeros) {
-			const parts = ["[" + count + "]"];
-
-			if (toolCount > 0) {
-				parts.push("T[" + toolCount + "]");
-			}
-
-			for (const axis of getPlaneLabelAxes(plane)) {
-				const value = position && position[axis];
-
-				if (Number.isFinite(value)) {
-					parts.push(axis.toUpperCase() + formatAxisNumber(value, humanFormat, trimTrailingZeros));
-				}
-			}
-
-			return parts.join(" ");
-		}
-
 		function makePlaneCoordinateLine(position, plane, humanFormat, trimTrailingZeros) {
 			const parts = [];
 
@@ -4338,49 +4974,72 @@ function renderVisionHtml(document, mode, options, result) {
 
 			return parts.join(" ");
 		}
-		function layoutPointLabels(targets, options) {
-			const duplicateCounts = countLabelTargetsByPoint(targets);
-			const stackedOffsets = new Map();
-
-			return targets.map(target => {
-				if (!target.labelLine && !target.coordinateLine) {
-					return target;
+		// Gives each label a place where it covers nothing else: below its point, else
+		// above or beside it, else none. Markers with a meaning come first, then single
+		// points, then merged ones. With many in view, a label is one line.
+		function layoutPointLabels(targets, { labelSize, labelOffset, compass, dots = [] }) {
+			const cellSize = Math.max(labelSize * 8, 0.000001);
+			const taken = new Map(), markers = new Map();
+			const getCells = box => {
+				const cells = [];
+				for (let x = Math.floor(box.left / cellSize); x <= Math.floor(box.right / cellSize); x++) {
+					for (let y = Math.floor(box.top / cellSize); y <= Math.floor(box.bottom / cellSize); y++) cells.push(x * 67108864 + y);
 				}
-
-				const stackKey = makePointKey(target.point);
-
-				if (duplicateCounts.get(stackKey) > 1) {
-					const stacked = makeStackedLabelPlacement(target, options, stackedOffsets.get(stackKey) || 0);
-					stackedOffsets.set(stackKey, stacked.nextOffset);
-
-					return Object.assign({}, target, {
-						labelX: stacked.labelX,
-						firstBaselineY: stacked.firstBaselineY
-					});
+				return cells;
+			};
+			const isFree = (boxes, box) => !getCells(box).some(cell => (boxes.get(cell) || []).some(other => box.left < other.right && box.right > other.left && box.top < other.bottom && box.bottom > other.top));
+			const add = (boxes, box) => {
+				for (const cell of getCells(box)) {
+					if (boxes.has(cell)) boxes.get(cell).push(box);
+					else boxes.set(cell, [box]);
 				}
-
-				const chosen = makeSimpleLabelPlacement(target, options);
-
-				return Object.assign({}, target, {
-					labelX: chosen.labelX,
-					firstBaselineY: chosen.firstBaselineY
-				});
-			});
-		}
-
-		function countLabelTargetsByPoint(targets) {
-			const counts = new Map();
-
-			for (const target of targets) {
-				if (!target.labelLine && !target.coordinateLine) {
-					continue;
-				}
-
-				const key = makePointKey(target.point);
-				counts.set(key, (counts.get(key) || 0) + 1);
+			};
+			const measureText = lines => ({ width: Math.max(...lines.map(line => line.length)) * labelSize * 0.58, height: lines.length * labelSize * 1.15 });
+			const isMeaningful = target => !isPlainEndpoint(target) && target.kind !== "cycle";
+			const written = targets.filter(target => target.labelLine || target.coordinateLine);
+			const isCrowded = written.length > 45;
+			const placed = new Map();
+			// Neighbours mostly share a number, so each keeps some room around it.
+			const room = labelSize;
+			const numbered = targets.filter(target => target.wcsNumbers && target.wcsNumbers.length);
+			for (const target of [...numbered.filter(isMeaningful), ...numbered.filter(target => !isMeaningful(target))]) {
+				const { left, right, top, bottom } = getWcsNumberBox(target, labelSize);
+				const box = { left: left - room, right: right + room, top: top - room, bottom };
+				if (isFree(taken, box)) add(taken, box);
+				else placed.set(target, { wcsNumbers: [] });
+			}
+			if (compass) add(taken, compass);
+			for (const { point, pointSize } of [...targets.filter(target => target.showMarker), ...dots]) {
+				add(markers, { left: point.x - pointSize, right: point.x + pointSize, top: point.y - pointSize, bottom: point.y + pointSize });
+			}
+			const getRank = target => isMeaningful(target) ? 0 : target.isMerged ? 2 : 1;
+			for (const rank of [0, 1, 2]) for (const target of written) {
+				if (getRank(target) !== rank) continue;
+				placed.set(target, Object.assign({ labelLine: "", coordinateLine: "" }, placed.get(target), findLabelPlace(target)));
 			}
 
-			return counts;
+			function findLabelPlace({ point, pointSize, labelLine, coordinateLine }) {
+				const lines = [labelLine, coordinateLine].filter(Boolean);
+				const gap = pointSize + labelOffset;
+				for (const shown of isCrowded || lines.length < 2 ? [lines.slice(0, 1)] : [lines, lines.slice(0, 1)]) {
+					const { width, height } = measureText(shown);
+					for (const [x, y] of [[0, 1], [0, -1], [1, 0], [-1, 0]]) {
+						const labelX = point.x + x * (gap + width / 2);
+						const top = y > 0 ? point.y + gap : y < 0 ? point.y - gap - height : point.y - height / 2;
+						// Many labels keep a line's height between them, to leave the path in sight.
+						const margin = labelSize * (isCrowded ? 0.6 : 0.25);
+						const box = { left: labelX - width / 2 - margin, right: labelX + width / 2 + margin, top: top - margin + labelSize * 0.25, bottom: top + height + margin - labelSize * 0.25 };
+						if (!isFree(taken, box) || !isFree(markers, { left: labelX - width / 2, right: labelX + width / 2, top, bottom: top + height })) continue;
+						add(taken, box);
+						return { labelLine: shown[0], coordinateLine: shown[1] || "", labelX, firstBaselineY: top + labelSize * 0.85 };
+					}
+				}
+				return undefined;
+			}
+
+			// The meaningful ones last, so that no plain dot is drawn over one.
+			const drawn = targets.map(target => placed.has(target) ? Object.assign({}, target, placed.get(target)) : target);
+			return [...drawn.filter(target => !isMeaningful(target)), ...drawn.filter(isMeaningful)];
 		}
 
 		function makePointKey(point) {
@@ -4391,48 +5050,6 @@ function renderVisionHtml(document, mode, options, result) {
 			return Math.hypot(a.x - b.x, a.y - b.y);
 		}
 
-		function makeStackedLabelPlacement(target, options, stackOffset) {
-			const metrics = measurePointLabel(target, options.labelSize, options.labelHitboxPadding);
-			const gap = Math.max(options.labelSize * 0.35, options.labelOffset);
-			const top = target.point.y + target.pointSize + options.labelOffset + stackOffset;
-			const left = target.point.x - metrics.width / 2;
-
-			return {
-				nextOffset: stackOffset + metrics.height + gap,
-				labelX: target.point.x,
-				firstBaselineY: top + metrics.firstBaselineOffset,
-				box: {
-					left,
-					top,
-					right: left + metrics.width,
-					bottom: top + metrics.height
-				}
-			};
-		}
-
-		function makeSimpleLabelPlacement(target, options) {
-			const metrics = measurePointLabel(target, options.labelSize, options.labelHitboxPadding);
-			const yDistance = target.pointSize + options.labelOffset + metrics.height / 2;
-
-			return {
-				labelX: target.point.x,
-				firstBaselineY: target.point.y + yDistance - metrics.height / 2 + metrics.firstBaselineOffset
-			};
-		}
-
-		function measurePointLabel(target, labelSize, padding) {
-			const lineCount = target.coordinateLine ? 2 : 1;
-			const maxCharacters = Math.max(String(target.labelLine || "").length, String(target.coordinateLine || "").length, 1);
-
-			return {
-				width: maxCharacters * labelSize * 0.72 + padding * 2,
-				height: (lineCount === 1 ? labelSize * 1.2 : labelSize * 2.35) + padding * 2,
-				lineCount,
-				padding,
-				firstBaselineOffset: padding + labelSize * 0.9
-			};
-		}
-
 		function renderPointLabel(target, fontSize, outlineWidth) {
 			const x = round(target.point.x);
 			const y = round(target.point.y);
@@ -4441,8 +5058,11 @@ function renderVisionHtml(document, mode, options, result) {
 			const markerKeys = getMarkerLegendKeys(target);
 			const markerKeysAttribute = markerKeys.length ? ' data-marker-keys="' + escapeAttribute(markerKeys.join(",")) + '"' : "";
 			const marker = target.showMarker === false ? "" : renderPointMarker(target, x, y);
-			const wcsText = target.wcsNumbers && target.wcsNumbers.length
-				? '<text class="point-label endpoint-label wcs-number" font-size="' + round(fontSize * 1.05) + '" stroke-width="' + round(outlineWidth * 1.35) + '" x="' + x + '" y="' + round(target.point.y - target.pointSize - fontSize * 0.35) + '">' + svgEscape(target.wcsNumbers.join("/")) + '</text>'
+			const wcsNumber = (target.wcsNumbers || []).join("/");
+			const wcsBox = wcsNumber ? getWcsNumberBox(target, fontSize) : undefined;
+			const wcsText = wcsNumber
+				? '<rect class="wcs-number-back" x="' + round(wcsBox.left) + '" y="' + round(wcsBox.top) + '" width="' + round(wcsBox.right - wcsBox.left) + '" height="' + round(wcsBox.bottom - wcsBox.top) + '" rx="' + round(fontSize * 0.25) + '" />'
+					+ '<text class="point-label endpoint-label wcs-number" font-size="' + round(fontSize * 1.05) + '" x="' + x + '" y="' + round(target.point.y - target.pointSize - fontSize * 0.35) + '">' + svgEscape(wcsNumber) + '</text>'
 				: "";
 
 			if (!target.labelLine && !target.coordinateLine) {
@@ -4455,6 +5075,13 @@ function renderVisionHtml(document, mode, options, result) {
 					(target.coordinateLine ? '<tspan x="' + round(target.labelX) + '" dy="1.15em">' + svgEscape(target.coordinateLine) + '</tspan>' : "") +
 				'</text>' +
 				'</g>';
+		}
+
+		// The plate behind a point's WCS number, which keeps the path out of its digits.
+		function getWcsNumberBox({ point, pointSize, wcsNumbers }, fontSize) {
+			const width = Math.max(0.62 * (wcsNumbers || []).join("/").length + 0.5, 1.1) * fontSize;
+			const baseline = point.y - pointSize - fontSize * 0.35;
+			return { left: point.x - width / 2, right: point.x + width / 2, top: baseline - fontSize * 0.95, bottom: baseline + fontSize * 0.25 };
 		}
 
 		function getMarkerLegendKeys(target) {
@@ -4536,9 +5163,7 @@ function renderVisionHtml(document, mode, options, result) {
 
 		function drawCanvas2dLayer(canvas, state) {
 			const rect = canvas.getBoundingClientRect();
-			const scale = window.devicePixelRatio || 1;
-			const width = Math.max(1, Math.floor(rect.width * scale));
-			const height = Math.max(1, Math.floor(rect.height * scale));
+			const { width, height, ratio: scale } = getCanvasPixels(rect);
 
 			if (canvas.width !== width || canvas.height !== height) {
 				canvas.width = width;
@@ -4552,7 +5177,7 @@ function renderVisionHtml(document, mode, options, result) {
 			}
 
 			const sceneKey = JSON.stringify([state.planeKey, state.bounds, width, height, scale, state.showGrid,
-				state.gridSize, state.useToolColors, state.endpointSize, state.arrowSize, state.lineScale,
+				state.gridSize, state.colorBy, state.endpointSize, state.arrowSize, state.lineScale,
 				state.playback ? state.playback.currentMotionIndex : null, state.link ? linkRevision : null]);
 			let cached = canvasSceneKeys.get(canvas);
 			context.clearRect(0, 0, width, height);
@@ -4566,11 +5191,13 @@ function renderVisionHtml(document, mode, options, result) {
 
 			drawGrid(context, state.bounds, transform, state.gridSize, state.showGrid);
 			const linkStrokes = makeLinkStrokes(state);
+			const indexes = getScenePathIndexes(state.sceneToken);
+			const rows = queryPathIndex(indexes.rows, state.drawBounds);
 			drawLinkStrokes(context, linkStrokes.under, transform);
-			drawMotionRows(context, state.rows, state, transform);
-			drawCycleRows(context, state.cycles, state, transform);
+			drawMotionRows(context, rows, state, transform);
+			drawCycleRows(context, queryPathIndex(indexes.cycles, state.drawBounds), state, transform);
 			drawLinkStrokes(context, linkStrokes.over, transform);
-			drawDirectionArrows(context, state.rows, state, transform);
+			drawDirectionArrows(context, state.playbackActive ? rows : getArrowRows(state), state, transform);
 			const surface = cached ? cached.surface : document.createElement("canvas");
 			if (surface.width !== width) surface.width = width;
 			if (surface.height !== height) surface.height = height;
@@ -4585,21 +5212,19 @@ function renderVisionHtml(document, mode, options, result) {
 			const renderer = getWebglRenderer(canvas);
 			if (!renderer || renderer.lost) return false;
 			const rect = canvas.getBoundingClientRect();
-			const pixelRatio = window.devicePixelRatio || 1;
-			const width = Math.max(1, Math.floor(rect.width * pixelRatio));
-			const height = Math.max(1, Math.floor(rect.height * pixelRatio));
+			const { width, height, ratio: pixelRatio } = getCanvasPixels(rect);
 			if (canvas.width !== width || canvas.height !== height) {
 				canvas.width = width;
 				canvas.height = height;
 			}
 			const playbackMap = state.playback && state.playback.motionIndexByExecutionIndex;
 			const sceneChanged = renderer.sceneToken !== state.sceneToken
-				|| renderer.useToolColors !== state.useToolColors
+				|| renderer.colorBy !== state.colorBy
 				|| renderer.playbackMap !== playbackMap;
 			if (sceneChanged) {
 				uploadWebglPathScene(renderer, state);
 				renderer.sceneToken = state.sceneToken;
-				renderer.useToolColors = state.useToolColors;
+				renderer.colorBy = state.colorBy;
 				renderer.playbackMap = playbackMap;
 			}
 			if (renderer.arrowToken !== state.sceneToken
@@ -4607,20 +5232,27 @@ function renderVisionHtml(document, mode, options, result) {
 				|| renderer.arrowSize !== state.arrowSize
 				|| renderer.endpointSize !== state.endpointSize
 				|| renderer.arrowUnitsPerPixel !== state.unitsPerPixel
-				|| renderer.arrowUseToolColors !== state.useToolColors) {
-				uploadWebglArrows(renderer, state);
+				|| renderer.arrowPlaybackActive !== state.playbackActive
+				|| renderer.arrowColorBy !== state.colorBy) {
+				uploadWebglArrows(renderer, Object.assign({}, state, { sceneRows: getArrowRows(state) }));
+				renderer.arrowPlaybackActive = state.playbackActive;
 				renderer.arrowToken = state.sceneToken;
 				renderer.arrowPlaybackMap = playbackMap;
 				renderer.arrowSize = state.arrowSize;
 				renderer.endpointSize = state.endpointSize;
 				renderer.arrowUnitsPerPixel = state.unitsPerPixel;
-				renderer.arrowUseToolColors = state.useToolColors;
+				renderer.arrowColorBy = state.colorBy;
 			}
-			const linkKey = state.link ? [linkRevision, state.unitsPerPixel, state.useToolColors, state.lineScale].join() : "";
+			const linkKey = state.link ? [linkRevision, state.unitsPerPixel, state.colorBy, state.lineScale].join() : "";
 			if (renderer.linkToken !== state.sceneToken || renderer.linkKey !== linkKey) {
 				uploadWebglLink(renderer, state);
 				renderer.linkToken = state.sceneToken;
 				renderer.linkKey = linkKey;
+			}
+			if (state.dots && (renderer.dots !== state.dots || renderer.dotToken !== state.sceneToken)) {
+				uploadWebglDots(renderer, state);
+				renderer.dots = state.dots;
+				renderer.dotToken = state.sceneToken;
 			}
 			renderer.drawState = state;
 			drawWebglScene(renderer, state, width, height, pixelRatio);
@@ -4635,7 +5267,10 @@ function renderVisionHtml(document, mode, options, result) {
 			} catch {
 				return undefined;
 			}
-			if (!gl || typeof gl.createShader !== "function" || typeof gl.drawArraysInstanced !== "function") return undefined;
+			if (!gl || typeof gl.createShader !== "function" || typeof gl.drawArraysInstanced !== "function") {
+				webglRenderers.set(canvas, undefined);
+				return undefined;
+			}
 			try {
 				const renderer = makeWebglRenderer(gl);
 				canvas.addEventListener("webglcontextlost", event => {
@@ -4649,6 +5284,7 @@ function renderVisionHtml(document, mode, options, result) {
 				webglRenderers.set(canvas, renderer);
 				return renderer;
 			} catch {
+				webglRenderers.set(canvas, undefined);
 				return undefined;
 			}
 		}
@@ -4711,11 +5347,30 @@ function renderVisionHtml(document, mode, options, result) {
 				.replace("in vec2 aStart;", "in vec3 aStart;").replace("in vec2 aEnd;", "in vec3 aEnd; uniform vec3 uRight; uniform vec3 uUp;")
 				.replace("(aStart - uBounds.xy)", "(vec2(dot(aStart, uRight), -dot(aStart, uUp)) - uBounds.xy)")
 				.replace("(aEnd - uBounds.xy)", "(vec2(dot(aEnd, uRight), -dot(aEnd, uUp)) - uBounds.xy)");
-			const orbitProgram = makeWebglProgram(gl, orbitVertexSource, lineFragmentSource);
+			const dotVertexSource = [
+				"#version 300 es", "precision highp float;", "layout(location=0) in vec2 aCenter;", "layout(location=1) in float aScale;",
+				"uniform vec4 uBounds;", "uniform vec2 uViewport;", "uniform float uOuterRadius;", "out vec2 vFromCenter;", "flat out float vScale;",
+				"void main() {", "  vec2 corner = vec2(gl_VertexID % 2, gl_VertexID / 2) * 2.0 - 1.0;", "  vScale = aScale;",
+				"  vFromCenter = corner * (uOuterRadius * aScale + 1.0);",
+				"  vec2 pixel = (aCenter - uBounds.xy) / uBounds.zw * uViewport + vFromCenter;",
+				"  gl_Position = vec4(pixel.x / uViewport.x * 2.0 - 1.0, 1.0 - pixel.y / uViewport.y * 2.0, 0.0, 1.0);", "}"
+			].join("\\n");
+			const dotFragmentSource = [
+				"#version 300 es", "precision highp float;", "in vec2 vFromCenter;", "flat in float vScale;", "uniform float uOuterRadius;", "uniform float uInnerRadius;",
+				"uniform vec3 uFill;", "uniform vec3 uStroke;", "out vec4 outColor;",
+				"void main() {", "  float distancePx = length(vFromCenter);", "  float outer = uOuterRadius * vScale;", "  float inner = uInnerRadius * vScale;",
+				"  float alpha = 1.0 - smoothstep(outer - 0.5, outer + 0.5, distancePx);", "  if (alpha <= 0.001) discard;",
+				"  outColor = vec4(mix(uFill, uStroke, smoothstep(inner - 0.5, inner + 0.5, distancePx)) * alpha, alpha);", "}"
+			].join("\\n");
+			let orbitProgram, dotProgram;
 			const arrowProgram = makeWebglProgram(gl, arrowVertexSource, sharedFragmentSource);
 			const gridProgram = makeWebglProgram(gl, gridVertexSource, gridFragmentSource);
 			return {
-				gl, lineProgram, orbitProgram, orbitBuffer: gl.createBuffer(), arrowProgram, gridProgram, lineBuffer: gl.createBuffer(), dashPhaseBuffer: gl.createBuffer(), arrowBuffer: gl.createBuffer(),
+				gl, lineProgram, orbitBuffer: gl.createBuffer(), dotBuffer: gl.createBuffer(),
+				// Compiled when first needed, so opening a report doesn't wait for them.
+				get orbitProgram() { return orbitProgram || (orbitProgram = makeWebglProgram(gl, orbitVertexSource, lineFragmentSource)); },
+				get dotProgram() { return dotProgram || (dotProgram = makeWebglProgram(gl, dotVertexSource, dotFragmentSource)); },
+				 arrowProgram, gridProgram, lineBuffer: gl.createBuffer(), dashPhaseBuffer: gl.createBuffer(), arrowBuffer: gl.createBuffer(),
 				lineCount: 0, arrowCount: 0, sceneToken: undefined, arrowKey: "", lost: false,
 				linkUnder: { gl, lineBuffer: gl.createBuffer(), dashPhaseBuffer: gl.createBuffer(), lineCount: 0 },
 				linkOver: { gl, lineBuffer: gl.createBuffer(), dashPhaseBuffer: gl.createBuffer(), lineCount: 0 }
@@ -4747,9 +5402,9 @@ function renderVisionHtml(document, mode, options, result) {
 			} : { x: 0, y: 0 };
 			for (const row of state.sceneRows || []) {
 				const rapid = row.motionCode === 0;
-				appendWebglPolyline(values, row, getMotionStrokeColor(row, state.useToolColors), (rapid ? 1.1 : 1.4) * state.lineScale, rapid, state, renderer.origin);
+				appendWebglPolyline(values, row, getMotionStrokeColor(row, state.colorBy), (rapid ? 1.1 : 1.4) * state.lineScale, rapid, state, renderer.origin);
 			}
-			for (const cycle of state.sceneCycles || []) appendWebglPolyline(values, cycle, getCycleStrokeColor(cycle, state.useToolColors), 1.45 * state.lineScale, false, state, renderer.origin);
+			for (const cycle of state.sceneCycles || []) appendWebglPolyline(values, cycle, getCycleStrokeColor(cycle, state.colorBy), 1.45 * state.lineScale, false, state, renderer.origin);
 			uploadWebglLines(renderer, values);
 		}
 
@@ -4796,27 +5451,125 @@ function renderVisionHtml(document, mode, options, result) {
 			}
 		}
 
+		// One arrow in a neighbourhood of 46 pixels, the longest move's, so that they
+		// don't cover a dense path. Playback has all of its trail's.
+		function getArrowRows(state) {
+			if (state.playbackActive) return state.sceneRows || [];
+			const scene = state.sceneToken;
+			if (!scene.arrowOrder) {
+				scene.arrowOrder = state.sceneRows.map((row, index) => {
+					const { minX, maxX, minY, maxY } = row.projectedBounds;
+					return { row, index, extent: Math.max(maxX - minX, maxY - minY) };
+				}).sort((left, right) => right.extent - left.extent || left.index - right.index);
+			}
+			// No path is longer than its extent by more than this, but one with loops.
+			const shortest = (state.endpointSize + Math.max(state.arrowSize * 0.5, state.unitsPerPixel * 4)) / 3.2;
+			const cellSize = state.unitsPerPixel * 46;
+			const filled = new Set(), chosen = [];
+			for (const { row, extent } of scene.arrowOrder) {
+				if (extent < shortest) break;
+				const x = Math.floor(row.projectedEnd.x / cellSize), y = Math.floor(row.projectedEnd.y / cellSize);
+				let isNear = false;
+				for (let dx = -1; dx <= 1 && !isNear; dx++) for (let dy = -1; dy <= 1; dy++) isNear = isNear || filled.has((x + dx) * 67108864 + y + dy);
+				if (isNear) continue;
+				filled.add(x * 67108864 + y);
+				chosen.push(row);
+			}
+			return chosen;
+		}
+
+		// Runs for every zoom step, so it reuses one array and takes the common
+		// two-point move without building objects.
 		function uploadWebglArrows(renderer, state) {
-			const values = [];
-			for (const row of state.sceneRows || []) {
-				const segment = makeDirectionArrowSegment(row.projectedPoints, state.endpointSize, state.arrowSize, state.unitsPerPixel);
-				if (!segment) continue;
-				const dx = segment.end.x - segment.start.x, dy = segment.end.y - segment.start.y;
+			const rows = state.sceneRows || [];
+			if (!renderer.arrowValues || renderer.arrowValues.length < rows.length * 21) renderer.arrowValues = new Float32Array(rows.length * 21);
+			const values = renderer.arrowValues;
+			const origin = renderer.origin || { x: 0, y: 0 };
+			const inset = state.endpointSize + state.unitsPerPixel * 0.5;
+			const minimumLength = inset + Math.max(state.arrowSize * 0.5, state.unitsPerPixel * 4);
+			const size = Math.max(state.unitsPerPixel * 4, state.arrowSize);
+			const wing = size * 0.45;
+			let at = 0;
+			for (const row of rows) {
+				const points = row.projectedPoints;
+				let x, y, dx, dy;
+				if (points.length === 2) {
+					dx = points[1].x - points[0].x;
+					dy = points[1].y - points[0].y;
+					if (!(Math.hypot(dx, dy) >= minimumLength)) continue;
+				} else {
+					const segment = calculateDirectionArrowSegment(points, state.endpointSize, state.arrowSize, state.unitsPerPixel);
+					if (!segment) continue;
+					({ x, y } = segment.end);
+					dx = x - segment.start.x;
+					dy = y - segment.start.y;
+				}
 				const length = Math.hypot(dx, dy);
 				if (!Number.isFinite(length) || length <= 0) continue;
-				const size = Math.max(state.unitsPerPixel * 4, state.arrowSize);
-				const wing = size * 0.45, ux = dx / length, uy = dy / length;
-				const left = { x: segment.end.x - ux * size - uy * wing, y: segment.end.y - uy * size + ux * wing };
-				const right = { x: segment.end.x - ux * size + uy * wing, y: segment.end.y - uy * size - ux * wing };
-				const color = webglColor(getDirectionStrokeColor(row, state.useToolColors));
+				const ux = dx / length, uy = dy / length;
+				if (points.length === 2) {
+					x = points[1].x - ux * inset;
+					y = points[1].y - uy * inset;
+				}
+				x -= origin.x;
+				y -= origin.y;
+				const color = webglColor(getMotionStrokeColor(row, state.colorBy));
 				const motion = getWebglMotionIndex(row, state);
-				const origin = renderer.origin || { x: 0, y: 0 };
-				for (const point of [segment.end, left, right]) values.push(point.x - origin.x, point.y - origin.y, color[0], color[1], color[2], color[3], motion);
+				for (let corner = 0; corner < 3; corner++) {
+					const side = corner === 0 ? 0 : corner === 1 ? wing : -wing;
+					const back = corner === 0 ? 0 : size;
+					values[at++] = x - ux * back - uy * side;
+					values[at++] = y - uy * back + ux * side;
+					values[at++] = color[0];
+					values[at++] = color[1];
+					values[at++] = color[2];
+					values[at++] = color[3];
+					values[at++] = motion;
+				}
 			}
 			const gl = renderer.gl;
 			gl.bindBuffer(gl.ARRAY_BUFFER, renderer.arrowBuffer);
-			gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(values), gl.STATIC_DRAW);
-			renderer.arrowCount = values.length / 7;
+			gl.bufferData(gl.ARRAY_BUFFER, values.subarray(0, at), gl.DYNAMIC_DRAW);
+			renderer.arrowCount = at / 7;
+		}
+
+		function uploadWebglDots(renderer, state) {
+			const { points, scales, count } = state.dots;
+			const origin = renderer.origin || { x: 0, y: 0 };
+			const values = new Float32Array(count * 3);
+			for (let index = 0; index < count; index++) {
+				values[index * 3] = points[index * 2] - origin.x;
+				values[index * 3 + 1] = points[index * 2 + 1] - origin.y;
+				values[index * 3 + 2] = scales[index];
+			}
+			const gl = renderer.gl;
+			gl.bindBuffer(gl.ARRAY_BUFFER, renderer.dotBuffer);
+			gl.bufferData(gl.ARRAY_BUFFER, values, gl.STATIC_DRAW);
+		}
+
+		// The same circle as the overlay's .endpoint: filled, with a thin outline.
+		function drawWebglDots(renderer, state, width, height, pixelRatio) {
+			const gl = renderer.gl, program = renderer.dotProgram;
+			const colors = getLinkColors();
+			const uniform = name => gl.getUniformLocation(program, name);
+			const origin = renderer.origin || { x: 0, y: 0 };
+			const halfOutline = 0.375 * state.lineScale;
+			gl.useProgram(program);
+			gl.bindBuffer(gl.ARRAY_BUFFER, renderer.dotBuffer);
+			for (const [location, size, offset] of [[0, 2, 0], [1, 1, 8]]) {
+				gl.enableVertexAttribArray(location);
+				gl.vertexAttribPointer(location, size, gl.FLOAT, false, 12, offset);
+				gl.vertexAttribDivisor(location, 1);
+			}
+			for (const location of [2, 3, 4, 5, 6]) gl.disableVertexAttribArray(location);
+			gl.uniform4f(uniform("uBounds"), state.bounds.minX - origin.x, state.bounds.minY - origin.y, state.bounds.width, state.bounds.height);
+			gl.uniform2f(uniform("uViewport"), width, height);
+			gl.uniform1f(uniform("uOuterRadius"), (data.options.endpointSize + halfOutline) * pixelRatio);
+			gl.uniform1f(uniform("uInnerRadius"), Math.max(0, data.options.endpointSize - halfOutline) * pixelRatio);
+			gl.uniform3fv(uniform("uFill"), webglColor(colors.bright).slice(0, 3));
+			gl.uniform3fv(uniform("uStroke"), webglColor(colors.background).slice(0, 3));
+			gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, state.dots.count);
+			for (const location of [0, 1]) gl.vertexAttribDivisor(location, 0);
 		}
 
 		function getWebglMotionIndex(row, state) {
@@ -4824,12 +5577,16 @@ function renderVisionHtml(document, mode, options, result) {
 			return map && Number.isFinite(row && row.executionIndex) && map.has(row.executionIndex) ? map.get(row.executionIndex) : -1;
 		}
 
+		// Not to be changed by callers: the same colour is packed for every move.
 		function webglColor(value) {
+			const known = webglColor.known || (webglColor.known = new Map());
+			if (known.has(value)) return known.get(value);
+			const remember = color => { known.set(value, color); return color; };
 			const text = String(value || "#ffffff").trim();
 			const hex = text.match(/^#([0-9a-f]{3}|[0-9a-f]{6})$/i);
 			if (hex) {
 				const source = hex[1].length === 3 ? hex[1].split("").map(character => character + character).join("") : hex[1];
-				return [parseInt(source.slice(0, 2), 16) / 255, parseInt(source.slice(2, 4), 16) / 255, parseInt(source.slice(4, 6), 16) / 255, 1];
+				return remember([parseInt(source.slice(0, 2), 16) / 255, parseInt(source.slice(2, 4), 16) / 255, parseInt(source.slice(4, 6), 16) / 255, 1]);
 			}
 			// calculateBoostedToolColor returns modern space-separated HSL. Canvas
 			// resolves that CSS directly; convert the same form before GPU upload.
@@ -4848,7 +5605,7 @@ function renderVisionHtml(document, mode, options, result) {
 						: section < 4 ? [0, secondary, chroma]
 							: section < 5 ? [secondary, 0, chroma]
 								: [chroma, 0, secondary];
-			return [channels[0] + match, channels[1] + match, channels[2] + match, 1];
+			return remember([channels[0] + match, channels[1] + match, channels[2] + match, 1]);
 		}
 
 		function drawWebglScene(renderer, state, width, height, pixelRatio) {
@@ -4866,6 +5623,7 @@ function renderVisionHtml(document, mode, options, result) {
 				drawWebglBuffer(renderer, renderer.lineProgram, layer.lineBuffer, layer.lineCount, 12, true, state, width, height, pixelRatio, layer.dashPhaseBuffer);
 			}
 			drawWebglBuffer(renderer, renderer.arrowProgram, renderer.arrowBuffer, renderer.arrowCount, 7, false, state, width, height, pixelRatio);
+			if (state.dots) drawWebglDots(renderer, state, width, height, pixelRatio);
 		}
 
 		function drawWebglGrid(renderer, state, width, pixelRatio) {
@@ -5009,7 +5767,7 @@ function renderVisionHtml(document, mode, options, result) {
 			const point = progress ? project(getPlaybackPath(progress.step.row, progress.fraction).at(-1) || {}, projected.plane) : location && location.point;
 			if (!point) return undefined;
 			return { point, color: getPlaybackDotColor(playback.entries[playback.cursor],
-				getPlaybackProjectionIndex(projected).motions.get(playback.cursor)) };
+				progress ? progress.step.row : getPlaybackProjectionIndex(projected).motions.get(playback.cursor)) };
 		}
 
 		function getCurrentPlaybackPosition(projected) {
@@ -5058,14 +5816,15 @@ function renderVisionHtml(document, mode, options, result) {
 		}
 
 		function getPlaybackDotColor(entry, motionRow) {
-			const code = String(entry && entry.sourceLine || "");
-			if (/\\bT\\d+/i.test(code)) return "#88ff00";
+			// What Trace ran, without comments. A word's letter isn't in a name such as #T1 or COS[.
+			const code = String(entry && entry.effectiveCodeLine || "").replace(/\\s/g, "");
+			if (/(?<![A-Z#_])T[-+#\\d[]/i.test(code)) return "#88ff00";
 			if (motionRow) return motionRow.motionCode === 0 ? "${RAPID_COLOR}" : "${CUT_COLOR}";
-			if (/#(?:\\d+|[A-Za-z_][A-Za-z0-9_]*)\\s*=/i.test(code)) return "#eb17e4";
-			if (/\\bS[-+]?\\d/i.test(code)) return "#ff2b2b";
-			if (/\\bM\\d+/i.test(code)) return "#9CDCFE";
-			if (/\\bG(?:41|42|43|44|46)\\b/i.test(code)) return "#1f7a3a";
-			if (/\\bG(?:40|49)\\b/i.test(code)) return "#8e44ad";
+			if (code.includes("=")) return "#eb17e4";
+			if (/(?<![A-Z#_])S[-+#.\\d[]/i.test(code)) return "#ff2b2b";
+			if (/(?<![A-Z#_])M[#\\d[]/i.test(code)) return "#9CDCFE";
+			if (/(?<![A-Z#_])G(?:41|42|43|44|46)(?!\\d)/i.test(code)) return "#1f7a3a";
+			if (/(?<![A-Z#_])G(?:40|49)(?!\\d)/i.test(code)) return "#8e44ad";
 			return "#2F6DA5";
 		}
 
@@ -5097,7 +5856,7 @@ function renderVisionHtml(document, mode, options, result) {
 			for (const row of rows) {
 				const alpha = getPlaybackRowAlpha(row, state.playback);
 				if (alpha <= 0) continue;
-				const color = getMotionStrokeColor(row, state.useToolColors);
+				const color = getMotionStrokeColor(row, state.colorBy);
 				const width = (row.motionCode === 0 ? 1.1 : 1.4) * state.lineScale;
 				const dash = row.motionCode === 0 ? "8,6" : "";
 				const key = color + "|" + width + "|" + dash + "|" + alpha;
@@ -5123,7 +5882,7 @@ function renderVisionHtml(document, mode, options, result) {
 			for (const cycle of cycles) {
 				const alpha = getPlaybackRowAlpha(cycle, state.playback);
 				if (alpha <= 0) continue;
-				const color = getCycleStrokeColor(cycle, state.useToolColors);
+				const color = getCycleStrokeColor(cycle, state.colorBy);
 				const width = 1.45 * state.lineScale;
 				const key = color + "|" + width + "|" + alpha;
 				const bucket = buckets.get(key) || {
@@ -5213,7 +5972,7 @@ function renderVisionHtml(document, mode, options, result) {
 					continue;
 				}
 
-				const color = getDirectionStrokeColor(row, state.useToolColors);
+				const color = getMotionStrokeColor(row, state.colorBy);
 				const width = 1.35 * state.lineScale;
 				const size = Math.max(6, state.arrowSize / Math.max(state.unitsPerPixel, 0.000001));
 				const key = color + "|" + width + "|" + size + "|" + alpha;
@@ -5288,16 +6047,77 @@ function renderVisionHtml(document, mode, options, result) {
 			context.restore();
 		}
 
-		function getMotionStrokeColor(row, useToolColors) {
-			if (useToolColors && row.toolColor) {
+		// What gives a path its colour: "tool", "depth" or "move", its kind of move.
+		// Depth has other colours on a light background.
+		function getPathColoring() {
+			if (toolColorsInput.checked) return "tool";
+			if (!depthColorsInput.checked) return "move";
+			const [red, green, blue] = webglColor(getLinkColors().background);
+			return red * 0.3 + green * 0.59 + blue * 0.11 > 0.5 ? "depth light" : "depth";
+		}
+
+		function getMotionStrokeColor(row, colorBy) {
+			if (colorBy === "tool" && row.toolColor) {
 				return boostToolColor(row.toolColor);
 			}
 
+			if (DEPTH_COLORS[colorBy]) return row.motionCode === 0 ? DEPTH_COLORS[colorBy].rapid : getDepthColor(getRowDepth(row), colorBy);
 			return row.motionCode === 0 ? "${RAPID_COLOR}" : "${CUT_COLOR}";
 		}
 
-		function getCycleStrokeColor(cycle, useToolColors) {
-			return useToolColors && cycle.toolColor ? boostToolColor(cycle.toolColor) : "${CYCLE_COLOR}";
+		function getCycleStrokeColor(cycle, colorBy) {
+			if (DEPTH_COLORS[colorBy]) return getDepthColor(getRowDepth(cycle), colorBy);
+			return colorBy === "tool" && cycle.toolColor ? boostToolColor(cycle.toolColor) : "${CYCLE_COLOR}";
+		}
+
+		// How deep a cut goes, in program coordinates: its lowest Z, or on a lathe its
+		// lowest X.
+		function getRowDepth(row) {
+			const axis = isoLathe ? "x" : "z";
+			return Math.min(...[row.start, row.end].map(position => position ? position[axis] : undefined).filter(Number.isFinite));
+		}
+
+		// The depths of the report's cuts, whatever is filtered: { top, bottom }. When
+		// most cutting is below Z0, feed moves above it count as Z0.
+		function getDepthRange() {
+			if (depthRange) return depthRange;
+			let top = -Infinity, bottom = Infinity, length = 0, below = 0;
+			for (const row of data.rows) {
+				if (row.type !== "cycle" && (row.type !== "motion" || row.motionCode === 0)) continue;
+				const depth = getRowDepth(row);
+				if (!Number.isFinite(depth)) continue;
+				top = Math.max(top, depth);
+				bottom = Math.min(bottom, depth);
+				length += row.distance || 0;
+				if (depth <= 0) below += row.distance || 0;
+			}
+			if (!isoLathe && bottom < 0 && below * 2 > length) top = Math.min(top, 0);
+			return depthRange = { top, bottom };
+		}
+
+		// In 48 steps, as each colour is a stroke of its own on a canvas.
+		function getDepthColor(depth, colorBy) {
+			const { top, bottom } = getDepthRange();
+			const { stops, unknown } = DEPTH_COLORS[colorBy];
+			if (!Number.isFinite(depth)) return unknown;
+			const share = top > bottom ? Math.round(Math.max(0, Math.min(1, (top - depth) / (top - bottom))) * 48) / 48 : 0;
+			const next = Math.max(1, stops.findIndex(stop => stop[0] >= share));
+			const [from, to] = [stops[next - 1], stops[next]];
+			const ratio = (share - from[0]) / (to[0] - from[0]);
+			return "#" + [1, 2, 3].map(channel => Math.round(from[channel] + (to[channel] - from[channel]) * ratio).toString(16).padStart(2, "0")).join("");
+		}
+
+		function updateDepthKey(colorBy) {
+			const key = document.getElementById("depthKey");
+			key.hidden = !DEPTH_COLORS[colorBy] || !Number.isFinite(getDepthRange().top);
+			if (key.hidden) return;
+			key.classList.toggle("beside-iso", !dualView && planeSelect.value === "iso");
+			const { top, bottom } = getDepthRange();
+			const name = depth => (isoLathe ? "X" : "Z") + formatAxisNumber(depth, data.options.humanFormat, true);
+			document.getElementById("depthKeyTop").textContent = name(top);
+			document.getElementById("depthKeyBottom").textContent = name(bottom);
+			document.getElementById("depthKeyScale").style.background = "linear-gradient("
+				+ DEPTH_COLORS[colorBy].stops.map(([share, ...color]) => "rgb(" + color.join(",") + ") " + share * 100 + "%").join(",") + ")";
 		}
 
 		// The lines a row belongs to: its own, and for a move of another file, the
@@ -5333,7 +6153,7 @@ function renderVisionHtml(document, mode, options, result) {
 			const uri = linkTarget.uri || "";
 			const lines = index.get(uri) || new Map();
 			for (const [line, items] of lines) {
-				if (line < linkTarget.start || line > linkTarget.end) continue;
+				if (!isLineOn(linkTarget, line)) continue;
 				const chosen = (uri ? externalLinkRuns.get(getExternalLinkKey(uri, line)) : linkTarget.occurrences[line]) || 0;
 				for (const { row, run, runs } of items) {
 					const wanted = Math.min(chosen, (runs || 1) - 1);
@@ -5360,11 +6180,12 @@ function renderVisionHtml(document, mode, options, result) {
 				readout.title = "Lines and moves aren't linked, because this report shows the program before your edits. Turn on Live, or run KAIJU Vision again.";
 				return;
 			}
-			const line = linkTarget.start === linkTarget.end ? "L" + (linkTarget.start + 1) : "L" + (linkTarget.start + 1) + "–" + (linkTarget.end + 1);
-			readout.textContent = line + (link.runs > 1 ? " · " + (link.run + 1) + "/" + link.runs : "");
+			const ranges = linkTarget.ranges || [linkTarget];
+			const names = ranges.slice(0, 3).map(({ start, end }) => "L" + (start + 1) + (end > start ? "–" + (end + 1) : ""));
+			readout.textContent = names.join(", ") + (ranges.length > 3 ? " +" + (ranges.length - 3) : "") + (link.runs > 1 ? " · " + (link.run + 1) + "/" + link.runs : "");
 			readout.title = (link.runs > 1
 				? "The editor's line runs " + link.runs + " times. The chosen occurrence is bright and the others faint. Click another move, or choose an occurrence in a Sense tooltip or Macro Hunter."
-				: "Moves of the line the editor's caret is on.") + " Click empty space or press Esc to clear.";
+				: linkTarget.start === linkTarget.end ? "Moves of the line the editor's caret is on." : "Moves of the lines selected in the editor.") + " Ctrl+click a move to add it or take it out. Click empty space or press Esc to clear.";
 		}
 
 		// Strokes marking the linked rows, below and above the path. A row with no
@@ -5393,7 +6214,7 @@ function renderVisionHtml(document, mode, options, result) {
 				}
 				strokes.over.push({ projectedPoints: points, color: colors.bright, width: width + 4 });
 				strokes.over.push({ projectedPoints: points, color: colors.background, width: width + 1 });
-				strokes.over.push({ projectedPoints: points, color: cycle ? getCycleStrokeColor(row, state.useToolColors) : getMotionStrokeColor(row, state.useToolColors), width, rapid });
+				strokes.over.push({ projectedPoints: points, color: cycle ? getCycleStrokeColor(row, state.colorBy) : getMotionStrokeColor(row, state.colorBy), width, rapid });
 			};
 			for (const row of state.link.faint) add(row, false);
 			for (const row of state.link.bright) add(row, true);
@@ -5423,20 +6244,32 @@ function renderVisionHtml(document, mode, options, result) {
 			for (const stroke of strokes) drawPolylineBucket(context, [stroke.projectedPoints], { color: stroke.color, width: stroke.width, dash: stroke.rapid ? [8, 6] : undefined }, transform);
 		}
 
-		// The moves within a few pixels of a click, nearest first, then as they run.
+		// The place in the drawing under the mouse, and the units in a pixel there.
+		function getPointAt(event, targetViewer, bounds) {
+			const rect = targetViewer.getBoundingClientRect();
+			const unitsX = bounds.width / Math.max(1, rect.width), unitsY = bounds.height / Math.max(1, rect.height);
+			return { x: bounds.minX + (event.clientX - rect.left) * unitsX, y: bounds.minY + (event.clientY - rect.top) * unitsY, units: Math.max(unitsX, unitsY) };
+		}
+
+		function getViewScene(viewKey) {
+			const { planeKey } = viewStateByKey.get(viewKey);
+			return getVisibleProjectedData(getProjectedPlaneData(planeKey, planes[planeKey] || planes.xz), getVisibilityState());
+		}
+
+		// The moves within a few pixels of the mouse, nearest first, then as they run.
+		// Checking every row's bounds takes a few milliseconds in the largest programs.
 		function getRowsAt(event, targetViewer, viewKey) {
 			const state = viewStateByKey.get(viewKey);
 			if (!state) return [];
-			const rect = targetViewer.getBoundingClientRect();
-			const unitsX = state.bounds.width / Math.max(1, rect.width), unitsY = state.bounds.height / Math.max(1, rect.height);
-			const point = { x: state.bounds.minX + (event.clientX - rect.left) * unitsX, y: state.bounds.minY + (event.clientY - rect.top) * unitsY };
-			const reach = 6 * Math.max(unitsX, unitsY);
-			const scene = getVisibleProjectedData(getProjectedPlaneData(state.planeKey, planes[state.planeKey] || planes.xz), getVisibilityState());
+			const point = getPointAt(event, targetViewer, state.bounds);
+			const reach = 6 * point.units;
 			const near = { minX: point.x - reach, minY: point.y - reach, width: reach * 2, height: reach * 2 };
 			const found = [];
-			for (const row of [...queryPathIndex(scene.rowIndex, near), ...queryPathIndex(scene.cycleIndex, near)]) {
+			const { rows, cycles } = getViewScene(viewKey);
+			for (const list of [rows, cycles]) for (const row of list) {
+				if (!rowBoundsIntersect(row.projectedBounds, near)) continue;
 				const distance = getPolylineDistance(row.projectedPoints, point);
-				if (distance <= reach) found.push({ row, pixels: Math.round(distance / Math.max(unitsX, unitsY)) });
+				if (distance <= reach) found.push({ row, pixels: Math.round(distance / point.units) });
 			}
 			const seen = new Set();
 			return found
@@ -5467,35 +6300,75 @@ function renderVisionHtml(document, mode, options, result) {
 		}
 
 		// Clicking again at the same place goes on to the next move under it, such as
-		// another pass over the same path.
+		// another pass over the same path. Ctrl+click adds a move to the marked ones, or
+		// takes out a marked one, and again there goes on to the next, then to none.
 		function openRowAt(event, targetViewer, viewKey, releasedPin = false) {
+			const several = event.ctrlKey || event.metaKey;
 			if (playback && playback.active || linkStale) return;
 			if (!linkPress || Math.hypot(event.clientX - linkPress.x, event.clientY - linkPress.y) > 4) return;
-			const node = document.elementFromPoint && document.elementFromPoint(event.clientX, event.clientY);
-			const hit = node && node.closest && node.closest(".point-label-hit");
-			if (hit && hit.getAttribute("data-tooltip-merged") === "true") return;
+			const hit = getClickedNode(event, targetViewer, viewKey);
+			if (hit && hit.merged) return;
 			if (hit) {
 				const entry = currentLabelEntryByViewer.get(targetViewer) || currentLabelEntry;
-				const items = entry && entry.hoverItemsById.get(hit.getAttribute("data-tooltip-id")) || [];
-				if (items[0] && items[0].row) openRow(items[0].row);
+				const items = entry && entry.hoverItemsById.get(hit.hoverId) || [];
+				if (items[0] && items[0].row) (several ? toggleRow : openRow)(items[0].row);
 				return;
 			}
 			const rows = getRowsAt(event, targetViewer, viewKey);
 			if (!rows.length) {
 				// That click released the pinned list.
-				if (!releasedPin) clearLink();
+				if (!releasedPin && !several) clearLink();
 				return;
 			}
 			const again = linkClick && linkClick.viewKey === viewKey && Math.hypot(event.clientX - linkClick.x, event.clientY - linkClick.y) <= 4;
 			const last = again ? rows.findIndex(row => getRowLinkKey(row) === linkClick.key) : -1;
-			const row = rows[(last + 1) % rows.length];
-			linkClick = { viewKey, x: event.clientX, y: event.clientY, key: getRowLinkKey(row) };
-			openRow(row);
+			let row = rows[(last + 1) % rows.length], without;
+			if (several) {
+				const isMarked = getMarkedTest();
+				without = last >= 0 && isMarked(rows[last]) ? rows[last] : rows.find(isMarked);
+				if (!without) row = rows[0];
+				else row = last < 0 ? undefined : rows.slice(rows.indexOf(without) + 1).find(item => !isMarked(item));
+			}
+			linkClick = { viewKey, x: event.clientX, y: event.clientY, key: getRowLinkKey(row || without) };
+			if (several) changeMarkedRows(row, without);
+			else openRow(row);
+		}
+
+		function getMarkedTest() {
+			const link = getSceneLink(getViewScene("primary"));
+			const keys = new Set(link ? link.bright.map(getRowLinkKey) : []);
+			return Object.assign(row => keys.has(getRowLinkKey(row)), { any: keys.size > 0 });
+		}
+
+		function toggleRow(row) {
+			if (getMarkedTest()(row)) changeMarkedRows(undefined, row);
+			else changeMarkedRows(row);
+		}
+
+		// Adds a row's line to the target, takes another's out, or both. Only lines of one
+		// file can be the target together; for another file's move that is the calling line.
+		function changeMarkedRows(row, without) {
+			const uri = linkTarget && linkTarget.uri || "";
+			const getPlace = item => item && getRowLinkLines(item).find(place => place.uri === uri);
+			const added = getPlace(row), removed = getPlace(without);
+			if (!removed && (!added || !linkAwaited && !getMarkedTest().any)) {
+				if (row) openRow(row);
+				return;
+			}
+			if (!added && linkTarget.start === linkTarget.end) {
+				clearLink();
+				return;
+			}
+			if (added && uri && Number.isFinite(added.run)) externalLinkRuns.set(getExternalLinkKey(uri, added.line), added.run);
+			linkAwaited = true;
+			setClearedLinkPlace(undefined);
+			vscode.postMessage({ type: "changeVisionLines", uri, add: added && added.line, run: added && added.run, remove: removed && removed.line });
 		}
 
 		function openRow(row) {
 			if (!Number.isFinite(row.lineNumber)) return;
 			if (row.external && Number.isFinite(row.externalRun)) externalLinkRuns.set(getExternalLinkKey(row.external.uri, row.external.lineNumber), row.externalRun);
+			linkAwaited = true;
 			setClearedLinkPlace(undefined);
 			vscode.postMessage({
 				type: "openVisionMove", lineNumber: row.lineNumber - 1, run: row.lineRun,
@@ -5503,14 +6376,15 @@ function renderVisionHtml(document, mode, options, result) {
 			});
 		}
 
-		function getLinkPlace({ uri, start, end }) {
-			return [start, end, uri || ""].join(" ");
+		function getLinkPlace({ uri, start, end, ranges }) {
+			return [start, end, uri || "", ...(ranges || []).map(range => range.start + "-" + range.end)].join(" ");
 		}
 
 		// Clears the marks until the caret is on another line, another occurrence is
 		// chosen, or a move is clicked.
 		function clearLink() {
 			linkClick = undefined;
+			linkAwaited = false;
 			if (linkTarget) setClearedLinkPlace(getLinkPlace(linkTarget));
 		}
 
@@ -5522,6 +6396,7 @@ function renderVisionHtml(document, mode, options, result) {
 		}
 
 		function setLinkTarget(target, stale) {
+			linkAwaited = false;
 			if (stale === linkStale && JSON.stringify(target) === JSON.stringify(linkTarget)) return;
 			// An edit forgets the chosen occurrences, but the marks stay cleared.
 			const marksAgain = clearedLinkPlace && target && (getLinkPlace(target) !== clearedLinkPlace || linkTarget);
@@ -5556,14 +6431,6 @@ function renderVisionHtml(document, mode, options, result) {
 				}
 			}
 			return result;
-		}
-
-		function getDirectionStrokeColor(row, useToolColors) {
-			if (useToolColors && row.toolColor) {
-				return boostToolColor(row.toolColor);
-			}
-
-			return row.motionCode === 0 ? "${RAPID_COLOR}" : "${CUT_COLOR}";
 		}
 
 		function makeDirectionArrowSegment(points, endpointSize, arrowSize, unitsPerPixel) {
@@ -5654,14 +6521,21 @@ function renderVisionHtml(document, mode, options, result) {
 
 			return [
 				'<g class="compass" font-size="' + round(fontSize) + '">',
-				'<line x1="' + x + '" y1="' + y + '" x2="' + (x + arm) + '" y2="' + y + '" stroke="#d4d4d4" stroke-width="' + stroke + '" vector-effect="non-scaling-stroke" />',
-				'<line x1="' + x + '" y1="' + y + '" x2="' + x + '" y2="' + (y - arm) + '" stroke="#d4d4d4" stroke-width="' + stroke + '" vector-effect="non-scaling-stroke" />',
+				'<line x1="' + x + '" y1="' + y + '" x2="' + (x + arm) + '" y2="' + y + '" style="stroke:var(--vscode-editor-foreground,#d4d4d4)" stroke-width="' + stroke + '" vector-effect="non-scaling-stroke" />',
+				'<line x1="' + x + '" y1="' + y + '" x2="' + x + '" y2="' + (y - arm) + '" style="stroke:var(--vscode-editor-foreground,#d4d4d4)" stroke-width="' + stroke + '" vector-effect="non-scaling-stroke" />',
 				'<text x="' + (x + arm + text * 0.4) + '" y="' + (y + text * 0.35) + '">' + axisDirectionLabel(plane.hLabel, plane.hSign) + '</text>',
 				'<text x="' + (x - text * 3.2) + '" y="' + (y + text * 0.35) + '">' + axisDirectionLabel(plane.hLabel, -plane.hSign) + '</text>',
 				'<text x="' + (x - text * 0.45) + '" y="' + (y - arm - text * 0.35) + '">' + axisDirectionLabel(plane.vLabel, plane.vSign) + '</text>',
 				'<text x="' + (x - text * 0.45) + '" y="' + (y + text * 2.2) + '">' + axisDirectionLabel(plane.vLabel, -plane.vSign) + '</text>',
 				'</g>'
 			].join("");
+		}
+
+		// What renderCompass covers, with its letters.
+		function getCompassBox(bounds, compassSize, offsetX, offsetY) {
+			const x = bounds.minX + offsetX + compassSize * 0.55, y = bounds.minY + offsetY + compassSize * 0.55;
+			const reach = compassSize * 0.62;
+			return { left: x - reach, right: x + reach, top: y - reach, bottom: y + reach };
 		}
 
 		function axisDirectionLabel(axis, sign) {
@@ -5715,10 +6589,19 @@ function renderVisionHtml(document, mode, options, result) {
 			return lines.join("");
 		}
 
-		function getDisplayedVisionLineNumber(row) {
-			const showTraceLine = analysisModeSelect.value === "trace" && lineDataSelect.value === "trace" && row && row.traceLine && Number.isFinite(row.decompositionLineNumber);
+		function isTraceLineShown(row) {
+			return analysisModeSelect.value === "trace" && lineDataSelect.value === "trace" && Boolean(row) && Boolean(row.traceLine) && Number.isFinite(row.decompositionLineNumber);
+		}
 
-			return showTraceLine
+		// "L14", or "O2000.nc:4" for the line of another file.
+		function getVisionLineLabel(row) {
+			if (row && row.external && !isTraceLineShown(row)) return getTableLineLabel(row);
+			const lineNumber = getDisplayedVisionLineNumber(row);
+			return Number.isFinite(lineNumber) ? "L" + lineNumber : "";
+		}
+
+		function getDisplayedVisionLineNumber(row) {
+			return isTraceLineShown(row)
 				? row.decompositionLineNumber
 				: row && Number.isFinite(row.lineNumber) ? row.lineNumber : undefined;
 		}
@@ -5821,6 +6704,7 @@ function renderVisionHtml(document, mode, options, result) {
 			vscode.postMessage({ type: "setVisionLive", options: collectVisionOptions() });
 		});
 		playbackToggle.addEventListener("click", () => {
+			cancelPreview();
 			if (!playback || !playback.active) vscode.postMessage({ type: "startVisionPlayback" });
 			else {
 				setPlaybackPlaying(false);
@@ -5840,6 +6724,13 @@ function renderVisionHtml(document, mode, options, result) {
 		playbackBack.addEventListener("click", () => { if (playback && playback.active) setPlaybackCursor(playback.cursor - 1); });
 		playbackForward.addEventListener("click", () => { if (playback && playback.active) setPlaybackCursor(playback.cursor + 1); });
 		playbackScrubber.addEventListener("input", () => { if (playback && playback.active) setPlaybackCursor(Number(playbackScrubber.value) - 1); });
+		playbackTools.addEventListener("click", event => {
+			const button = event.target && event.target.closest ? event.target.closest("[data-from]") : undefined;
+			if (!button) return;
+			setPlaybackCursor(Number(button.getAttribute("data-from")));
+			// So that Space and the arrow keys work.
+			playbackCode.focus();
+		});
 		playbackMacrosToggle.addEventListener("click", () => setPlaybackMacroDockOpen(!playbackMacroPanel.classList.contains("open")));
 		playbackMacroClose.addEventListener("click", () => setPlaybackMacroDockOpen(false));
 		playbackMacroSort.addEventListener("change", () => {
@@ -5849,7 +6740,7 @@ function renderVisionHtml(document, mode, options, result) {
 		playbackCode.addEventListener("wheel", event => {
 			if (!playback || !playback.active) return;
 			event.preventDefault();
-			setPlaybackCursor(playback.cursor + (event.deltaY < 0 ? -1 : 1) * (event.shiftKey ? 10 : 1));
+			setPlaybackCursor(playback.cursor + getWheelDirection(event) * (event.shiftKey ? 10 : 1));
 		}, { passive: false });
 		playbackContext.addEventListener("click", event => {
 			const line = event.target && event.target.closest ? event.target.closest("[data-source-line]") : undefined;
@@ -5857,7 +6748,8 @@ function renderVisionHtml(document, mode, options, result) {
 		});
 		document.addEventListener("keydown", event => {
 			if (event.key === "Escape" && !(playback && playback.active)) {
-				if (pinnedTooltip) clearPinnedTooltip();
+				if (measure.active) setMeasuring(measure.picks.length > 0);
+				else if (pinnedTooltip) clearPinnedTooltip();
 				else clearLink();
 				return;
 			}
@@ -5875,6 +6767,7 @@ function renderVisionHtml(document, mode, options, result) {
 			labelCacheBytes = 0;
 			labelCacheRunId++;
 			currentLabelEntry = undefined;
+			updatePlaybackPanel();
 			render();
 			saveVisionSettings();
 		});
@@ -5884,8 +6777,63 @@ function renderVisionHtml(document, mode, options, result) {
 		zeroLinesInput.addEventListener("change", () => { render(); saveVisionSettings(); });
 		gridInput.addEventListener("change", () => { render(); saveVisionSettings(); });
 		gridSizeInput.addEventListener("change", () => { gridSizeInput.value = normalizeGridSize(gridSizeInput.value); render(); saveVisionSettings(); });
-		toolColorsInput.addEventListener("change", () => { render(); saveVisionSettings(); });
+		for (const [input, other] of [[toolColorsInput, depthColorsInput], [depthColorsInput, toolColorsInput]]) {
+			input.addEventListener("change", () => {
+				if (input.checked) other.checked = false;
+				render();
+				saveVisionSettings();
+			});
+		}
+		const visibilityInputs = {
+			tools: [...document.querySelectorAll("[data-visibility-tool]")],
+			wcs: [...document.querySelectorAll("[data-visibility-wcs]")]
+		};
+		function restoreHiddenItems() {
+			const off = Object.entries(visibilityInputs).flatMap(([list, inputs]) => inputs.filter(input => hiddenItems[list].includes(input.value)));
+			if (!off.length) return;
+			for (const input of off) input.checked = false;
+			const visibility = getVisibilityState();
+			// An edit can leave only what is hidden; an empty view would look like a fault.
+			if (!data.rows.some(row => row.type !== "label" && isRowVisible(row, visibility))) for (const input of off) input.checked = true;
+		}
+		function saveHiddenItems() {
+			const getOff = inputs => inputs.filter(input => !input.checked).map(input => input.value);
+			hiddenItems = { tools: getOff(visibilityInputs.tools), wcs: getOff(visibilityInputs.wcs) };
+			saveViewport();
+		}
+		restoreHiddenItems();
 		document.querySelectorAll("[data-visibility-tool], [data-visibility-wcs]").forEach(input => input.addEventListener("change", render));
+		document.querySelectorAll("[data-visibility-group]").forEach(group => {
+			const inputs = [...group.querySelectorAll("input")];
+			const all = group.querySelector("[data-visibility-all]");
+			const showState = () => { if (all) all.textContent = inputs.every(input => input.checked) ? "None" : "All"; };
+			const choose = isShown => {
+				for (const input of inputs) input.checked = isShown(input);
+				showState();
+				saveHiddenItems();
+				render();
+			};
+			showState();
+			group.addEventListener("change", () => { showState(); saveHiddenItems(); });
+			if (all) all.addEventListener("click", () => {
+				const showAll = !inputs.every(input => input.checked);
+				choose(() => showAll);
+			});
+			// Its two clicks have put the box back as it was. Again on the only one shown
+			// shows all.
+			for (const input of inputs) input.addEventListener("dblclick", () => {
+				const isOnly = inputs.every(other => other.checked === (other === input));
+				choose(other => isOnly || other === input);
+			});
+		});
+		// A tool's box has its colour and name, as in playback.
+		for (const { tool, color, name } of getPlaybackTools(data.rows, Infinity, [])) {
+			const input = [...document.querySelectorAll("[data-visibility-tool]")].find(item => item.value === tool);
+			const label = input && input.closest && input.closest("label");
+			if (!label) continue;
+			if (color) label.style.setProperty("--tool-color", boostToolColor(color));
+			if (name) label.title = name + ". " + label.title;
+		}
 		document.getElementById("isolate").addEventListener("click", () => vscode.postMessage({ type: "getChosenLines" }));
 		document.getElementById("filterReadout").addEventListener("click", () => setLineFilter(undefined));
 		if (tableWrap) {
@@ -5903,43 +6851,71 @@ function renderVisionHtml(document, mode, options, result) {
 				return;
 			}
 
-			const target = event.target && event.target.closest ? event.target.closest(".point-label-hit") : undefined;
-			const hoverId = target && target.getAttribute("data-tooltip-id");
+			const viewKey = event.currentTarget.getAttribute("data-view-key");
+			if (measure.active) {
+				measure.near = findMoveEnd(event, event.currentTarget, viewKey);
+				updateMarks();
+				return;
+			}
+
+			const target = getNodeAt(event, event.currentTarget, viewKey);
 			const labelEntry = currentLabelEntryByViewer.get(event.currentTarget) || currentLabelEntry;
-			const html = getCachedTooltipHtml(labelEntry, hoverId);
+			const moves = target || playback && playback.active ? [] : getRowsAt(event, event.currentTarget, viewKey);
+			const html = moves.length ? makeMoveHoverHtml(moves) : getCachedTooltipHtml(labelEntry, target && target.hoverId);
 			updateMarkerLegend(target);
+			setHoveredMove(moves[0]);
 
 			if (!html) {
 				hideTooltipOnly();
 				return;
 			}
 
-			tooltip.innerHTML = html;
+			if (tooltip._html !== html) {
+				tooltip.innerHTML = html;
+				tooltip._html = html;
+			}
 			tooltip.style.display = "block";
 			positionTooltip(event);
 		}
 
 		function togglePinnedTooltip(event) {
-			const target = event.target && event.target.closest ? event.target.closest(".point-label-hit[data-tooltip-merged='true']") : undefined;
+			// The end of a drag isn't a click on what is under it.
+			if (linkPress && Math.hypot(event.clientX - linkPress.x, event.clientY - linkPress.y) > 4) return;
+			const node = getClickedNode(event, event.currentTarget, event.currentTarget.getAttribute("data-view-key"));
+			const target = node && node.merged ? node : undefined;
 
 			if (!target) {
 				if (pinnedTooltip) clearPinnedTooltip();
 				return;
 			}
-			const hoverId = target.getAttribute("data-tooltip-id");
+			const hoverId = target.hoverId;
 
 			if (!hoverId) return;
-			if (pinnedTooltip && pinnedTooltip.hoverId === hoverId) {
+			// Each pane numbers its own nodes.
+			const viewKey = event.currentTarget.getAttribute("data-view-key");
+			if (pinnedTooltip && pinnedTooltip.hoverId === hoverId && pinnedTooltip.viewKey === viewKey) {
 				clearPinnedTooltip();
 				return;
 			}
 
 			const labelEntry = currentLabelEntryByViewer.get(event.currentTarget) || currentLabelEntry;
-			const items = getCachedTooltipItems(labelEntry, hoverId);
+			const items = labelEntry && labelEntry.hoverItemsById.get(hoverId) || [];
 
 			if (items.length < 2) return;
-			pinnedTooltip = { hoverId, rows: labelEntry.hoverItemsById.get(hoverId).map(item => item.row) };
-			tooltip.innerHTML = '<div class="pinned-tooltip-title">Merged node · ' + items.length + ' entries · scroll to browse · click an entry for its line, or the node to release</div><div class="pinned-tooltip-list">' + items.map((item, index) => '<div class="pinned-tooltip-entry" data-link-entry="' + index + '">' + item + '</div>').join("") + '</div>';
+			const renderEntries = from => getCachedTooltipItems(labelEntry, hoverId, from, from + PINNED_ENTRIES)
+				.map((item, index) => '<div class="pinned-tooltip-entry" data-link-entry="' + (from + index) + '">' + item + '</div>').join("");
+			pinnedTooltip = { hoverId, viewKey, rows: items.map(item => item.row) };
+			tooltip.innerHTML = '<div class="pinned-tooltip-title">Merged node · ' + items.length + ' entries · scroll to browse · click an entry for its line, or the node to release</div><div class="pinned-tooltip-list">' + renderEntries(0) + '</div>';
+			tooltip._html = undefined;
+			if (items.length > PINNED_ENTRIES) {
+				let shown = PINNED_ENTRIES;
+				const list = tooltip.querySelector(".pinned-tooltip-list");
+				list.addEventListener("scroll", () => {
+					if (shown >= items.length || list.scrollTop + list.clientHeight * 3 < list.scrollHeight) return;
+					list.insertAdjacentHTML("beforeend", renderEntries(shown));
+					shown += PINNED_ENTRIES;
+				});
+			}
 			tooltip.classList.add("pinned");
 			tooltip.style.display = "block";
 			updateMarkerLegend(target);
@@ -5978,9 +6954,128 @@ function renderVisionHtml(document, mode, options, result) {
 		}
 
 		function hideTooltipOnly() {
+			setHoveredMove(undefined);
 			if (tooltip) {
 				tooltip.style.display = "none";
 			}
+		}
+
+		// The nearest move under the mouse, and how many others are there.
+		function makeMoveHoverHtml(moves) {
+			const row = moves[0];
+			const isRapid = row.type === "motion" && row.motionCode === 0;
+			const lineLabel = getVisionLineLabel(row);
+			const code = String(lineDataSelect.value === "trace" && row.traceLine || row.sourceLine || row.instruction).trim();
+			const facts = ['<i class="move-tool" style="background:' + escapeAttribute(row.toolColor ? boostToolColor(row.toolColor) : "#888888") + '"></i>' + svgEscape(row.tool || "No tool"),
+				isRapid ? "rapid" : row.distance > 0 && row.timeSeconds > 0 ? Number((row.distance / row.timeSeconds * 60).toPrecision(4)) + " " + (data.units || "units") + "/min" : "",
+				row.distance > 0 ? [formatLength(row.distance), data.units, "long"].filter(Boolean).join(" ") : "", row.timeSeconds > 0 ? formatSeconds(row.timeSeconds) : ""];
+			return '<div class="tooltip-line move-line">' + (lineLabel ? svgEscape(lineLabel) + " " : "") + '<strong>' + svgEscape(code) + '</strong></div>'
+				+ '<div class="move-facts">' + facts.filter(Boolean).map(fact => '<span class="tooltip-line">' + fact + '</span>').join("") + '</div>'
+				+ '<div class="tooltip-line move-line">to ' + svgEscape(getCachedPositionLine(row.end)) + (moves.length > 1 ? " · " + (moves.length - 1) + " more under it" : "") + '</div>';
+		}
+
+		function formatLength(value) {
+			return String(Number(value.toFixed(data.units === "in" ? 4 : 3)));
+		}
+
+		function formatSeconds(seconds) {
+			return seconds >= 60 ? formatPlaybackTime(seconds) : Number(seconds.toFixed(seconds < 10 ? 2 : 1)) + " s";
+		}
+
+		function setHoveredMove(row) {
+			if (row === hoveredMove) return;
+			hoveredMove = row;
+			updateMarks();
+		}
+
+		function updateMarks() {
+			for (const [viewKey, targetViewer] of [["primary", viewer], ["secondary", secondaryViewer]]) {
+				const state = viewStateByKey.get(viewKey);
+				if (state && (viewKey === "primary" || dualView)) drawMarks(targetViewer, planes[state.planeKey], state.bounds);
+			}
+		}
+
+		// Over the drawing: the move under the mouse, and what is being measured. In
+		// pixels, so that they stay exact at any zoom.
+		function drawMarks(targetViewer, plane, bounds) {
+			const layer = targetViewer.querySelector(".vision-marks");
+			if (!layer) return;
+			const rect = targetViewer.getBoundingClientRect();
+			const place = point => {
+				const at = project(point, plane);
+				return at && [(at.x - bounds.minX) / bounds.width * rect.width, (at.y - bounds.minY) / bounds.height * rect.height].map(value => value.toFixed(1));
+			};
+			const line = (points, classes) => {
+				const places = points.map(place).filter(Boolean).map(at => at.join()).join(" ");
+				return classes.map(name => '<polyline class="' + name + '" points="' + places + '" />').join("");
+			};
+			const ends = [...measure.picks, measure.near].filter(Boolean);
+			const markup = (hoveredMove ? line(hoveredMove.points || [], ["under", "move"]) : "")
+				+ (measure.picks.length && ends.length > 1 ? line(ends.slice(0, 2).map(end => end.point), ["under", "tape"]) : "")
+				+ ends.map(end => ({ end, at: place(end.point) })).filter(({ at }) => at)
+					.map(({ end, at }) => '<circle' + (end === measure.near ? ' class="near"' : "") + ' cx="' + at[0] + '" cy="' + at[1] + '" r="6" />').join("");
+			if ((layer._marks || "") === markup) return;
+			layer.innerHTML = markup;
+			layer._marks = markup;
+		}
+
+		// The end of a visible move nearest to the mouse, within 14 pixels.
+		function findMoveEnd(event, targetViewer, viewKey) {
+			const state = viewStateByKey.get(viewKey);
+			if (!state) return undefined;
+			const plane = planes[state.planeKey], at = getPointAt(event, targetViewer, state.bounds);
+			const { rows, cycles } = getViewScene(viewKey);
+			let nearest = 14 * at.units, found, isStart;
+			for (const list of [rows, cycles]) for (const row of list) {
+				const points = row.projectedPoints;
+				if (!points.length) continue;
+				const end = Math.hypot(points[points.length - 1].x - at.x, points[points.length - 1].y - at.y);
+				const start = Math.hypot(points[0].x - at.x, points[0].y - at.y);
+				if (Math.min(end, start) >= nearest) continue;
+				nearest = Math.min(end, start);
+				found = row;
+				isStart = start < end;
+			}
+			if (!found) return undefined;
+			const points = found.points.filter(point => project(point, plane));
+			return { point: points[isStart ? 0 : points.length - 1], line: getVisionLineLabel(found), plane };
+		}
+
+		function setMeasuring(active) {
+			Object.assign(measure, { active, picks: [], near: undefined });
+			measureToggle.setAttribute("aria-pressed", String(active));
+			viewerSlot.classList.toggle("measuring", active);
+			clearPinnedTooltip();
+			updateMeasure();
+		}
+
+		function pickMeasurePoint(event, targetViewer, viewKey) {
+			const end = findMoveEnd(event, targetViewer, viewKey);
+			if (!end) return;
+			measure.picks = measure.picks.length === 2 ? [end] : [...measure.picks, end];
+			measure.near = undefined;
+			updateMeasure();
+		}
+
+		function updateMeasure() {
+			measureReadout.hidden = !measure.active;
+			if (measure.active) measureReadout.innerHTML = makeMeasureHtml(measure.picks);
+			updateMarks();
+		}
+
+		// Two ends in one flat view are measured in that view: which of the moves
+		// stacked there was meant can't be told. Otherwise it is the distance in space.
+		// Points hold X as a radius.
+		function makeMeasureHtml([from, to]) {
+			if (!from) return "<span>Click the end of a move.</span>";
+			if (!to) return "<span>From " + svgEscape(from.line) + ". Click the end of another move.</span>";
+			const axes = from.plane === to.plane && !from.plane.iso ? [from.plane.h, from.plane.v] : ["x", "y", "z"];
+			const parts = axes.map(axis => to.point[axis] - from.point[axis]);
+			const show = value => Number.isFinite(value) ? formatLength(value) : "?";
+			return "<strong>" + [show(Math.hypot(...parts)), data.units].filter(Boolean).join(" ") + "</strong>" + axes.map((axis, index) => {
+				const diameter = axis === "x" && data.options.xAxisMode === "diameter" ? " (⌀" + show(parts[index] * 2) + ")" : "";
+				return '<span class="axis-' + axis + '">' + (axis === "s" ? "Around" : axis.toUpperCase()) + " " + show(parts[index]) + diameter + "</span>";
+			}).join("") + '<span class="lines">' + svgEscape(from.line + " to " + to.line) + "</span>";
 		}
 
 		function updateMarkerLegend(target) {
@@ -5990,9 +7085,7 @@ function renderVisionHtml(document, mode, options, result) {
 
 			const keys = markerLegendToggle && markerLegendToggle.checked
 				? getCompleteMarkerLegendKeys()
-				: target && target.getAttribute("data-marker-keys")
-				? target.getAttribute("data-marker-keys").split(",").filter(Boolean)
-				: [];
+				: target ? target.markerKeys : [];
 			const entries = keys.map(getMarkerLegendEntry).filter(Boolean);
 
 			if (!entries.length) {
@@ -6000,10 +7093,19 @@ function renderVisionHtml(document, mode, options, result) {
 				return;
 			}
 
+			if (markerLegend._keys === keys.join() && markerLegend.style.display === "block") return;
+			markerLegend._keys = keys.join();
 			markerLegend.innerHTML = entries.map(entry =>
 				'<div class="marker-legend-row"><span class="marker-legend-swatch" style="background:' + escapeAttribute(entry.color) + '"></span><span>' + svgEscape(entry.label) + '</span></div>'
 			).join("");
 			markerLegend.style.display = "block";
+			placeMarkerLegend();
+		}
+
+		// Beside the 3D controls where the drawing is too low for both.
+		function placeMarkerLegend() {
+			const fits = isoControl.hidden || isoControl.offsetHeight + markerLegend.offsetHeight + 30 <= viewerSlot.clientHeight;
+			markerLegend.style.right = fits ? "" : isoControl.offsetWidth + 20 + "px";
 		}
 
 		function hideMarkerLegend() {
@@ -6054,6 +7156,11 @@ function renderVisionHtml(document, mode, options, result) {
 			targetViewer.addEventListener("mousemove", updateTooltip);
 			targetViewer.addEventListener("mouseleave", hideTooltip);
 			targetViewer.addEventListener("click", event => {
+				if (measure.active) {
+					// The end of a drag isn't a pick.
+					if (linkPress && Math.hypot(event.clientX - linkPress.x, event.clientY - linkPress.y) <= 4) pickMeasurePoint(event, targetViewer, viewKey);
+					return;
+				}
 				const wasPinned = pinnedTooltip;
 				togglePinnedTooltip(event);
 				openRowAt(event, targetViewer, viewKey, Boolean(wasPinned));
@@ -6061,7 +7168,8 @@ function renderVisionHtml(document, mode, options, result) {
 			targetViewer.addEventListener("wheel", event => {
 				event.preventDefault();
 				flushIsoSettle();
-				setZoom(zoom * (event.deltaY < 0 ? wheelZoomStep : 1 / wheelZoomStep), event, viewKey);
+				const direction = getWheelDirection(event);
+				if (direction) setZoom(zoom * (direction < 0 ? wheelZoomStep : 1 / wheelZoomStep), event, viewKey);
 			}, { passive: false });
 			// Keep the browser's middle-button autoscroll out of the viewer.
 			targetViewer.addEventListener("mousedown", event => {
@@ -6078,7 +7186,6 @@ function renderVisionHtml(document, mode, options, result) {
 				const middle = event.button === 1;
 				const zooming = middle && event.shiftKey;
 				const rotating = middle && plane.iso && !event.ctrlKey && !zooming;
-				if (!middle && event.target && event.target.closest && event.target.closest(".point-label-hit[data-tooltip-merged='true']")) return;
 				if (middle) event.preventDefault();
 				const settlePending = isoSettleTimer !== undefined;
 				if (rotating) {
@@ -6088,13 +7195,14 @@ function renderVisionHtml(document, mode, options, result) {
 				state = viewStateByKey.get(viewKey);
 				targetViewer.setPointerCapture(event.pointerId);
 				hideTooltip();
-				targetViewer.classList.add("dragging");
 				dragState = { pointerId: event.pointerId, viewer: targetViewer, viewKey, plane, startX: event.clientX, startY: event.clientY, startWorldPan: Object.assign({}, worldPan), startProjectedPan: getProjectedPan(plane), bounds: state.bounds };
 				if (rotating) Object.assign(dragState, { rotation: beginIsoRotation(event), settlePending });
 				if (zooming) dragState.zoomDrag = { startZoom: zoom, anchor: { clientX: event.clientX, clientY: event.clientY } };
 			});
 			targetViewer.addEventListener("pointermove", event => {
 				if (!dragState || dragState.viewer !== targetViewer || dragState.pointerId !== event.pointerId) return;
+				// A click keeps the arrow: the cursor changes once the press has moved.
+				if (Math.hypot(event.clientX - dragState.startX, event.clientY - dragState.startY) > 4) targetViewer.classList.add("dragging");
 				if (dragState.rotation) {
 					rotateIso(dragState.rotation, event);
 					dragState.rotated = true;
@@ -6124,7 +7232,7 @@ function renderVisionHtml(document, mode, options, result) {
 				targetViewer.classList.remove("dragging");
 				if (finishedDrag.rotation) {
 					if (finishedDrag.rotated) saveViewport();
-					if (isoLargeProgram && finishedDrag.rotated) scheduleIsoSettle();
+					if (largeProgram && finishedDrag.rotated) scheduleIsoSettle();
 					else if (finishedDrag.rotated || finishedDrag.settlePending) render();
 					return;
 				}
@@ -6144,7 +7252,8 @@ function renderVisionHtml(document, mode, options, result) {
 			const renderer = canvas && webglRenderers.get(canvas);
 			if (!renderer || renderer.lost || !renderer.drawState) return false;
 			state.pendingProjectedPan = projectedPan;
-			setDualOverlayVisibility("hidden");
+			// Real-time playback draws every frame, so its dot can stay.
+			setDualOverlayVisibility(playback && playback.frame ? "" : "hidden");
 			if (state.previewPending) return true;
 			state.previewPending = true;
 			window.requestAnimationFrame(() => {
@@ -6170,9 +7279,9 @@ function renderVisionHtml(document, mode, options, result) {
 			const previewState = Object.assign({}, renderer.drawState, {
 				bounds: getPanPreviewBounds(viewState.bounds, plane, getProjectedPan(plane, previewWorldPan))
 			});
-			drawWebglScene(renderer, previewState,
-				Math.max(1, Math.floor(rect.width * (window.devicePixelRatio || 1))),
-				Math.max(1, Math.floor(rect.height * (window.devicePixelRatio || 1))), window.devicePixelRatio || 1);
+			drawMarks(targetViewer, plane, previewState.bounds);
+			const { width, height, ratio } = getCanvasPixels(rect);
+			drawWebglScene(renderer, previewState, width, height, ratio);
 		}
 
 		function setDualOverlayVisibility(visibility) {
@@ -6196,20 +7305,51 @@ function renderVisionHtml(document, mode, options, result) {
 		tooltip.addEventListener("click", event => {
 			const entry = event.target && event.target.closest ? event.target.closest("[data-link-entry]") : undefined;
 			const row = entry && pinnedTooltip && pinnedTooltip.rows[Number(entry.getAttribute("data-link-entry"))];
-			if (row && !linkStale && !(playback && playback.active)) openRow(row);
+			if (row && !linkStale && !(playback && playback.active)) (event.ctrlKey || event.metaKey ? toggleRow : openRow)(row);
 		});
 		markerLegendToggle.addEventListener("change", () => { updateMarkerLegend(); saveVisionSettings(); });
-		viewToggle.addEventListener("click", () => viewPanel.classList.toggle("open"));
+		measureToggle.addEventListener("click", () => setMeasuring(!measure.active));
+		const panels = [[viewToggle, viewPanel], [offsetsToggle, offsetPanel], [macrosToggle, macroPanel]];
+		if (openPanelId !== undefined) for (const [, panel] of panels) panel.classList.toggle("open", panel.id === openPanelId);
+		// Opens one panel in place of another. Without one, only shows the state.
+		function setOpenPanel(openPanel) {
+			for (const [button, panel] of panels) {
+				panel.classList.toggle("open", panel === openPanel);
+				button.setAttribute("aria-expanded", String(panel === openPanel));
+			}
+			openPanelId = openPanel ? openPanel.id : "";
+			saveViewport();
+			render();
+		}
+		for (const [button, panel] of panels) {
+			button.setAttribute("aria-expanded", String(panel.classList.contains("open")));
+			button.addEventListener("click", () => setOpenPanel(panel.classList.contains("open") ? undefined : panel));
+		}
+
+		// Frames the program doesn't use and that have nothing entered are folded away.
+		const moreFrames = document.getElementById("moreFrames");
+		const unusedFrames = [...document.querySelectorAll("[data-offset-code]")].filter(row => {
+			const code = row.getAttribute("data-offset-code");
+			const offset = (data.options.workOffsets || {})[code] || {};
+			return code !== "G53" && code !== data.options.referenceFrame && !offset.showZeroLines && !offset.note
+				&& !["x", "y", "z", "c"].some(axis => offset[axis]) && !data.rows.some(row => row.coordinateSystem === code || row.startCoordinateSystem === code);
+		});
+		for (const row of unusedFrames) row.hidden = !framesUnfolded;
+		moreFrames.hidden = framesUnfolded || !unusedFrames.length;
+		moreFrames.textContent = unusedFrames.length + " unused frames";
+		moreFrames.addEventListener("click", () => {
+			for (const row of unusedFrames) row.hidden = false;
+			moreFrames.hidden = true;
+			framesUnfolded = true;
+			saveViewport();
+			render();
+		});
 		motionTableToggle?.addEventListener("click", () => {
 			const open = tableWrap.classList.toggle("open");
 			motionTableToggle.setAttribute("aria-expanded", String(open));
 			updateVirtualTable(false);
 			renderFrame();
 		});
-		offsetsToggle.addEventListener("click", () => {
-			offsetPanel.classList.toggle("open");
-		});
-		macrosToggle.addEventListener("click", () => macroPanel.classList.toggle("open"));
 		overrideProgramInitialValues.addEventListener("change", () => {
 			document.querySelectorAll("[data-macro-initialized='true']").forEach(row => row.hidden = !overrideProgramInitialValues.checked);
 			saveVisionSettings();
@@ -6221,21 +7361,48 @@ function renderVisionHtml(document, mode, options, result) {
 			vscode.postMessage({ type: "resetMacroInputs", options: collectVisionOptions() });
 		});
 		document.getElementById("saveOffsets").addEventListener("click", () => {
-			vscode.postMessage({ type: "saveOffsets", offsets: collectWorkOffsets(), referenceFrame: collectReferenceFrame(), options: collectVisionOptions() });
+			cancelPreview();
+			postOffsets("saveOffsets");
 		});
 		document.querySelectorAll("[data-offset-reference]").forEach(input => input.addEventListener("change", () => selectOffsetReference(input)));
-		document.querySelectorAll("[data-offset-zero]").forEach(input => input.addEventListener("change", render));
+		document.querySelectorAll("[data-offset-zero]").forEach(input => input.addEventListener("change", () => {
+			draftOffsets();
+			render();
+		}));
 		document.querySelectorAll("[data-offset-axis]").forEach(input => input.addEventListener("change", previewOffsets));
-		document.querySelectorAll("[data-offset-axis], [data-offset-note], [data-start-axis]").forEach(input => input.addEventListener("input", () => {
-			vscode.postMessage({ type: "offsetDraft", offsets: collectWorkOffsets(), referenceFrame: collectReferenceFrame(), options: collectVisionOptions() });
-			document.getElementById("offsetSource").textContent = "Preview — not applied";
+		document.querySelectorAll("[data-offset-axis], [data-offset-note], [data-start-axis]").forEach(input => input.addEventListener("input", event => {
+			offsetPlace ||= { index: offsetControls.indexOf(input) };
+			keepOffsetPlace({ ...offsetPlace, typed: getTypedText(input, event.data) });
+			draftOffsets();
+			schedulePreview();
 		}));
 		document.querySelector("[data-start-frame]").addEventListener("change", previewOffsets);
 		document.querySelectorAll("[data-start-axis]").forEach(input => input.addEventListener("change", previewOffsets));
 		document.getElementById("resetOffsets").addEventListener("click", () => {
+			cancelPreview();
 			vscode.postMessage({ type: "resetOffsets", options: collectVisionOptions() });
 		});
+		// The Tab key selects a field's text, and a click doesn't.
+		offsetPanel.addEventListener("focusin", event => keepOffsetPlace({ index: offsetControls.indexOf(event.target), before: mouseIsDown ? event.target.value : "" }));
+		offsetPanel.addEventListener("change", event => { if (offsetPlace) keepOffsetPlace({ index: offsetPlace.index, before: event.target.value }); });
+		offsetPanel.addEventListener("focusout", event => {
+			if (!offsetPanel.contains(event.relatedTarget)) keepOffsetPlace(undefined);
+		});
+		window.addEventListener("pointerdown", () => setMouseDown(true), true);
+		for (const type of ["pointerup", "pointercancel"]) window.addEventListener(type, () => setMouseDown(false), true);
+		window.addEventListener("blur", event => { if (event.target === window) setMouseDown(false); });
 		window.addEventListener("resize", render);
+		// The lines above the drawing can wrap or grow without the window changing.
+		if (window.ResizeObserver) new window.ResizeObserver(() => {
+			const { width, height } = viewerSlot.getBoundingClientRect();
+			if (viewerSlot._size !== width + "x" + height) render();
+		}).observe(viewerSlot);
+		// Paths and dots on the canvas can't follow a theme change by themselves.
+		if (window.MutationObserver) {
+			const themeObserver = new window.MutationObserver(() => { linkRevision++; render(); });
+			themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ["style", "class"] });
+			themeObserver.observe(document.body, { attributes: true, attributeFilter: ["data-vscode-theme-id", "data-vscode-theme-kind"] });
+		}
 		window.addEventListener("message", event => {
 			const message = event.data;
 			if (message && message.type === "linkTarget") {
@@ -6255,6 +7422,7 @@ function renderVisionHtml(document, mode, options, result) {
 		updateFilterReadout();
 		if (data.playback && data.playback.autoStart) startPlayback();
 		else render();
+		restoreOffsetPlace();
 		vscode.postMessage({ type: "visionReady" });
 	</script>
 </body>
@@ -6273,7 +7441,7 @@ function getVisionCoordinateFrameLabels(options = {}) {
 	return labels;
 }
 
-function renderVisionOffsetPanel(workOffsets, referenceFrame, initialPosition, isOpen = false, frameLabels = getVisionCoordinateFrameLabels(), sourceLabel = "Using machine defaults", workReferenceShift) {
+function renderVisionOffsetPanel(workOffsets, referenceFrame, initialPosition, isOpen = false, frameLabels = getVisionCoordinateFrameLabels(), sourceLabel = vscode.l10n.t("Using machine defaults"), workReferenceShift) {
 	const reference = normalizeVisionReferenceFrame(referenceFrame);
 	const normalizedOffsets = normalizeVisionWorkOffsets(workOffsets);
 	const referenceOffset = normalizedOffsets[reference];
@@ -6294,19 +7462,8 @@ function renderVisionOffsetPanel(workOffsets, referenceFrame, initialPosition, i
 			<td><input data-offset-note type="text" value="${escapeAttribute(offset.note || "")}"></td>
 		</tr>`;
 	}).join("");
-	return `<section id="offsetPanel" class="offset-panel${isOpen ? " open" : ""}">
-		<p id="offsetSource">${escapeHtml(sourceLabel)}</p>
-		${workReferenceShift && Object.values(workReferenceShift).some(value => value !== 0)
-			? `<p id="workReferenceShift">${escapeHtml(vscode.l10n.t("Machine profile shared shift {0}", ["x", "y", "z"].map(axis => `${axis.toUpperCase()}${formatOffsetInputValue(workReferenceShift[axis] ?? 0)}`).join(" ")))}</p>`
-			: ""}
-		<div class="offset-actions" title="Vision draws the first move from this assumed physical tool position. The coordinates are expressed in the selected frame.">
-			<label>Assumed start
-				<select data-start-frame>${VISION_COORDINATE_FRAME_CODES.map(code => `<option value="${escapeAttribute(code)}"${code === start.coordinateSystem ? " selected" : ""}>${escapeHtml(frameLabels[code] || code)}</option>`).join("")}</select>
-			</label>
-			<label>X <input data-start-axis="x" type="number" step="0.001" value="${escapeAttribute(formatOffsetInputValue(start.x))}"></label>
-			<label>Y <input data-start-axis="y" type="number" step="0.001" value="${escapeAttribute(formatOffsetInputValue(start.y))}"></label>
-			<label>Z <input data-start-axis="z" type="number" step="0.001" value="${escapeAttribute(formatOffsetInputValue(start.z))}"></label>
-		</div>
+	return `<section id="offsetPanel" class="control-panel offset-panel${isOpen ? " open" : ""}">
+		<div>
 		<table>
 			<thead>
 				<tr>
@@ -6322,7 +7479,22 @@ function renderVisionOffsetPanel(workOffsets, referenceFrame, initialPosition, i
 			</thead>
 			<tbody>${rows}</tbody>
 		</table>
-		<div class="offset-actions"><button id="saveOffsets">Apply</button><button id="resetOffsets">Reset to machine defaults</button></div>
+		<button id="moreFrames" class="panel-link" type="button" hidden></button>
+		</div>
+		<div class="offset-side">
+		<div class="panel-group" title="Vision draws the first move from this assumed physical tool position. The coordinates are expressed in the selected frame.">
+			<label>Assumed start
+				<select data-start-frame>${VISION_COORDINATE_FRAME_CODES.map(code => `<option value="${escapeAttribute(code)}"${code === start.coordinateSystem ? " selected" : ""}>${escapeHtml(frameLabels[code] || code)}</option>`).join("")}</select>
+			</label>
+			<label>X <input data-start-axis="x" type="number" step="0.001" value="${escapeAttribute(formatOffsetInputValue(start.x))}"></label>
+			<label>Y <input data-start-axis="y" type="number" step="0.001" value="${escapeAttribute(formatOffsetInputValue(start.y))}"></label>
+			<label>Z <input data-start-axis="z" type="number" step="0.001" value="${escapeAttribute(formatOffsetInputValue(start.z))}"></label>
+		</div>
+		${workReferenceShift && Object.values(workReferenceShift).some(value => value !== 0)
+			? `<p id="workReferenceShift">Machine profile shared shift ${["x", "y", "z"].map(axis => `${axis.toUpperCase()}${escapeHtml(formatOffsetInputValue(workReferenceShift[axis] ?? 0))}`).join(" ")}</p>`
+			: ""}
+		<div class="panel-group"><button id="saveOffsets">Apply</button><button id="resetOffsets">Reset to machine defaults</button><p id="offsetSource">${escapeHtml(sourceLabel)}</p></div>
+		</div>
 	</section>`;
 }
 
@@ -6330,52 +7502,58 @@ function renderVisionViewPanel(options, rows, frameLabels = getVisionCoordinateF
 	const toolEntries = getVisibilityEntries(rows, getVisionToolKey, getVisionToolLabel);
 	const wcsEntries = getVisibilityEntries(rows, getVisionWcsKey, row => getVisionWcsLabel(row, frameLabels));
 
+	const renderSwitch = (id, label, isOn, title) => `<label class="chip" title="${title}"><input id="${id}" type="checkbox"${isOn ? " checked" : ""}><span>${label}</span></label>`;
+
 	return `<section id="viewPanel" class="control-panel">
-		<div class="view-panel-section">
-			<div class="visibility-options">
-				<label class="checkbox"><input id="labels" type="checkbox"${options.showLabels ? " checked" : ""}> Labels</label>
-				<label class="checkbox"><input id="wcsNumbers" type="checkbox"${options.showWcsNumbers ? " checked" : ""}> WCS numbers</label>
-				<label class="checkbox"><input id="endpoints" type="checkbox"${options.showEndpoints ? " checked" : ""}> Endpoints</label>
-				<label class="checkbox"><input id="zeroLines" type="checkbox"${options.showZeroLines ? " checked" : ""}> Zero lines</label>
-				<label class="checkbox"><input id="toolColors" type="checkbox"${options.useToolColors ? " checked" : ""}> Tool colors</label>
-				<label class="checkbox"><input id="markerLegendToggle" type="checkbox"${options.showMarkerLegend ? " checked" : ""}> Legend</label>
-				<label class="checkbox" title="Draw a subtle program-unit grid behind the toolpath."><input id="grid" type="checkbox"${options.showGrid ? " checked" : ""}> Grid</label>
-				<label class="grid-size" title="Program units between grid lines.">Size <input id="gridSize" type="number" min="0.001" step="any" value="${escapeAttribute(options.gridSize)}"></label>
-			</div>
+		<div class="panel-group">
+			${renderSwitch("labels", vscode.l10n.t("Labels"), options.showLabels, vscode.l10n.t("Line numbers and coordinates"))}
+			${renderSwitch("endpoints", vscode.l10n.t("Endpoints"), options.showEndpoints, vscode.l10n.t("A dot at the end of each move, and the markers"))}
+			${renderSwitch("wcsNumbers", vscode.l10n.t("WCS numbers"), options.showWcsNumbers, vscode.l10n.t("The work coordinate system of each point"))}
+			${renderSwitch("zeroLines", vscode.l10n.t("Zero lines"), options.showZeroLines, vscode.l10n.t("Axes through the zero of each frame chosen under Offsets"))}
+			${renderSwitch("markerLegendToggle", vscode.l10n.t("Legend"), options.showMarkerLegend, vscode.l10n.t("What the marker colors mean"))}
+			${renderSwitch("grid", vscode.l10n.t("Grid"), options.showGrid, vscode.l10n.t("A grid behind the toolpath"))}
+			<input id="gridSize" type="number" min="0.001" step="any" value="${escapeAttribute(options.gridSize)}" title="Program units between grid lines" aria-label="Grid size">
 		</div>
-		<div class="view-panel-section visibility-groups">
-			${renderVisibilityGroup("Tools", toolEntries, "tool")}
-			${renderVisibilityGroup("WCS", wcsEntries, "wcs")}
+		<div class="panel-group">
+			<span class="visibility-group-title">Color by</span>
+			${renderSwitch("toolColors", vscode.l10n.t("Tool"), options.useToolColors, vscode.l10n.t("Each path in its tool's color, instead of rapid and cutting colors"))}
+			${renderSwitch("depthColors", vscode.l10n.t("Depth"), options.useDepthColors, options.machineMode === "mill" ? vscode.l10n.t("Cutting moves by their Z") : vscode.l10n.t("Cutting moves by their X"))}
 		</div>
+		${renderVisibilityGroup("Tools", toolEntries, "tool")}
+		${renderVisibilityGroup("WCS", wcsEntries, "wcs")}
 	</section>`;
 }
 
 function formatOffsetInputValue(value) {
-	return Number.isFinite(value) ? String(value) : "0";
+	return Number.isFinite(value) ? String(Number(value.toFixed(6))) : "0";
 }
 function renderVisionMacroPanel(macros, savedInputs, overrideProgramInitialValues) {
 	const rows = macros.map(entry => {
 		const saved = savedInputs[entry.macro];
 		const value = saved && Number.isFinite(Number(saved.value)) ? String(saved.value) : "";
 		const hidden = entry.initialized && !overrideProgramInitialValues ? " hidden" : "";
-		return `<tr data-macro-initialized="${entry.initialized ? "true" : "false"}"${hidden}>
-			<td><code>${escapeHtml(entry.label)}</code>${entry.label !== entry.macro ? ` <span class="note">${escapeHtml(entry.macro)}</span>` : ""}</td>
-			<td>${entry.initialized ? "Program initial value" : "No initial value"}</td>
-			<td><input data-macro-value="${escapeAttribute(entry.macro)}" type="number" step="any" value="${escapeAttribute(value)}"></td>
-		</tr>`;
+		const name = entry.label === entry.macro ? entry.macro : `${entry.label} ${entry.macro}`;
+		return `<label data-macro-initialized="${entry.initialized ? "true" : "false"}" title="${escapeAttribute(name)}: ${entry.initialized ? vscode.l10n.t("the program sets it") : vscode.l10n.t("the program doesn't set it")}"${hidden}><span><code>${escapeHtml(entry.label)}</code>${entry.label !== entry.macro ? ` <span class="note">${escapeHtml(entry.macro)}</span>` : ""}</span><input data-macro-value="${escapeAttribute(entry.macro)}" type="number" step="any" value="${escapeAttribute(value)}"${entry.initialized ? ' placeholder="program"' : ""}></label>`;
 	}).join("");
-	return `<section id="macroPanel" class="macro-panel">
-		<div class="offset-actions"><button id="saveMacroInputs">Apply</button><button id="resetMacroInputs">Reset to defaults</button><label class="checkbox" title="Values replace header macro initialisations before the first executable G/M block. With override off, only macros without an initial value are shown."><input id="overrideProgramInitialValues" type="checkbox"${overrideProgramInitialValues ? " checked" : ""}> Override program initial values</label></div>
-		<table><thead><tr><th>Macro</th><th>Program state</th><th>Initial value</th></tr></thead><tbody>${rows || '<tr><td colspan="3" class="note">No macro variables in this program.</td></tr>'}</tbody></table>
+	const uninitialized = macros.filter(entry => !entry.initialized).length;
+	return `<section id="macroPanel" class="control-panel macro-panel">
+		<div class="panel-group">
+			<span class="visibility-group-title">Starting values</span>
+			<button id="saveMacroInputs">Apply</button><button id="resetMacroInputs">Reset to defaults</button>
+			<label class="chip" title="Values replace header macro initialisations before the first executable G/M block. With override off, only macros without an initial value are shown."><input id="overrideProgramInitialValues" type="checkbox"${overrideProgramInitialValues ? " checked" : ""}><span>Override program initial values</span></label>
+			${macros.length && uninitialized ? "" : `<span class="note">${macros.length ? vscode.l10n.t("The program sets every macro it uses.") : vscode.l10n.t("No macro variables in this program.")}</span>`}
+		</div>
+		<div class="macro-fields">${rows}</div>
 	</section>`;
 }
 
 function renderVisibilityGroup(title, entries, kind) {
-	const options = entries.map(entry => `<label class="checkbox"><input data-visibility-${kind} type="checkbox" value="${escapeAttribute(entry.key)}" checked> ${escapeHtml(entry.label)}</label>`).join("");
+	const options = entries.map(entry => `<label class="chip shown-item" title="Click to show or hide. Double-click for only this one."><input data-visibility-${kind} type="checkbox" value="${escapeAttribute(entry.key)}" checked><span>${escapeHtml(entry.label)}</span></label>`).join("");
 
-	return `<div>
-		<div class="visibility-group-title">${escapeHtml(title)}</div>
-		<div class="visibility-options">${options || "<span class=\"note\">None</span>"}</div>
+	return `<div class="panel-group" data-visibility-group>
+		<span class="visibility-group-title">${escapeHtml(title)}</span>
+		${options || "<span class=\"note\">None</span>"}
+		${entries.length > 2 ? "<button class=\"panel-link\" type=\"button\" title=\"Show or hide them all\" data-visibility-all>None</button>" : ""}
 	</div>`;
 }
 
@@ -6448,28 +7626,6 @@ function renderRows(rows, humanFormat) {
 			<tbody id="visionTableBody"></tbody>
 		</table>
 	</div>`;
-}
-
-function renderToolMarkerCell(row) {
-	const style = row.toolColor ? ` style="background:${escapeAttribute(row.toolColor)}"` : "";
-
-	return `<td class="tool-marker-cell"${style}></td>`;
-}
-
-function formatDistance(row, humanFormat) {
-	if (row.type === "tool") {
-		return "Tool change";
-	}
-
-	if (isZeroDistance(row)) {
-		return "0.00";
-	}
-
-	return formatNumber(row.distance, humanFormat);
-}
-
-function isZeroDistance(row) {
-	return Number.isFinite(row.distance) && Math.abs(row.distance) < 0.000000001;
 }
 
 function escapeHtml(text) {

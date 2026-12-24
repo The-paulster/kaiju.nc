@@ -1,0 +1,33 @@
+{
+  "format": "kaiju-cycle/1",
+  "label": "Face tapping, left hand - Haas",
+  "shortLabel": "Left face tapping",
+  "code": "G184",
+  "mode": "lathe",
+  "runs": "hole",
+  "words": {
+    "Z": "bottom of the hole",
+    "R": "where the feed starts",
+    "J": "how many times faster it comes out",
+    "F": "lead",
+    "L": "number of holes, with U or W the distance between them"
+  },
+  "repeats": "L",
+  "startsSpindle": true,
+  "makers": {
+    "Haas": "G184"
+  },
+  "codex": "turning/liveToolFace",
+  "example": {
+    "program": [
+      "G0 X0. Z10.",
+      "G184 Z-12. R5. F1.25"
+    ],
+    "moves": [
+      "G0 X0 Z5",
+      "G1 X0 Z-12",
+      "G1 X0 Z5",
+      "G0 X0 Z10"
+    ]
+  }
+}

@@ -26,14 +26,16 @@ Its webview uses a minimal 2px top inset, keeping the report close to the tab
 without changing its side or bottom spacing.
 
 Chronoblade uses the active editor selection when it opens; its report does
-not include controls to resend the whole program or selection.
+not include controls to resend the whole program or selection. In Trace, blocks run by a
+call on a selected line count as selected (`makeRangeReader`, shared with Vision).
 Macro expressions such as `SQRT[...]` and `TAN[...]` are evaluated by the
 shared macro engine; their function names do not count as tool commands.
 
 Chronoblade offers the same per-program Trace methodology as Vision: Motion
 defaults to Trace and can be changed per program to As written, Line selects
 Source or Trace identifiers, and Live refreshes the open report after a
-successful passive Trace update. Source
+successful passive Trace update; As written, which doesn't use the trace, refreshes
+after every one. Source
 rows use non-unique `S###` identifiers; Trace rows use unique execution-order
 `T###` identifiers. Trace expands loop/GOTO occurrences using the shared
 execution stream and includes followed subprogram calls, while As written analyses each authored line once. An
@@ -52,6 +54,12 @@ time remains unknown. Axis-specific rapid rates, circular turret indexing,
 effective machine/program spindle caps, CSS units, and startup modes all come
 from the shared machine context and Motion Engine.
 
+On a mill, A, B and C aren't drawn. A G1 that turns one is timed with the shared rotary feed rule:
+in the block's own row when it also moves X, Y or Z, or in a *rotary move* row of its own
+(`makeRotaryRow`), without a distance. A rapid, an arc, an unknown angle and the physical feed rule
+leave that row's time unknown. An angle repeated without a change adds nothing. In inverse time
+the block's F is its whole time.
+
 All timing values come from the active regular machine profile returned by
 `MetaMachineMode`, including Generic Machine for an unassigned program.
 Chronoblade does not read separate timing presets or report-specific timing
@@ -64,6 +72,7 @@ rapid/tool values read-only, and **Edit**, which opens the machine-profile
 **Timing** tab for the report's source document. Machine `customTimes` entries
 produce individual `Other` rows and contribute to the Other summary. Trace
 charges every executed M-code occurrence, including loop repetitions.
+On a lathe, T0 and any offset change on the same station have a row that takes no time.
 Machine changes refresh the open report from the active machine profile.
 C-axis wrapping and reset behavior also come from shared machine context.
 
@@ -99,14 +108,19 @@ the repetition count remains visible.
 Clicking the group reveals its original label sections, with their individual
 rows, line identifiers, times, and collapse controls. Group Time sums the
 actual section estimates; Total is the accumulated label time through the end
-of the group. Grouping follows the currently visible labels after the
-zero-time filter and never changes calculated totals or execution order.
+of the group, with the rows before the first label. Grouping follows the currently
+visible labels after the zero-time filter and never changes calculated totals or execution order.
 
 The report also offers display toggles for trailing-zero suppression (while
 retaining G-code decimal points) and hiding zero-time label sections. Both
 are configurable through the Chronoblade settings; trailing-zero suppression
 defaults off, while hiding zero-time sections defaults on. Group labels defaults
 off and is saved per program.
+
+A refresh replaces the page. The two display toggles, collapsed labels, open groups and
+scroll position are kept in the webview's state for the same program; labels are
+recognised by name and occurrence. The editor split is set to `compactPanelWidth` only
+when the panel is created.
 
 Chronoblade virtualises its report table: it retains the calculated rows as
 compact report data but creates DOM rows only for the visible scroll area.
@@ -121,17 +135,16 @@ Report actions use the program and selected lines captured by `MetaReportSource`
 when the report opened, whichever editor is active. The program may be in a
 background tab; once it is closed, an action warns instead of using another file.
 
-When operations have no known time, the Total card reads *Known time · N
-untimed*, section and group times carry `+ ?`, and the zero-time filter keeps
+A move to where the tool already is takes 0 s, unless an axis or its value isn't known.
+When operations have no known time, the Total card reads *Known time* (its
+tooltip gives the number untimed), section and group times carry `+ ?`, and the zero-time filter keeps
 sections containing them.
 
 ## Connections
 
 - Consumes `MetaMotionEngine` analysis and human-readable row data.
-- Consumes `MetaExecutionTrace` occurrence streams and the shared formatted
-  Trace-line mapping when Trace motion is selected.
-- Passes the same enriched Trace snapshot to Decomposition for formatted line
-  data; this does not execute the program a second time.
+- Consumes `MetaExecutionTrace` occurrence streams when Trace motion is selected. It
+  shows no formatted Trace lines, so it doesn't need Decomposition.
 - Its timing options always use the active program's `MetaMachineMode` machine
   profile. Legacy machine-type/G-code selection remains supported separately.
 - Its modal and timing interpretation uses that program's `MetaGCodeDialect`

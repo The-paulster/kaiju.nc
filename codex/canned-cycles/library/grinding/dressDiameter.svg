@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 556" width="960" height="556" role="img" aria-labelledby="t d" font-family="Consolas, 'Cascadia Mono', Menlo, monospace"><title id="t">Dress the wheel's diameter</title><desc id="d">A diamond runs back and forth along the outside of the wheel.</desc><defs><linearGradient id="steel" x1="0" x2="1" y1="0" y2="0"><stop offset="0" stop-color="#434951"/><stop offset=".32" stop-color="#a9b1bc"/><stop offset=".6" stop-color="#757d88"/><stop offset="1" stop-color="#353a41"/></linearGradient><linearGradient id="part" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#36434f"/><stop offset="1" stop-color="#232b33"/></linearGradient><linearGradient id="fade" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".45" stop-color="#fff"/></linearGradient><linearGradient id="d10" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#5d5a66"/><stop offset="1" stop-color="#a59db6"/></linearGradient></defs><rect width="960" height="556" rx="10" fill="#111214"/><path d="M40 0V556M80 0V556M120 0V556M160 0V556M200 0V556M240 0V556M280 0V556M320 0V556M360 0V556M400 0V556M440 0V556M480 0V556M520 0V556M560 0V556M600 0V556M640 0V556M680 0V556M720 0V556M760 0V556M800 0V556M840 0V556M880 0V556M920 0V556M0 40H960M0 80H960M0 120H960M0 160H960M0 200H960M0 240H960M0 280H960M0 320H960M0 360H960M0 400H960M0 440H960M0 480H960M0 520H960" stroke="#969696" stroke-opacity=".09" fill="none"/>
+<text x="122" y="50" font-size="18" xml:space="preserve"><tspan fill="#d4d4d4">Cycle 1010</tspan> <tspan fill="#35cfc0" font-weight="700">Q1013</tspan> <tspan fill="#ffd500" font-weight="700">Q1018</tspan> <tspan fill="#d4d4d4">Q1016=0</tspan> <tspan fill="#d4d4d4">Q1019</tspan> <tspan fill="#d4d4d4">Q1020</tspan></text>
+<line x1="44" y1="74" x2="74" y2="74" stroke="#d4d4d4" stroke-width="1" />
+<line x1="44" y1="74" x2="44" y2="44" stroke="#d4d4d4" stroke-width="1" />
+<text x="79" y="78" font-size="14" fill="#d4d4d4" text-anchor="start" font-weight="600" stroke="#111214" stroke-width="3.5" stroke-linejoin="round" paint-order="stroke">+Z</text>
+<text x="44" y="39" font-size="14" fill="#d4d4d4" text-anchor="middle" font-weight="600" stroke="#111214" stroke-width="3.5" stroke-linejoin="round" paint-order="stroke">+X</text>
+<path d="M288 92L672 92L672 300L288 300Z" fill="url(#d10)" opacity="0.85"/>
+<text x="480" y="177" font-size="15" fill="#d4d4d4" text-anchor="middle" font-weight="400" stroke="#111214" stroke-width="3.5" stroke-linejoin="round" paint-order="stroke">wheel</text>
+<path d="M288 276L672 276L672 300L288 300Z" fill="#ffd500" stroke="none" stroke-width="1.5" opacity="0.5" fill-rule="evenodd"/>
+<path d="M224 300l-9 15h18z" fill="#cfe9ff"/><rect x="211" y="315" width="26" height="74" fill="url(#steel)" opacity=".7"/>
+<polyline points="224,300 224,297.2" fill="none" stroke="#ffd500" stroke-width="2.25" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M224 290L228.14 299L219.86 299Z" fill="#ffd500"/>
+<polyline points="224,288 723.8,288" fill="none" stroke="#ffd500" stroke-width="2.25" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M731 288L722 292.14L722 283.86Z" fill="#ffd500"/>
+<path d="M433.3 288L424.3 292.14L424.3 283.86Z" fill="#ffd500" stroke="none" stroke-width="1.5" />
+<circle cx="592.64" cy="269" r="10.5" fill="#111214" stroke="#ffd500" stroke-width="1.5"/>
+<text x="592.64" y="273.7" font-size="14" fill="#d4d4d4" text-anchor="middle" font-weight="700">2</text>
+<polyline points="736,288 736,276 236.2,276" fill="none" stroke="#ffd500" stroke-width="2.25" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M229 276L238 271.86L238 280.14Z" fill="#ffd500"/>
+<path d="M533.9 276L542.9 271.86L542.9 280.14Z" fill="#ffd500" stroke="none" stroke-width="1.5" />
+<circle cx="407.4" cy="259" r="10.5" fill="#111214" stroke="#ffd500" stroke-width="1.5"/>
+<text x="407.4" y="263.7" font-size="14" fill="#d4d4d4" text-anchor="middle" font-weight="700">3</text>
+<text x="244" y="362" font-size="14" fill="#9a9a9a" text-anchor="start" font-weight="400" stroke="#111214" stroke-width="3.5" stroke-linejoin="round" paint-order="stroke">diamond</text>
+<circle cx="224" cy="300" r="5.5" fill="#86c46f" stroke="#111214" stroke-width="1.5"/>
+<circle cx="736" cy="288" r="4.5" fill="#d4d4d4" stroke="#111214" stroke-width="1.5"/>
+<line x1="776" y1="288" x2="776" y2="276" stroke="#35cfc0" stroke-width="1.5" />
+<line x1="781" y1="288" x2="771" y2="288" stroke="#35cfc0" stroke-width="1.5" />
+<line x1="781" y1="276" x2="771" y2="276" stroke="#35cfc0" stroke-width="1.5" />
+<text x="786" y="287" font-size="16" fill="#35cfc0" text-anchor="start" font-weight="700" stroke="#111214" stroke-width="3.5" stroke-linejoin="round" paint-order="stroke">Q1013</text>
+<circle cx="200" cy="293.6" r="10.5" fill="#111214" stroke="#ffd500" stroke-width="1.5"/>
+<text x="200" y="298.3" font-size="14" fill="#d4d4d4" text-anchor="middle" font-weight="700">1</text>
+<line x1="122" y1="535" x2="152" y2="535" stroke="#ffd500" stroke-width="2.25" />
+<text x="160" y="540" font-size="14" fill="#d4d4d4" text-anchor="start" font-weight="400">feed</text>
+<rect x="217.2" y="528" width="16" height="13" fill="#ffd500" opacity=".34"/>
+<text x="241.2" y="540" font-size="14" fill="#d4d4d4" text-anchor="start" font-weight="400">dressed off</text>
+</svg>

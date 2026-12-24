@@ -1,0 +1,21 @@
+{
+	"note": "English that stays English in every language, reviewed by a person: machine data, and pieces of sentences a page's script builds. test/languages.test.js fails on a phrase that isn't here, and on one here that isn't shown any more. Prefer making text translatable over adding it.",
+	"phrases": [
+		"C-axis mode",
+		"General-purpose machine with automatic Mill",
+		"Generic Machine",
+		"KAIJU safety example lathe",
+		"KAIJU safety example lathe codes",
+		"Lathe detection",
+		"Mill G",
+		"Safety example",
+		"Set in",
+		"The machine file could not be read",
+		"canned-cycle return modes, lathe G",
+		"feed modes, lathe G",
+		"feed modes, mill G",
+		"pass counter",
+		"pass limit",
+		"polar interpolation, and lathe M"
+	]
+}

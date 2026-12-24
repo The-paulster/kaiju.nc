@@ -35,7 +35,7 @@ or run a machine program.
 
 Decomposition follows executed occurrences rather than printing each source
 line only once. It expands loop passes, selects the branch taken, resolves
-macro expressions in output words, and formats the result using KAIJU
+macro expressions in output words (a calculated `S` to a whole number), and formats the result using KAIJU
 Reconstructor. Its short comments explain relevant steps:
 
 - `/assignment` shows the value assigned to a macro.
@@ -105,6 +105,10 @@ an existing program:
 A [work offset set as a macro](subprograms.md#work-offsets-as-macros), such as
 `#5221=-20.`, stays in the code with its value, because leaving it out would move the
 part. A control without macros can't run that block.
+
+Other writes to the control are left out: an operator stop (`#3006=1(FLIP PART)`), a tool offset
+(`#2001=...`) or a setting. The **Warnings** at the top name each one and its line. Put them back
+by hand, such as an `M00` for the stop.
 
 The executable motion blocks can be flat even though KAIJU's explanatory
 comments still mention macros such as `#100`. Controller compatibility of

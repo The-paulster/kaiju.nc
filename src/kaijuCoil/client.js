@@ -61,8 +61,10 @@ function runCoilPage() {
 		$("unavailable").hidden = !off;
 		if (off) { $("unavailable").textContent = model.unavailable; built = ""; return; }
 		renderBar();
-		const key = JSON.stringify([model.shape, model.fields.map(field => field.label), model.groups]);
+		// A box that is typed in has to stay, so what a value can change is updated in place.
+		const key = JSON.stringify([model.shape, model.fields.map(field => field.label), model.groups.map(({ join, ...group }) => [group, join && [join.name, join.label]])]);
 		if (key !== built) { built = key; buildFields(); }
+		for (const { join } of model.groups) if (join) updateJoin(join);
 		for (const field of model.fields) updateField(field);
 		renderOptions();
 		$("notes").replaceChildren(...model.notes.map((note, index) => {
@@ -136,25 +138,31 @@ function runCoilPage() {
 		const node = make("div", "group");
 		const side = make("span", "side");
 		node.append(make("span", "", group.label), side);
-		const pill = (text, pressed, id, title, action) => {
-			const item = button(text, pressed, "", action);
+		const pill = (text, id, title, action) => {
+			const item = button(text, undefined, "", action);
 			item.className = "pill";
 			item.dataset.id = id;
 			item.title = title;
 			side.append(item);
-			return item;
 		};
 		if (group.join) {
-			const { label, name, on, is } = group.join;
-			pill(label, on, name, on ? "Held tangent. Click to let go of it." : is ? "Tangent now. Click to keep it so." : "Click to make it tangent.", () => post({ type: "join", name })).classList.toggle("is", is);
+			const { label, name } = group.join;
+			pill(label, name, "", () => post({ type: "join", name }));
 		}
-		if (group.canAdd) pill(group.addLabel, undefined, "line", group.addLabel, () => post({ type: "line", value: true }));
+		if (group.canAdd) pill(group.addLabel, "line", group.addLabel, () => post({ type: "line", value: true }));
 		if (group.canRemove) {
 			const remove = button("×", undefined, "No line out", () => post({ type: "line", value: false }));
 			remove.className = "remove";
 			side.append(remove);
 		}
 		return node;
+	}
+
+	function updateJoin({ name, on, is }) {
+		const pill = $("fields").querySelector("[data-id=\"" + name + "\"]");
+		pill.setAttribute("aria-pressed", String(on));
+		pill.title = on ? "Held tangent. Click to let go of it." : is ? "Tangent now. Click to keep it so." : "Click to make it tangent.";
+		pill.classList.toggle("is", is);
 	}
 
 	function makeField(field) {
@@ -187,7 +195,9 @@ function runCoilPage() {
 			// A feed is hundreds per minute, or hundredths per revolution.
 			const size = Math.abs(Number(input.value));
 			const feedStep = size > 0 ? Math.min(10, 10 ** (Math.floor(Math.log10(size)) - 1)) : 1;
-			const by = field.name === "turns" ? 1 : (/^(pitch|ramp|step)$/.test(field.name) ? 0.1 : field.name === "feed" ? feedStep : 1) * (event.shiftKey ? 10 : 1);
+			// As far as a drag moves them: 1 mm or .05 inch, and a tenth of it per turn.
+			const length = model.inch && !/angle|sweep|ramp/i.test(field.name) ? 0.05 : 1;
+			const by = field.name === "turns" ? 1 : (field.name === "feed" ? feedStep : /^(pitch|ramp|step)$/.test(field.name) ? length / 10 : length) * (event.shiftKey ? 10 : 1);
 			const round = field.name === "feed" ? 1e6 : 1e4;
 			const value = Math.round((Number(input.value) + (event.key === "ArrowUp" ? by : -by)) * round) / round;
 			input.value = field.name === "turns" ? String(Math.max(1, value)) : String(value) + (Number.isInteger(value) ? "." : "");

@@ -2,7 +2,7 @@
 // Sticky Scroll symbols and the N map. Control flow belongs to
 // MetaExecutionTrace and tool identity to MetaToolModel.
 const { readProgramFlow } = require("./MetaExecutionTrace");
-const { getMachineModeForDocument } = require("./MetaMachineMode");
+const { getMotionOptions } = require("./MetaMachineMode");
 const { getToolRanges } = require("./MetaToolModel");
 const { getCommentRanges } = require("./MetaTextRanges");
 
@@ -14,7 +14,7 @@ const NUMBERED_PROGRAM_MINIMUM = 20;
 // { sections, toolGroups, flow, hiddenLabels }.
 // A section { lineNumber, endLine, text, comment } runs from its N line, or the O
 // number of a subprogram, to the line before the next section. A tool group { tool, colorIndex, lineNumber,
-// startLine, endLine, comment } starts at its tool call, or at an N line just
+// startLine, endLine, comment } starts at its tool change, or at an N line just
 // before it. `flow` is MetaExecutionTrace.readProgramFlow's result, and
 // `hiddenLabels` how many N lines a fully numbered program left out. `keepLines`
 // are N lines never left out, such as where a computed GOTO went.
@@ -60,12 +60,15 @@ function getShownLabels(document, flow, toolGroups, keepLines) {
 function getToolGroups(document, flow, lastLine) {
 	const labelLines = new Set(flow.labels.map(label => label.lineNumber));
 	const groups = [];
-	for (const range of getToolRanges(document, getMachineModeForDocument(document).motionOptions)) {
+	for (const range of getToolRanges(document, getMotionOptions(document))) {
 		const program = flow.programs.findLast(item => item.startLine <= range.startLine);
 		const last = groups[groups.length - 1];
 		const previous = last && last.lineNumber >= program.startLine ? last : undefined;
 		if (previous && previous.tool === range.tool) continue;
-		const startLine = findLeadingLabel(flow.codeLines, labelLines, range.startLine, previous ? previous.lineNumber : program.startLine - 1);
+		// T on the block before M6 is part of the tool change.
+		const calledAt = range.calledAt ?? range.startLine;
+		const callLine = flow.codeLines.slice(calledAt + 1, range.startLine).some(line => line.trim()) ? range.startLine : calledAt;
+		const startLine = findLeadingLabel(flow.codeLines, labelLines, callLine, previous ? previous.lineNumber : program.startLine - 1);
 		if (previous) previous.endLine = startLine - 1;
 		groups.push({
 			tool: range.tool,
@@ -73,7 +76,7 @@ function getToolGroups(document, flow, lastLine) {
 			lineNumber: range.startLine,
 			startLine,
 			endLine: Math.min(lastLine, program.endLine),
-			comment: readComment(document, range.startLine)
+			comment: readComment(document, calledAt) || readComment(document, range.startLine)
 		});
 	}
 	return groups;

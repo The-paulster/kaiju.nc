@@ -7,6 +7,10 @@
 **Entry ID:** `cycle.mill.fanuc.peckDrilling`  
 **KAIJU support:** Simulated (G17, G90)
 
+![Three stages of a G83 hole: each peck feeds down by Q, rapids back to R, then rapids down to just above the last depth.](peckDrilling.svg)
+
+**Steps and makers:** [Peck drilling, full retract](../../library/holes/peckDrilling.md)
+
 ## What the machine does
 
 Drills in pecks of Q, clearing chips by returning to R after every peck.
@@ -27,13 +31,13 @@ Drills in pecks of Q, clearing chips by returning to R after every peck.
 
 ## Machine parameter
 
-**Peck clearance** (machine page → Cycles; FANUC parameter, default 1.0 in program units): how far above the last bottom the tool rapids back to before feeding again.
+**Peck clearance** (machine page → Cycles; FANUC parameter, default 1 mm; a value you enter is in program units): how far above the last bottom the tool rapids back to before feeding again.
 
 ## What KAIJU draws and times
 
 **Simulated (G17, G90).** Vision draws every move of the cycle from the hole's position, with each move linked to its source line and Trace occurrence. Chronoblade times feeds at F, rapids at the machine's rapid rate. Modal holes repeat the cycle at each new X/Y until `G80`.
 
-Not simulated yet: incremental (`G91`) cycles, `K`/`L` repeats, and cycles in the G18/G19 planes. Those blocks show a depth marker with the reason, and their time is counted as unknown, never guessed.
+Not simulated yet: incremental (`G91`) cycles, `K`/`L` repeats, and cycles in the G18/G19 planes. Those blocks show a depth marker with the reason, and their time is counted as unknown, never guessed. `K0` or `L0` only stores the cycle: nothing is drawn or timed.
 
 ```gcode
 G17 G90 G94
@@ -48,7 +52,7 @@ G80
 | Control | Code for this behaviour |
 | --- | --- |
 | FANUC 0i-MF / 30i-MB | G83 |
-| Haas NGC mill | G83 (Haas also accepts I/J/K variable pecks, not simulated yet) |
+| Haas NGC mill | G83 (with I/J/K variable pecks: [Peck drilling - Haas](../haas/peck_cycle_haas.md)) |
 | Hurco ISNC / BNC | G83 |
 | LinuxCNC | G83 |
 

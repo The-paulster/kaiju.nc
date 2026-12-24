@@ -25,7 +25,7 @@ The map updates when you edit the program.
 | `ran 12×` | How often its N line ran. If it's in a nested loop, point at the count to see how many that is each time. |
 | `→ N400 always 3×` | A `GOTO`, its condition, and how often it was taken. |
 | `⇄ O1000 call 2×` | An `M98` or `G65` call, and how often the subprogram ran. |
-| `↻ WHILE #1 LT 5 5 passes` | A `WHILE` loop and how often its body ran. |
+| `↻ WHILE #1 LT 5 5 passes` | A `WHILE` loop and how often its body ran. `↻ DO` is a loop without `WHILE`. |
 | Grey arrow | The program ran straight on into the next block. |
 | Blue arrow | A jump forward. |
 | Orange arrow | A jump back, usually a loop. |

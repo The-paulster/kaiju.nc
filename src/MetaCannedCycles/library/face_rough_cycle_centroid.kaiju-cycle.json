@@ -1,0 +1,64 @@
+{
+  "format": "kaiju-cycle/1",
+  "label": "Facing roughing - Centroid",
+  "shortLabel": "Facing roughing",
+  "code": "G72",
+  "mode": "lathe",
+  "runs": "once",
+  "shape": "rough",
+  "words": {
+    "P": "first line of the shape",
+    "Q": "last line of the shape",
+    "D": "depth of cut, in the one-line form",
+    "U": "stock left on X, as a diameter, without a sign",
+    "W": "stock left on Z, without a sign",
+    "I": "extra stock the layers leave on X, as a radius, without a sign",
+    "K": "extra stock the layers leave on Z, without a sign",
+    "A": "angle it pulls away at; KAIJU only knows 45",
+    "F": "feed"
+  },
+  "firstLine": {
+    "words": {
+      "W": "depth of cut",
+      "R": "how far the tool pulls away after a layer"
+    }
+  },
+  "smallestStep": [
+    "D"
+  ],
+  "ends": "start",
+  "makers": {
+    "Centroid": "G72"
+  },
+  "codex": "turning/roughingAlongX",
+  "example": {
+    "program": [
+      "G0 X62. Z2.",
+      "G72 W3. R1.",
+      "G72 P10 Q20 U0.4 W0.1 F0.2",
+      "N10 G0 Z-6.",
+      "G1 X40.",
+      "N20 Z2."
+    ],
+    "moves": [
+      "G0 X62.4 Z2.1",
+      "G0 X62.4 Z-0.9",
+      "G1 X40.4 Z-0.9",
+      "G1 X42.4 Z0.1",
+      "G0 X62.4 Z0.1",
+      "G0 X62.4 Z-3.9",
+      "G1 X40.4 Z-3.9",
+      "G1 X42.4 Z-2.9",
+      "G0 X62.4 Z-2.9",
+      "G0 X62.4 Z-5.9",
+      "G1 X40.4 Z-5.9",
+      "G1 X42.4 Z-4.9",
+      "G0 X62.4 Z-4.9",
+      "G0 X62.4 Z-5.9",
+      "G1 X40.4 Z-5.9",
+      "G1 X40.4 Z2.1",
+      "G0 X40.4 Z2",
+      "G0 X62 Z2"
+    ]
+  }
+}

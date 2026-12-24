@@ -12,7 +12,7 @@ range carries that tool's colour. Nothing else draws them.
 
 - Uses `MetaToolModel` for tool ranges and colours.
 - Uses `MetaMachineMode` for the program's motion options, and redraws when the
-  machine changes.
+  machine or the file's language changes.
 
 ## Boundary
 

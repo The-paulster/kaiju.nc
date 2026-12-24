@@ -1,0 +1,47 @@
+{
+  "format": "kaiju-cycle/1",
+  "label": "Pattern roughing - Haas",
+  "shortLabel": "Pattern roughing",
+  "code": "G73",
+  "mode": "lathe",
+  "runs": "once",
+  "shape": "rough",
+  "words": {
+    "P": "first line of the shape",
+    "Q": "last line of the shape",
+    "D": "number of passes",
+    "I": "how much farther out in X the first pass is than the last, as a radius",
+    "K": "how much farther out in Z the first pass is than the last",
+    "U": "stock left on X, as a diameter",
+    "W": "stock left on Z",
+    "F": "feed"
+  },
+  "counts": [
+    "D"
+  ],
+  "ends": "start",
+  "makers": {
+    "Haas": "G73"
+  },
+  "codex": "turning/patternRepeating",
+  "example": {
+    "program": [
+      "G0 X60. Z5.",
+      "G73 P10 Q20 I6. K3. D2 U1. W0.2 F0.3",
+      "N10 G0 X30. Z2.",
+      "G1 Z-20.",
+      "N20 X50."
+    ],
+    "moves": [
+      "G0 X73 Z8.2",
+      "G0 X43 Z5.2",
+      "G1 X43 Z-16.8",
+      "G1 X63 Z-16.8",
+      "G0 X61 Z5.2",
+      "G0 X31 Z2.2",
+      "G1 X31 Z-19.8",
+      "G1 X51 Z-19.8",
+      "G0 X60 Z5"
+    ]
+  }
+}

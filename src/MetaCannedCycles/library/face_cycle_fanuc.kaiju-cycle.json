@@ -1,0 +1,37 @@
+{
+  "format": "kaiju-cycle/1",
+  "id": "cycle.lathe.fanuc.facing",
+  "label": "Facing, single pass - FANUC system A",
+  "shortLabel": "Facing cycle",
+  "code": "G94",
+  "mode": "lathe",
+  "runs": "pass",
+  "words": {
+    "X": "end X",
+    "Z": "end Z",
+    "R": "taper: Z at the start less Z at the end",
+    "F": "feed"
+  },
+  "makers": {
+    "FANUC": "G94 (system A), G79 (system B), G24 (system C)",
+    "Syntec": "G94 (code type A), G79 (code type B), G24 (code type C)"
+  },
+  "codex": "turning/boxFacing",
+  "example": {
+    "program": [
+      "G0 X62. Z2.",
+      "G94 X20. Z-2. F0.2",
+      "Z-4."
+    ],
+    "moves": [
+      "G0 X62 Z-2",
+      "G1 X20 Z-2",
+      "G1 X20 Z2",
+      "G0 X62 Z2",
+      "G0 X62 Z-4",
+      "G1 X20 Z-4",
+      "G1 X20 Z2",
+      "G0 X62 Z2"
+    ]
+  }
+}

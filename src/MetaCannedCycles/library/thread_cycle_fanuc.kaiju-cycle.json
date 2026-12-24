@@ -1,0 +1,43 @@
+{
+  "format": "kaiju-cycle/1",
+  "id": "cycle.lathe.fanuc.threading",
+  "label": "Threading, single pass - FANUC system A",
+  "shortLabel": "Threading cycle",
+  "code": "G92",
+  "mode": "lathe",
+  "runs": "pass",
+  "words": {
+    "X": "end X",
+    "Z": "end Z",
+    "R": "taper: X at the start less X at the end, as a radius",
+    "Q": "angle the thread starts at, in thousandths of a degree",
+    "F": "lead"
+  },
+  "counts": [
+    "Q"
+  ],
+  "makers": {
+    "FANUC": "G92 (system A), G78 (system B), G21 (system C)",
+    "Centroid": "G92 (T series)"
+  },
+  "codex": "threading/threadingBox",
+  "example": {
+    "program": [
+      "G0 X26. Z5.",
+      "G92 X19. Z-20. F1.5",
+      "X18."
+    ],
+    "moves": [
+      "G0 X19 Z5",
+      "G32 X19 Z-18.5",
+      "G32 X22 Z-20",
+      "G0 X26 Z-20",
+      "G0 X26 Z5",
+      "G0 X18 Z5",
+      "G32 X18 Z-18.5",
+      "G32 X21 Z-20",
+      "G0 X26 Z-20",
+      "G0 X26 Z5"
+    ]
+  }
+}

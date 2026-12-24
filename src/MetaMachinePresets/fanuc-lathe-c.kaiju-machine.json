@@ -1,0 +1,84 @@
+{
+  "format": "kaiju-machine/1",
+  "preset": {
+    "id": "fanuc-lathe-c",
+    "version": 1,
+    "confidence": "Identified",
+    "sources": [
+      "FANUC Series 0i-F lathe operator's manual, B-64604EN-1 (G-code list, table 2 (a); multiple repetitive cycles)"
+    ]
+  },
+  "machine": {
+    "label": "FANUC lathe, G-code system C (0i-TF / 30i-TB)",
+    "shortName": "FANUC lathe C",
+    "control": "FANUC 0i-TF / 30i-TB, G-code system C",
+    "machineMode": "latheDiameter",
+    "gCodeDialectId": "fanucIso",
+    "description": "FANUC turning center in G-code system C: G70/G71 for inch and metric, G90/G91 distance modes, G94/G95 feed modes, G92 for the spindle limit, G33 threads, two-block G72-G78, G20/G21/G24 single passes, and G98/G99 return heights in drilling cycles.",
+    "source": "FANUC Series 0i-F lathe operator's manual, B-64604EN-1 (G-code list, table 2 (a); multiple repetitive cycles)",
+    "bindings": {
+      "lathe": {
+        "units.inch": {
+          "code": 70
+        },
+        "units.metric": {
+          "code": 71
+        },
+        "coordinate.positionSet": {
+          "code": 92
+        },
+        "spindle.rpmLimit": {
+          "code": 92,
+          "requiredWords": [
+            "S"
+          ]
+        },
+        "feed.perMinute": {
+          "code": 94
+        },
+        "feed.perRevolution": {
+          "code": 95
+        },
+        "motion.threading": {
+          "code": 33
+        },
+        "cycle.returnInitial": {
+          "code": 98
+        },
+        "cycle.returnR": {
+          "code": 99
+        },
+        "cycle.lathe.fanuc.finishing": {
+          "code": 72
+        },
+        "cycle.lathe.fanuc.roughingTwoBlock": {
+          "code": 73
+        },
+        "cycle.lathe.fanuc.facingTwoBlock": {
+          "code": 74
+        },
+        "cycle.lathe.fanuc.patternTwoBlock": {
+          "code": 75
+        },
+        "cycle.lathe.fanuc.faceGroovingTwoBlock": {
+          "code": 76
+        },
+        "cycle.lathe.fanuc.groovingTwoBlock": {
+          "code": 77
+        },
+        "cycle.lathe.fanuc.threadingTwoBlock": {
+          "code": 78
+        },
+        "cycle.lathe.fanuc.turning": {
+          "code": 20
+        },
+        "cycle.lathe.fanuc.threading": {
+          "code": 21
+        },
+        "cycle.lathe.fanuc.facing": {
+          "code": 24
+        }
+      }
+    }
+  }
+}

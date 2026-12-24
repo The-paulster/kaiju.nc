@@ -1,12 +1,15 @@
 // Role: open packaged, user-facing KAIJU Codex Markdown in VS Code's preview.
 const vscode = require("vscode");
 
-const { getCannedCycles } = require("../MetaCannedCycles");
+const { getCannedCycle, getCannedCycles } = require("../MetaCannedCycles");
 
 // A cycle ID is cycle.<mode>.<family>.<name>; its page lives at
 // canned-cycles/<mode>/<family>/<name>.md, so two controls' variants with the
 // same name (a FANUC and a Haas peck drilling) never share a page.
+// A cycle made of files is cycle.<name>, and its name ends with the maker.
 function getCycleCodexPage(id) {
+	const card = /^cycle\.([a-z0-9_]+_([a-z0-9]+))$/.exec(id);
+	if (card) return `canned-cycles/${getCannedCycle(id)?.mode || "mill"}/${card[2]}/${card[1]}.md`;
 	const [, mode, family, name] = String(id).split(".");
 	return `canned-cycles/${mode}/${family}/${name}.md`;
 }

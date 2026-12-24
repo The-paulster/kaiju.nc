@@ -1,0 +1,33 @@
+{
+  "format": "kaiju-cycle/1",
+  "label": "Face tapping - Centroid",
+  "shortLabel": "Face tapping",
+  "code": "G84",
+  "mode": "lathe",
+  "runs": "hole",
+  "words": {
+    "Z": "depth of the hole",
+    "R": "where the feed starts",
+    "Q": "lead of the thread, for rigid tapping; needed in every line",
+    "F": "feed"
+  },
+  "everyBlock": [
+    "Q"
+  ],
+  "makers": {
+    "Centroid": "G84 (T series)"
+  },
+  "codex": "turning/liveToolFace",
+  "example": {
+    "program": [
+      "G0 X0 Z5.",
+      "G84 Z-15. R2. F1."
+    ],
+    "moves": [
+      "G0 X0 Z2",
+      "G1 X0 Z-15",
+      "G1 X0 Z2",
+      "G0 X0 Z5"
+    ]
+  }
+}

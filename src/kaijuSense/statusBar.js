@@ -63,6 +63,8 @@ function registerKaijuSenseStatusBar(context) {
 				update();
 			}
 		}),
+		// Also a new language mode.
+		vscode.workspace.onDidOpenTextDocument(updateFor),
 		onDidChangeMachineMode(updateFor),
 		onDidChangeSelectedOccurrence(updateFor),
 		onDidChangeExecutionTrace(document => {
@@ -90,8 +92,10 @@ function updateKaijuSenseStatusBar(statusBar, context, retry) {
 
 	const line = editor.selection.active.line;
 	const { execution, occurrence, count, note } = getSenseExecution(editor.document, line);
-	// A line reached only after a long loop: keep the last text until it's ready.
+	// A line reached only after a long loop: keep the last text until it's ready,
+	// unless it is another program's.
 	if (!advancePathWalk(editor.document, options, "status", execution, WALK_SLICE_MS)) {
+		if (statusBar.shownDocument !== editor.document) hideKaijuSenseStatusBar(statusBar);
 		statusBar.pendingWalk = setTimeout(retry, 0);
 		return;
 	}
@@ -110,6 +114,7 @@ function updateKaijuSenseStatusBar(statusBar, context, retry) {
 		count
 	});
 	statusBar.plainItem.tooltip = statusBar.tooltip;
+	statusBar.shownDocument = editor.document;
 
 	// Left-side cursor indicator: this follows program modal state at the caret,
 	// not the configured KAIJU machine profile shown on the right.
@@ -132,7 +137,7 @@ function makeModalTooltip(state, options, line, note, stepper) {
 	});
 	card.rule();
 	const cells = state.modalGroups.map(entry => [
-		card.chip(localizeMetaText(entry.code, vscode.l10n.bundle), getModalStatusColor(entry)),
+		card.chip(entry.code, getModalStatusColor(entry)),
 		`&nbsp;${escapeHtml(entry.label || "")}&nbsp;&nbsp;&nbsp;&nbsp;`
 	]);
 	// Down the first column, then the second, in the order of the bar.
@@ -146,16 +151,21 @@ function applyModalNames(state, options) {
 		return state;
 	}
 
+	const localize = text => localizeMetaText(text, vscode.l10n.bundle);
 	return {
 		...state,
-		modalGroups: state.modalGroups.map(entry => ({
-			...entry,
-			label: getCodeName(entry, options) || localizeMetaText(entry.label, vscode.l10n.bundle)
-		}))
+		// A name given on this machine replaces both the full and the short name.
+		// The machine's own commands already carry the names given on its page.
+		modalGroups: state.modalGroups.map(entry => {
+			const name = entry.command ? "" : getCodeName(entry, options);
+			if (name) return { ...entry, label: name, shortLabel: name };
+			return vscode.l10n.bundle ? { ...entry, sourceCode: entry.code, code: localize(entry.code), label: localize(entry.label), shortLabel: localize(entry.shortLabel) } : entry;
+		})
 	};
 }
 
 function hideKaijuSenseStatusBar(statusBar) {
+	statusBar.shownDocument = undefined;
 	statusBar.plainItem.hide();
 	hideColoredKaijuSenseStatusBar(statusBar);
 }
@@ -175,8 +185,7 @@ function renderColoredKaijuSenseStatusBar(statusBar, context, state, verbose) {
 			continue;
 		}
 
-		const code = localizeMetaText(entry.code, vscode.l10n.bundle);
-		item.text = verbose ? `${code} (${entry.label})` : code;
+		item.text = verbose ? `${entry.code} (${entry.shortLabel || entry.label})` : entry.code;
 		item.tooltip = statusBar.tooltip;
 		item.color = getModalStatusColor(entry);
 		item.show();
@@ -207,7 +216,9 @@ function getModalStatusColor(entry) {
 		return CUT_COLOR;
 	}
 
-	if (entry.code && entry.code.startsWith("M")) {
+	// Set only with a translation: the color goes by the English code.
+	const code = entry.sourceCode || entry.code;
+	if (code && code.startsWith("M")) {
 		return "#9CDCFE";
 	}
 

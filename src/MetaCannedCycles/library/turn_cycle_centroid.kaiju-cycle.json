@@ -1,0 +1,39 @@
+{
+  "format": "kaiju-cycle/1",
+  "label": "OD/ID turning, one pass - Centroid",
+  "shortLabel": "Turning cycle",
+  "code": "G90",
+  "mode": "lathe",
+  "runs": "pass",
+  "words": {
+    "X": "end X",
+    "Z": "end Z",
+    "R": "taper: X at the start less X at the end, as a radius",
+    "P": "length of the way back that is cut at feed; with P it goes in at feed too",
+    "L": "wait at the end of the cut, in seconds",
+    "F": "feed"
+  },
+  "makers": {
+    "Centroid": "G90 (T series)"
+  },
+  "codex": "turning/boxTurningShortReturn",
+  "example": {
+    "program": [
+      "G0 X50. Z2.",
+      "G90 X40. Z-30. P5. F0.2",
+      "X36."
+    ],
+    "moves": [
+      "G1 X40 Z2",
+      "G1 X40 Z-30",
+      "G1 X50 Z-30",
+      "G0 X50 Z-3",
+      "G1 X50 Z2",
+      "G1 X36 Z2",
+      "G1 X36 Z-30",
+      "G1 X50 Z-30",
+      "G0 X50 Z-3",
+      "G1 X50 Z2"
+    ]
+  }
+}

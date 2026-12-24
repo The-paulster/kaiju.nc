@@ -11,12 +11,20 @@ messages, refresh lifecycle, and false-positive avoidance.
 **Refresh timing.** Alert never analyses on every keystroke. After an edit it
 runs a quick pass 250 ms after typing pauses (skipped above 20,000 lines) and
 the full pass, including undefined-alias checks, 900 ms after the last edit.
-Opening or switching to a document, settings and machine changes refresh
-immediately. Edits with no text change (such as saving) don't trigger a pass.
+Opening or switching to a document, changing its language, settings and machine
+changes refresh immediately. Edits with no text change (such as saving) don't trigger a pass.
 
 Delimiter checks count depth: each unclosed `(`/`[` and each `)`/`]` without an
 opener is a warning at that character. Comment text and `<...>` hide brackets;
 balanced nested comments are left to the multiple-parenthesis check.
+
+A change between `G20` and `G21` after the first position gets one warning (`unitSwitch`),
+from `createMotionCheck`, under the *not simulated* setting.
+
+The text `DPRNT[...]` and `BPRNT[...]` print is skipped by the bracket, operator and
+decimal checks. The decimal check also reads words packed against the one before
+(`G0X100Y20`), and passes over zeros. Where `;` starts a comment, the line, `GOTO`, loop and macro checks
+skip the text after it.
 
 ## Connections
 
@@ -25,10 +33,16 @@ balanced nested comments are left to the multiple-parenthesis check.
   macro relationships separately from the report.
 - Uses `MetaTextRanges` to exclude comments and angle-bracket text before
   scanning.
+- Uses `MetaSubprograms` for N labels (`createLabelReader`, `buildLabelMap`), so the
+  duplicate, order and missing `GOTO` target checks agree with Trace on what a label is.
+  The duplicate and order checks also read the blocks after a `;`.
 - Uses `MetaExecutionTrace`'s structural conditional matcher for unmatched
   `IF THEN` / `ELSE` / `ENDIF` diagnostics; it does not duplicate that parser.
   The matcher accepts optional-block `/` and `/1` through `/9` prefixes on
   conditional delimiters, avoiding false unmatched-ENDIF findings.
+- Pairs `DO` and `END` in each program on its own. A `DO` can stand without `WHILE`. An `END`
+  that closes a loop while one inside it is still open is an error on that `END`, unless
+  the loop inside has no `END` at all, which has its own error.
 - Consults Alias state/options where alias-aware diagnostics need that context.
 - Runs `MetaMotionEngine.createMotionCheck` (arcs, missing feed, unapplied corners and machine safety) as an
   observer of `MetaExecutionTrace`'s passive trace (`addTraceObserver`), using
@@ -38,6 +52,8 @@ balanced nested comments are left to the multiple-parenthesis check.
   starts a new trace (`getTraceCheckSignature`). The same observer reports the
   GOTO or call that blocked the trace (`blockedGoto`, `blockedCall`), unless the
   static check already flags that line; a block in another file is reported on its call.
+  So are the motion checks' findings in a called file, one for each of its lines, and an
+  `IF` without its `ENDIF` there (`openCondition`). They start with the file and line.
   With `notSimulated.enabled` it also warns once per macro program Trace skipped
   (`skippedCall`); calls have no static not-simulated note.
   It is a warning rather than an error when the line reads an assumed zero.
@@ -64,7 +80,8 @@ The default-on `usableMacros.enabled` caution (`unlistedMacro`) marks the first 
 each macro outside the machine's `usableMacros`, read or set, and counts its other
 lines. `MetaMacroInspection.inspectUnlistedMacros` finds the ones the program names.
 The trace observer adds those only an indirect `#[...]` reached, from the trace's
-macro histories, unless that line also reads an assumed macro. `#0` is exempt, other
+macro histories, unless that line also reads an assumed macro. It underlines the one
+`#[...]` that can be that macro, or the whole code when several can. `#0` is exempt, other
 files' lines aren't checked, and an empty list checks nothing.
 
 `kaijuNC.alerts.orphanAlerts.enabled` supplies the default. Alert's `state.js`
@@ -91,7 +108,13 @@ feed move under `F0`, in execution order. Alert reads no modal state itself.
 An F the engine can't resolve (`F#1` set by a caller) counts as set,
 and a program that ends in M99 without M30/M02 (a subprogram) is skipped.
 Only the first such move is marked until an F word runs, and a looped line is
-marked once.
+marked once. Under inverse time the engine keeps no F past its block, so each feed move
+without one after another F is marked, and the first after inverse time ends; the finding's
+`inverseTime` picks those messages.
+
+The `notSimulated` note on a recognised block is a Hint: its message shows on
+hover with only faint dots under the word, no squiggle, and it stays out of the
+Problems panel. The `machineCommandMotion` and `skippedCall` findings remain warnings.
 
 A machine's `nonMotionCodes` are never unbound. They get the `notSimulated` note,
 and a motion code on a listed G-code's block gets the `machineCommandMotion`
@@ -103,18 +126,22 @@ after the M6 block's move and a lathe before a change of turret station, in the
 frame `toolChangeZFrame` names (the active work offset, one of G54-G59, or machine coordinates), and skips Z the engine can't place there. Alert formats the
 reported bounds, measured feed/RPM, programmed limit word, or spindle identity as
 warnings. The Safety Alerts quick toggle leaves the per-profile fields in place.
+A tapping cycle under `M29` (rigid tapping) drives the spindle itself, so it isn't
+checked for a stopped spindle until `G80` or a motion code.
 
 The default-on `duplicateAddresses.enabled` caution marks the repeat when an
 axis, arc, feed or spindle address (X Y Z U V W A B C I J K R F S) appears
-twice in one block. Each `;` ends a block for this check. G and M words can
+twice in one block. Each `;` ends a block for this check and for the rapid feed and
+motion code checks, and only one branch of a one-line `IF THEN ELSE` counts
+(`splitBlocks`). G and M words can
 repeat and are never flagged; macro calls (`G65`/`G66`, or a block the profile
 binds as a call) are skipped because argument specification II repeats I, J
 and K. Comma addresses (`,R`, `,C`) are separate words. A letter pre-scan
 skips word parsing on the many lines with no repeated letter.
 
 The default-off `unboundGCodes.enabled` warning, when enabled, marks literal G words absent
-from the selected G-code profile's active Mill/Lathe binding table, obtained
-through `MetaMachineMode`. Alert consumes `MetaMotionEngine.parseWords` after
+from the selected G-code profile's active Mill/Lathe binding table
+(`MetaGCodeDialect.isGCodeBound`). The Motion Engine puts a note on every move with such a code. Alert consumes `MetaMotionEngine.parseWords` after
 shared protected-text masking. It skips macro/expression G values, comments,
 angle brackets, and macro names. Numeric spellings such as G01 and G1 match
 the same binding. Companion-word requirements do not change table membership;
@@ -135,9 +162,12 @@ positive cases and near-miss false positives.
 
 The `illegalArcs.enabled` alert reports only definite geometry errors: missing
 or conflicting arc definitions, impossible `R` geometry, and centre-offset
-radius mismatches. Blocks that continue a modal `G02`/`G03` (axis words, no
-motion code) are checked as arcs too (`getArcCheckMotionCode`), with the whole
-block underlined. `R` together with `I`/`J`/`K` stays an error by the owner's
+radius mismatches. Blocks that continue a modal `G02`/`G03` (axis words or
+a centre, no motion code) are checked as arcs too (`getArcCheckMotionCode`), with the whole
+block underlined. A `G02` on its own moves nothing and isn't checked. An arc from or to a
+place only an unresolved macro gives isn't judged by its geometry: `createMotionCheck` keeps
+the axes it can't place (`noteUnknownAxes`) until an absolute position, a `G28` or a machine
+command gives them again. `R` together with `I`/`J`/`K` stays an error by the owner's
 choice: controls disagree on which wins, so mixing them is treated as a mistake. `illegalArcs.tolerance` controls the permitted radius
 difference in millimetres and defaults to `0.02` so
 CAM rounding of centre offsets does not become an error. The

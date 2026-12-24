@@ -17,25 +17,25 @@ flowchart TB
 | --- | --- | --- |
 | [Extension host](extension-host.md) | Activation and registration | Every registered module |
 | [Meta](meta.md) | Shared non-UI interpretation, models, and helpers | Used by feature modules |
-| [Canned cycles](canned-cycles.md) | Shared cycle catalog, variant behavior, and generated cycle moves | Dialect bindings, Motion Engine, Machine Mode, Codex |
+| [Canned cycles](canned-cycles.md) | Shared cycle catalog, variant behavior, generated cycle moves, cycles made of files, and the cycle pictures | Dialect bindings, Motion Engine, Machine Mode, Codex |
 | [Data access contracts](data-access.md) | Which shared API to call and which returned fields to present | Every feature consumer |
 | [Machine Mode](kaiju-machine-mode.md) | The current machine, its bottom-bar identity and picker, the machine profile (including Controls and Safety), presets and machine sharing, the machines packaged examples bring, work-offset defaults and program overrides | Machine state, dialects, Alias state |
 | [File Settings](kaiju-file-settings.md) | Read-only per-file settings inspection | Machine state, feature-owned settings snapshots, VS Code configuration |
 | [Settings](kaiju-settings.md) | The KAIJU Settings page: explained, searchable settings with live examples and pictures | VS Code configuration, Reconstructor formatter, human number format |
 | [Trace](kaiju-trace.md) | Passive execution-trace health status | Execution trace, Sense |
 | [Codex](kaiju-codex.md) | Packaged user-reference navigation | Shared cycle catalog |
-| [Localization](localization.md) | How text is translated (Japanese) without changing English: manifest `%keys%`, `vscode.l10n.t`, the webview overlay, `l10n/` fragments and glossary | Every feature that shows text; `MetaWebviewLocalization`, `MetaText` |
+| [Localization](localization.md) | How text is translated without changing English, and how to add a language: manifest `%keys%`, `vscode.l10n.t`, `metaText`, the webview overlay, `l10n/` | Every feature that shows text; `MetaWebviewLocalization`, `MetaText` |
 | [Language support](language-support.md) | G-code language declaration and token scopes | VS Code editor presentation |
 | [Alert](kaiju-alert.md) | Editor diagnostics, machine safety warnings and per-file orphan-alert preferences | Text ranges, Alias state, shared macro inspection |
 | [Alias](kaiju-alias.md) | Alias editing and mode state | Macro engine, text ranges |
-| [Chronoblade](kaiju-chronoblade.md) | Cycle-time report | Motion engine, execution trace, Decomposition line mapping, machine mode |
+| [Chronoblade](kaiju-chronoblade.md) | Cycle-time report | Motion engine, execution trace, machine mode |
 | [Coil](kaiju-coil.md) | Sidebar view that draws circles, arcs, helixes and spirals and writes their code | Motion engine, execution trace, dialect, macro engine, machine mode, formatter, Sense's chosen occurrence |
 | [Decomposition](kaiju-decomposition.md) | Readable execution trace | Macro engine, formatter, text ranges |
 | [N Map](kaiju-n-map.md) | Map of N blocks, jumps and loops, with run counts | Execution trace, Program Sections, report source |
 | [Orphan Killer](kaiju-orphan-killer.md) | Macro definition/reference report | Shared macro inspection |
 | [Quick Toggles](kaiju-quick-toggles.md) | Context-menu switches for existing settings | Alert settings, machine settings |
 | [Rangefinder](kaiju-rangefinder.md) | Tool/N-label selection | Tool model, text ranges |
-| [Reconstructor](kaiju-reconstructor.md) | Document formatting | Its command and options files, machine semicolon and % delimiter defaults |
+| [Reconstructor](kaiju-reconstructor.md) | Document formatting and commenting code out | Its command and options files, machine semicolon and % delimiter defaults |
 | [Sense](kaiju-sense.md) | Live editor hovers, N-label decorations, cursor status | Motion, macro, program-section, and text helpers |
 | [Vision](kaiju-vision.md) | Motion inspection report and renderer | Motion engine, execution trace, Decomposition line mapping, Program Sections, machine mode and times, Sense's chosen occurrence |
 | [Warpaint](kaiju-warpaint.md) | Tool stripes in the editor gutter | Tool model, machine mode |

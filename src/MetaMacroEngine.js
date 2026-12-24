@@ -10,21 +10,31 @@ const { metaText } = require("./MetaText");
 
 const MACRO_REGEX = /#(?:\d+|[A-Za-z_][A-Za-z0-9_]*)/g;
 
+// Steps such as 0.1 add up a hair past the number they should reach. A comparison allows
+// for that, so the pass still runs; SQRT, ASIN and ACOS allow for it too.
+const SQRT_TOLERANCE = 1e-6;
+const UNIT_TOLERANCE = 1e-9;
+
 // FANUC Custom Macro B functions. Angles are degrees. FIX/FUP/ROUND follow the
 // FANUC rule for negative values: FIX[-1.2] = -1, FUP[-1.2] = -2,
-// ROUND[-1.5] = -2 (absolute value rounded, sign kept).
+// ROUND[-1.5] = -2 (absolute value rounded, sign kept). `signed` is the
+// machine's signed-angle rule (FANUC NAT, parameter 6004 bit 0): off, ASIN gives
+// 270..360 for a negative value and two-argument ATAN 0..360; on, -90..90 and
+// -180..180. ACOS is 0..180 either way.
 const MACRO_FUNCTIONS = new Map([
 	["SIN", { arity: [1], apply: ([value]) => Math.sin(toRadians(value)) }],
 	["COS", { arity: [1], apply: ([value]) => Math.cos(toRadians(value)) }],
 	["TAN", { arity: [1], apply: ([value]) => Math.tan(toRadians(value)) }],
-	["ASIN", { arity: [1], apply: ([value]) => Math.abs(value) <= 1 + 1e-12 ? toDegrees(Math.asin(clampUnit(value))) : domainError("ASIN", value) }],
-	["ACOS", { arity: [1], apply: ([value]) => Math.abs(value) <= 1 + 1e-12 ? toDegrees(Math.acos(clampUnit(value))) : domainError("ACOS", value) }],
-	// One argument: -90..90. Two arguments (ATAN[a]/[b] or ATAN[a,b]): the
-	// quadrant-aware angle of the point (b, a), 0..360 like FANUC's default.
-	["ATAN", { arity: [1, 2], apply: values => values.length === 2 ? atan2Degrees(values[0], values[1]) : toDegrees(Math.atan(values[0])) }],
-	["SQRT", { arity: [1], apply: ([value]) => value >= 0 ? Math.sqrt(value) : domainError("SQRT", value) }],
+	["ASIN", { arity: [1], apply: ([value], signed) => Math.abs(value) <= 1 + UNIT_TOLERANCE ? unsignAngle(toDegrees(Math.asin(clampUnit(value))), signed) : domainError("ASIN", value) }],
+	["ACOS", { arity: [1], apply: ([value]) => Math.abs(value) <= 1 + UNIT_TOLERANCE ? toDegrees(Math.acos(clampUnit(value))) : domainError("ACOS", value) }],
+	// Two arguments (ATAN[a]/[b] or ATAN[a,b]): the quadrant-aware angle of the
+	// point (b, a); the point (0, 0) has none, and the control alarms. One
+	// argument: -90..90.
+	["ATAN", { arity: [1, 2], apply: (values, signed) => values.length === 1 ? toDegrees(Math.atan(values[0]))
+		: values[0] === 0 && values[1] === 0 ? domainError("ATAN", undefined) : unsignAngle(toDegrees(Math.atan2(values[0], values[1])), signed) }],
+	["SQRT", { arity: [1], apply: ([value]) => value > -SQRT_TOLERANCE ? Math.sqrt(Math.max(0, value)) : domainError("SQRT", value) }],
 	["ABS", { arity: [1], apply: ([value]) => Math.abs(value) }],
-	["ROUND", { arity: [1], apply: ([value]) => Math.sign(value) * Math.round(Math.abs(value)) }],
+	["ROUND", { arity: [1], apply: ([value], signed, places) => Math.sign(value) * Math.round(Math.abs(value) * 10 ** places) / 10 ** places }],
 	["FIX", { arity: [1], apply: ([value]) => Math.trunc(value) }],
 	["FUP", { arity: [1], apply: ([value]) => Math.sign(value) * Math.ceil(Math.abs(value)) }],
 	["LN", { arity: [1], apply: ([value]) => value > 0 ? Math.log(value) : domainError("LN", value) }],
@@ -34,8 +44,22 @@ const MACRO_FUNCTIONS = new Map([
 		return Number.isFinite(result) ? result : domainError("POW", base);
 	} }]
 ]);
+// The shorter names FANUC and Mitsubishi also take.
+const FUNCTION_SHORT_NAMES = Object.freeze({ SQR: "SQRT", RND: "ROUND", ATN: "ATAN" });
 // Real FANUC functions KAIJU does not evaluate yet: reported, never guessed.
-const UNSUPPORTED_MACRO_FUNCTIONS = new Set(["BIN", "BCD", "ADP"]);
+const UNSUPPORTED_MACRO_FUNCTIONS = new Set(["BIN", "BCD", "ADP", "PRM"]);
+// Where a pass's macro values hold the machine's signed-angle rule. It can't be
+// written as a macro, so no program reads or sets it.
+const SIGNED_ANGLES_KEY = "@signedAngles";
+// The same for how many decimal places ROUND keeps in each word, { X: 3, ... }: on
+// FANUC and Haas, X[ROUND[#1]] keeps the smallest input step. A word that isn't listed,
+// and anything outside a word (#2=ROUND[#1]), gets a whole number.
+const WORD_ROUNDING_KEY = "@wordRounding";
+const WORD_ROUNDING = Object.freeze(Object.fromEntries([["mm", 3], ["inch", 4]].map(([units, places]) => {
+	const list = (letters, value) => Object.fromEntries(letters.map(letter => [letter, value]));
+	const mill = { ...list(["X", "Y", "Z", "U", "V", "W", "I", "J", "K", "R", "Q", ",R", ",C"], places), ...list(["A", "B", "C", ",A"], 3) };
+	return [units, Object.freeze({ mill: Object.freeze(mill), lathe: Object.freeze({ ...mill, H: 3 }) })];
+})));
 const MULTIPLICATIVE_OPERATORS = new Set(["*", "/", "AND", "MOD"]);
 const ADDITIVE_OPERATORS = new Set(["+", "-", "OR", "XOR"]);
 const CLOSING_BRACKETS = Object.freeze({ "[": "]", "(": ")" });
@@ -48,7 +72,7 @@ function buildAliasEntries(document) {
 	for (let lineNumber = 0; lineNumber < document.lineCount; lineNumber++) {
 		const line = document.lineAt(lineNumber).text;
 
-		if (hasExecutableGMCode(line)) {
+		if (hasExecutableGMCode(line, document)) {
 			break;
 		}
 
@@ -105,10 +129,21 @@ function collectNumericMacros(text) {
 	return macros;
 }
 
-function hasExecutableGMCode(line) {
-	const searchableLine = maskProtectedRanges(line);
+// Whether ";" starts a comment on a document's machine. MetaMachineMode, which uses this
+// module, sets it.
+let hasSemicolonComments = () => false;
 
-	return /(^|[^A-Za-z0-9_])[GgMm]\d+/.test(searchableLine);
+function setSemicolonCommentReader(reader) {
+	hasSemicolonComments = reader;
+}
+
+// A macro name such as #m6_tap_depth is no code; a code may follow another word (N10G90).
+function hasExecutableGMCode(line, document) {
+	const searchableLine = maskProtectedRanges(line).replace(MACRO_REGEX, " ");
+	const code = /(?<![A-Za-z_])[GM]\d/i.exec(searchableLine);
+	if (!code) return false;
+	const semicolon = searchableLine.indexOf(";");
+	return semicolon === -1 || semicolon > code.index || !document || !hasSemicolonComments(document);
 }
 
 function findAliasCandidatesInLine(line, lineNumber) {
@@ -117,25 +152,42 @@ function findAliasCandidatesInLine(line, lineNumber) {
 
 	for (const range of commentRanges) {
 		const commentText = line.slice(range.start + 1, range.end);
+		// A macro's number alone names nothing.
+		if (/^\s*#\d+\s*$/.test(commentText)) continue;
+
 		const commentCandidate = makeCommentAliasCandidate(commentText, lineNumber);
 
 		if (commentCandidate) {
-			candidates.push(commentCandidate);
+			candidates.push({ ...commentCandidate, range });
 			continue;
 		}
 
 		const inlineCandidate = makeInlineAssignmentAliasCandidate(line, range, lineNumber);
 
 		if (inlineCandidate) {
-			candidates.push(inlineCandidate);
+			candidates.push({ ...inlineCandidate, range });
 		}
 	}
 
 	return candidates;
 }
 
+// The ranges of the header comments that name a macro or give it a default, by line.
+function findNamingComments(document) {
+	const comments = new Map();
+
+	for (let lineNumber = 0; lineNumber < document.lineCount; lineNumber++) {
+		const line = document.lineAt(lineNumber).text;
+		if (hasExecutableGMCode(line, document)) break;
+		const candidates = findAliasCandidatesInLine(line, lineNumber);
+		if (candidates.length) comments.set(lineNumber, candidates.map(candidate => candidate.range));
+	}
+
+	return comments;
+}
+
 function makeCommentAliasCandidate(commentText, lineNumber) {
-	const match = commentText.match(/^\s*(#\d+)\s*(?:=\s*)?(.+)$/);
+	const match = commentText.match(/^\s*(#\d+)(?!\d)\s*(?:=\s*)?(.+)$/);
 
 	if (!match) {
 		return undefined;
@@ -228,14 +280,32 @@ function buildMacroAliasMap(document) {
 	return macroAliases;
 }
 
+// A trailing {value} or [@value]: a signed decimal, or one numeric macro such
+// as [@#100] that copies that macro's own header default.
+const HEADER_DEFAULT = /(?:\{\s*([-+]?(?:\d+(?:\.\d*)?|\.\d+)|#\d+)\s*\}|\[@\s*([-+]?(?:\d+(?:\.\d*)?|\.\d+)|#\d+)\s*\])\s*$/;
+
 function buildInitialMacroDefaults(document, macroAliases = buildMacroAliasMap(document)) {
-	const defaults = new Map();
+	const written = new Map();
 
 	for (const entry of buildAliasEntries(document)) {
-		const match = String(entry.defaultComment || "").match(/(?:\{\s*([-+]?(?:\d+(?:\.\d*)?|\.\d+))\s*\}|\[@\s*([-+]?(?:\d+(?:\.\d*)?|\.\d+))\s*\])\s*$/);
-		if (match) {
-			setMacroValue(defaults, entry.macro, Number(match[1] ?? match[2]), macroAliases);
-		}
+		const match = String(entry.defaultComment || "").match(HEADER_DEFAULT);
+		if (match) written.set(entry.macro, match[1] ?? match[2]);
+	}
+
+	// A reference follows other header defaults in any order. One that ends in
+	// a macro without a default, or in a loop, gives no default.
+	const resolve = (macro, seen) => {
+		const text = written.get(macro);
+		if (text === undefined || seen.has(macro)) return undefined;
+		if (!text.startsWith("#")) return Number(text);
+		seen.add(macro);
+		return resolve(text, seen);
+	};
+
+	const defaults = new Map();
+	for (const macro of written.keys()) {
+		const value = resolve(macro, new Set());
+		if (value !== undefined) setMacroValue(defaults, macro, value, macroAliases);
 	}
 
 	return defaults;
@@ -255,7 +325,7 @@ function readBracketToken(text, start) {
 }
 
 // Sticky: matches at an exact index without copying the rest of the line.
-const NUMERIC_VALUE_TOKEN = /[-+]?(?:\d+(?:\.\d*)?|\.\d+)/y;
+const UNSIGNED_NUMBER_TOKEN = /(?:\d+(?:\.\d*)?|\.\d+)/y;
 const NUMERIC_LITERAL = /^[-+]?(?:\d+(?:\.\d*)?|\.\d+)$/;
 const MACRO_NAME_TOKEN = /#(?:\d+|[A-Za-z_][A-Za-z0-9_]*)/y;
 
@@ -272,13 +342,14 @@ function readMacroToken(text, start = 0) {
 
 function readNumericValueToken(text, start = 0) {
 	if (text[start] === "[") return readBracketToken(text, start);
-	const valueStart = /[-+]/.test(text[start] || "") ? start + 1 : start;
-	// A sign before a macro or an expression: Z-#1, Z-[#1+#2].
+	// A sign before a number, a macro or an expression: Z-5., Z-#1, Z - [#1+#2].
+	let valueStart = start;
+	if (/[-+]/.test(text[start] || "")) do valueStart++; while (/\s/.test(text[valueStart] || ""));
 	const value = text[valueStart] === "[" ? readBracketToken(text, valueStart) : readMacroToken(text, valueStart);
 	if (value) return { text: text.slice(start, value.end), start, end: value.end };
-	NUMERIC_VALUE_TOKEN.lastIndex = start;
-	const match = NUMERIC_VALUE_TOKEN.exec(text);
-	return match ? { text: match[0], start, end: start + match[0].length } : undefined;
+	UNSIGNED_NUMBER_TOKEN.lastIndex = valueStart;
+	const end = UNSIGNED_NUMBER_TOKEN.test(text) ? UNSIGNED_NUMBER_TOKEN.lastIndex : -1;
+	return end === -1 ? undefined : { text: text.slice(start, end), start, end };
 }
 
 // Loops revisit the same text many times, so what depends only on the text is
@@ -446,13 +517,20 @@ function evaluateNumericExpression(expression, macroValues, macroAliases = new M
 	return explainNumericExpression(expression, macroValues, macroAliases, onMacroRead, depth).value;
 }
 
+// The value of a word such as X[ROUND[#1]], by the machine's rule for ROUND in a word.
+// `letter` has the comma of ,R and ,C. Not for the arguments of a macro call.
+function evaluateWordValue(letter, text, macroValues, macroAliases) {
+	const places = macroValues && text.includes("[") && macroValues.get(WORD_ROUNDING_KEY)?.[letter];
+	return explainNumericExpression(text, macroValues, macroAliases, undefined, 0, places || 0).value;
+}
+
 // Evaluates a FANUC Custom Macro B arithmetic expression and, when it cannot,
 // says why: { value } or { value: NaN, error: { code, name?, argument? } }.
 // Precedence follows FANUC: functions and brackets, then * / AND MOD, then
 // + - OR XOR. AND/OR/XOR are bitwise on whole numbers here; conditions use
 // them logically (see MetaExecutionTrace). Macro reads are reported through
 // onMacroRead before evaluation, even when the expression later fails.
-function explainNumericExpression(expression, macroValues, macroAliases = new Map(), onMacroRead, depth = 0) {
+function explainNumericExpression(expression, macroValues, macroAliases = new Map(), onMacroRead, depth = 0, roundPlaces = 0) {
 	if (depth > 64) return { value: NaN, error: { code: "syntax" } };
 	const source = String(expression || "").trim();
 	if (NUMERIC_LITERAL.test(source)) return { value: Number(source) || 0 };
@@ -460,7 +538,7 @@ function explainNumericExpression(expression, macroValues, macroAliases = new Ma
 	const tokens = (template && fillExpressionTemplate(template, macroValues, macroAliases))
 		|| tokenizeExpression(replaceMacroReads(source, macroValues, macroAliases, onMacroRead, depth));
 	if (!tokens || !tokens.length) return { value: NaN, error: { code: "syntax" } };
-	const parser = { tokens, index: 0, error: undefined, readVacant: false };
+	const parser = { tokens, index: 0, error: undefined, readVacant: false, depth, roundPlaces, signedAngles: !!macroValues && macroValues.get(SIGNED_ANGLES_KEY) === true };
 	const value = parseAdditive(parser);
 	if (!parser.error && parser.index !== tokens.length) parser.error = { code: "syntax" };
 	if (parser.error) return { value: NaN, error: parser.error };
@@ -472,7 +550,7 @@ function describeNumericExpressionError(error) {
 	if (!error) return "";
 	switch (error.code) {
 		case "divideByZero": return metaText("it divides by zero (the control would alarm)");
-		case "domain": return metaText("{0} is undefined for {1}", error.name, formatErrorArgument(error.argument));
+		case "domain": return error.name === "ATAN" ? "ATAN[0]/[0] has no angle (the control would alarm)" : metaText("{0} is undefined for {1}", error.name, formatErrorArgument(error.argument));
 		case "unsupportedFunction": return metaText("KAIJU doesn't evaluate {0} yet", error.name);
 		case "unknownName": return metaText("\"{0}\" isn't a macro function or operator", error.name);
 		case "nonInteger": return metaText("AND, OR and XOR need whole numbers");
@@ -490,6 +568,16 @@ function formatErrorArgument(value) {
 const NUMBER_TOKEN = /(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?/y;
 // Letters only, so compact forms such as 1MOD2 split into 1 MOD 2.
 const NAME_TOKEN = /[A-Za-z_]+/y;
+const JOINED_OPERATOR = /^(EQ|NE|GT|GE|LT|LE|AND|OR|XOR|MOD)([A-Z]+)$/;
+
+// An operator written right against the function after it, as in #1LTABS[#2]: the length
+// of the operator, or 0. `run` is the letters, which end at `end` in `text`.
+function getJoinedOperatorLength(run, text, end) {
+	const joined = JOINED_OPERATOR.exec(run.toUpperCase());
+	if (!joined || !/^\s*\[/.test(text.slice(end, end + 8))) return 0;
+	const name = joined[2];
+	return MACRO_FUNCTIONS.has(FUNCTION_SHORT_NAMES[name] || name) || UNSUPPORTED_MACRO_FUNCTIONS.has(name) ? joined[1].length : 0;
+}
 
 function tokenizeExpression(text) {
 	const tokens = [];
@@ -506,8 +594,9 @@ function tokenizeExpression(text) {
 		NAME_TOKEN.lastIndex = index;
 		const name = NAME_TOKEN.exec(text);
 		if (name) {
-			tokens.push({ type: "name", value: name[0].toUpperCase() });
-			index += name[0].length;
+			const length = getJoinedOperatorLength(name[0], text, index + name[0].length) || name[0].length;
+			tokens.push({ type: "name", value: name[0].slice(0, length).toUpperCase() });
+			index += length;
 			continue;
 		}
 		if ("+-*/,[]()".includes(char)) {
@@ -544,13 +633,15 @@ function parseMultiplicative(parser) {
 }
 
 function parseUnary(parser) {
-	const token = parser.tokens[parser.index];
-	if (token && token.type === "op" && (token.value === "-" || token.value === "+")) {
+	let sign = 1;
+	while (true) {
+		const token = parser.tokens[parser.index];
+		if (!token || token.type !== "op" || (token.value !== "-" && token.value !== "+")) break;
 		parser.index++;
-		const value = parseUnary(parser);
-		return token.value === "-" ? -value : value;
+		if (token.value === "-") sign = -sign;
 	}
-	return parsePrimary(parser);
+	const value = parsePrimary(parser);
+	return sign === -1 ? -value : value;
 }
 
 function parsePrimary(parser) {
@@ -569,14 +660,15 @@ function parsePrimary(parser) {
 			parser.readVacant = true;
 			return NaN;
 		}
-		const definition = MACRO_FUNCTIONS.get(token.value);
+		const functionName = FUNCTION_SHORT_NAMES[token.value] || token.value;
+		const definition = MACRO_FUNCTIONS.get(functionName);
 		if (!definition && !UNSUPPORTED_MACRO_FUNCTIONS.has(token.value)) {
 			return failParse(parser, { code: "unknownName", name: token.value });
 		}
 		const args = parseGroup(parser, true);
 		if (parser.error) return NaN;
 		// FANUC's two-argument arctangent is written ATAN[a]/[b].
-		if (token.value === "ATAN" && args.length === 1 && peekOperator(parser, new Set(["/"]))
+		if (functionName === "ATAN" && args.length === 1 && peekOperator(parser, new Set(["/"]))
 			&& parser.tokens[parser.index + 1]?.value === "[") {
 			parser.index++;
 			args.push(parseGroup(parser)[0]);
@@ -585,7 +677,7 @@ function parsePrimary(parser) {
 		if (!definition) return failParse(parser, { code: "unsupportedFunction", name: token.value });
 		if (!definition.arity.includes(args.length)) return failParse(parser, { code: "syntax" });
 		if (args.some(value => !Number.isFinite(value))) return NaN;
-		const result = definition.apply(args);
+		const result = definition.apply(args, parser.signedAngles, parser.roundPlaces);
 		if (result && typeof result === "object" && result.domainError) {
 			return failParse(parser, { code: "domain", name: result.name, argument: result.argument });
 		}
@@ -596,14 +688,17 @@ function parsePrimary(parser) {
 
 // Reads [expr] or (expr); a function call may pass comma-separated values.
 function parseGroup(parser, allowList = false) {
+	if (parser.depth >= 64) return [failParse(parser, { code: "syntax" })];
 	const open = parser.tokens[parser.index];
 	if (!open || open.type !== "op" || !CLOSING_BRACKETS[open.value]) return [failParse(parser, { code: "syntax" })];
 	parser.index++;
+	parser.depth++;
 	const values = [parseAdditive(parser)];
 	while (allowList && !parser.error && parser.tokens[parser.index]?.value === ",") {
 		parser.index++;
 		values.push(parseAdditive(parser));
 	}
+	parser.depth--;
 	const close = parser.tokens[parser.index];
 	if (parser.error) return values;
 	if (!close || close.value !== CLOSING_BRACKETS[open.value]) return [failParse(parser, { code: "syntax" })];
@@ -618,13 +713,21 @@ function applyBinaryOperator(parser, operator, left, right) {
 		case "-": return left - right;
 		case "*": return left * right;
 		case "/": return right === 0 ? failParse(parser, { code: "divideByZero" }) : left / right;
-		case "MOD": return right === 0 ? failParse(parser, { code: "divideByZero" }) : left % right;
+		case "MOD": {
+			// FANUC rounds both to whole numbers first. The result has the first one's sign.
+			const divisor = roundAwayFromZero(right);
+			return divisor === 0 ? failParse(parser, { code: "divideByZero" }) : roundAwayFromZero(left) % divisor;
+		}
 		default: {
 			const a = Math.round(left), b = Math.round(right);
 			if (Math.abs(a - left) > 1e-9 || Math.abs(b - right) > 1e-9) return failParse(parser, { code: "nonInteger" });
 			return operator === "AND" ? a & b : operator === "OR" ? a | b : a ^ b;
 		}
 	}
+}
+
+function roundAwayFromZero(value) {
+	return Math.sign(value) * Math.round(Math.abs(value));
 }
 
 function failParse(parser, error) {
@@ -640,9 +743,9 @@ function clampUnit(value) {
 	return Math.max(-1, Math.min(1, value));
 }
 
-function atan2Degrees(y, x) {
-	const degrees = toDegrees(Math.atan2(y, x));
-	return degrees < 0 ? degrees + 360 : degrees;
+// FANUC's default ranges have no negative angles: -30 is 330.
+function unsignAngle(degrees, signed) {
+	return signed || degrees >= 0 ? degrees : degrees + 360;
 }
 
 function toRadians(degrees) {
@@ -657,23 +760,11 @@ function getMacroValue(macro, macroValues, macroAliases) {
 	const normalizedMacro = normalizeMacro(macro);
 	// #0 is always vacant; FANUC arithmetic reads a vacant value as zero.
 	if (normalizedMacro === "#0") return 0;
-	const directValue = macroValues.get(normalizedMacro);
+	// A name's value is its number's: the number can be written without the name.
+	const value = macroValues.get(resolveMacroAlias(normalizedMacro, macroAliases));
 
-	if (directValue === null) return 0;
-	if (Number.isFinite(directValue)) {
-		return directValue;
-	}
-
-	const resolvedMacro = resolveMacroAlias(normalizedMacro, macroAliases);
-
-	if (resolvedMacro === normalizedMacro) {
-		return NaN;
-	}
-
-	const resolvedValue = macroValues.get(resolvedMacro);
-
-	if (resolvedValue === null) return 0;
-	return Number.isFinite(resolvedValue) ? resolvedValue : NaN;
+	if (value === null) return 0;
+	return Number.isFinite(value) ? value : NaN;
 }
 
 // A null value is an empty (vacant) macro: one the program emptied, or an
@@ -686,12 +777,10 @@ function setMacroValue(macroValues, macro, value, macroAliases) {
 	const resolvedMacro = resolveMacroAlias(normalizedMacro, macroAliases);
 
 	if (value === null || Number.isFinite(value)) {
-		macroValues.set(normalizedMacro, value);
 		macroValues.set(resolvedMacro, value);
 		return;
 	}
 
-	macroValues.delete(normalizedMacro);
 	macroValues.delete(resolvedMacro);
 }
 
@@ -710,6 +799,27 @@ function isVacantMacro(text, macroValues, macroAliases = new Map()) {
 // is ever empty. Call this on the values a pass starts with.
 function applyEmptyMacroRule(macroValues, emptyMacros) {
 	if (emptyMacros === "zero") macroValues.set("#0", 0);
+	return macroValues;
+}
+
+// What ROUND keeps in each word, for the machine's `roundInWords`, the program's units
+// and whether it's a lathe (where H is a C angle); undefined for a whole number.
+function getWordRounding(roundInWords, units, isLathe) {
+	return roundInWords === "wholeNumber" ? undefined : WORD_ROUNDING[units === "inch" ? "inch" : "mm"][isLathe ? "lathe" : "mill"];
+}
+
+// Whether a pass's macro values hold a machine rule under this name, not a macro.
+function isMachineMacroRule(name) {
+	return name === SIGNED_ANGLES_KEY || name === WORD_ROUNDING_KEY;
+}
+
+// The machine's macro rules: empty macros (above), signed angles and ROUND. Call this,
+// with the machine's motion options, on the values a pass starts with, and on
+// values rebuilt from a snapshot.
+function applyMachineMacroRules(macroValues, options = {}) {
+	applyEmptyMacroRule(macroValues, options && options.emptyMacros);
+	if (options && options.signedAngles === true) macroValues.set(SIGNED_ANGLES_KEY, true);
+	if (options && options.wordRounding) macroValues.set(WORD_ROUNDING_KEY, options.wordRounding);
 	return macroValues;
 }
 
@@ -838,11 +948,15 @@ function isMacroInRanges(macro, ranges) {
 }
 
 module.exports = {
+	getJoinedOperatorLength,
 	isVacantMacro,
 	parseMacroRanges,
 	formatMacroRanges,
 	isMacroInRanges,
 	applyEmptyMacroRule,
+	applyMachineMacroRules,
+	isMachineMacroRule,
+	getWordRounding,
 	getEmptyMacroValue,
 	evaluateAssignedValue,
 	isSystemMacro,
@@ -861,9 +975,12 @@ module.exports = {
 	resolveMacroReference,
 	getExpressionMacroReferences,
 	buildAliasEntries,
+	findNamingComments,
+	setSemicolonCommentReader,
 	buildMacroAliasMap,
 	buildInitialMacroDefaults,
 	evaluateNumericExpression,
+	evaluateWordValue,
 	explainNumericExpression,
 	describeNumericExpressionError,
 	forEachMacroRead,

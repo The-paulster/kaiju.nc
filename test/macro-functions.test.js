@@ -1,11 +1,13 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-require("./helpers");
+const { makeDocument } = require("./helpers");
 const {
 	evaluateNumericExpression,
 	explainNumericExpression,
-	describeNumericExpressionError
+	describeNumericExpressionError,
+	applyMachineMacroRules
 } = require("../src/MetaMacroEngine");
+const { buildExecutionTrace } = require("../src/MetaExecutionTrace");
 
 // Reference values follow FANUC Custom Macro B behaviour as documented in the
 // FANUC operator's manuals (B-64604EN / B-64484EN, custom macro chapter).
@@ -26,6 +28,21 @@ test("FIX, FUP and ROUND follow FANUC's rules for negative values", () => {
 	assert.ok(Object.is(evaluateNumericExpression("FIX[-0.5]", macros), 0), "no negative zero");
 });
 
+test("SQRT, ASIN and ACOS allow for steps that add up just past the edge", () => {
+	const stepped = new Map([["#1", 0.3], ["#2", 0.1 + 0.1 + 0.1]]);
+	for (const [expression, expected] of [["SQRT[#1*#1-#2*#2]", 0], ["ACOS[#2/#1]", 0], ["ASIN[#2/#1]", 90], ["ACOS[1+0.000000000004]", 0]]) {
+		assert.equal(evaluateNumericExpression(expression, stepped), expected, expression);
+	}
+	// A radius of 400 in steps of 0.05.
+	let x = 0;
+	for (let step = 0; step < 8000; step++) x += 0.05;
+	assert.ok(x > 400);
+	assert.equal(evaluateNumericExpression("SQRT[400*400-#1*#1]", new Map([["#1", x]])), 0);
+	for (const expression of ["SQRT[-0.00001]", "ACOS[1.000001]"]) assert.equal(explainNumericExpression(expression, stepped).error?.code, "domain", expression);
+	const trace = buildExecutionTrace(makeDocument("#1=0.3\n#2=0\nWHILE[#2 LE #1]DO1\n#3=SQRT[#1*#1-#2*#2]\nG90 G0 X#2 Z#3\n#2=#2+0.1\nEND1\nM30"), { includeExecutionEntries: true });
+	assert.deepEqual([trace.problems, trace.executionEntries.filter(entry => entry.lineNumber === 4).at(-1).macroValues["#3"]], [[], 0]);
+});
+
 test("ATAN with two arguments returns the quadrant-correct angle from 0 to 360", () => {
 	const cases = [
 		["ATAN[1]/[1]", 45], ["ATAN[1]/[-1]", 135], ["ATAN[-1]/[-1]", 225], ["ATAN[-1]/[1]", 315],
@@ -36,6 +53,31 @@ test("ATAN with two arguments returns the quadrant-correct angle from 0 to 360",
 	// Only a bracketed divisor is the two-argument form; a plain divisor divides.
 	close(evaluateNumericExpression("ATAN[#5]/#6", macros), -45, "ATAN[#5]/#6");
 	close(evaluateNumericExpression("ATAN[1]/[1]+1", macros), 46, "two-argument ATAN inside a sum");
+});
+
+test("ASIN and two-argument ATAN follow the machine's NAT setting; ACOS and one-argument ATAN don't change", () => {
+	// [expression, NAT off (FANUC default), NAT on]
+	const cases = [
+		["ASIN[-0.5]", 330, -30], ["ASIN[-1]", 270, -90], ["ASIN[0.5]", 30, 30], ["ASIN[1]", 90, 90], ["ASIN[0]", 0, 0],
+		["ATAN[-1]/[-1]", 225, -135], ["ATAN[-1,1]", 315, -45], ["ATAN[1]/[-1]", 135, 135], ["ATAN[0]/[-1]", 180, 180],
+		["ACOS[-0.5]", 120, 120], ["ACOS[0.5]", 60, 60], ["ATAN[-1]", -45, -45]
+	];
+	const signed = applyMachineMacroRules(new Map(macros), { signedAngles: true });
+	for (const [expression, natOff, natOn] of cases) {
+		close(evaluateNumericExpression(expression, macros), natOff, `${expression}, NAT off`);
+		close(evaluateNumericExpression(expression, signed), natOn, `${expression}, NAT on`);
+	}
+});
+
+test("ATAN[0]/[0] is an alarm, not 0", () => {
+	for (const values of [macros, applyMachineMacroRules(new Map(macros), { signedAngles: true })]) {
+		for (const expression of ["ATAN[0]/[0]", "ATAN[0,0]", "ATAN[#4]/[#4]"]) {
+			const result = explainNumericExpression(expression, values);
+			assert.ok(Number.isNaN(result.value), expression);
+			assert.equal(result.error?.code, "domain", expression);
+			assert.match(describeNumericExpressionError(result.error), /ATAN\[0\]\/\[0\] has no angle/);
+		}
+	}
 });
 
 test("trigonometry is in degrees and the other functions match their definitions", () => {
@@ -75,4 +117,13 @@ test("macro reads are reported even when the expression fails", () => {
 	const reads = [];
 	evaluateNumericExpression("#4 + 10/#4 + #7", macros, new Map(), macro => reads.push(macro));
 	assert.deepEqual(reads, ["#4", "#4", "#7"]);
+});
+
+test("MOD rounds both numbers first, and the short function names work", () => {
+	const value = text => evaluateNumericExpression(text, new Map(), new Map());
+	for (const [text, expected] of [["7.6 MOD 3", 2], ["7.4 MOD 3", 1], ["10 MOD 2.6", 1], ["-7.6 MOD 3", -2], ["8 MOD -3", 2], ["27 MOD 20", 7],
+		["SQR[16]", 4], ["RND[2.5]", 3], ["ATN[1]/[-1]", 135], ["ATN[1,1]", 45], ["ATN[1]", 45]]) assert.ok(Math.abs(value(text) - expected) < 1e-9, `${text} = ${value(text)}`);
+	assert.equal(explainNumericExpression("5 MOD 0.4", new Map(), new Map()).error.code, "divideByZero");
+	assert.equal(explainNumericExpression("PRM[1601]", new Map(), new Map()).error.code, "unsupportedFunction");
+	assert.equal(explainNumericExpression("SQRE[4]", new Map(), new Map()).error.code, "unknownName");
 });

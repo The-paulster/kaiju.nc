@@ -1,0 +1,68 @@
+{
+  "format": "kaiju-machine/1",
+  "preset": {
+    "id": "mach4-lathe",
+    "version": 1,
+    "confidence": "Identified",
+    "sources": [
+      "Mach4 lathe G and M code reference, version 1.0 (G-code list, p. 5-7)"
+    ]
+  },
+  "machine": {
+    "label": "Mach4 lathe",
+    "shortName": "Mach4 lathe",
+    "control": "Mach4 Turn",
+    "machineMode": "latheDiameter",
+    "gCodeDialectId": "fanucIso",
+    "description": "Mach4 lathe: G98/G99 feed modes, G98.1/G99.1 return heights, G32 threads, G76 with its K for the infeed, and G83-G89 with waits in seconds. The manual gives only the names of G70-G75, so KAIJU uses FANUC's.",
+    "source": "Mach4 lathe G and M code reference, version 1.0 (G-code list, p. 5-7)",
+    "bindings": {
+      "lathe": {
+        "cycle.returnInitial": {
+          "code": 98.1
+        },
+        "cycle.returnR": {
+          "code": 99.1
+        },
+        "arc.centerAbsolute": {
+          "code": 90.1
+        },
+        "arc.centerIncremental": {
+          "code": 91.1
+        },
+        "cycle.thread_passes_cycle_mach4": {
+          "code": 76
+        },
+        "cycle.face_drill_cycle_mach4": {
+          "code": 83
+        },
+        "cycle.face_tap_cycle_mach4": {
+          "code": 84
+        },
+        "cycle.face_bore_cycle_mach4": {
+          "code": 85
+        },
+        "cycle.side_drill_cycle_mach4": {
+          "code": 87
+        },
+        "cycle.side_tap_cycle_mach4": {
+          "code": 88
+        },
+        "cycle.side_bore_cycle_mach4": {
+          "code": 89
+        },
+        "cycle.lathe.fanuc.turning": {
+          "code": 90
+        },
+        "cycle.lathe.fanuc.threading": {
+          "code": 92
+        },
+        "cycle.lathe.fanuc.facing": {
+          "code": 94
+        },
+        "cycle.face_peck_cycle_fanuc": null,
+        "cycle.side_peck_cycle_fanuc": null
+      }
+    }
+  }
+}

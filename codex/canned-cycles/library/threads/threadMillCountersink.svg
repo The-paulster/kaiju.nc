@@ -1,0 +1,87 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540" width="960" height="540" role="img" aria-labelledby="t d" font-family="Consolas, 'Cascadia Mono', Menlo, monospace"><title id="t">Thread milling with a countersink</title><desc id="d">One tool countersinks the hole first, then mills the thread.</desc><defs><linearGradient id="steel" x1="0" x2="1" y1="0" y2="0"><stop offset="0" stop-color="#434951"/><stop offset=".32" stop-color="#a9b1bc"/><stop offset=".6" stop-color="#757d88"/><stop offset="1" stop-color="#353a41"/></linearGradient><linearGradient id="part" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#36434f"/><stop offset="1" stop-color="#232b33"/></linearGradient><linearGradient id="fade" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".45" stop-color="#fff"/></linearGradient><linearGradient id="ft95" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset="0.45" stop-color="#fff"/></linearGradient><mask id="t95"><rect x="212" y="82" width="260" height="181.5" fill="url(#ft95)"/></mask><linearGradient id="ft96" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset="0.45" stop-color="#fff"/></linearGradient><mask id="t96"><rect x="621.8" y="82" width="260" height="349.5" fill="url(#ft96)"/></mask></defs><rect width="960" height="540" rx="10" fill="#111214"/><path d="M40 0V540M80 0V540M120 0V540M160 0V540M200 0V540M240 0V540M280 0V540M320 0V540M360 0V540M400 0V540M440 0V540M480 0V540M520 0V540M560 0V540M600 0V540M640 0V540M680 0V540M720 0V540M760 0V540M800 0V540M840 0V540M880 0V540M920 0V540M0 40H960M0 80H960M0 120H960M0 160H960M0 200H960M0 240H960M0 280H960M0 320H960M0 360H960M0 400H960M0 440H960M0 480H960M0 520H960" stroke="#969696" stroke-opacity=".09" fill="none"/>
+<text x="122" y="50" font-size="18" xml:space="preserve"><tspan fill="#d4d4d4">Cycle 263</tspan> <tspan fill="#d4d4d4">Q335</tspan> <tspan fill="#f28fb1" font-weight="700">Q239</tspan> <tspan fill="#d4d4d4">Q356=0</tspan> <tspan fill="#e8a87c" font-weight="700">Q358=-3.5</tspan> <tspan fill="#35cfc0" font-weight="700">Q359=10</tspan> <tspan fill="#5b9df0" font-weight="700">Q201=-24</tspan></text>
+<line x1="44" y1="74" x2="74" y2="74" stroke="#d4d4d4" stroke-width="1" />
+<line x1="44" y1="74" x2="44" y2="44" stroke="#d4d4d4" stroke-width="1" />
+<text x="79" y="78" font-size="14" fill="#d4d4d4" text-anchor="start" font-weight="600" stroke="#111214" stroke-width="3.5" stroke-linejoin="round" paint-order="stroke">+X</text>
+<text x="44" y="39" font-size="14" fill="#d4d4d4" text-anchor="middle" font-weight="600" stroke="#111214" stroke-width="3.5" stroke-linejoin="round" paint-order="stroke">+Z</text>
+<g id="from-above-1" >
+<path d="M104 210L440 210L440 448L104 448Z" fill="url(#part)" stroke="#7d8d9c" stroke-width="1.5" />
+<path d="M160 208.95L384 208.95L384 448L160 448Z" fill="#111214" stroke="#7d8d9c" stroke-width="1.5" fill-rule="evenodd"/>
+<path d="M139 208.95L405 208.95L384 231L384 448L160 448L160 231Z" fill="#111214" stroke="#7d8d9c" stroke-width="1.5" fill-rule="evenodd"/>
+<path d="M160 210L139 210L160 231Z" fill="#ffd500" stroke="none" stroke-width="1.5" opacity="0.7" fill-rule="evenodd"/>
+<path d="M384 210L405 210L384 231Z" fill="#ffd500" stroke="none" stroke-width="1.5" opacity="0.7" fill-rule="evenodd"/>
+<g id="tool-t95" mask="url(#t95)" opacity="0.5"><path d="M380.5 233.5L405 209L388.2 209L405 195L388.2 181L405 167L388.2 153L405 139L388.2 125L405 111L388.2 97L405 83L388.2 82L388.2 82L419 82L419 82L265 82L265 82L295.8 82L295.8 82L279 83L295.8 97L279 111L295.8 125L279 139L295.8 153L279 167L295.8 181L279 195L295.8 209L279 209L303.5 233.5Z" fill="url(#steel)"/></g>
+<line x1="118" y1="154" x2="426" y2="154" stroke="#c98be0" stroke-width="1" stroke-dasharray="6 5" opacity=".6"/>
+<text x="434" y="159" font-size="16" fill="#c98be0" text-anchor="start" font-weight="700" stroke="#111214" stroke-width="3.5" stroke-linejoin="round" paint-order="stroke"></text>
+<line x1="104" y1="210" x2="440" y2="210" stroke="#9a9a9a" stroke-width="1" stroke-dasharray="6 5" opacity=".6"/>
+<text x="448" y="215" font-size="16" fill="#9a9a9a" text-anchor="start" font-weight="700" stroke="#111214" stroke-width="3.5" stroke-linejoin="round" paint-order="stroke"></text>
+<line x1="104" y1="234.5" x2="440" y2="234.5" stroke="#e8a87c" stroke-width="1" stroke-dasharray="6 5" opacity=".6"/>
+<text x="448" y="239.5" font-size="16" fill="#e8a87c" text-anchor="start" font-weight="700" stroke="#111214" stroke-width="3.5" stroke-linejoin="round" paint-order="stroke">Q358</text>
+<path d="M342 234.5L340.94 233.22L337.78 231.99L332.62 230.83L325.62 229.78L317 228.87L307 228.13L295.94 227.59L284.16 227.26L272 227.15L259.84 227.26L248.06 227.59L237 228.13L227 228.87L218.38 229.78L211.38 230.83L206.22 231.99L203.06 233.22L202 234.5" fill="none" stroke="#ffd500" stroke-width="2.25" opacity="0.32" />
+<path d="M202 234.5L203.06 235.78L206.22 237.01L211.38 238.18L218.38 239.22L227 240.13L237 240.87L248.06 241.41L259.84 241.74L272 241.85L284.16 241.74L295.94 241.41L307 240.87L317 240.13L325.62 239.22L332.62 238.18L337.78 237.01L340.94 235.78L342 234.5" fill="none" stroke="#ffd500" stroke-width="2.25" />
+<path d="M337.08 237.56L328.72 242.89L327.6 234.68Z" fill="#ffd500" stroke="none" stroke-width="1.5" />
+<polyline points="272,112 272,141.8" fill="none" stroke="#ff8800" stroke-width="2.25" stroke-linejoin="round" stroke-linecap="butt" stroke-dasharray="8 6"/>
+<path d="M272 149L267.86 140L276.14 140Z" fill="#ff8800"/>
+<circle cx="292" cy="133" r="10.5" fill="#111214" stroke="#ff8800" stroke-width="1.5"/>
+<text x="292" y="137.7" font-size="14" fill="#d4d4d4" text-anchor="middle" font-weight="700">1</text>
+<polyline points="272,154 272,222.3" fill="none" stroke="#ffd500" stroke-width="2.25" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M272 229.5L267.86 220.5L276.14 220.5Z" fill="#ffd500"/>
+<circle cx="292" cy="186.2" r="10.5" fill="#111214" stroke="#ffd500" stroke-width="1.5"/>
+<text x="292" y="190.9" font-size="14" fill="#d4d4d4" text-anchor="middle" font-weight="700">2</text>
+<line x1="272" y1="234.5" x2="272" y2="277.5" stroke="#35cfc0" stroke-width="1" opacity=".5"/>
+<line x1="342" y1="234.5" x2="342" y2="277.5" stroke="#35cfc0" stroke-width="1" opacity=".5"/>
+<line x1="272" y1="272.5" x2="342" y2="272.5" stroke="#35cfc0" stroke-width="1.5" />
+<line x1="272" y1="277.5" x2="272" y2="267.5" stroke="#35cfc0" stroke-width="1.5" />
+<line x1="342" y1="277.5" x2="342" y2="267.5" stroke="#35cfc0" stroke-width="1.5" />
+<text x="307" y="290.5" font-size="16" fill="#35cfc0" text-anchor="middle" font-weight="700" stroke="#111214" stroke-width="3.5" stroke-linejoin="round" paint-order="stroke">Q359</text>
+<circle cx="272" cy="112" r="5.5" fill="#86c46f" stroke="#111214" stroke-width="1.5"/>
+<circle cx="272" cy="154" r="4.5" fill="#d4d4d4" stroke="#111214" stroke-width="1.5"/>
+<circle cx="272" cy="234.5" r="4.5" fill="#d4d4d4" stroke="#111214" stroke-width="1.5"/>
+<circle cx="342" cy="234.5" r="4.5" fill="#d4d4d4" stroke="#111214" stroke-width="1.5"/>
+<circle cx="208" cy="258.5" r="10.5" fill="#111214" stroke="#ffd500" stroke-width="1.5"/>
+<text x="208" y="263.2" font-size="14" fill="#d4d4d4" text-anchor="middle" font-weight="700">3</text>
+</g>
+<text x="272" y="484" font-size="15" fill="#9a9a9a" text-anchor="middle" font-weight="400">countersink the edge</text>
+<g id="from-the-side-2" >
+<path d="M497 210L875 210L875 448L497 448Z" fill="url(#part)" stroke="#7d8d9c" stroke-width="1.5" />
+<path d="M574 208.95L798 208.95L798 448L574 448Z" fill="#111214" stroke="#7d8d9c" stroke-width="1.5" fill-rule="evenodd"/>
+<path d="M553 208.95L819 208.95L798 231L798 448L574 448L574 231Z" fill="#111214" stroke="#7d8d9c" stroke-width="1.5" fill-rule="evenodd"/>
+<path d="M574 238L557.2 252L574 266ZM574 266L557.2 280L574 294ZM574 294L557.2 308L574 322ZM574 322L557.2 336L574 350ZM574 350L557.2 364L574 378ZM798 238L814.8 252L798 266ZM798 266L814.8 280L798 294ZM798 294L814.8 308L798 322ZM798 322L814.8 336L798 350ZM798 350L814.8 364L798 378Z" fill="#111214" stroke="#7d8d9c" stroke-width="1" />
+<path d="M574 238L557.2 252L574 266ZM574 266L557.2 280L574 294ZM574 294L557.2 308L574 322ZM574 322L557.2 336L574 350ZM574 350L557.2 364L574 378ZM798 238L814.8 252L798 266ZM798 266L814.8 280L798 294ZM798 294L814.8 308L798 322ZM798 322L814.8 336L798 350ZM798 350L814.8 364L798 378Z" fill="#ffd500" stroke="none" stroke-width="1.5" opacity="0.7" />
+<g id="tool-t96" mask="url(#t96)" opacity="0.5"><path d="M790.3 401.5L814.8 377L798 377L814.8 363L798 349L814.8 335L798 321L814.8 307L798 293L814.8 279L798 265L814.8 251L798 237L798 202L828.8 171.2L828.8 82L674.8 82L674.8 171.2L705.6 202L705.6 237L688.8 251L705.6 265L688.8 279L705.6 293L688.8 307L705.6 321L688.8 335L705.6 349L688.8 363L705.6 377L688.8 377L713.3 401.5Z" fill="url(#steel)"/></g>
+<line x1="511" y1="154" x2="861" y2="154" stroke="#c98be0" stroke-width="1" stroke-dasharray="6 5" opacity=".6"/>
+<text x="869" y="159" font-size="16" fill="#c98be0" text-anchor="start" font-weight="700" stroke="#111214" stroke-width="3.5" stroke-linejoin="round" paint-order="stroke">Q200</text>
+<line x1="497" y1="210" x2="875" y2="210" stroke="#9a9a9a" stroke-width="1" stroke-dasharray="6 5" opacity=".6"/>
+<text x="883" y="215" font-size="16" fill="#9a9a9a" text-anchor="start" font-weight="700" stroke="#111214" stroke-width="3.5" stroke-linejoin="round" paint-order="stroke"></text>
+<line x1="497" y1="378" x2="875" y2="378" stroke="#5b9df0" stroke-width="1" stroke-dasharray="6 5" opacity=".6"/>
+<text x="883" y="383" font-size="16" fill="#5b9df0" text-anchor="start" font-weight="700" stroke="#111214" stroke-width="3.5" stroke-linejoin="round" paint-order="stroke">Q201</text>
+<polyline points="665,154 665,378 739.6,378" fill="none" stroke="#ffd500" stroke-width="2.25" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M746.8 378L737.8 382.14L737.8 373.86Z" fill="#ffd500"/>
+<circle cx="645" cy="247.24" r="10.5" fill="#111214" stroke="#ffd500" stroke-width="1.5"/>
+<text x="645" y="251.94" font-size="14" fill="#d4d4d4" text-anchor="middle" font-weight="700">4</text>
+<path d="M751.8 378L750.8 377.22L747.83 376.44L742.98 375.67L736.41 374.89L728.3 374.11L718.9 373.33L708.5 372.56L697.43 371.78L686 371L674.57 370.22L663.5 369.44L653.1 368.67L643.7 367.89L635.59 367.11L629.02 366.33L624.17 365.56L621.2 364.78L620.2 364" fill="none" stroke="#ffd500" stroke-width="2.25" opacity="0.32" />
+<path d="M620.2 364L621.2 363.22L624.17 362.44L629.02 361.67L635.59 360.89L643.7 360.11L653.1 359.33L663.5 358.56L674.57 357.78L686 357L697.43 356.22L708.5 355.44L718.9 354.67L728.3 353.89L736.41 353.11L742.98 352.33L747.83 351.56L750.8 350.78L751.8 350" fill="none" stroke="#ffd500" stroke-width="2.25" />
+<path d="M755.79 347.92L749.72 355.75L745.9 348.4Z" fill="#ffd500" stroke="none" stroke-width="1.5" />
+<polyline points="751.8,350 751.8,166.2" fill="none" stroke="#ff8800" stroke-width="2.25" stroke-linejoin="round" stroke-linecap="butt" stroke-dasharray="8 6"/>
+<path d="M751.8 159L755.94 168L747.66 168Z" fill="#ff8800"/>
+<circle cx="771.8" cy="189.28" r="10.5" fill="#111214" stroke="#ff8800" stroke-width="1.5"/>
+<text x="771.8" y="193.98" font-size="14" fill="#d4d4d4" text-anchor="middle" font-weight="700">6</text>
+<circle cx="665" cy="154" r="4.5" fill="#d4d4d4" stroke="#111214" stroke-width="1.5"/>
+<circle cx="751.8" cy="378" r="4.5" fill="#d4d4d4" stroke="#111214" stroke-width="1.5"/>
+<circle cx="751.8" cy="350" r="4.5" fill="#d4d4d4" stroke="#111214" stroke-width="1.5"/>
+<circle cx="751.8" cy="154" r="4.5" fill="#d4d4d4" stroke="#111214" stroke-width="1.5"/>
+<line x1="826" y1="294" x2="826" y2="266" stroke="#f28fb1" stroke-width="1.5" />
+<line x1="831" y1="294" x2="821" y2="294" stroke="#f28fb1" stroke-width="1.5" />
+<line x1="831" y1="266" x2="821" y2="266" stroke="#f28fb1" stroke-width="1.5" />
+<text x="836" y="285" font-size="16" fill="#f28fb1" text-anchor="start" font-weight="700" stroke="#111214" stroke-width="3.5" stroke-linejoin="round" paint-order="stroke">Q239</text>
+<circle cx="637" cy="396" r="10.5" fill="#111214" stroke="#ffd500" stroke-width="1.5"/>
+<text x="637" y="400.7" font-size="14" fill="#d4d4d4" text-anchor="middle" font-weight="700">5</text>
+</g>
+<text x="686" y="484" font-size="15" fill="#9a9a9a" text-anchor="middle" font-weight="400">then mill the thread</text>
+<line x1="122" y1="519" x2="152" y2="519" stroke="#ff8800" stroke-width="2.25" stroke-dasharray="8 6"/>
+<text x="160" y="524" font-size="14" fill="#d4d4d4" text-anchor="start" font-weight="400">rapid</text>
+<line x1="223" y1="519" x2="253" y2="519" stroke="#ffd500" stroke-width="2.25" />
+<text x="261" y="524" font-size="14" fill="#d4d4d4" text-anchor="start" font-weight="400">feed</text>
+<rect x="318.2" y="512" width="16" height="13" fill="#ffd500" opacity=".34"/>
+<text x="342.2" y="524" font-size="14" fill="#d4d4d4" text-anchor="start" font-weight="400">cut away</text>
+</svg>

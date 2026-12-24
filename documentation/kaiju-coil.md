@@ -7,6 +7,8 @@
 Coil (`kaijuNC.coil`) is a sidebar view that draws a circle, arc, helix or
 spiral at the caret, takes its values, and writes the code. It has its own
 activity-bar icon because VS Code opens a new Explorer section too small to use.
+The view and its icon show only while a G-code editor is visible: `index.js`
+keeps the `kaijuNC.coil.available` context key that the view's `when` reads.
 
 | File | Owns |
 | --- | --- |
@@ -26,18 +28,27 @@ activity-bar icon because VS Code opens a new Explorer section too small to use.
 ## Rules
 
 - **The caret is the input.** On an arc, Coil edits that arc and the straight line
-  after it. In a KAIJU block it edits the block. Anywhere else it shows a new
+  after it, unless that line switches between `G90` and `G91` or has X or Z after an arc in U
+  and W. In a KAIJU block it edits the block. Anywhere else it shows a new
   shape, which replaces a blank line or goes after the caret's line.
 - **A changed arc or block stays** with its line when the caret leaves, until it is
-  written or reset. A new circle, helix or spiral comes along with the caret instead.
+  written or reset. It starts again when its start, its modes or a line it writes over
+  changes. A new circle, helix or spiral comes along with the caret instead, and is where
+  the tool is unless its centre was typed. In a program in the other units it waits for the
+  caret to come back, so millimetres never become inches.
 - **What you type is what is written.** A field takes a number, a macro or an
   expression. Coil never adds a macro, and a loop uses the one typed in **Loop**;
   without one the turns are plain lines.
 - **Macros are followed or it says so.** A worked-out word is a formula only if it
   gives the solver's answer for other macro values too; otherwise it is today's
   number and a note names it. This includes macros that set where the arc starts
-  (`sources.js`). Where a line runs again from a place these don't explain, a note
+  (`sources.js`). In a loop a helix counts its turns from the macros, but the passes of a
+  spiral are today's number. Where a line runs again from a place these don't explain, a note
   offers Inc.
+- **An arc that doesn't fit** shows the engine's message until it is changed, and the line
+  after it keeps the end it was programmed with.
+- **A full circle stays as it is.** It has no other end to solve for, so only a new shape
+  can be made on its line.
 - **The drawing is the code.** Moves, times, warnings and the preview come from running
   the written lines through the shared trace and motion engine. The path's
   shape is never worked out a second time for the page.
@@ -65,7 +76,9 @@ activity-bar icon because VS Code opens a new Explorer section too small to use.
 
 - `MetaMotionEngine`: `getProgramStateAtLine`, `estimateMotionAtLine` for one move,
   `analyzeVisionRange` for the preview, and `parseWords`. Samples run without work
-  offsets, so positions stay as programmed.
+  offsets, so positions stay as programmed. The position at the line is in the active work
+  frame, also after a G53, G28 or change of work offset. An axis whose place in that frame
+  isn't known counts as unknown.
 - `MetaExecutionTrace`: `buildExecutionTrace` for the preview, `readProgramFlow` for a
   free `DO` number, and the passive trace.
 - Sense's chosen occurrence (`kaijuSense/occurrence.js`), so a looped line shows

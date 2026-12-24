@@ -11,7 +11,6 @@ const { DEFAULT_ARC_RADIUS_TOLERANCE } = require("../MetaMotionEngine");
 function getAlertOptions(document) {
 	const config = vscode.workspace.getConfiguration("kaijuNC.alerts", document.uri);
 	const syntaxConfig = vscode.workspace.getConfiguration("kaijuNC.syntax", document.uri);
-	const chronobladeConfig = vscode.workspace.getConfiguration("kaijuNC.chronoblade", document.uri);
 	const machineMode = getMachineModeForDocument(document);
 	const profile = machineMode.profile;
 	const machine = machineMode.machineSettings;
@@ -33,8 +32,6 @@ function getAlertOptions(document) {
 		warnNotSimulated: config.get("notSimulated.enabled", getSettingDefault("kaijuNC.alerts.notSimulated.enabled")),
 		warnDuplicateAddresses: config.get("duplicateAddresses.enabled", getSettingDefault("kaijuNC.alerts.duplicateAddresses.enabled")),
 		warnMissingFeed: config.get("missingFeed.enabled", getSettingDefault("kaijuNC.alerts.missingFeed.enabled")),
-		toolChangeZ: machine?.toolChangeZ,
-		toolChangeMaxZ: machine?.toolChangeMaxZ,
 		toolChangeZFrame: machine?.toolChangeZFrame,
 		safety: safetyEnabled && machine ? {
 			maxCuttingFeed: machine.maxCuttingFeed,
