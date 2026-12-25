@@ -47,5 +47,6 @@
 	"Adjacent math operators \"{0}{1}\" may not be accepted by some lathe controls.": "演算子が連続する「{0}{1}」は、旋盤のNC装置によっては受け付けられない場合があります。",
 	"Mixed KAIJU Alias mode: use either \"{0}\" aliases or \"{1}\" numeric macros consistently.": "KAIJU Alias の表記が混在しています。エイリアス表記「{0}」か数値マクロ表記「{1}」のいずれかに統一してください。",
 	"Undefined KAIJU Alias \"{0}\". Add a matching alias definition before the first G/M block or use a numeric macro.": "KAIJU Alias のエイリアス「{0}」が未定義です。最初のG/Mブロックより前に対応する定義を追加するか、数値マクロを使用してください。",
+	"\"{0}\" has the letter O where a zero belongs.": "\"{0}\" は、ゼロのところに英字の O が入っています。",
 	"Numeric value \"{0}\" is missing a decimal point.": "数値「{0}」に小数点がありません。"
 }

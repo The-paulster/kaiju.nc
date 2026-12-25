@@ -40,6 +40,8 @@ rows use non-unique `S###` identifiers; Trace rows use unique execution-order
 `T###` identifiers. Trace expands loop/GOTO occurrences using the shared
 execution stream and includes followed subprogram calls, while As written analyses each authored line once. An
 unusable Trace falls back to as-written timing and displays a hoverable warning.
+A line KAIJU can't fully read or doesn't follow has a note on its row, or a row of its own with
+unknown time (see `meta.md`).
 
 Timing assumptions are explained on hover: the read-only G0 rate and G0 summary
 describe rapid timing, while tool-swap and extra-station fields state their

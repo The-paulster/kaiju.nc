@@ -34,6 +34,8 @@ drawn again to fit. A pressed or open control says so with `aria-pressed` or
 
 ## Canned cycles
 
+A line KAIJU can't fully read or doesn't follow is never left out silently: its move says why, or an orange not-simulated marker does where nothing is drawn (see `meta.md`).
+
 Basic G17/G90 mill drilling generates rapid/feed/retract motion through the shared cycle module and Motion Engine. Generated rows retain cycle identity and source/Trace occurrence links. Other mill entries retain depth markers with explicit expansion warnings; these are schematic. Lathe references are documented-only.
 
 Report actions use the program and selected lines captured by `MetaReportSource`

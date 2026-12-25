@@ -176,6 +176,12 @@ rows for calls and cycles, and Alert add information notes (not for
 calls, which Trace follows; with execution entries a followed call gives Vision
 `subprogramEnter`/`subprogramLeave` marker rows instead). Active transforms
 are kept in `state.activeTransforms` and reported on every move while on.
+What a block says that the engine can't read (an unclosed bracket, a letter O for a zero,
+non-ASCII characters) or doesn't follow (a lathe's B axis) is a warning on the block's first
+move or marker in Vision and Chronoblade, and on its motion hover (`describeBlock`). A block
+with no row of its own gets one (`addBlockNotes`): a `notSimulated` marker in Vision, unknown
+time in Chronoblade. So does a block with a G-code
+the machine's bindings don't have and an `I`, `J`, `K`, `R`, `D` or `Q`; without one it's taken for a setting.
 A skip move (`motion.skip`, G31) is a feed move for its own block. `maskCodeLine` keeps
 the touch in its comment as `[@value]` in the masked block, so every pass reads it
 as a word (`@`); `readTouch` says where the move then stops, and `state.skipPosition`

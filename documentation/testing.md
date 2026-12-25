@@ -43,6 +43,8 @@ Some suites deserve a note:
   stop says.
 - `macro-calls.test.js` covers G65 arguments, local macros, empty values and skipped
   calls in every consumer.
+- `unread-blocks.test.js` checks that what KAIJU can't read or doesn't follow in a line is said
+  in Vision, Chronoblade and the motion hover, and that code it does read gets no such note.
 - `modal-macros.test.js` covers G66, G66.1 and G67 in every consumer, with the Mitsubishi
   manual's examples; `system-variables.test.js` covers #4001-#4120 and #5001-#5043,
   `work-offset-macros.test.js` covers #5201-#5328 with the manual's examples, and

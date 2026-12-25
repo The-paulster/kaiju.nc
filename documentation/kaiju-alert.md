@@ -18,6 +18,9 @@ Delimiter checks count depth: each unclosed `(`/`[` and each `)`/`]` without an
 opener is a warning at that character. Comment text and `<...>` hide brackets;
 balanced nested comments are left to the multiple-parenthesis check.
 
+A number typed with the letter O for a zero (`Z-2O.`, `GO1`) is an error (`letterO`), found by
+`MetaMotionEngine.findLetterOs`; that word gets no missing-decimal warning as well.
+
 A change between `G20` and `G21` after the first position gets one warning (`unitSwitch`),
 from `createMotionCheck`, under the *not simulated* setting.
 

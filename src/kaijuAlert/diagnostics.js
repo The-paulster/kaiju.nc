@@ -14,7 +14,7 @@ const {
 	getUndefinedAliasOccurrences
 } = require("../kaijuAlias");
 const { getAliasOptions } = require("../kaijuAlias/options");
-const { createMotionCheck, getTouchRange, parseWords, getMotionCodeForGCode, getMotionCode, getWholeNumberWordRanges, createActiveCycleReader, describeNotSimulatedBlock, findMachineCommandMotion } = require("../MetaMotionEngine");
+const { createMotionCheck, getTouchRange, parseWords, getMotionCodeForGCode, getMotionCode, getWholeNumberWordRanges, createActiveCycleReader, describeNotSimulatedBlock, findLetterOs, findMachineCommandMotion } = require("../MetaMotionEngine");
 const { buildConditionalStructures, findTopLevelKeyword, buildExecutionTrace, readProgramFlow, addTraceObserver, scheduleExecutionTrace } = require("../MetaExecutionTrace");
 const { G_CODE_OPERATIONS, isGCodeBound } = require("../MetaGCodeDialect");
 const { isMachineCommandWord } = require("../MetaMachineCommands");
@@ -205,8 +205,11 @@ function updateAlertDiagnostics(document, diagnostics, updateOptions = {}) {
 			warnings.push(...makeNotSimulatedNotes(line, lineNumber, options));
 		}
 
+		const letterOs = findLetterOs(codeLines[lineNumber]);
+		warnings.push(...letterOs.map(found => makeLetterOWarning(lineNumber, found)));
+
 		// Counts such as a cycle's repeats (K) are whole numbers by design.
-		const decimalIgnoreRanges = [...ignoreRanges, ...getWholeNumberWordRanges(line, options, readActiveCycle(line))];
+		const decimalIgnoreRanges = [...ignoreRanges, ...letterOs.map(({ start, end }) => ({ start, end: end - 1 })), ...getWholeNumberWordRanges(line, options, readActiveCycle(line))];
 		// An address may follow the word before it without a space, as in G0X100Y20, but not another letter.
 		const directAddressRegex = /(?:(?<![A-Z_#])|(?<=THEN|ELSE))([XYZUVWABCIJKRF])\s*([-+]?\s*\d+)(?![.\d])/gi;
 
@@ -1377,6 +1380,18 @@ function makeUndefinedAliasWarning(occurrence) {
 	);
 
 	warning.source = DIAGNOSTIC_SOURCE;
+	return warning;
+}
+
+function makeLetterOWarning(lineNumber, { text, start, end }) {
+	const warning = new vscode.Diagnostic(
+		new vscode.Range(lineNumber, start, lineNumber, end),
+		vscode.l10n.t("\"{0}\" has the letter O where a zero belongs.", text),
+		vscode.DiagnosticSeverity.Error
+	);
+
+	warning.source = DIAGNOSTIC_SOURCE;
+	warning.code = "letterO";
 	return warning;
 }
 

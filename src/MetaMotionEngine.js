@@ -108,8 +108,10 @@ function estimateMotionAtLine(document, targetLineNumber, hoveredMotion, options
 		|| isDwellLine(words, walk.options) || isNonMotionBlock(words, walk.options)) {
 		return undefined;
 	}
+	const { notes } = describeBlock(codeLine, words, motionCode, walk.state, walk.options);
+	const withNotes = estimate => estimate && notes.length ? { ...estimate, warnings: [...estimate.warnings || [], ...notes] } : estimate;
 	const referenceSteps = expandReferenceReturn(words, walk.state, walk.options);
-	if (referenceSteps) return joinReferenceSteps(referenceSteps);
+	if (referenceSteps) return withNotes(joinReferenceSteps(referenceSteps));
 	if (words.some(isCornerWord)) {
 		const macroValues = new Map(walk.macroValues);
 		planCornerAhead(words, motionCode, walk.state, walk.options, blockIndex + 1, blockCount, index => {
@@ -119,7 +121,8 @@ function estimateMotionAtLine(document, targetLineNumber, hoveredMotion, options
 			return readMotionWords(nextLine, macroValues, walk.macroAliases, walk.options);
 		});
 	}
-	return estimateMotion(words, getActiveMotionCode(words, motionCode, walk.state, walk.options), walk.state, walk.options);
+	const estimate = estimateMotion(words, getActiveMotionCode(words, motionCode, walk.state, walk.options), walk.state, walk.options);
+	return withNotes(estimate);
 }
 
 // Status-bar read model only. This intentionally reuses the same G-code modal
@@ -4716,6 +4719,8 @@ function analyzeChronobladeRange(document, range, options) {
 
 		applyOffsetMacros(codeLine, macroValues, macroAliases, state, options);
 		applyModalState(words, motionCode, state, options);
+		const firstRow = rows.length;
+		const blockNotes = inRange ? describeBlock(codeLine, words, motionCode, state, options) : undefined;
 		// The cycle has cut the shape: its own lines aren't moves.
 		if (state.shape) inRange = false;
 
@@ -4879,6 +4884,13 @@ function analyzeChronobladeRange(document, range, options) {
 		if (!positionWasUpdated) {
 			applyPositionUpdate(words, state, options);
 		}
+		if (blockNotes) {
+			addBlockNotes(rows, firstRow, blockNotes, words, state, options, (warnings, name) => attachChronobladeLineData({
+				type: "other", lineNumber: lineNumber + 1, instruction: name || codeLine.trim(),
+				start: "", end: "", distance: NaN, timeSeconds: NaN, feed: NaN, feedMode: "", spindle: "", rpmUsed: "",
+				toolColor: getToolColor(toolRange), notSimulated: true, warnings
+			}, lineNumber, executionEntry));
+		}
 		leaveShape(state);
 	}
 
@@ -5027,6 +5039,8 @@ function analyzeVisionRange(document, range, options) {
 
 		const offsetMacroEvent = applyOffsetMacros(codeLine, macroValues, macroAliases, state, options);
 		const workOffsetEvent = applyModalState(words, motionCode, state, options) || offsetMacroEvent;
+		const firstRow = rows.length;
+		const blockNotes = inRange ? describeBlock(codeLine, words, motionCode, state, options) : undefined;
 		// The cycle has cut the shape: its own lines aren't moves.
 		if (state.shape) inRange = false;
 		options.visionLathePlane = state.cAxisMode === false && !state.polarInterpolation && !state.cylinder;
@@ -5195,6 +5209,18 @@ function analyzeVisionRange(document, range, options) {
 
 		if (!positionWasUpdated) {
 			applyPositionUpdate(words, state, options);
+		}
+
+		if (blockNotes) {
+			addBlockNotes(rows, firstRow, blockNotes, words, state, options, (warnings, name) => attachVisionLineData({
+				...makeVisionEventMarkerRow(lineNumber, [], state.position, state.positionCoordinateSystem || state.coordinateSystem, options),
+				instruction: `${name || codeLine.trim()} not simulated`,
+				markerKind: "notSimulated",
+				markerClass: "endpoint endpoint-not-simulated",
+				tool: toolRange?.tool || "",
+				notSimulated: true,
+				warnings
+			}, line, executionEntry));
 		}
 
 		const lastRow = rows[rows.length - 1];
@@ -6030,12 +6056,96 @@ function describeCutterCompensation(state, options) {
 		: metaText("{0} nose radius compensation is on: the programmed path is drawn, not the tool nose centre.", state.cutterCompensation);
 }
 
+function findUnknownCodes(words, options) {
+	return words.filter(word => word.letter === "G" && Number.isFinite(word.value) && !isGCodeBound(word.value, options)).map(word => `G${word.raw}`);
+}
+
 // A code the machine's tables don't have: its words are still read as the move that is on.
 function describeUnknownCode(words, options) {
-	const codes = words.filter(word => word.letter === "G" && Number.isFinite(word.value) && !isGCodeBound(word.value, options)).map(word => `G${word.raw}`);
+	const codes = findUnknownCodes(words, options);
 	if (!codes.length) return undefined;
 	return codes.length === 1 ? metaText("KAIJU doesn't know {0} on this machine, so what it does isn't drawn. The rest of the block is drawn as a plain move.", codes[0])
 		: metaText("KAIJU doesn't know {0} on this machine, so what they do isn't drawn. The rest of the block is drawn as a plain move.", codes.join(" and "));
+}
+
+// ---- What a block says that KAIJU can't read or doesn't follow -----------------
+// Every report of the block carries these notes: on its first move or marker, or on a
+// row of their own where it has none.
+
+const LETTER_O_VALUE = /(?<![A-Z_#])([XYZUVWABCIJKRFSGMHQ])\s*[-+]?\s*((?=[\d.]*O)[\dO.]+)/gi;
+
+// Numbers typed with the letter O for a zero (Z-2O., GO1), as { text, start, end }.
+// `codeLine` has its comments masked.
+function findLetterOs(codeLine) {
+	if (!/O/i.test(codeLine) || isTextBlock(codeLine)) return [];
+	// Not in names and functions: #CO2, [#1XOR#2], SETVN[CO2].
+	const text = maskBrackets(codeLine).replace(/#\s*[A-Z_]\w*/gi, blank);
+	return [...text.matchAll(LETTER_O_VALUE)].filter(({ 0: word, 1: letter, 2: value, index }) => {
+		if (/^[GM]$/i.test(letter)) return /^O\d+\.?\d*$|^\d+O$/i.test(value);
+		// Without a digit only an axis counts (XO.), not XOR or the word "so".
+		return /\d/.test(value) || /[XYZUVWABC]/i.test(letter) && !/[A-Z]/i.test(text[index + word.length] || "");
+	}).map(match => ({ text: match[0], start: match.index, end: match.index + match[0].length }));
+}
+
+// Text a block prints or shows isn't code.
+function isTextBlock(codeLine) {
+	return /PRNT|"/i.test(codeLine);
+}
+
+function blank(text) {
+	return " ".repeat(text.length);
+}
+
+// Closed brackets, from the inside out, so an unclosed one is what's left.
+function maskBrackets(text) {
+	for (let before; before !== text;) {
+		before = text;
+		text = text.replace(/\[[^[\]]*\]/g, blank);
+	}
+	return text;
+}
+
+function describeUnreadText(codeLine) {
+	if (!/[\u0080-\uFFFF]|[[O]/i.test(codeLine) || isTextBlock(codeLine)) return [];
+	const notes = findLetterOs(codeLine).map(({ text }) => metaText("\"{0}\" has the letter O where a zero belongs, so KAIJU doesn't read the number as you meant it. This line can be drawn and timed wrong.", text));
+	const open = /(?<![A-Z_#])[A-Z]\s*[-+]?\s*#?\[/i.exec(maskBrackets(codeLine));
+	if (open) notes.push(metaText("The bracket after \"{0}\" isn't closed, so KAIJU can't read that value. This line can be drawn and timed wrong.", open[0].slice(0, -1).trim()));
+	const foreign = codeLine.match(/\S*(?!\s)[\u0080-\uFFFF]\S*/g);
+	if (foreign) notes.push(metaText("KAIJU can't read \"{0}\": it has characters that aren't plain letters, numbers or signs. This line can be drawn and timed wrong.", foreign.join(" ")));
+	return notes;
+}
+
+// A lathe's B axis, and A where the move itself doesn't say so (describeLatheShapeWords).
+function describeLatheRotaryWords(words, motionCode, state, options) {
+	if (options.machineMode === "mill" || state.cannedCycle || isDwellLine(words, options) || isCoordinateSettingLine(words, options) || isNonMotionBlock(words, options)) return [];
+	// An argument of another code: M19 B90., or a G-code KAIJU doesn't know.
+	const isMove = motionCode !== undefined || findReferenceMove(words, options);
+	if (!isMove && (!REPORT_MOTION_CODES.has(state.motionCode) || words.some(({ letter }) => "GMST".includes(letter)))) return [];
+	if (findUnknownCodes(words, options).length || getCannedCycleCode(words, options) !== undefined) return [];
+	const isShapeAngle = getActiveMotionCode(words, motionCode, state, options) === 1 && hasMotionAxisWords(words, options, state);
+	return words.filter(({ letter }) => letter === "B" || letter === "A" && !isShapeAngle)
+		.map(({ letter, raw }) => ({ word: letter + raw, note: metaText("{0} isn't followed: KAIJU doesn't draw or time {1} axis moves on a lathe.", letter + raw, letter) }));
+}
+
+// { notes, names }: what to say, and the words a row of their own is named after, if not the block.
+function describeBlock(codeLine, words, motionCode, state, options) {
+	const unread = describeUnreadText(codeLine);
+	const rotary = state.shape ? [] : describeLatheRotaryWords(words, motionCode, state, options);
+	return { notes: [...unread, ...rotary.map(({ note }) => note)], names: rotary.map(({ word }) => word) };
+}
+
+// Puts a block's notes on its first row, from `firstRow` on. Where it has none,
+// `makeRow(notes, name)` gives one, which also says when an unknown code may have cut something.
+function addBlockNotes(rows, firstRow, { notes, names }, words, state, options, makeRow) {
+	const index = rows.findIndex((row, at) => at >= firstRow && (row.type === "motion" || row.type === "cycle" || row.notSimulated));
+	if (index !== -1) {
+		if (notes.length) rows[index].warnings = [...rows[index].warnings, ...notes];
+		return;
+	}
+	// A setting (G64, G43 H1) moves nothing. A size with it means it cuts something (G12 I10.).
+	const codes = !state.shape && words.some(({ letter }) => "IJKRDQ".includes(letter)) ? findUnknownCodes(words, options) : [];
+	const all = codes.length ? [...notes, metaText("KAIJU doesn't know {0} on this machine, so what it does isn't drawn or timed.", codes.join(", "))] : notes;
+	if (all.length) rows.push(makeRow(all, [...codes, ...names].join(" ")));
 }
 
 function describeUnitSwitch(state, options) {
@@ -6995,6 +7105,7 @@ module.exports = {
 	DEFAULT_ARC_RADIUS_TOLERANCE,
 	parseWords,
 	describeNotSimulatedBlock,
+	findLetterOs,
 	findMachineCommandMotion,
 	getWholeNumberWordRanges,
 	createActiveCycleReader,

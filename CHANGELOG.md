@@ -11,6 +11,8 @@ All notable changes to the "KAIJU.NC" extension will be documented in this file.
   - Independent-axis ("dogleg") rapids (`rapidPath: "independent"`) draw bend points in Vision and use slowest-axis timing in Chronoblade.
   - Arc distances and fixed-RPM/per-minute times use exact planar/helical arc lengths, CSS arc feed-per-revolution timing uses 256-step Simpson integration independent of sampling, and `G13.1`/`G113` polar cancel keeps the slide and C axis at their actual physical position.
 
+- **KAIJU says when it can't read part of a line.** Vision, Chronoblade and Sense now note an unclosed bracket (`Z[-20.`), a letter O typed for a zero (`Z-2O.`), full-width characters (`Ｇ０１`) and a `B` axis move on a lathe. A G-code your machine doesn't have, such as `G12 I10.`, is marked and counted as unknown time, also without an axis on the line. Alert names the letter O; it only asked for a decimal point.
+
 - **Vision has a new, quieter look.** The controls are one thin row, and View, Offsets and Macro open as compact panels, one at a time, that leave the drawing most of its height. Each tool has a box in its color: click it to hide the tool, double-click it to show only that one. Work frames your program doesn't use are folded away. The mouse pointer is an arrow, so nodes are easier to pick.
 
 - **Vision's drawing is easier to read.** Labels no longer cover each other, and dots and arrows make room for the path where points crowd together. Work coordinate numbers sit on a small plate, so no path runs through them.
