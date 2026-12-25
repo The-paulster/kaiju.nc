@@ -16,7 +16,25 @@ const {
 	saveMachineProfiles, setCurrentMachine, BUILT_IN_MACHINE_IDS, isBuiltInMachineId, onDidChangeMachineMode
 } = require("../MetaMachineMode");
 
+// The rows of the rotary axes table: [field, label, its control].
+const getRotaryFields = () => [
+	["letter", vscode.l10n.t("Letter"), '<select><option value="">None</option><option>A</option><option>B</option><option>C</option></select>'],
+	["carries", vscode.l10n.t("Turns"), '<select><option value="table">The table</option><option value="head">The head</option></select>'],
+	["axis", vscode.l10n.t("Turns around"), '<select><option>X</option><option>Y</option><option>Z</option><option value="other" disabled>Another direction</option></select>'],
+	["positive", vscode.l10n.t("Positive direction"), '<select><option value="leftHanded">Clockwise</option><option value="rightHanded">Counter-clockwise</option></select>'],
+	["pivotX", vscode.l10n.t("Centre X"), '<input>'], ["pivotY", vscode.l10n.t("Centre Y"), '<input>'], ["pivotZ", vscode.l10n.t("Centre Z"), '<input>'],
+	["min", vscode.l10n.t("Lowest angle"), '<input placeholder="No limit">'], ["max", vscode.l10n.t("Highest angle"), '<input placeholder="No limit">'],
+	["rapidRate", vscode.l10n.t("Rapid (degrees/min)"), '<input min="0" placeholder="Not known">']
+];
+
 const MACHINE_PROFILE_STRINGS = Object.freeze([
+	"Scaling steps (G51)", "Not set: read as 0.00001, with a note", "0.00001: P200000 is twice the size", "0.001: P2000 is twice the size", "The factor itself: P2 is twice the size (Haas)",
+	"What P2000 means in G51 X0. Y0. P2000. A P with a decimal point is always the factor itself.",
+	"G0 path", "Straight: all axes arrive together", "Dogleg: each axis at its own rapid rate",
+	"Rotary axes (mill)", "Setting", "Axis 1", "Axis 2", "The table", "The head", "Another direction", "Clockwise", "Counter-clockwise",
+	"No limit", "Not known",
+	"With these, Vision draws the tool going around the part as the table or head turns, and tilted planes (G53.1) can be worked out. Axis 1 is the one nearest the part on a table, or nearest the tool on a head. The centre is a point the axis turns around, in machine coordinates (G53). Leave the letter empty if the machine doesn’t have the axis.",
+	"The positive direction is seen from the axis’s + end. Most tables turn clockwise, so that the tool goes counter-clockwise around the part.",
 	"Machines",
 	"New",
 	"Duplicate",
@@ -530,6 +548,7 @@ ${BINDING_TABLE_STYLES}
 <div class="field"><label for="subprogramFolder">Subprogram folder</label><div class="folder"><input id="subprogramFolder" maxlength="500" placeholder="None" aria-describedby="subprogramFolderHelp"><button id="browseFolder" type="button">Browse…</button></div></div>
 <p id="subprogramFolderHelp" class="help">Searched when a called program isn't in the program's file or folder: for example, stand-ins for probing macros that are in the control. Keep them apart from your programs, so one isn't loaded over the real macro. A relative path is from the workspace folder.</p>
 <div class="field"><label for="g53Motion">G53 without G0 or G1</label><select id="g53Motion" title="How fast G53 Z0. moves after a G1, with no G0 on its own line. A Mitsubishi can also be set up to always move it at rapid."><option value="rapid">Always moves at rapid (FANUC)</option><option value="modal">Uses the G0 or G1 that is on (Mitsubishi, LinuxCNC)</option></select></div>
+<div class="field"><label for="scalingSteps">Scaling steps (G51)</label><select id="scalingSteps" title="What P2000 means in G51 X0. Y0. P2000. A P with a decimal point is always the factor itself."><option value="unset">Not set: read as 0.00001, with a note</option><option value="hundredThousandth">0.00001: P200000 is twice the size</option><option value="thousandth">0.001: P2000 is twice the size</option><option value="factor">The factor itself: P2 is twice the size (Haas)</option></select></div>
 <div class="field"><label for="cssSurfaceSpeedUnit">CSS surface-speed units</label><select id="cssSurfaceSpeedUnit" title="The unit of G96 S. By G20/G21: ft/min in an inch program, otherwise m/min."><option value="program">By G20/G21</option><option value="mPerMin">m/min</option><option value="sfm">ft/min</option></select></div>
 <div class="field"><label for="maxSpindleRpm">Maximum spindle RPM</label><input id="maxSpindleRpm" type="number" min="0" step="any" required></div>
 <p class="help">Zero leaves the machine limit unspecified. Estimates use the lower of this limit and the program's maximum spindle speed clamp (G50 S on a lathe).</p>
@@ -542,6 +561,14 @@ ${BINDING_TABLE_STYLES}
 <div class="field"><label for="rotaryFeedScale">Units per degree</label><input id="rotaryFeedScale" type="number" min="0" step="any" required></div>
 <p id="rotaryFeedHelp" class="help"></p>
 <p class="help">Disengagement uses the machine's C-axis mode-off binding.</p>
+<div id="rotaryAxesFields">
+<h2>Rotary axes (mill)</h2>
+<p id="rotaryAxesHelp" class="help">With these, Vision draws the tool going around the part as the table or head turns, and tilted planes (G53.1) can be worked out. Axis 1 is the one nearest the part on a table, or nearest the tool on a head. The centre is a point the axis turns around, in machine coordinates (G53). Leave the letter empty if the machine doesn’t have the axis.</p>
+<table><thead><tr><th>Setting</th><th>Axis 1</th><th>Axis 2</th></tr></thead><tbody>
+${getRotaryFields().map(([field, label, input]) => `<tr><th>${label}</th>${[0, 1].map(index => `<td>${input.replace("<select", `<select id="rotary-${index}-${field}" aria-label="${vscode.l10n.t("Rotary axis {0}: {1}", index + 1, label)}" aria-describedby="rotaryAxesHelp"`).replace("<input", `<input id="rotary-${index}-${field}" aria-label="${vscode.l10n.t("Rotary axis {0}: {1}", index + 1, label)}" aria-describedby="rotaryAxesHelp" type="number" step="any"`)}</td>`).join("")}</tr>`).join("\n")}
+</tbody></table>
+<p class="help">The positive direction is seen from the axis’s + end. Most tables turn clockwise, so that the tool goes counter-clockwise around the part.</p>
+</div>
 <h2>Tailstock and machine commands</h2>
 <h3 id="nonMotionCodesHeading">Codes that aren't moves</h3>
 <div id="commandHeader" class="command-row command-header" aria-hidden="true"><span>Code</span><span>Name</span><span>Group</span><span></span><span></span></div>
@@ -589,6 +616,7 @@ ${BINDING_TABLE_STYLES}
 <div class="field"><label for="rapidRate">G0 rapid rate</label><input id="rapidRate" type="number" min="0" step="any" required></div>
 <div class="field"><label for="rapidRateUnits">Rapid rate units</label><select id="rapidRateUnits" title="The unit you entered the rapid rates in. mm/min or in/min are converted for G20 (inch) and G21 (mm) programs."><option value="program">Program units per minute (as the program)</option><option value="mm">mm/min</option><option value="inch">in/min</option></select></div>
 <p class="help">Rapid rates are in the units chosen here. Zero leaves rapid time unknown.</p>
+<div class="field"><label for="rapidPath">G0 path</label><select id="rapidPath"><option value="straight">Straight: all axes arrive together</option><option value="independent">Dogleg: each axis at its own rapid rate</option></select></div>
 <div class="field"><label for="rapidX">X rapid rate</label><input id="rapidX" type="number" min="0" step="any" placeholder="Use G0 rapid rate"></div>
 <div class="field"><label for="rapidY">Y rapid rate</label><input id="rapidY" type="number" min="0" step="any" placeholder="Use G0 rapid rate"></div>
 <div class="field"><label for="rapidZ">Z rapid rate</label><input id="rapidZ" type="number" min="0" step="any" placeholder="Use G0 rapid rate"></div>
@@ -639,7 +667,7 @@ let profiles = copy(initial.profiles), selectedId = initial.currentId, defaultId
 let dirty = false, busy = false;
 // The list the page started from, once it isn't the one it opened with.
 let loaded;
-const keys = ['label','shortName','control','source','description','peckClearance','chipBreakRetract','threadPullOut','threadSmallestCut','toolChangeZ','toolChangeMaxZ','toolChangeZFrame','maxCuttingFeed','cuttingFeedUnits','spindleWarningRpm','requireCssLimit','warnMillSpindleStopped','warnLatheSpindleStopped','warnLiveToolStopped',${Object.keys(AFTER_DEFAULTS).map(key => `'${key}'`).join(",")},'semicolonMode','emptyMacros','signedAngles','roundInWords','g53Motion','usableMacros','subprogramNumbers','m97LocalCall','subprogramFolder','rapidRateUnits','machineMode','gCodeDialectId','rapidRate','toolChangeSeconds','extraStationSeconds','cAxisCoordinates','cAxisResetOnDisable','requiresSemicolons','requiresPercentDelimiters','cssSurfaceSpeedUnit','maxSpindleRpm','cAxisTravel','rotaryFeedRule','rotaryFeedScale','startupFeedMode','startupPlane','startupDistanceMode','startupSpindleMode','turretStationCount','turretIndexing','rapidX','rapidY','rapidZ','rapidC'];
+const keys = ['label','shortName','control','source','description','peckClearance','chipBreakRetract','threadPullOut','threadSmallestCut','toolChangeZ','toolChangeMaxZ','toolChangeZFrame','maxCuttingFeed','cuttingFeedUnits','spindleWarningRpm','requireCssLimit','warnMillSpindleStopped','warnLatheSpindleStopped','warnLiveToolStopped',${Object.keys(AFTER_DEFAULTS).map(key => `'${key}'`).join(",")},'semicolonMode','emptyMacros','signedAngles','roundInWords','g53Motion','scalingSteps','rapidPath','usableMacros','subprogramNumbers','m97LocalCall','subprogramFolder','rapidRateUnits','machineMode','gCodeDialectId','rapidRate','toolChangeSeconds','extraStationSeconds','cAxisCoordinates','cAxisResetOnDisable','requiresSemicolons','requiresPercentDelimiters','cssSurfaceSpeedUnit','maxSpindleRpm','cAxisTravel','rotaryFeedRule','rotaryFeedScale','startupFeedMode','startupPlane','startupDistanceMode','startupSpindleMode','turretStationCount','turretIndexing','rapidX','rapidY','rapidZ','rapidC'];
 const axisKeys = { rapidX: 'x', rapidY: 'y', rapidZ: 'z', rapidC: 'c' };
 const shiftKeys = { workShiftX: 'x', workShiftY: 'y', workShiftZ: 'z' };
 keys.push(...Object.keys(shiftKeys));
@@ -647,6 +675,35 @@ const offsetKeys = {};
 for (const code of ['G54','G55','G56','G57','G58','G59']) for (const axis of ['x','y','z','c']) { const id = 'offset-' + code + '-' + axis; offsetKeys[id] = { code, axis }; keys.push(id); }
 const referenceKeys = {};
 for (const number of [2,3,4]) for (const axis of ['x','y','z']) { const id = 'reference-' + number + '-' + axis; referenceKeys[id] = { number, axis }; keys.push(id); }
+// Two rotary axes: a field is one of its own, or a place in its axis or centre.
+const rotaryKeys = {};
+for (const index of [0,1]) for (const field of ['letter','carries','axis','positive','pivotX','pivotY','pivotZ','min','max','rapidRate']) { const id = 'rotary-' + index + '-' + field; rotaryKeys[id] = { index, field }; keys.push(id); }
+const rotaryDirections = { X: [1,0,0], Y: [0,1,0], Z: [0,0,1] };
+const pivotFields = { pivotX: 0, pivotY: 1, pivotZ: 2 };
+function readRotary(profile, {index, field}) {
+ const axis = profile.rotaryAxes?.[index]; if (!axis || !axis.letter) return '';
+ if (field === 'axis') return Object.keys(rotaryDirections).find(name => String(rotaryDirections[name]) === String(axis.axis)) || 'other';
+ return field in pivotFields ? axis.pivot?.[pivotFields[field]] ?? 0 : axis[field] ?? '';
+}
+function writeRotary(profile, {index, field}, value) {
+ const axes = copy(profile.rotaryAxes || []); while (axes.length <= index) axes.push({ letter: '' });
+ const axis = axes[index];
+ if (field === 'letter') {
+  // A new axis starts as the usual one with its letter.
+  if (value) axes[index] = axis.letter ? { ...axis, letter: value } : { letter: value, carries: 'table', axis: rotaryDirections[{ A: 'X', B: 'Y', C: 'Z' }[value]], positive: 'leftHanded', pivot: [0,0,0] };
+  else axes[index] = { letter: '' };
+ }
+ else if (!axis.letter) return;
+ else if (field === 'axis') { if (rotaryDirections[value]) axis.axis = rotaryDirections[value]; }
+ else if (field in pivotFields) axis.pivot = [0,1,2].map(place => place === pivotFields[field] ? (value === '' ? 0 : Number(value)) : axis.pivot?.[place] ?? 0);
+ else if (field === 'min' || field === 'max' || field === 'rapidRate') { if (value === '') delete axis[field]; else axis[field] = Number(value); }
+ else axis[field] = value;
+ while (axes.length && !axes[axes.length - 1].letter) axes.pop();
+ profile.rotaryAxes = axes;
+}
+function showRotary() {
+ for (const id of Object.keys(rotaryKeys)) { byId(id).value = readRotary(selected(), rotaryKeys[id]); if (rotaryKeys[id].field !== 'letter') byId(id).disabled = busy || builtIn(selected().id) || !selected().rotaryAxes?.[rotaryKeys[id].index]?.letter; }
+}
 const checkboxes = new Set(['cAxisResetOnDisable','requiresSemicolons','requiresPercentDelimiters','m97LocalCall','signedAngles','requireCssLimit','warnMillSpindleStopped','warnLatheSpindleStopped','warnLiveToolStopped']);
 const numeric = new Set(['rapidRate','toolChangeSeconds','extraStationSeconds','maxSpindleRpm','rotaryFeedScale','turretStationCount','peckClearance','chipBreakRetract','threadPullOut','threadSmallestCut']);
 // Numbers that may be empty.
@@ -663,6 +720,7 @@ function controls() {
  for (const id of ['newProfile','copyProfile','createProfile','cancelCreate','confirmDelete','cancelDelete']) byId(id).disabled = busy;
  byId('deleteProfile').disabled = busy || builtIn(selected().id);
  for (const key of keys) byId(key).disabled = busy || builtIn(selected().id);
+ showRotary();
  byId('addTiming').disabled = byId('browseFolder').disabled = byId('addCommand').disabled = busy || builtIn(selected().id);
  for (const row of byId('commandRows').children) for (const field of row.children) field.disabled = busy || builtIn(selected().id);
  for (const row of byId('customTimes').children) for (const field of row.children) field.disabled = busy || builtIn(selected().id);
@@ -685,6 +743,7 @@ function render() {
   if (offsetKeys[key]) { const {code, axis} = offsetKeys[key]; byId(key).value = profile.workOffsets?.[code]?.[axis] ?? 0; }
   else if (shiftKeys[key]) byId(key).value = profile.workReferenceShift?.[shiftKeys[key]] ?? 0;
   else if (referenceKeys[key]) { const {number, axis} = referenceKeys[key]; byId(key).value = profile.referencePositions?.[number]?.[axis] ?? ''; }
+  else if (rotaryKeys[key]) byId(key).value = readRotary(profile, rotaryKeys[key]);
   else if (checkboxes.has(key)) byId(key).checked = profile[key] === true;
   else byId(key).value = axisKeys[key] ? (profile.rapidRates && profile.rapidRates[axisKeys[key]]) ?? '' : profile[key] ?? '';
  }
@@ -699,6 +758,7 @@ function safetyFields() {
  byId('warnMillSpindleStoppedField').hidden = profile.machineMode.startsWith('lathe');
  byId('warnLatheSpindleStoppedField').hidden = profile.machineMode === 'mill';
  byId('threadFields').hidden = profile.machineMode === 'mill';
+ byId('rotaryAxesFields').hidden = profile.machineMode.startsWith('lathe');
  byId('requireCssLimitField').hidden = profile.machineMode === 'mill' || !lathe?.['${G_CODE_OPERATIONS.SPINDLE_CSS}'];
  byId('warnLiveToolStoppedField').hidden = profile.machineMode === 'mill' || !(lathe?.['liveTool.clockwise'] || lathe?.['liveTool.counterclockwise']);
 }
@@ -882,6 +942,7 @@ for (const key of keys) byId(key).addEventListener('input', () => {
  if (offsetKeys[key]) { const {code, axis} = offsetKeys[key]; selected().workOffsets = { ...selected().workOffsets, [code]: { ...selected().workOffsets?.[code], [axis]: byId(key).value === '' ? null : Number(byId(key).value) } }; }
  else if (shiftKeys[key]) selected().workReferenceShift = { ...selected().workReferenceShift, [shiftKeys[key]]: byId(key).value === '' ? null : Number(byId(key).value) };
  else if (referenceKeys[key]) { const {number, axis} = referenceKeys[key]; selected().referencePositions = { ...selected().referencePositions, [number]: { ...selected().referencePositions?.[number], [axis]: byId(key).value === '' ? null : Number(byId(key).value) } }; }
+ else if (rotaryKeys[key]) writeRotary(selected(), rotaryKeys[key], byId(key).value);
  else if (axisKeys[key]) { selected().rapidRates = { ...selected().rapidRates, [axisKeys[key]]: byId(key).value === '' ? null : Number(byId(key).value) }; }
  else selected()[key] = checkboxes.has(key) ? byId(key).checked : numeric.has(key) || optionalNumeric.has(key) ? (byId(key).value === '' ? null : Number(byId(key).value)) : byId(key).value;
  if (key === 'rotaryFeedRule') feedHelp();

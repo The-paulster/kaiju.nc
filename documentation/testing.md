@@ -99,6 +99,21 @@ Some suites deserve a note:
   Trace's status bar states, `MetaHumanFormat`, KAIJU Codex, KAIJU Alias's
   command flows, and Coil's webview client script (circle, arc, helix, spiral,
   dragging, playback and escaping).
+- `generated-programs.test.js` writes 2,000 random mill programs (`generated-programs.js`) that use
+  rotation, scaling, mirror image, polar coordinates, tilted planes, G43.4, turning tables and heads,
+  dogleg rapids, arcs, corners and drilling cycles together. Each move's place, length, time, tool
+  direction and shape is compared with a separate calculation, made with plain matrices and never with
+  KAIJU's modules (`generated-checks.js`). `generated-rewrites.test.js` writes such programs again with
+  macros, expressions, loops, subprograms and jumps, and formatted: the path has to stay the same, and
+  Alert has to find nothing. `generated-lathe.test.js` compares turning programs with times added up in
+  thousands of small steps.
+- `generated-codes.test.js` deals every code KAIJU knows, on every built-in machine, into random programs
+  and checks what is true of any program: every part of KAIJU can read it, Vision and Chronoblade agree,
+  and reading it again or formatting it changes nothing. It doesn't know what is *right*.
+- These print the seed of a program that fails. `KAIJU_SEED=123 node --test test/generated-programs.test.js`
+  runs that one, and `KAIJU_GENERATED=20000` runs more of them. A new code belongs in the generator, and a
+  bug one of them finds gets a small test of its own in `coordinate-transforms.test.js`, which also runs
+  every mill cycle rotated, mirrored and scaled.
 - `cycle-files.test.js` runs the example of every library cycle and compares the macros of KAIJU's own
   cycles with their scripts; `cycle-folder.test.js` loads, changes and makes a user's cycle files.
 - `lathe-cycles.test.js` checks lathe cycles against the manuals' own examples, how a `P` to `Q` shape is read,

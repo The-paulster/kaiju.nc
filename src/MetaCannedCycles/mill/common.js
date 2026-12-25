@@ -82,7 +82,9 @@ function checkRepeats(words, ownLetters, warnings) {
 }
 
 // Each repeat takes the X and Y step again in G91. In G90 it drills the same place again.
+// `state.cycleSites` has the holes that aren't a step apart, as around a circle (G16).
 function getSites(words, state, count) {
+	if (state.cycleSites && count > 1) return state.cycleSites.map(site => ({ ...state.position, ...site }));
 	const sites = [];
 	for (let position = state.position; sites.length < count; sites.push(position)) position = makeCycleSitePosition(position, words, state.distanceMode);
 	return sites;
@@ -218,6 +220,7 @@ function applyCannedCyclePositionUpdate(words, state) {
 		for (const axis of ["x", "y"]) {
 			if (site[axis] !== state.position[axis]) site[axis] = state.position[axis] + (site[axis] - state.position[axis]) * repeats;
 		}
+		if (state.cycleSites) Object.assign(site, state.cycleSites.at(-1));
 		if (Number.isNaN(repeats)) state.positionLostAt = `G${cycle.code} ${repeatWord.letter}${repeatWord.raw}`;
 	}
 	if (count === 0) {

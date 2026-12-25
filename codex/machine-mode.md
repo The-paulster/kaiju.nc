@@ -170,12 +170,12 @@ Besides motion, planes and work offsets, the tables bind a few more functions:
 | Inverse time feed | `G93` | The block takes 60/F seconds, however long the move. Each feed move needs its own `F` |
 | Local coordinate system setting | `G52` | Shifts every work frame; `G52 X0.` cancels |
 | Coordinate system setting | `G92` on mills, `G50` on lathes | Makes the current position [read as the programmed value](#setting-the-position) |
-| Coordinate rotation, scaling, mirror, polar coordinates | `G68`/`G69`, `G51`/`G50`, `G51.1`/`G50.1`, `G16`/`G15` (mill only) | Recognised: no phantom move; later moves are drawn without the transform and say so |
-| Tilted working plane | `G68.2`, off with `G69` (mill only) | Recognised, as above. The table's own turn isn't drawn |
+| Coordinate rotation, scaling, mirror, polar coordinates | `G68`/`G69`, `G51`/`G50`, `G51.1`/`G50.1`, `G16`/`G15` (mill only) | Applied: [moves are drawn where they really go](#rotation-scaling-and-mirror-image) |
+| Tilted working plane | `G68.2`, `G68.4`, off with `G69`; `G53.1` and `G53.6` turn the tool to it (mill only) | Applied. The machine's turn is drawn once its [rotary axes](#rotary-axes-on-a-mill) are set |
 | Subprogram, macro and modal macro calls | `M98`, `G65`, `G66`, `G66.1` | [Followed in Trace](subprograms.md); in As written reports, marked and timed as unknown |
 | Units | `G20`/`G21` | Sets the unit of `G96 S` and of rapid rates in mm/min or in/min |
 | Cutter radius or tool nose radius compensation | `G40`, `G41`, `G42`, and `G46` (automatic) on lathes | Later moves are drawn as programmed and say so. LinuxCNC's `G41.1`/`G42.1` have rows of their own, unbound |
-| Tool length, tool centre point | `G43`, `G44`, `G43.1`, `G43.2`, `G43.4`, `G43.5`, `G49` | Shown on the bottom bar. The path drawn is the programmed one |
+| Tool length, tool centre point | `G43`, `G44`, `G43.1`, `G43.2`, `G43.4`, `G43.5`, `G49` | Shown on the bottom bar. The path drawn is the programmed one. `G43.4` and `G43.5` hold the tip on the part while [rotary axes](#rotary-axes-on-a-mill) turn |
 | Additional work coordinate systems | `G54.1`, `G154` | Shown on the bottom bar. KAIJU doesn't know where they are: moves are drawn in the last of `G54`–`G59` and say so, and the travel into, out of and between them has no time |
 | Path modes | `G61`, `G61.1`, `G62`, `G63`, `G64` | Shown on the bottom bar |
 | Spindle and coolant | `M03`, `M04`, `M05`, `M19`, `M07`, `M08`, `M09` | Shown on the bottom bar |
@@ -228,6 +228,48 @@ bit 5). If yours is set up that way, choose **Always moves at rapid**.
 manuals (section 20.3 of the machining center one). A `G53` after a `G2` or `G3` is drawn
 as a straight cut there. FANUC's `G53` being a rapid is from articles about FANUC controls.
 Haas's manual doesn't say, so KAIJU treats Haas like FANUC. **Not yet checked on a machine.**
+
+## Rotation, scaling and mirror image
+
+On a mill, moves under `G68`, `G51`, `G51.1` and `G16` are drawn, measured and timed where the
+tool really goes. Arcs, corners and drilling cycles follow. A `Q` depth isn't scaled.
+
+**Scaling steps (G51)** on the **Machine** tab says what `P2000` means:
+
+| Choice | Twice the size is |
+| --- | --- |
+| 0.00001 | `P200000` |
+| 0.001 | `P2000` |
+| The factor itself (Haas) | `P2` |
+
+A `P`, `I`, `J` or `K` with a decimal point is always the factor itself. Until you choose, KAIJU
+reads steps of 0.00001 and says so on the move and in Alert.
+
+- A second `G68` takes the place of the first. In `G91` its `R` is added, with a note: some
+  controls need a setting for this.
+- `G51` without `P` or `I J K` uses a value set on the control, so it isn't applied.
+- `G52` or `G28` through a point while one of these is on gets a note, because many controls don't
+  allow it. `G91 G28 Z0.` is fine.
+
+## Rotary axes on a mill
+
+**Rotary axes (mill)** on the **Machine** tab describes up to two axes: the letter, whether the table
+or the head turns, the direction it turns in, and a point it turns around in machine coordinates
+(G53). Axis 1 is the one nearest the part on a table, or nearest the tool on a head.
+
+With them, Vision keeps the part still and draws the tool going around it. An orange line shows
+which way the tool points. Without them, `A`, `B` and `C` aren't drawn, and `G53.1` can't be
+worked out.
+
+- A turning head moves the tip by the tool's length. KAIJU knows it from `G10 L10 P1 R` in the
+  program and the `H` that is on. Without it, moves are drawn at their programmed position and say so.
+- When `G53.1` can turn two ways that are equally near, KAIJU takes one and names the other. The
+  control may take the other. On the part the tool points the same way.
+- KAIJU has no work offsets for `A`, `B` and `C`: 0 is the machine's own.
+- Rapid rates for the rotary axes give turns in `G0` a time.
+
+These rules follow FANUC's. KAIJU doesn't check for collisions, so run a new five-axis program on
+the machine the way you always do.
 
 ## Setting the position
 
@@ -303,8 +345,9 @@ Chronoblade timing presets or report-specific timing overrides.
 Optional X/Y/Z rapid rates use physical axis units/minute; C rapid uses
 degrees/minute. Blank linear rates use the base rate, while blank C leaves
 rotary rapid timing unknown. Configured axis rates use the longest moving-axis
-travel/rate time. Estimates do not include acceleration or an inferred dogleg
-rapid path. Turret station count and indexing direction determine the indexing
+travel/rate time. **G0 path** is straight, or a **dogleg** in which each axis
+moves at its own rapid rate until it arrives; Vision then draws the bends.
+Estimates do not include acceleration. Turret station count and indexing direction determine the indexing
 route; extra-station time is charged for steps beyond an adjacent move.
 
 The **Offsets** tab defines G54-G59 X/Y/Z/C origins relative to G53 machine zero.

@@ -3,10 +3,10 @@
 // product UI belong in the KAIJU feature modules. Status-bar modal definitions
 // are MetaGCodeDialect's, shown in MetaModalDefs' order.
 const { getSettingDefault } = require("./MetaSettingDefaults");
-const { createTransformState, cloneTransformState, transformBlockWords } = require("./MetaMotionTransforms");
+const { createTransformState, cloneTransformState, transformBlockWords, passesUnchanged, toProgramPosition } = require("./MetaMotionTransforms");
 const {
 	createKinematics, buildTiltedP0, buildTiltedP1, buildTiltedP2, buildTiltedP3, buildTiltedP4,
-	tiltedToFrame, tiltedFromFrame, composeTilted
+	tiltedDirection, tiltedToFrame, tiltedFromFrame, composeTilted
 } = require("./MetaKinematics");
 const { metaText } = require("./MetaText");
 const {
@@ -119,7 +119,7 @@ function estimateMotionAtLine(document, targetLineNumber, hoveredMotion, options
 			return readMotionWords(nextLine, macroValues, walk.macroAliases, walk.options);
 		});
 	}
-	return estimateMotion(words, motionCode, walk.state, walk.options);
+	return estimateMotion(words, getActiveMotionCode(words, motionCode, walk.state, walk.options), walk.state, walk.options);
 }
 
 // Status-bar read model only. This intentionally reuses the same G-code modal
@@ -447,8 +447,15 @@ function makeInitialState(options = {}) {
 		activeTransforms: {},
 		transformState: createTransformState(),
 		transformMotionCode: undefined,
+		// What the transform blocks since the last move had to say; the next move shows it.
 		lastTransformWarnings: [],
+		// The word of each transform the program turned on but KAIJU couldn't apply.
+		refusedTransforms: {},
+		// Tool centre point control (G43.4): X, Y and Z are the tip's place on the part.
 		tcp: false,
+		// The H that is on, and the lengths the program itself has set (G10 L10).
+		toolLengthOffset: undefined,
+		toolLengths: {},
 		tiltedPlane: null,
 		tiltingPlane: null,
 		// G52 local coordinate shift currently applied to every work frame.
@@ -958,6 +965,7 @@ function getMotionCode(words, options = {}) {
 // `g53Motion` at "modal" (Mitsubishi) it moves at the rapid or cutting feed that is on,
 // and never on an arc.
 function getActiveMotionCode(words, motionCode, state, options) {
+	// A mirror image turns an arc the other way.
 	if (Number.isFinite(state && state.transformMotionCode)) return state.transformMotionCode;
 	if (Number.isFinite(motionCode)) return motionCode;
 	if (!hasGCodeOperation(words, G_CODE_OPERATIONS.MACHINE_COORDINATE, options)) return state.motionCode;
@@ -1006,221 +1014,395 @@ function getFeedModeWord(feedMode, options) {
 function applyModalState(words, motionCode, state, options = {}) {
 	enterShape(words, state);
 	state.transformMotionCode = undefined;
-	state.lastTransformWarnings = [];
-	const preMatches = resolveGCodeOperations(words, options);
-	applyTiltedPlaneBlock(words, preMatches, state, options);
-	const tx = transformBlockWords(words, motionCode, preMatches, state, options, {
-		isRuntimeCycle: operation => Boolean(getRuntimeCycle(operation))
-	});
-	state.transformMotionCode = tx.transformMotionCode;
-	if (tx.warnings.length) state.lastTransformWarnings.push(...tx.warnings);
-	const effectiveMotionCode = Number.isFinite(tx.transformMotionCode) ? tx.transformMotionCode : motionCode;
-	const workOffsetEvent = applyModalWords(words, effectiveMotionCode, state, options);
-	if (options.machineMode === "mill") noteRotaryMove(words, effectiveMotionCode, state, options);
+	state.cycleSites = undefined;
+	const orientation = options.machineMode === "mill" ? applyMillTransforms(words, motionCode, state, options) : undefined;
+	const workOffsetEvent = applyModalWords(words, motionCode, state, options);
+	if (options.machineMode === "mill") noteRotaryMove(words, motionCode, state, options, orientation);
 	else readPlainCorner(words, state, options);
 	return workOffsetEvent;
 }
 
-function getKinematics(options) {
-	if (!options || options.machineMode !== "mill" || !Array.isArray(options.rotaryAxes) || !options.rotaryAxes.length) return null;
-	return createKinematics(options.rotaryAxes);
+// Rotation, scaling, mirror image, polar coordinates and the tilted plane: the block's words
+// become where the tool goes. What can't be applied is kept in `state.refusedTransforms`, so
+// that every move after it says so. Returns the turn a G53.1 makes, if any.
+function applyMillTransforms(words, motionCode, state, options) {
+	const held = state.lastTransformWarnings;
+	state.lastTransformWarnings = [];
+	state.refusedHere = undefined;
+	const matches = resolveGCodeOperations(words, options);
+	if (!held.length && !state.tiltedPlane && !state.tiltingPlane && !matches.some(isTransformMatch) && passesUnchanged(motionCode, state)) {
+		state.blockTransformWarnings = state.lastTransformWarnings;
+		return undefined;
+	}
+	const tilted = applyTiltedPlaneBlock(words, matches, state, options);
+	const tx = transformBlockWords(words, motionCode, matches, state, options, {
+		isRuntimeCycle: operation => Boolean(getRuntimeCycle(operation)),
+		isOnceCycle: operation => getRuntimeCycle(operation)?.runs === "once",
+		isFullCircle: () => hasMotionAxisWords(words, options, state) && !words.some(word => "XYZUVW".includes(word.letter)),
+		getPosition: blockMatches => getPositionInFrame(blockMatches, state, options),
+		getCycleRepeats: (blockWords, blockMatches) => getCycleRepeats(blockWords, blockMatches, state)
+	});
+	state.transformMotionCode = tx.transformMotionCode;
+	state.cycleSites = tx.sites;
+	if (tx.lost) {
+		state.position = { ...state.position, ...Object.fromEntries(tx.lost.map(axis => [axis, NaN])) };
+		state.positionLostAt = Object.values(state.activeTransforms)[0] || metaText("a coordinate transform");
+	}
+	state.lastTransformWarnings.push(...tx.warnings);
+	noteRefusedTransforms(matches, [...(tilted?.refused || []), ...tx.refused], state);
+	// The block's own, for the marker and Alert.
+	state.blockTransformWarnings = state.lastTransformWarnings;
+	state.lastTransformWarnings = [...new Set([...held, ...state.lastTransformWarnings])];
+	return tilted?.orientation;
 }
 
-function getRotaryAngleArray(anglesObj, kinematics) {
-	const letters = ["A", "B", "C"];
-	return letters.map((letter, idx) => {
-		if (kinematics && !kinematics.hasIndex(idx)) return 0;
-		const v = anglesObj && anglesObj[letter];
-		return Number.isFinite(v) ? v : NaN;
-	});
+const isTransformMatch = ({ operation }) => Boolean(G_CODE_OPERATION_DEFINITIONS[operation].transform)
+	|| operation === G_CODE_OPERATIONS.TOOL_AXIS_TO_PLANE || operation === G_CODE_OPERATIONS.TOOL_AXIS_KEEPING_TIP;
+
+function noteRefusedTransforms(matches, refused, state) {
+	const kinds = { ...state.refusedTransforms };
+	for (const match of matches) {
+		const { transform, transformOn } = G_CODE_OPERATION_DEFINITIONS[match.operation];
+		if (!transform) continue;
+		delete kinds[transform];
+		if (transform === "rotation" && !transformOn) delete kinds.tiltedPlane;
+		if (!refused.includes(transform) || !transformOn) continue;
+		kinds[transform] = formatMatchedWord(match);
+		state.refusedHere = match;
+	}
+	state.refusedTransforms = kinds;
 }
+
+// The tool's position in the frame a block with these codes is in.
+function getPositionInFrame(matches, state, options) {
+	const frame = matches.map(({ operation }) => G_CODE_OPERATION_DEFINITIONS[operation].coordinateSystem).findLast(Boolean) || state.coordinateSystem;
+	const placed = { ...state, position: clonePosition(state.position) };
+	rebaseVisionPositionForCoordinateSystem(placed, frame, options);
+	return placed.position;
+}
+
+// How many holes a cycle block makes: its K or L, unless the cycle reads that letter itself.
+function getCycleRepeats(words, matches, state) {
+	const entry = matches.map(({ operation }) => getRuntimeCycle(operation)).findLast(Boolean) || (state.cannedCycle && getCannedCycle(state.cannedCycle.id));
+	const word = ["L", "K"].filter(letter => !(entry?.letters || "").includes(letter)).map(letter => lastWord(words, letter)).find(Boolean);
+	const count = word ? getRepeats(word) : 1;
+	return Number.isInteger(count) ? count : 1;
+}
+
+// ---- Where the tool is on the part (mill) --------------------------------------
+// `state.position` is what the program's X, Y and Z say. Usually that is where the machine's
+// slides have the tool. Under G43.4 it is the tip's place on the part, and in a tilted plane
+// (G68.2) its place in that plane. G53 is always the slides. The part is drawn as it lies
+// with every rotary axis at 0, so when the table turns, the tool is drawn going around it.
+
+const ROTARY_LETTERS = Object.freeze(["A", "B", "C"]);
+const kinematicsByAxes = new WeakMap();
+
+// The machine page's rotary axes, or null.
+function getKinematics(options) {
+	const axes = options && options.machineMode === "mill" ? options.rotaryAxes : undefined;
+	if (!Array.isArray(axes) || !axes.length) return null;
+	if (!kinematicsByAxes.has(axes)) kinematicsByAxes.set(axes, createKinematics(axes));
+	return kinematicsByAxes.get(axes);
+}
+
+// [A, B, C]. One the program never gave is at 0, as everywhere, and NaN is one that isn't known.
+function getRotaryAngleArray(angles, kinematics) {
+	return ROTARY_LETTERS.map((letter, index) => !kinematics.hasIndex(index) || !angles || !Object.hasOwn(angles, letter) ? 0
+		: Number.isFinite(angles[letter]) ? angles[letter] : NaN);
+}
+
+const knownAngles = angles => angles.map(angle => Number.isFinite(angle) ? angle : 0);
 
 function getFrameOriginOffset(frame, options) {
 	const offset = getWorkFrameDisplayOffset(frame, options);
 	const machine = getWorkFrameDisplayOffset("G53", options);
-	return [(offset.x || 0) - (machine.x || 0), (offset.y || 0) - (machine.y || 0), (offset.z || 0) - (machine.z || 0)];
+	return ["x", "y", "z"].map(axis => (offset[axis] || 0) - (machine[axis] || 0));
 }
 
-function switchTcpMode(targetTcp, state, options) {
-	if (Boolean(state.tcp) === targetTcp) return;
+// How the program's coordinates are placed now.
+function getPlacementMode(state, options) {
 	const kinematics = getKinematics(options);
-	const angles = getRotaryAngleArray(state.rotaryAngles, kinematics);
-	if (kinematics && kinematics.isTurned(angles) && Number.isFinite(state.position.x) && Number.isFinite(state.position.y) && Number.isFinite(state.position.z)) {
-		const origin = getFrameOriginOffset(state.coordinateSystem, options);
-		const pos = [state.position.x + origin[0], state.position.y + origin[1], state.position.z + origin[2]];
-		const converted = targetTcp
-			? kinematics.partFromSlides(pos, angles, undefined)
-			: kinematics.slidesFromPart(pos, angles, undefined);
-		if (converted) {
-			state.position.x = converted[0] - origin[0];
-			state.position.y = converted[1] - origin[1];
-			state.position.z = converted[2] - origin[2];
-		}
-	}
-	state.tcp = targetTcp;
+	return {
+		tiltedPlane: state.tiltedPlane, tcp: Boolean(state.tcp), kinematics,
+		angles: kinematics ? knownAngles(getRotaryAngleArray(state.rotaryAngles, kinematics)) : undefined,
+		toolLength: state.toolLengths?.[state.toolLengthOffset]
+	};
 }
 
-function applyTiltedPlaneBlock(words, matches, state, options) {
-	if (options.machineMode !== "mill") return;
-	const hasOp = op => matches.some(m => m.operation === op);
-	const isTiltOn = hasOp(G_CODE_OPERATIONS.TILTED_PLANE_ON);
-	const isTiltCompose = hasOp(G_CODE_OPERATIONS.TILTED_PLANE_COMPOSE);
-	const isOrient = hasOp(G_CODE_OPERATIONS.TOOL_AXIS_TO_PLANE);
-	const isOrientTcp = hasOp(G_CODE_OPERATIONS.TOOL_AXIS_KEEPING_TIP);
+const isPlainMode = ({ tiltedPlane, tcp, kinematics, angles }) => !tiltedPlane && !(tcp && kinematics && kinematics.isTurned(angles));
 
-	const readVal = letter => {
-		const w = lastWord(words, letter);
-		return w && Number.isFinite(w.value) ? w.value : undefined;
+// A position in a frame as the machine's slides have it, and back. Null where a turned head
+// needs a tool length KAIJU doesn't know.
+function toSlides(point, frame, mode, options) {
+	if (frame === "G53") return point;
+	const origin = getFrameOriginOffset(frame, options);
+	const placed = (mode.tiltedPlane ? tiltedToFrame(mode.tiltedPlane, point) : point).map((value, index) => value + origin[index]);
+	return mode.kinematics && (mode.tiltedPlane || mode.tcp) ? mode.kinematics.slidesFromPart(placed, mode.angles, mode.toolLength) : placed;
+}
+
+function fromSlides(slides, frame, mode, options) {
+	if (!slides || frame === "G53") return slides;
+	const origin = getFrameOriginOffset(frame, options);
+	const placed = mode.kinematics && (mode.tiltedPlane || mode.tcp) ? mode.kinematics.partFromSlides(slides, mode.angles, mode.toolLength) : slides;
+	if (!placed) return null;
+	const point = placed.map((value, index) => value - origin[index]);
+	return mode.tiltedPlane ? tiltedFromFrame(mode.tiltedPlane, point) : point;
+}
+
+const toPointArray = position => ["x", "y", "z"].map(axis => position[axis]);
+
+// A point of a move as the slides have it, or the point itself where that isn't known.
+function toSlidesPoint(point, frame, state, options) {
+	const slides = toSlides(["x", "y", "z"].map(axis => point[axis] || 0), frame, getPlacementMode(state, options), options);
+	return slides ? { ...point, x: slides[0], y: slides[1], z: slides[2] } : point;
+}
+
+// Sets a position worked out from the slides. One that needs an axis nobody knows is lost.
+function setPlacedPosition(state, point, lostAt) {
+	const isKnown = point && point.every(Number.isFinite);
+	const values = isKnown ? point : ["x", "y", "z"].map(axis => state.position[axis] === undefined ? undefined : NaN);
+	state.position = { ...state.position, x: values[0], y: values[1], z: values[2] };
+	if (!isKnown && values.some(Number.isNaN)) state.positionLostAt = lostAt;
+}
+
+// Runs `change`, which places the program's coordinates another way, and reads the tool's
+// position again: the slides stay where they are.
+function keepSlides(state, options, lostAt, change) {
+	const frame = state.positionCoordinateSystem || state.coordinateSystem;
+	const before = getPlacementMode(state, options);
+	const slides = frame === "G53" ? undefined : toSlides(toPointArray(state.position), frame, before, options);
+	change();
+	const after = getPlacementMode(state, options);
+	if (frame === "G53" || isPlainMode(before) && isPlainMode(after)) return;
+	setPlacedPosition(state, fromSlides(slides, frame, after, options), lostAt);
+}
+
+// How a move in a frame is placed on the part, for `estimate.placement`: undefined when its
+// coordinates are already the part's. `from` and `to` are the angles at its ends.
+function getPlacement(state, options, frame, from = state.rotaryAngles) {
+	if (options.machineMode !== "mill") return undefined;
+	const mode = getPlacementMode(state, options);
+	const { kinematics } = mode;
+	const tiltedPlane = frame === "G53" ? null : mode.tiltedPlane;
+	if (!kinematics && !tiltedPlane) return undefined;
+	const start = kinematics && getRotaryAngleArray(from, kinematics);
+	const end = kinematics && getRotaryAngleArray(state.rotaryAngles, kinematics);
+	return {
+		tiltedPlane, kinematics, tcp: mode.tcp, toolLength: mode.toolLength,
+		onSlides: Boolean(kinematics) && !tiltedPlane && (frame === "G53" || !mode.tcp),
+		origin: getFrameOriginOffset(frame, options),
+		...(kinematics ? {
+			from: knownAngles(start), to: knownAngles(end),
+			unknown: ROTARY_LETTERS.filter((_, index) => Number.isNaN(start[index]) || Number.isNaN(end[index]))
+		} : {})
+	};
+}
+
+const isTurning = placement => Boolean(placement?.kinematics) && placement.from.some((angle, index) => Math.abs(angle - placement.to[index]) > 1e-9);
+
+function getAnglesAt(placement, fraction = 1) {
+	return placement.to.map((angle, index) => fraction >= 1 ? angle : placement.from[index] + (angle - placement.from[index]) * fraction);
+}
+
+// A point of a move on the part, in the move's frame. `point.at` is how far along the move
+// it is, where the rotary axes turn during it.
+function placePoint(point, placement) {
+	if (!placement) return point;
+	const values = [point.x || 0, point.y || 0, point.z || 0];
+	let placed;
+	if (placement.tiltedPlane) placed = tiltedToFrame(placement.tiltedPlane, values);
+	else if (placement.onSlides) {
+		const angles = getAnglesAt(placement, point.at);
+		const part = placement.kinematics.isTurned(angles)
+			? placement.kinematics.partFromSlides(values.map((value, index) => value + placement.origin[index]), angles, placement.toolLength) : null;
+		placed = part && part.map((value, index) => value - placement.origin[index]);
+	}
+	return placed ? { ...point, x: placed[0], y: placed[1], z: placed[2] } : point;
+}
+
+// While a rotary axis turns, a straight move is a curve on the part: a point every 2 degrees
+// or closer.
+function samplePlacedPath(points, placement) {
+	if (!placement?.onSlides || !isTurning(placement) || points.length < 2) return points;
+	const degrees = Math.max(...placement.from.map((angle, index) => Math.abs(angle - placement.to[index])));
+	// A long move with a small turn bends too: this keeps it within a 5000th of its length.
+	const steps = Math.min(512, Math.max(2, Math.ceil(degrees / 2), Math.ceil(Math.sqrt(degrees * 21.8))));
+	const isArc = points.length > 4;
+	const lengths = points.slice(1).map((point, index) => Math.hypot(...["x", "y", "z"].map(axis => (point[axis] || 0) - (points[index][axis] || 0))));
+	const total = lengths.reduce((sum, length) => sum + length, 0);
+	const ends = [0];
+	for (const [index, length] of lengths.entries()) ends.push(total > 0 ? ends[index] + length / total : (index + 1) / lengths.length);
+	ends[ends.length - 1] = 1;
+	if (isArc && points.length > steps) return points.map((point, index) => ({ ...point, at: ends[index] }));
+	const fractions = [...new Set([...ends, ...Array.from({ length: steps + 1 }, (_, index) => index / steps)])].sort((a, b) => a - b);
+	let segment = 0;
+	return fractions.map(at => {
+		while (segment < lengths.length - 1 && at > ends[segment + 1]) segment++;
+		const span = ends[segment + 1] - ends[segment];
+		const t = span > 0 ? (at - ends[segment]) / span : 1;
+		const mixed = { ...points[segment + 1] };
+		for (const axis of ["x", "y", "z"]) mixed[axis] = interpolateAxis(points[segment][axis], points[segment + 1][axis], t);
+		return { ...mixed, at };
+	});
+}
+
+// Which way the tool points along a move that turns it, at least every 10 degrees.
+function sampleToolAxis(placement) {
+	const degrees = Math.max(...placement.from.map((angle, index) => Math.abs(angle - placement.to[index])));
+	const steps = Math.min(72, Math.max(1, Math.ceil(degrees / 10)));
+	return Array.from({ length: steps + 1 }, (_, index) => placement.kinematics.toolAxis(getAnglesAt(placement, index / steps)));
+}
+
+// Which way the tool points on the part, where that is known.
+function getToolAxes(placement, state) {
+	if (state.toolAxisLost) return {};
+	if (placement?.kinematics && !placement.unknown.length) {
+		const { kinematics, from, to, tcp } = placement;
+		return { toolAxis: kinematics.toolAxis(to), ...(isTurning(placement) ? { toolAxisPath: sampleToolAxis(placement) } : {}), rotary: { from, to, tcp } };
+	}
+	// Without the machine's axes, G53.1 still says so.
+	return state.tiltedPlane && state.isOriented && !placement?.kinematics ? { toolAxis: [...state.tiltedPlane.turn[2]] } : {};
+}
+
+function describePlacement(placement, state, machineCoordinate) {
+	const warnings = [];
+	if (state.tiltedPlane && machineCoordinate && !placement?.kinematics) warnings.push(metaText("KAIJU doesn't know this machine's rotary axes, so it draws this machine position as if none had turned. Set Rotary axes on the machine page."));
+	if (!placement?.kinematics) return warnings;
+	if (placement.unknown.length) warnings.push(metaText("The angle of {0} isn't known here, so this move is drawn as if it were at 0.", placement.unknown.join(" and ")));
+	const needsLength = placement.onSlides && !Number.isFinite(placement.toolLength)
+		&& placement.kinematics.head.some(joint => placement.to[joint.letter] !== 0 || placement.from[joint.letter] !== 0);
+	if (needsLength) warnings.push(metaText("With the head turned, where the tip is depends on the tool's length, which KAIJU doesn't know. This move is drawn at its programmed X, Y and Z. G10 L10 in the program gives the length."));
+	return warnings;
+}
+
+function switchToolLength(tcp, offset, word, state, options) {
+	if (Boolean(state.tcp) === tcp && state.toolLengthOffset === offset) return;
+	const change = () => { Object.assign(state, { tcp, toolLengthOffset: offset }); };
+	// Until its first H the length isn't known, so there is nothing to keep.
+	if (Boolean(state.tcp) === tcp && !Number.isFinite(state.toolLengths?.[state.toolLengthOffset])) change();
+	else keepSlides(state, options, word, change);
+}
+
+// G68.2, G68.4, G53.1, G53.6 and the G69 that ends them. Returns { refused } for a plane that
+// isn't applied, or { orientation } for the turn of a G53.1.
+function applyTiltedPlaneBlock(words, matches, state, options) {
+	const find = operation => matches.find(match => match.operation === operation);
+	const tilt = find(G_CODE_OPERATIONS.TILTED_PLANE_ON) || find(G_CODE_OPERATIONS.TILTED_PLANE_COMPOSE);
+	if (tilt) return applyTiltedPlane(words, tilt, state, options);
+	const orient = find(G_CODE_OPERATIONS.TOOL_AXIS_TO_PLANE) || find(G_CODE_OPERATIONS.TOOL_AXIS_KEEPING_TIP);
+	if (orient) return orientToPlane(orient, state, options);
+	if (find(G_CODE_OPERATIONS.ROTATION_OFF)) {
+		state.tiltingPlane = null;
+		state.isOriented = false;
+		state.toolAxisLost = false;
+		if (state.tiltedPlane) keepSlides(state, options, formatMatchedWord(find(G_CODE_OPERATIONS.ROTATION_OFF)), () => { state.tiltedPlane = null; });
+	}
+	return undefined;
+}
+
+function applyTiltedPlane(words, match, state, options) {
+	const word = formatMatchedWord(match);
+	const refuse = message => {
+		state.tiltingPlane = null;
+		state.lastTransformWarnings.push(message);
+		return { refused: ["tiltedPlane"] };
+	};
+	const readVal = letter => lastWord(words, letter)?.value;
+	const unresolved = words.find(({ letter, value }) => "PQRXYZIJK".includes(letter) && !Number.isFinite(value));
+	if (unresolved) return refuse(metaText("{0}: its {1} couldn't be worked out.", word, unresolved.letter));
+	const compose = match.operation === G_CODE_OPERATIONS.TILTED_PLANE_COMPOSE;
+	const cfg = { multiple: true, untilted: true, ...(options.tiltedPlane || {}) };
+	const form = readVal("P") ?? 0;
+	const q = readVal("Q");
+	const r = readVal("R");
+	const xyz = ["X", "Y", "Z"].map(letter => readVal(letter) ?? 0);
+	const ijk = ["I", "J", "K"].map(letter => readVal(letter) ?? 0);
+	const pending = state.tiltingPlane;
+	if (!pending && compose && !state.tiltedPlane) return refuse(metaText("G68.4 requires an active tilted working plane (G68.2)."));
+	if (!pending && !compose && state.tiltedPlane && !cfg.multiple) return refuse(metaText("New tilted working plane while one is active requires FANUC MTW."));
+	// P2 and P3 take several blocks. Until the last one, nothing is tilted.
+	const waitFor = next => {
+		state.tiltingPlane = next;
+		return { refused: ["tiltedPlane"] };
 	};
 
-	if (isTiltOn || isTiltCompose) {
-		const compose = isTiltCompose;
-		const cfg = { multiple: true, workOffsetChange: true, untilted: true, ...(options.tiltedPlane || {}) };
-		const form = readVal("P") ?? 0;
-		const q = readVal("Q");
-		const r = readVal("R");
-		const xyz = [readVal("X") ?? 0, readVal("Y") ?? 0, readVal("Z") ?? 0];
-		const ijk = [readVal("I") ?? 0, readVal("J") ?? 0, readVal("K") ?? 0];
-		const pending = state.tiltingPlane;
+	let result;
+	let origin = xyz;
+	if (form === 0) {
+		if (!cfg.untilted && ijk.every(value => value === 0)) return refuse(metaText("G68.2 with I0 J0 K0 requires FANUC ATW."));
+		result = { turn: buildTiltedP0(ijk) };
+	} else if (form === 1) {
+		result = buildTiltedP1(q, ijk);
+	} else if (form === 2) {
+		if (![0, 1, 2, 3].includes(q)) return refuse(metaText("G68.2 P2 expects Q0 to Q3."));
+		const plane = pending?.form === 2 ? { ...pending, points: [...pending.points] } : { compose, form: 2, shift: [0, 0, 0], r: undefined, points: [] };
+		if (r !== undefined) plane.r = r;
+		if (q === 0) plane.shift = xyz;
+		else plane.points[q - 1] = xyz;
+		if (q < 3) return waitFor(plane);
+		if (!plane.points[0] || !plane.points[1]) return refuse(metaText("G68.2 P2 Q3 needs the points of Q1 and Q2 before it."));
+		result = buildTiltedP2(plane.points, plane.r);
+		if (!result.warning) origin = tiltedToFrame({ origin: plane.points[0], turn: result.turn }, plane.shift);
+	} else if (form === 3) {
+		if (q === 1) return waitFor({ compose, form: 3, origin: xyz, xDir: ijk });
+		if (q !== 2 || pending?.form !== 3) return refuse(metaText("G68.2 P3 expects Q1 followed by Q2."));
+		result = buildTiltedP3(pending.xDir, ijk);
+		origin = pending.origin;
+	} else if (form === 4) {
+		result = buildTiltedP4(ijk);
+	} else {
+		return refuse(metaText("G68.2 P{0} is not a supported form (P0 to P4).", form));
+	}
+	if (result.warning) return refuse(result.warning);
+
+	const plane = { origin, turn: result.turn, frame: state.coordinateSystem };
+	keepSlides(state, options, word, () => {
 		state.tiltingPlane = null;
+		state.isOriented = false;
+		state.toolAxisLost = false;
+		state.tiltedPlane = compose && state.tiltedPlane ? composeTilted(state.tiltedPlane, plane) : plane;
+	});
+	return undefined;
+}
 
-		if (!pending) {
-			if (compose && !state.tiltedPlane) {
-				state.lastTransformWarnings.push(metaText("G68.4 requires an active tilted working plane (G68.2)."));
-				return;
-			}
-			if (state.tiltedPlane && !cfg.multiple) {
-				state.lastTransformWarnings.push(metaText("New tilted working plane while one is active requires FANUC MTW."));
-				return;
-			}
-		}
-
-		let turn;
-		let origin = xyz;
-		if (form === 0) {
-			if (!cfg.untilted && ijk[0] === 0 && ijk[1] === 0 && ijk[2] === 0) {
-				state.lastTransformWarnings.push(metaText("G68.2 with I0 J0 K0 requires FANUC ATW."));
-				return;
-			}
-			turn = buildTiltedP0(ijk);
-		} else if (form === 1) {
-			const res = buildTiltedP1(q, ijk);
-			if (res.warning) { state.lastTransformWarnings.push(res.warning); return; }
-			turn = res.turn;
-		} else if (form === 2) {
-			const t = pending && pending.form === 2 ? pending : { compose, form: 2, next: 0, shift: [0, 0, 0], r: undefined, points: [] };
-			if (r !== undefined) t.r = r;
-			if (q === 0) t.shift = xyz;
-			else if (q === 1 || q === 2 || q === 3) t.points.push(xyz);
-			else { state.lastTransformWarnings.push(metaText("G68.2 P2 expects Q0 to Q3.")); return; }
-			if (q < 3) { state.tiltingPlane = t; return; }
-			const res = buildTiltedP2(t.points, t.r);
-			if (res.warning) { state.lastTransformWarnings.push(res.warning); return; }
-			turn = res.turn;
-			origin = [
-				t.points[0][0] + turn[0][0] * t.shift[0] + turn[1][0] * t.shift[1] + turn[2][0] * t.shift[2],
-				t.points[0][1] + turn[0][1] * t.shift[0] + turn[1][1] * t.shift[1] + turn[2][1] * t.shift[2],
-				t.points[0][2] + turn[0][2] * t.shift[0] + turn[1][2] * t.shift[1] + turn[2][2] * t.shift[2]
-			];
-		} else if (form === 3) {
-			if (q === 1) {
-				state.tiltingPlane = { compose, form: 3, origin: xyz, xDir: ijk };
-				return;
-			}
-			if (q === 2 && pending && pending.form === 3) {
-				const res = buildTiltedP3(pending.xDir, ijk);
-				if (res.warning) { state.lastTransformWarnings.push(res.warning); return; }
-				turn = res.turn;
-				origin = pending.origin;
-			} else {
-				state.lastTransformWarnings.push(metaText("G68.2 P3 expects Q1 followed by Q2."));
-				return;
-			}
-		} else if (form === 4) {
-			const res = buildTiltedP4(ijk);
-			if (res.warning) { state.lastTransformWarnings.push(res.warning); return; }
-			turn = res.turn;
-		} else {
-			state.lastTransformWarnings.push(metaText("G68.2 P{0} is not a supported form (P0 to P4).", form));
-			return;
-		}
-
-		const nextPlane = { origin, turn, frame: state.coordinateSystem };
-		const oldPlane = state.tiltedPlane;
-		const hasPos = Number.isFinite(state.position.x) && Number.isFinite(state.position.y) && Number.isFinite(state.position.z);
-		let tipInFrame;
-		if (hasPos) {
-			if (oldPlane) {
-				tipInFrame = tiltedToFrame(oldPlane, [state.position.x, state.position.y, state.position.z]);
-			} else {
-				const kinematics = getKinematics(options);
-				const angles = getRotaryAngleArray(state.rotaryAngles, kinematics);
-				if (kinematics && !state.tcp && kinematics.isTurned(angles)) {
-					const frameOrig = getFrameOriginOffset(state.coordinateSystem, options);
-					const tipM = kinematics.partFromSlides([state.position.x + frameOrig[0], state.position.y + frameOrig[1], state.position.z + frameOrig[2]], angles, undefined);
-					tipInFrame = tipM ? [tipM[0] - frameOrig[0], tipM[1] - frameOrig[1], tipM[2] - frameOrig[2]] : [NaN, NaN, NaN];
-				} else {
-					tipInFrame = [state.position.x, state.position.y, state.position.z];
-				}
-			}
-		}
-		const finalPlane = compose && oldPlane ? composeTilted(oldPlane, nextPlane) : nextPlane;
-		if (tipInFrame) {
-			const local = tiltedFromFrame(finalPlane, tipInFrame);
-			state.position.x = local[0];
-			state.position.y = local[1];
-			state.position.z = local[2];
-		}
-		state.tiltedPlane = finalPlane;
-		return;
+// G53.1 turns the rotary axes until the tool is square to the plane, with the slides still.
+// G53.6 does it with the tip still.
+function orientToPlane(match, state, options) {
+	const word = formatMatchedWord(match);
+	const warn = message => { state.lastTransformWarnings.push(message); };
+	if (!state.tiltedPlane) {
+		warn(metaText("{0} requires an active tilted working plane (G68.2).", word));
+		return undefined;
 	}
-
-	if (isOrient || isOrientTcp) {
-		if (!state.tiltedPlane) {
-			state.lastTransformWarnings.push(metaText("{0} requires an active tilted working plane (G68.2).", isOrientTcp ? "G53.6" : "G53.1"));
-			return;
-		}
-		const kinematics = getKinematics(options);
-		if (!kinematics) return;
-		const current = getRotaryAngleArray(state.rotaryAngles, kinematics).map(v => (Number.isFinite(v) ? v : 0));
-		const solved = kinematics.orient(state.tiltedPlane.turn[2], current);
-		if (solved.error) {
-			state.lastTransformWarnings.push(metaText("{0} could not orient the rotary axes to the tilted plane.", isOrientTcp ? "G53.6" : "G53.1"));
-			return;
-		}
-		const letters = ["A", "B", "C"];
-		const nextAngles = { ...(state.rotaryAngles || {}) };
-		for (let i = 0; i < 3; i++) {
-			if (kinematics.hasIndex(i)) nextAngles[letters[i]] = solved.angles[i];
-		}
-		state.rotaryAngles = nextAngles;
-		return;
+	const kinematics = getKinematics(options);
+	state.isOriented = true;
+	state.toolAxisLost = false;
+	if (!kinematics) {
+		warn(metaText("KAIJU doesn't know this machine's rotary axes. The moves in the tilted plane are drawn where they are on the part, but not how {0} turns the machine, so the first move after G69 can start in the wrong place. Set Rotary axes on the machine page.", word));
+		return undefined;
 	}
-
-	if (state.tiltedPlane && hasOp(G_CODE_OPERATIONS.ROTATION_OFF)) {
-		const oldPlane = state.tiltedPlane;
-		state.tiltedPlane = null;
-		if (Number.isFinite(state.position.x) && Number.isFinite(state.position.y) && Number.isFinite(state.position.z)) {
-			const w = tiltedToFrame(oldPlane, [state.position.x, state.position.y, state.position.z]);
-			const kinematics = getKinematics(options);
-			const angles = getRotaryAngleArray(state.rotaryAngles, kinematics);
-			if (kinematics && !state.tcp && kinematics.isTurned(angles)) {
-				const frameOrig = getFrameOriginOffset(oldPlane.frame, options);
-				const s = kinematics.slidesFromPart([w[0] + frameOrig[0], w[1] + frameOrig[1], w[2] + frameOrig[2]], angles, undefined);
-				if (s) {
-					state.position.x = s[0] - frameOrig[0];
-					state.position.y = s[1] - frameOrig[1];
-					state.position.z = s[2] - frameOrig[2];
-				} else {
-					state.position.x = state.position.y = state.position.z = NaN;
-				}
-			} else {
-				state.position.x = w[0];
-				state.position.y = w[1];
-				state.position.z = w[2];
-			}
-		}
+	const current = knownAngles(getRotaryAngleArray(state.rotaryAngles, kinematics));
+	const solved = kinematics.orient(state.tiltedPlane.turn[2], current);
+	const describe = angles => ROTARY_LETTERS.filter((_, index) => kinematics.hasIndex(index)).map(letter => `${letter}${Number(angles[ROTARY_LETTERS.indexOf(letter)].toFixed(3))}`).join(" ");
+	if (solved.error) {
+		state.toolAxisLost = true;
+		warn(solved.error === "notTwoAxes" ? metaText("{0} isn't worked out: it needs a machine with two rotary axes, set on the machine page.", word)
+			: solved.error === "beyondTravel" ? metaText("{0} isn't worked out: this machine only reaches the tilted plane beyond the travel of a rotary axis.", word)
+				: metaText("{0} isn't worked out: this machine's rotary axes can't point the tool square to the tilted plane.", word));
+		return undefined;
 	}
+	if (solved.other) warn(metaText("{0} can turn to {1} or {2}, which are equally near. KAIJU uses {1}, but the control may take the other. On the part the tool points the same way.", word, describe(solved.angles), describe(solved.other)));
+	const from = { ...state.rotaryAngles };
+	const turn = () => {
+		state.rotaryAngles = { ...state.rotaryAngles, ...Object.fromEntries(ROTARY_LETTERS.filter((_, index) => kinematics.hasIndex(index)).map(letter => [letter, solved.angles[ROTARY_LETTERS.indexOf(letter)]])) };
+	};
+	const keepsTip = match.operation === G_CODE_OPERATIONS.TOOL_AXIS_KEEPING_TIP;
+	// Straight after a G53 the position is the slides', and the tip is what stays here.
+	rebaseVisionPositionForCoordinateSystem(state, state.coordinateSystem, options);
+	if (keepsTip) turn();
+	else keepSlides(state, options, word, turn);
+	return { orientation: { from, word, keepsTip } };
 }
 
 function applyModalWords(words, motionCode, state, options) {
@@ -1239,6 +1421,8 @@ function applyModalWords(words, motionCode, state, options) {
 	let modalMotionCode = motionCode;
 
 	const matches = resolveGCodeOperations(words, options);
+	// Another tool, whose length its own H gives.
+	if (options.machineMode === "mill" && hasMCode(words, 6)) state.toolLengthOffset = undefined;
 	for (const match of matches) {
 		const definition = G_CODE_OPERATION_DEFINITIONS[match.operation];
 		if (state.isWritten && definition.notSimulated === "call") state.leavesFlow = true;
@@ -1254,13 +1438,15 @@ function applyModalWords(words, motionCode, state, options) {
 			state.toolLengthCode = match.code;
 			if (options.machineMode === "mill") {
 				const isTcp = match.operation === G_CODE_OPERATIONS.TOOL_CENTRE_POINT_1 || match.operation === G_CODE_OPERATIONS.TOOL_CENTRE_POINT_2;
-				switchTcpMode(isTcp, state, options);
+				// G49 leaves the H as it was: the tool in the spindle is still as long.
+				const offset = definition.toolLength === "on" ? lastWord(words, "H")?.value ?? state.toolLengthOffset : state.toolLengthOffset;
+				switchToolLength(isTcp, offset, formatMatchedWord(match), state, options);
 			}
 		}
 		if (getRuntimeCycle(match.operation)) cycleMatch = match;
 		if (definition.oneBlock) modalMotionCode = getMotionCode(words.filter(word => word !== match.word), options);
 		else if (Number.isFinite(definition.motionCode)) state.threading = match.operation === G_CODE_OPERATIONS.MOTION_THREADING;
-		// Modal transforms KAIJU recognises but doesn't apply yet.
+		// Modal transforms, by the word that turned each on.
 		if (definition.transform) {
 			const active = { ...(state.activeTransforms || {}) };
 			if (definition.transformOn) active[definition.transform] = formatMatchedWord(match);
@@ -1393,6 +1579,12 @@ function applyWorkOffsetWrite(words, match, previousFrame, state, options) {
 
 	const pWord = lastWord(words, "P");
 	const instruction = `${match.word.letter}${match.code} L${lWord.raw}${pWord ? ` P${pWord.raw}` : ""}`;
+	// A tool's length, which places its tip on a turned head.
+	const length = lastWord(words, "R");
+	if (options.machineMode === "mill" && lWord.value === 10 && pWord && length) {
+		const before = state.distanceMode === "incremental" ? state.toolLengths?.[pWord.value] : 0;
+		state.toolLengths = { ...state.toolLengths, [pWord.value]: before + length.value };
+	}
 	if (!Number.isFinite(lWord.value) || (lWord.value === 20 && write.l !== 20)) {
 		return { instruction, warnings: [metaText("Work offset was not applied. The L value is unresolved or unsupported.")] };
 	}
@@ -1759,13 +1951,14 @@ function createMotionCheck(document, options = {}, checks = { arcs: true, feed: 
 	const arcs = new Map();
 	const corners = new Map();
 	const unitSwitches = new Map();
+	const transforms = new Map();
 	const findings = new Map();
 	const lowToolChanges = new Map();
 	const safetyFindings = new Map();
 	const lines = new Map();
 	const visited = new Uint8Array(document.lineCount);
 	const visitedPlaces = new Set();
-	if (getMotionProfileError(options)) return { visitLine() {}, finish: () => ({ arcs, missingFeeds: [], corners: [], unitSwitches: [], lowToolChanges: [], safetyFindings: [] }) };
+	if (getMotionProfileError(options)) return { visitLine() {}, finish: () => ({ arcs, missingFeeds: [], corners: [], transforms: [], unitSwitches: [], lowToolChanges: [], safetyFindings: [] }) };
 	options = { ...options };
 	const state = makeInitialState(options);
 	const toolChanges = checks.toolChanges && (Number.isFinite(options.toolChangeZ) || Number.isFinite(options.toolChangeMaxZ))
@@ -1788,8 +1981,10 @@ function createMotionCheck(document, options = {}, checks = { arcs: true, feed: 
 	function visitLine(lineNumber, effectiveCodeLine, localChange, place) {
 		if (localChange) changeLocalMacros(localChange);
 		const key = place || lineNumber;
-		const words = readWords(lineNumber, effectiveCodeLine, place);
-		if (!words.length) return;
+		const lineWords = readWords(lineNumber, effectiveCodeLine, place);
+		if (!lineWords.length) return;
+		// A looped line's words are kept, and transforms rewrite them.
+		const words = options.machineMode === "mill" ? copyWords(lineWords) : lineWords;
 		const motionCode = getMotionCode(words, options);
 		const previousLiveTool = state.liveTool;
 		const previousFeedMode = state.feedMode;
@@ -1797,6 +1992,10 @@ function createMotionCheck(document, options = {}, checks = { arcs: true, feed: 
 		if (checks.corners) noteCorner(resolvePendingCorner(words, state, options));
 		applyModalState(words, motionCode, state, options);
 		if (checks.corners) notePendingCorner(words, motionCode, state, lineNumber, effectiveCodeLine, place);
+		if (checks.corners && options.machineMode === "mill" && state.blockTransformWarnings.length && !transforms.has(key)) {
+			const word = resolveGCodeOperations(words, options).find(({ operation }) => TRANSFORM_OPERATIONS.has(operation))?.word || words[0];
+			transforms.set(key, { lineNumber, place, messages: [...state.blockTransformWarnings], word: toSourceRange(lineNumber, effectiveCodeLine, { start: word.start, end: word.end }, place) });
+		}
 		if (previousUnits && previousUnits !== state.programUnits && state.positionUnits) {
 			for (const axis of POSITION_AXES) unknownAxes.add(axis);
 			const message = checks.corners && describeUnitSwitch(state, options);
@@ -1962,7 +2161,7 @@ function createMotionCheck(document, options = {}, checks = { arcs: true, feed: 
 		if (checks.corners) noteCorner(resolvePendingCorner(undefined, state, options));
 		const inheritsEntryState = (findings.size || safetyFindings.size) && inheritsFeedFromCaller();
 		return {
-			arcs, corners: [...corners.values()], unitSwitches: [...unitSwitches.values()], lowToolChanges: [...lowToolChanges.values()],
+			arcs, corners: [...corners.values()], transforms: [...transforms.values()], unitSwitches: [...unitSwitches.values()], lowToolChanges: [...lowToolChanges.values()],
 			missingFeeds: inheritsEntryState ? [] : [...findings.values()],
 			safetyFindings: [...safetyFindings.values()].filter(finding => !inheritsEntryState || !finding.dependsOnEntry)
 		};
@@ -1982,6 +2181,10 @@ function createMotionCheck(document, options = {}, checks = { arcs: true, feed: 
 
 	return { visitLine, finish };
 }
+
+// The codes whose blocks a transform note belongs to.
+const TRANSFORM_OPERATIONS = new Set([...Object.entries(G_CODE_OPERATION_DEFINITIONS).filter(([, definition]) => definition.transform).map(([operation]) => operation),
+	G_CODE_OPERATIONS.TOOL_AXIS_TO_PLANE, G_CODE_OPERATIONS.TOOL_AXIS_KEEPING_TIP]);
 
 // Z at each tool change, in the frame toolChangeZFrame names: "work" for the work
 // frame active at the change, G54-G59 for that frame whichever is active, or
@@ -2610,12 +2813,9 @@ function estimateMotion(words, motionCode, state, passOptions, measureCssRpm = f
 
 	const arcWords = motionCode === 2 || motionCode === 3 ? toArcOffsetWords(words, start, state, options) : words;
 	const arcOptions = withProgramUnitArcTolerance(options, state, DEFAULT_ARC_RADIUS_TOLERANCE);
-	const kinematics = getKinematics(options);
-	const rotaryBefore = kinematics ? getRotaryAngleArray(state.previousRotaryAngles || state.rotaryAngles, kinematics) : undefined;
-	const rotaryAfter = kinematics ? getRotaryAngleArray(state.rotaryAngles, kinematics) : undefined;
-	const pathOptions = kinematics
-		? { ...arcOptions, _kinematics: kinematics, _tcp: Boolean(state.tcp), _rotaryFrom: rotaryBefore, _rotaryTo: rotaryAfter, _tiltedPlane: state.tiltedPlane, _frameOrigin: getFrameOriginOffset(endCoordinateSystem, options) }
-		: { ...arcOptions, _tiltedPlane: state.tiltedPlane };
+	const placement = getPlacement(state, options, endCoordinateSystem, state.previousRotaryAngles);
+	const pathOptions = motionCode === 0 && placement ? { ...arcOptions, axisMap: makeAxisMap(placement) } : arcOptions;
+	const slidesPath = placement?.tiltedPlane && !placement.tcp && isTurning(placement) ? getPlacement(state, options, "G53", state.previousRotaryAngles) : undefined;
 	let path = cylinder ? buildCylinderPath(motionCode, start, end, arcWords, state, arcOptions)
 		: buildPathPoints(motionCode, start, end, arcWords, state.arcPlane, pathOptions, state.polarInterpolation);
 	const corner = cornerPlan && cornerPlan.corner;
@@ -2646,10 +2846,14 @@ function estimateMotion(words, motionCode, state, passOptions, measureCssRpm = f
 	// A live tool's S is always RPM, and the main spindle's limits aren't its own.
 	const spindle = state.liveTool ? { spindleMode: "fixed", rpm: state.liveToolRpm, hasNoRpmLimit: true } : { spindleMode: state.spindleMode, rpm: state.rpm };
 	const feedState = threading || state.liveTool ? { ...state, feedMode, ...spindle } : state;
-	const rotaryDegrees = motionCode === 1 && !threading ? getMillRotaryFeed(state, options) : undefined;
+	// Under tool centre point control F is the tip's speed along the part.
+	const rotaryDegrees = motionCode === 1 && !threading && !(state.tcp && distance > 0) ? getMillRotaryFeed(state, options) : undefined;
+	const rotarySeconds = motionCode === 0 ? getRotaryRapidSeconds(state, options) : undefined;
 	let timing;
 	if (motionCode === 0) {
-		timing = estimateRapidTime(distance, withProgramUnitRapidRates(options, state), start, end, path.rotaryMotion);
+		const [from, to] = getAxisTravel(start, end, endCoordinateSystem, placement, state, options);
+		timing = estimateRapidTime(distance, withProgramUnitRapidRates(options, state), from, to, path.rotaryMotion);
+		if (rotarySeconds > 0) timing = { ...timing, timeSeconds: distance > 0 ? Math.max(timing.timeSeconds, rotarySeconds) : rotarySeconds };
 	} else if (feedMode === "inverseTime") {
 		timing = { ...estimatePathRpmRange(path, feedState, options), timeSeconds: state.feed > 0 ? 60 / state.feed : NaN };
 	} else if (!cylinder && path.rotaryMotion && motionCode === 1 && options.rotaryFeedRule === "physical") {
@@ -2670,7 +2874,7 @@ function estimateMotion(words, motionCode, state, passOptions, measureCssRpm = f
 	// A corner can use up the whole move.
 	const usedUp = trimmed && distance < 1e-9;
 	// Nor does a move to where the tool already is take time, when that's certain.
-	const staysPut = distance === 0 && !path.rotaryMotion && !(rotaryDegrees > 0) && !path.usedArcFallback && (motionCode === 0 || feedMode !== "inverseTime")
+	const staysPut = distance === 0 && !path.rotaryMotion && !(rotaryDegrees > 0) && !(rotarySeconds > 0) && !path.usedArcFallback && (motionCode === 0 || feedMode !== "inverseTime")
 		&& !words.some(word => "XYZCUVWH".includes(word.letter) && !Number.isFinite(word.value))
 		&& ["x", "y", "z"].every(axis => Number.isFinite(start[axis]) === Number.isFinite(end[axis]));
 	if (usedUp || staysPut) timing = { ...timing, timeSeconds: 0 };
@@ -2686,7 +2890,7 @@ function estimateMotion(words, motionCode, state, passOptions, measureCssRpm = f
 	if (unknownCode) warnings.push(unknownCode);
 	const transformWarning = describeActiveTransforms(state, options);
 	if (transformWarning) warnings.push(transformWarning);
-	if (state.lastTransformWarnings && state.lastTransformWarnings.length) warnings.push(...state.lastTransformWarnings);
+	warnings.push(...state.lastTransformWarnings, ...describePlacement(placement, state, machineCoordinate));
 	const unitSwitch = describeUnitSwitch(state, options);
 	if (unitSwitch) warnings.push(unitSwitch);
 	const cycleLeftOn = machineCoordinate && (state.cannedCycle ? `G${state.cannedCycle.code}` : getModalCycleKind(state.recognisedCycle) && formatMatchedWord(state.recognisedCycle));
@@ -2702,7 +2906,9 @@ function estimateMotion(words, motionCode, state, passOptions, measureCssRpm = f
 	if (polarNote) warnings.push(polarNote);
 	const compensationNote = describeCutterCompensation(state, options);
 	if (compensationNote) warnings.push(compensationNote);
-	const motionWord = getMotionWord(motionCode, options, words, threading);
+	// As programmed: a mirror image draws a G2 as a G3.
+	const isMirrored = Number.isFinite(state.transformMotionCode) && motionCode === state.transformMotionCode;
+	const motionWord = getMotionWord(isMirrored ? 5 - motionCode : motionCode, options, words, threading);
 	if (skip) {
 		const touch = readTouch(words, start, makeProgrammedEnd(start, words, state.distanceMode, options, state.polarInterpolation), options);
 		warnings.push(touch ? touch.note : metaText("{0} stops where the probe touches. It's drawn and timed to its end.", motionWord));
@@ -2721,7 +2927,7 @@ function estimateMotion(words, motionCode, state, passOptions, measureCssRpm = f
 			? metaText("Illegal arc: {0} KAIJU draws the I/J/K centre.", validation.message)
 			: metaText("Illegal arc: {0} The control would alarm.", validation.message));
 	}
-	if ((Number.isFinite(rotaryFeedDistance) ? rotaryFeedDistance : rotaryDegrees > 0 ? rotaryDegrees : distance) <= 0 && !usedUp && !(motionCode === 0 && path.rotaryMotion)) {
+	if ((Number.isFinite(rotaryFeedDistance) ? rotaryFeedDistance : rotaryDegrees > 0 ? rotaryDegrees : distance) <= 0 && !usedUp && !(motionCode === 0 && path.rotaryMotion) && !isTurning(placement)) {
 		warnings.push(metaText("Move distance is zero."));
 	}
 
@@ -2755,7 +2961,7 @@ function estimateMotion(words, motionCode, state, passOptions, measureCssRpm = f
 		...(threading ? { threading } : {}),
 		...frames,
 		start: cornerStart ? clonePosition(pathStart) : displayStart,
-		pathCoordinateSystem: endCoordinateSystem,
+		pathCoordinateSystem: slidesPath ? "G53" : endCoordinateSystem,
 		end: normalizeRotaryPosition(corner ? clonePosition(pathEnd) : end, options, state.polarInterpolation),
 		distance,
 		feedDistance: rotaryFeedDistance,
@@ -2780,11 +2986,13 @@ function estimateMotion(words, motionCode, state, passOptions, measureCssRpm = f
 		...(cylinder ? { cylinderRadius: cylinder.radius } : {}),
 		machiningMode: getMachiningMode(state, options),
 		geometry,
-		pathPoints: path.points,
+		// A tilted plane whose rotary axes turn in the move: the slides go straight, so the tool
+		// doesn't follow the plane.
+		pathPoints: slidesPath ? samplePlacedPath(path.points.map(point => toSlidesPoint(point, endCoordinateSystem, state, options)), slidesPath) : samplePlacedPath(path.points, placement),
 		usedArcFallback: path.usedArcFallback,
 		...(crossedAxes.length ? { crossesUnknownFrame: true } : {}),
-		...(!machineCoordinate && state.tiltedPlane ? { tiltedPlane: state.tiltedPlane } : {}),
-		...(kinematics && rotaryAfter ? { toolAxis: kinematics.toolAxis(rotaryAfter), rotary: { from: rotaryBefore, to: rotaryAfter, tcp: Boolean(state.tcp) } } : {}),
+		...(placement ? { placement: slidesPath || placement } : {}),
+		...getToolAxes(placement, state),
 		warnings
 	};
 	// The corner is cut at the end of this block, at this block's feed.
@@ -2909,12 +3117,19 @@ function planCornerAhead(words, motionCode, state, options, firstIndex, count, r
 	state.cornerPlan = planCorner(words, motionCode, state, nextWords, options);
 }
 
+// The same words, for a second reading.
+function copyWords(words) {
+	const copy = [...words];
+	copyResolvedOperations(words, copy);
+	return copy;
+}
+
 // For walks that can't look ahead: the corner waits for the next block.
 function notePendingCorner(words, motionCode, state, lineNumber, effectiveCodeLine, place) {
 	if (!words.some(isCornerWord)) return;
 	state.pendingCorner = {
 		words, lineNumber, effectiveCodeLine, place,
-		motionCode: Number.isFinite(motionCode) ? motionCode : state.motionCode,
+		motionCode: Number.isFinite(state.transformMotionCode) ? state.transformMotionCode : Number.isFinite(motionCode) ? motionCode : state.motionCode,
 		state: { ...state, position: clonePosition(state.position), transformState: cloneTransformState(state.transformState), pendingCorner: undefined }
 	};
 }
@@ -2948,12 +3163,14 @@ function planCorner(words, motionCode, state, nextWords, options) {
 	if (!nextWords) return refuse(metaText("no move follows it"));
 	const nextState = { ...state, position: clonePosition(state.position), transformState: cloneTransformState(state.transformState), cornerStart: undefined };
 	applyPositionUpdate(words, nextState, options);
+	// A copy: transforms rewrite the words, and the pass still has to read this block.
+	nextWords = copyWords(nextWords);
 	const nextMotionCode = getMotionCode(nextWords, options);
 	const coordinateSystem = nextState.coordinateSystem;
 	applyModalState(nextWords, nextMotionCode, nextState, options);
 	if (nextState.coordinateSystem !== coordinateSystem) return refuse(metaText("the next block changes the work offset"));
 	if (nextState.arcPlane !== state.arcPlane) return refuse(metaText("the next block changes the plane"));
-	const second = makeCornerElement(nextWords, Number.isFinite(nextMotionCode) ? nextMotionCode : nextState.motionCode, nextState, options);
+	const second = makeCornerElement(nextWords, getActiveMotionCode(nextWords, nextMotionCode, nextState, options), nextState, options);
 	if (second.why) return refuse(metaText("the next block {0}", second.why));
 
 	const a = first.element;
@@ -3177,9 +3394,13 @@ function applyPositionUpdate(words, state, options) {
 		return;
 	}
 	options = withCylinderAxes(options, state);
-	if (expandReferenceReturn(words, state, options)) return;
+	if (expandReferenceReturn(words, state, options)) {
+		state.lastTransformWarnings = [];
+		return;
+	}
 	if (applyUnknownEnd(words, state, options) || applyRecognisedCyclePosition(words, state, options)) return;
 	if (hasActiveCannedCycleOperation(words, state, getCannedCycleCode(words, options), options)) {
+		state.lastTransformWarnings = [];
 		// Back where it was, however many passes it made.
 		const entry = getCannedCycle(state.cannedCycle.id);
 		if (entry.mode === "lathe" && endsAtStart(entry)) return;
@@ -3189,6 +3410,7 @@ function applyPositionUpdate(words, state, options) {
 	}
 
 	if (!hasMotionAxisWords(words, options, state)) return;
+	state.lastTransformWarnings = [];
 	const coordinateSystem = hasGCodeOperation(words, G_CODE_OPERATIONS.MACHINE_COORDINATE, options) ? "G53" : state.coordinateSystem;
 	rebaseVisionPositionForCoordinateSystem(state, coordinateSystem, options);
 	const programmedEnd = makeProgrammedEnd(state.position, words, state.distanceMode, options, state.polarInterpolation);
@@ -3345,42 +3567,16 @@ function buildPathPoints(motionCode, start, end, words, arcPlane, options, polar
 		// With C held still it's the base arc or line, and keeps its shape.
 		return { ...(sweep === 0 && base), points, kind: "rotary", rotaryMotion: sweep !== 0, usedArcFallback: Boolean(base && base.usedArcFallback) };
 	}
-	if (motionCode === 0 && options.rapidPath === "independent" && !polarInterpolation && !options._tiltedPlane && !(options._kinematics && options._kinematics.isTurned(options._rotaryTo || [0, 0, 0]))) {
-		const bends = computeRapidBends(start, end, options);
+	if (motionCode === 0 && options.rapidPath === "independent" && !polarInterpolation && options.axisMap !== null) {
+		const { toMachine = point => point, fromMachine = point => point } = options.axisMap || {};
+		const bends = computeRapidBends(toMachine(start), toMachine(end), options);
 		if (bends && bends.length) {
 			return {
-				points: [clonePosition(start), ...bends.map(bend => bend.point), clonePosition(end)],
+				points: [clonePosition(start), ...bends.map(bend => fromMachine(bend.point)), clonePosition(end)],
 				kind: "linear",
 				rapidBends: bends,
 				usedArcFallback: false
 			};
-		}
-	}
-	if ((motionCode === 0 || motionCode === 1) && options._kinematics && !options._tcp && options._rotaryFrom && options._rotaryTo) {
-		const k = options._kinematics;
-		const a0 = options._rotaryFrom;
-		const a1 = options._rotaryTo;
-		const maxDeg = Math.max(Math.abs((a1[0] || 0) - (a0[0] || 0)), Math.abs((a1[1] || 0) - (a0[1] || 0)), Math.abs((a1[2] || 0) - (a0[2] || 0)));
-		if (maxDeg > 1e-9 && k.table.length && Number.isFinite(start.x) && Number.isFinite(start.y) && Number.isFinite(start.z) && Number.isFinite(end.x) && Number.isFinite(end.y) && Number.isFinite(end.z)) {
-			const origin = options._frameOrigin || [0, 0, 0];
-			const steps = Math.min(512, Math.max(2, Math.ceil(maxDeg / 2)));
-			const points = [];
-			for (let i = 0; i <= steps; i++) {
-				const t = i / steps;
-				const slides = [
-					interpolateAxis(start.x, end.x, t) + origin[0],
-					interpolateAxis(start.y, end.y, t) + origin[1],
-					interpolateAxis(start.z, end.z, t) + origin[2]
-				];
-				const ang = [
-					interpolateAxis(a0[0] || 0, a1[0] || 0, t),
-					interpolateAxis(a0[1] || 0, a1[1] || 0, t),
-					interpolateAxis(a0[2] || 0, a1[2] || 0, t)
-				];
-				const part = k.partFromSlides(slides, ang, undefined);
-				if (part) points.push({ x: part[0] - origin[0], y: part[1] - origin[1], z: part[2] - origin[2] });
-			}
-			if (points.length >= 2) return { points, kind: "linear", usedArcFallback: false };
 		}
 	}
 	if (motionCode === 0 || motionCode === 1) {
@@ -4172,6 +4368,32 @@ function withProgramUnitArcTolerance(options, state, fallback) {
 	return { ...options, arcTolerance: state.programUnits === "inch" ? tolerance / MM_PER_INCH : tolerance };
 }
 
+// For independent rapids: a tilted plane's X, Y and Z along the machine's own axes, and back.
+// Undefined where they are the same, and null where the tip is what goes straight (G43.4).
+function makeAxisMap(placement) {
+	const { tiltedPlane, kinematics, tcp, to } = placement;
+	if (tcp && kinematics && !placement.onSlides && (kinematics.isTurned(to) || isTurning(placement))) return null;
+	if (!tiltedPlane) return undefined;
+	const along = vector => {
+		const direction = tiltedDirection(tiltedPlane, vector);
+		return kinematics ? kinematics.slidesDirection(direction, to) : direction;
+	};
+	const columns = [along([1, 0, 0]), along([0, 1, 0]), along([0, 0, 1])];
+	return {
+		toMachine: ({ x = 0, y = 0, z = 0 }) => Object.fromEntries(["x", "y", "z"].map((axis, row) => [axis, columns[0][row] * x + columns[1][row] * y + columns[2][row] * z])),
+		fromMachine: ({ x, y, z }) => Object.fromEntries(["x", "y", "z"].map((axis, index) => [axis, columns[index][0] * x + columns[index][1] * y + columns[index][2] * z]))
+	};
+}
+
+// The ends of a rapid on the machine's own axes, for its time.
+function getAxisTravel(start, end, frame, placement, state, options) {
+	const mode = placement && getPlacementMode(state, options);
+	if (!mode || placement.onSlides || isPlainMode(mode) && !isTurning(placement)) return [start, end];
+	// Without G43.4 the start was read again at the angles the move ends at.
+	const ends = [[start, placement.tcp ? placement.from : placement.to], [end, placement.to]].map(([point, angles]) => toSlides(["x", "y", "z"].map(axis => point[axis] || 0), frame, { ...mode, angles }, options));
+	return ends.every(Boolean) ? ends.map(([x, y, z]) => ({ x, y, z })) : [start, end];
+}
+
 function computeRapidBends(start, end, options = {}) {
 	if (!start || !end) return undefined;
 	const from = toPhysicalPoint(start, options);
@@ -4601,6 +4823,8 @@ function analyzeChronobladeRange(document, range, options) {
 			if (inRange) {
 				if (estimates) {
 					for (const step of estimates) {
+						// Timed in the row of the block's rotary words.
+						if (step.isRotary) continue;
 						if (step.dwellSeconds !== undefined) {
 							rows.push(attachChronobladeLineData({
 								type: "dwell", lineNumber: lineNumber + 1, instruction: `G${state.cannedCycle.code} dwell`,
@@ -4642,7 +4866,7 @@ function analyzeChronobladeRange(document, range, options) {
 			hasSeenProgramMotion = true;
 			if (!isFirstProgramMotion && inRange) {
 				const motionRow = makeMotionReportRow(lineNumber, activeMotionCode, estimate, options, toolRange);
-				if (state.rotaryMove && !rotaryRow) motionRow.warnings = [...motionRow.warnings, Number.isFinite(estimate.timeSeconds) ? metaText("{0} is timed, but KAIJU doesn't draw rotary axes (A, B, C) on a mill yet.", state.rotaryMove.text) : ROTARY_NOT_DRAWN];
+				if (state.rotaryMove && !rotaryRow && !isRotaryDrawn(state, options)) motionRow.warnings = [...motionRow.warnings, Number.isFinite(estimate.timeSeconds) ? metaText("{0} is timed, but KAIJU doesn't draw rotary axes (A, B, C) on a mill yet.", state.rotaryMove.text) : ROTARY_NOT_DRAWN];
 				rows.push(attachChronobladeLineData(motionRow, lineNumber, executionEntry));
 				if (estimate.corner) {
 					const row = makeMotionReportRow(lineNumber, estimate.corner.motionCode, estimate.corner, options, toolRange);
@@ -4807,6 +5031,7 @@ function analyzeVisionRange(document, range, options) {
 		if (state.shape) inRange = false;
 		options.visionLathePlane = state.cAxisMode === false && !state.polarInterpolation && !state.cylinder;
 		options.visionCAxisMode = state.cAxisMode;
+		options.getPlacement = frame => getPlacement(state, options, frame);
 		if (cAxisTransition) {
 			positionEvents.push({
 				lineNumber: lineNumber + 1,
@@ -4862,7 +5087,8 @@ function analyzeVisionRange(document, range, options) {
 		const positionBefore = state.position;
 		const isEndUnknown = applyUnknownEnd(words, state, options);
 		if (isEndUnknown || applyRecognisedCyclePosition(words, state, options)) positionWasUpdated = true;
-		if ((workOffsetEvent || notSimulated || isProgramStopLine(stopWords) || findCompensation(words, options) || isSpeedChangeLine(words)) && !hasMotionAxisWords(words, options, state) && inRange) {
+		const refused = options.machineMode === "mill" ? state.refusedHere : undefined;
+		if ((workOffsetEvent || notSimulated || refused || isProgramStopLine(stopWords) || findCompensation(words, options) || isSpeedChangeLine(words)) && !hasMotionAxisWords(words, options, state) && inRange) {
 			const event = makeVisionEventMarkerRow(lineNumber, stopWords, isEndUnknown ? positionBefore : state.position, startCoordinateSystem, options);
 			if (workOffsetEvent) {
 				Object.assign(event, workOffsetEvent, { markerKind: "workOffset", tool: toolRange?.tool || "" });
@@ -4873,6 +5099,14 @@ function analyzeVisionRange(document, range, options) {
 					markerClass: "endpoint endpoint-not-simulated",
 					notSimulated: true,
 					warnings: [describeNotSimulated(notSimulated, executionEntry)]
+				});
+			} else if (refused) {
+				Object.assign(event, {
+					instruction: `${formatMatchedWord(refused)} not applied`,
+					markerKind: "notSimulated",
+					markerClass: "endpoint endpoint-not-simulated",
+					notSimulated: true,
+					warnings: state.blockTransformWarnings
 				});
 			}
 			rows.push(attachVisionLineData(
@@ -4890,8 +5124,13 @@ function analyzeVisionRange(document, range, options) {
 		const activeCycleCode = getCannedCycleCode(words, options);
 		const hasCycleOperation = hasActiveCannedCycleOperation(words, state, activeCycleCode, options);
 
+		const drawRotary = () => {
+			const estimate = hasSeenProgramMotion && inRange ? estimateRotaryMove(state, options, activeMotionCode) : undefined;
+			if (estimate) rows.push(attachVisionLineData(makeVisionMotionRow(lineNumber, words, estimate.motionCode, estimate, options, toolRange), line, executionEntry));
+		};
 		const referenceSteps = expandReferenceReturn(words, state, options);
 		if (referenceSteps) {
+			if (!referenceSteps.length) drawRotary();
 			const tool = toolRange;
 			// Like any first move, a reference return from an unknown start isn't
 			// drawn; it still leaves the axes at a known home position.
@@ -4950,6 +5189,8 @@ function analyzeVisionRange(document, range, options) {
 					rows.push(attachVisionLineData(cornerRow, line, executionEntry));
 				}
 			}
+		} else {
+			drawRotary();
 		}
 
 		if (!positionWasUpdated) {
@@ -5112,6 +5353,9 @@ function runCycleBlocks(blocks, state, options, shape) {
 	const entry = getCannedCycle(state.cannedCycle.id);
 	const isLathe = entry.mode === "lathe";
 	const own = { ...state, cannedCycle: isLathe ? undefined : state.cannedCycle.outer, recognisedCycle: undefined, motionCode: 0,
+		// A hole's place and depths have their transforms already. A cycle of one block is
+		// written in the program's coordinates, and its macro's moves get them.
+		transformState: entry.runs === "once" ? { ...cloneTransformState(state.transformState), motion: 0, polar: null } : createTransformState(),
 		// A macro starts in G90, whatever the program is in.
 		distanceMode: "absolute",
 		...(isLathe ? { arcCenterMode: "incremental", arcPlane: "xz" } : {}),
@@ -5119,7 +5363,9 @@ function runCycleBlocks(blocks, state, options, shape) {
 	// KAIJU's own lathe macros are in FANUC's codes, whatever the machine's are.
 	if (isLathe && entry.library) options = { ...options, gCodeDialectId: "fanucIso" };
 	const steps = [];
-	for (const { words } of blocks) {
+	for (const block of blocks) {
+		// A macro is read once and run many times, and a rotation or a mirror changes the words.
+		const words = copyWords(block.words);
 		const shapeMoves = shape && planShapeMoves(words, shape, own, options);
 		if (shapeMoves) {
 			if (shapeMoves.problem) {
@@ -5152,7 +5398,14 @@ function runCycleBlocks(blocks, state, options, shape) {
 	state.position = own.position;
 	state.positionCoordinateSystem = own.positionCoordinateSystem;
 	state.extendedAxes = own.extendedAxes;
+	state.lastTransformWarnings = own.lastTransformWarnings;
 	return steps;
+}
+
+// Before rotation, scaling and mirror image.
+function getProgramPosition(state) {
+	const [x, y, z] = toProgramPosition(state.transformState, toPointArray(state.position));
+	return { ...state.position, x, y, z };
 }
 
 function expandActiveCycle(words, state, options, readShapeBlocks) {
@@ -5175,10 +5428,16 @@ function runActiveCycle(words, state, options, readShapeBlocks) {
 		return undefined;
 	}
 	if (!entry.expand) return undefined;
-	const result = entry.expand(cycle, words, state, options, (first, last) => readCycleShape(first, last, state, options, readShapeBlocks && ((from, to) => readShapeBlocks(from, to, entry.shape === "finish"))));
+	// A cycle of one block starts from where the program says the tool is.
+	const from = entry.runs === "once" && !isLathe ? { ...state, position: getProgramPosition(state) } : state;
+	const result = entry.expand(cycle, words, from, options, (first, last) => readCycleShape(first, last, state, options, readShapeBlocks && ((from, to) => readShapeBlocks(from, to, entry.shape === "finish"))));
 	cycle.warnings = result.warnings;
 	if (result.warnings.length) return undefined;
 	const steps = [];
+	// Indexing a rotary axis comes before the hole.
+	const indexing = !isLathe && estimateRotaryMove(state, options, 0);
+	if (indexing) steps.push({ words: [], motionCode: 0, estimate: indexing, isRotary: true });
+	state.previousRotaryAngles = state.rotaryAngles;
 	for (const step of result.steps) {
 		if (step.blocks) {
 			const own = runCycleBlocks(step.blocks, state, options, step.shape);
@@ -5201,6 +5460,7 @@ function runActiveCycle(words, state, options, readShapeBlocks) {
 		state.position = motionState.position;
 		state.positionCoordinateSystem = motionState.positionCoordinateSystem;
 		state.extendedAxes = motionState.extendedAxes;
+		state.lastTransformWarnings = motionState.lastTransformWarnings;
 		steps.push({ words: stepWords, motionCode: step.motionCode, estimate });
 	}
 	return steps;
@@ -5447,7 +5707,10 @@ function expandReferenceReturn(words, state, options) {
 	const steps = [];
 	const runStep = (stepWords, phase, distanceMode) => {
 		const motionState = { ...state, cannedCycle: undefined, ...(distanceMode ? { distanceMode } : {}) };
+		// The rotary axes turn in the last part.
+		if (phase === "intermediate" && state.rotaryMove) Object.assign(motionState, { rotaryAngles: state.previousRotaryAngles, rotaryMove: undefined });
 		const estimate = estimateMotion(stepWords, 0, motionState, options);
+		state.lastTransformWarnings = motionState.lastTransformWarnings;
 		state.position = motionState.position;
 		state.positionCoordinateSystem = motionState.positionCoordinateSystem;
 		state.extendedAxes = motionState.extendedAxes;
@@ -5554,11 +5817,11 @@ function labelReferenceReturnRow(row, step, words, options) {
 function isDrawableReferenceStep(step, index, steps) {
 	if (step.estimate.lost) return !steps[index + 1]?.estimate.lost;
 	if (step.estimate.crossesUnknownFrame) return true;
-	// C turns without distance at X0.
-	return Number.isFinite(step.estimate.distance) && step.estimate.distance > 0 || step.estimate.geometry?.kind === "rotary";
+	// C turns without distance at X0, and a rotary axis can home alone.
+	return Number.isFinite(step.estimate.distance) && step.estimate.distance > POSITION_TOLERANCE || step.estimate.geometry?.kind === "rotary" || isTurning(step.estimate.placement);
 }
 
-// Words of a cycle block that a decimal point would change: counts, and values
+// Words of a cycle or scaling block that a decimal point would change: counts, and values
 // some controls read in least increments. Returns their ranges (inclusive ends,
 // like comment ranges) so formatting and decimal checks leave them alone.
 // Machine-aware through the selected bindings: G73 and G76 are drilling and
@@ -5597,6 +5860,8 @@ function endsActiveCycle(words, options) {
 }
 
 function isWholeNumberCycleWord(word, operation, words) {
+	// A magnification in steps: G51 I1500 is 1.5 times, and I1500. is 1500 times.
+	if (operation === G_CODE_OPERATIONS.SCALING_ON) return "IJKP".includes(word.letter);
 	const entry = getCannedCycle(operation) || {};
 	const { counts, mode, repeats } = entry;
 	if (counts && mode !== "lathe") return counts.includes(word.letter);
@@ -5645,14 +5910,12 @@ function isNonMotionBlock(words, options) {
 // A bound operation KAIJU recognises but doesn't simulate yet. Returns
 // { match, definition } for the first one, if any. With the state, also the cycle an
 // earlier block left on when this one only gives a position.
-const APPLIED_MILL_TRANSFORMS = new Set(["rotation", "scaling", "mirror", "polarCoordinates", "tiltedPlane"]);
-
 function getNotSimulatedOperation(words, options, state) {
 	for (const match of resolveGCodeOperations(words, options)) {
 		const definition = G_CODE_OPERATION_DEFINITIONS[match.operation];
 		// A G90 without a position only turns the cycle on.
 		if (definition.modalCycle && !hasCyclePosition(words)) continue;
-		if (definition && definition.transform && options && options.machineMode === "mill" && APPLIED_MILL_TRANSFORMS.has(definition.transform)) continue;
+		if (definition.transform && options.machineMode === "mill") continue;
 		if (definition && (definition.notSimulated || definition.transform)) return { match, definition };
 	}
 	const match = findRecognisedCycle(words, state, options);
@@ -5725,7 +5988,9 @@ function moveOverHole(site, words, drills, name, state, options) {
 	rebaseVisionPositionForCoordinateSystem(state, coordinateSystem, options);
 	const start = state.position;
 	const end = makeProgrammedEnd(start, site, state.distanceMode, options, state.polarInterpolation);
-	const repeats = lastWord(words, "K") || lastWord(words, "L");
+	const lastSite = state.cycleSites?.at(-1);
+	const repeats = lastSite ? undefined : lastWord(words, "K") || lastWord(words, "L");
+	if (lastSite) Object.assign(end, lastSite);
 	const steps = new Set(site.filter(word => "UVWH".includes(word.letter) || state.distanceMode === "incremental").map(word => LATHE_CYCLE_AXES[word.letter]));
 	for (const axis of steps) {
 		// Each repeat takes the step again.
@@ -5781,8 +6046,12 @@ function describeUnitSwitch(state, options) {
 }
 
 function describeActiveTransforms(state, options = {}) {
-	const active = Object.entries(state.activeTransforms || {})
-		.filter(([kind]) => !(options.machineMode === "mill" && APPLIED_MILL_TRANSFORMS.has(kind)));
+	if (options.machineMode === "mill") {
+		const refused = Object.values(state.refusedTransforms || {});
+		if (!refused.length) return undefined;
+		return refused.length === 1 ? metaText("{0} isn't applied: this move is drawn without it.", refused[0]) : metaText("{0} aren't applied: this move is drawn without them.", refused.join(" and "));
+	}
+	const active = Object.entries(state.activeTransforms || {});
 	if (!active.length) return undefined;
 	const names = active.map(([kind, word]) => TRANSFORM_LABELS[kind] ? TRANSFORM_LABELS[kind](word) : `${kind} (${word})`).join(", ");
 	return active.length === 1 ? metaText("{0} is on, but KAIJU doesn't apply it yet: this move is drawn as programmed, without the transform.", names)
@@ -5890,29 +6159,39 @@ function hasCycleSiteAxisWords(words, options) {
 }
 
 // ---- Rotary axes on a mill ---------------------------------------------------
-// Timed on feed moves but not drawn, so a block that turns one says so. Most posts repeat A
+// Drawn where the machine page has the axis; otherwise the block says it isn't. Most posts repeat A
 // in every block: only a change counts, or an angle that isn't known. `state.rotaryMove`
 // is the block's own: its words, and how far they turn (NaN where that isn't known).
-function noteRotaryMove(words, motionCode, state, options) {
+// `orientation` is a G53.1's turn, already made.
+function noteRotaryMove(words, motionCode, state, options, orientation) {
 	state.rotaryMove = undefined;
-	state.previousRotaryAngles = state.rotaryAngles ? { ...state.rotaryAngles } : undefined;
+	state.previousRotaryAngles = { ...(orientation ? orientation.from : state.rotaryAngles) };
+	if (orientation) {
+		const letters = Object.keys(state.rotaryAngles).filter(letter => (state.previousRotaryAngles[letter] ?? 0) !== state.rotaryAngles[letter]);
+		const turned = Object.fromEntries(letters.map(letter => [letter, state.rotaryAngles[letter] - (state.previousRotaryAngles[letter] ?? 0)]));
+		if (letters.length) state.rotaryMove = { text: orientation.word, turned, degrees: Math.hypot(...Object.values(turned)), isRapid: true, keepsTip: orientation.keepsTip, word: orientation.word };
+		return;
+	}
 	if (state.rotaryAngles && homesAllAxes(words, options)) state.rotaryAngles = undefined;
 	const rotary = words.filter(word => word.letter.length === 1 && "ABC".includes(word.letter));
 	if (!rotary.length || isDwellLine(words, options) || isCoordinateSettingLine(words, options) || isNonMotionBlock(words, options)) return;
 	const reference = findReferenceMove(words, options);
 	if (!reference && !state.cannedCycle && !REPORT_MOTION_CODES.has(getActiveMotionCode(words, motionCode, state, options))) return;
 	const inMachine = reference || hasGCodeOperation(words, G_CODE_OPERATIONS.MACHINE_COORDINATE, options);
+	const isHome = reference?.operation === G_CODE_OPERATIONS.REFERENCE_RETURN;
 	const angles = { ...state.rotaryAngles };
 	const kinematics = getKinematics(options);
-	const letters = ["A", "B", "C"];
 	const turns = [];
 	for (const word of rotary) {
 		const before = angles[word.letter];
 		const step = state.distanceMode === "incremental" && !inMachine;
-		const after = inMachine || !Number.isFinite(word.value) ? undefined : step ? before === undefined ? undefined : before + word.value : word.value;
+		// KAIJU has no work offsets for A, B and C. On a machine whose axes it knows, it takes
+		// a machine angle as the program's own.
+		const after = inMachine && kinematics && Number.isFinite(word.value) ? isHome ? 0 : word.value
+			: inMachine || !Number.isFinite(word.value) ? undefined : step ? before === undefined ? undefined : before + word.value : word.value;
 		angles[word.letter] = after;
 		if (kinematics && Number.isFinite(after)) {
-			const joint = kinematics.jointByIndex(letters.indexOf(word.letter));
+			const joint = kinematics.jointByIndex(ROTARY_LETTERS.indexOf(word.letter));
 			if (joint && ((Number.isFinite(joint.min) && after < joint.min - 1e-9) || (Number.isFinite(joint.max) && after > joint.max + 1e-9))) {
 				state.lastTransformWarnings.push(metaText("{0} angle {1} is beyond the axis travel limits.", word.letter, after));
 			}
@@ -5920,10 +6199,72 @@ function noteRotaryMove(words, motionCode, state, options) {
 		if (step ? word.value === 0 : after !== undefined && after === before) continue;
 		// A#100 as the angle it is this time.
 		const text = `${word.letter}${!Number.isFinite(word.value) || /^[-+\d.]+$/.test(word.raw) ? word.raw : formatCodeNumber(word.value)}`;
-		turns.push({ text, degrees: inMachine ? NaN : step ? word.value : after - before });
+		turns.push({ letter: word.letter, text, degrees: inMachine && !(kinematics && Number.isFinite(after)) ? NaN : step ? word.value : after - (before ?? (kinematics ? 0 : NaN)) });
 	}
-	state.rotaryAngles = angles;
-	if (turns.length) state.rotaryMove = { text: turns.map(turn => turn.text).join(" "), degrees: Math.hypot(...turns.map(turn => turn.degrees)) };
+	const turn = () => { state.rotaryAngles = angles; };
+	if (reference || !state.tiltedPlane && !state.tcp) turn();
+	else {
+		// Read in the block's own frame before anything turns. G43.4 then holds the tip where it is
+		// on the part, and without it the slides stay.
+		rebaseVisionPositionForCoordinateSystem(state, inMachine ? "G53" : state.coordinateSystem, options);
+		if (state.tcp) turn();
+		else keepSlides(state, options, turns.map(({ text }) => text).join(" "), turn);
+	}
+	if (turns.length) state.rotaryMove = { text: turns.map(turn => turn.text).join(" "), turned: Object.fromEntries(turns.map(turn => [turn.letter, turn.degrees])), degrees: Math.hypot(...turns.map(turn => turn.degrees)) };
+}
+
+// Whether Vision shows how a block's rotary axes turn.
+function isRotaryDrawn(state, options) {
+	const kinematics = getKinematics(options);
+	return Boolean(kinematics) && Object.keys(state.rotaryMove.turned).every(letter => kinematics.hasIndex(ROTARY_LETTERS.indexOf(letter)));
+}
+
+// How long the block's rotary axes take at their rapid rates (machine page): undefined where
+// none turns, NaN where a rate or an angle isn't known.
+function getRotaryRapidSeconds(state, options) {
+	if (!state.rotaryMove) return undefined;
+	const kinematics = getKinematics(options);
+	return Math.max(...Object.entries(state.rotaryMove.turned).map(([letter, degrees]) => {
+		const rate = kinematics?.jointByIndex(ROTARY_LETTERS.indexOf(letter))?.rapidRate;
+		return rate > 0 ? Math.abs(degrees) / rate * 60 : NaN;
+	}));
+}
+
+// A block that only turns the machine: the tool's path around the part, with the slides
+// still. Undefined where nothing is drawn, as with the tip held still (G43.4, G53.6).
+function estimateRotaryMove(state, options, activeMotionCode) {
+	const move = state.rotaryMove;
+	const kinematics = getKinematics(options);
+	if (!move || !kinematics || move.keepsTip || state.tcp && !move.isRapid || !toPointArray(state.position).every(Number.isFinite)) return undefined;
+	const frame = state.positionCoordinateSystem || state.coordinateSystem;
+	const slides = toSlides(toPointArray(state.position), frame, getPlacementMode(state, options), options);
+	// The slides' own frame, unless the program's coordinates are the slides already.
+	const pathFrame = state.tiltedPlane ? "G53" : frame;
+	const placement = getPlacement(state, options, pathFrame, state.previousRotaryAngles);
+	if (!slides || !isTurning(placement)) return undefined;
+	const motionCode = move.isRapid || activeMotionCode !== 1 ? 0 : 1;
+	const [x, y, z] = pathFrame === "G53" ? slides : toPointArray(state.position);
+	const start = { x, y, z };
+	const { timeSeconds } = timeRotaryMove(state, options, motionCode);
+	return {
+		motionCode, motionWord: move.word || getMotionWord(motionCode, options),
+		coordinateSystem: frame, startCoordinateSystem: frame, endCoordinateSystem: frame, pathCoordinateSystem: pathFrame, machineCoordinate: false,
+		start: clonePosition(state.position), end: clonePosition(state.position), distance: 0, timeSeconds,
+		pathPoints: samplePlacedPath([start, { ...start }], placement), placement, ...getToolAxes(placement, state),
+		warnings: [...state.lastTransformWarnings, ...describePlacement(placement, state, pathFrame === "G53")]
+	};
+}
+
+// { timeSeconds, length, timing } of a block's rotary words: `length` is what they add to a
+// feed move, and `timing` is there when that alone gives the time.
+function timeRotaryMove(state, options, motionCode) {
+	const isFeedMove = motionCode === 1 && !state.threading && !state.cannedCycle && !state.rotaryMove.isRapid;
+	const inverseTime = state.feedMode === "inverseTime" && motionCode !== 0 && !state.cannedCycle && !state.rotaryMove.isRapid;
+	const length = isFeedMove && !inverseTime ? getMillRotaryFeed(state, options) : NaN;
+	const timing = Number.isFinite(length) ? estimateLinearPathTime({ points: [state.position, state.position] }, state, options, length) : undefined;
+	const rapidSeconds = isFeedMove || inverseTime || motionCode === 2 || motionCode === 3 ? NaN : getRotaryRapidSeconds(state, options);
+	const timeSeconds = inverseTime ? state.feed > 0 ? 60 / state.feed : NaN : timing ? timing.timeSeconds : rapidSeconds;
+	return { timeSeconds, length, timing, isFeedMove, inverseTime, rapidSeconds };
 }
 
 // How much of its F length a mill block's rotary words are: undefined where nothing turns,
@@ -5936,18 +6277,16 @@ function getMillRotaryFeed(state, options) {
 // The row for one, or undefined where the block's own row has the whole time: on a feed
 // move KAIJU can time, and in inverse time, where F says how long the block takes.
 function makeRotaryRow(lineNumber, words, motionCode, state, options, toolRange) {
-	const isFeedMove = motionCode === 1 && !state.threading && !findReferenceMove(words, options) && !state.cannedCycle;
-	const inverseTime = state.feedMode === "inverseTime" && motionCode !== 0 && !findReferenceMove(words, options) && !state.cannedCycle;
-	const length = isFeedMove && !inverseTime ? getMillRotaryFeed(state, options) : NaN;
-	if ((inverseTime || Number.isFinite(length)) && hasMotionAxisWords(words, options, state)) return undefined;
-	const timing = Number.isFinite(length) ? estimateLinearPathTime({ points: [state.position, state.position] }, state, options, length) : undefined;
-	const timeSeconds = inverseTime ? state.feed > 0 ? 60 / state.feed : NaN : timing ? timing.timeSeconds : NaN;
+	const { timeSeconds, length, timing, isFeedMove, inverseTime, rapidSeconds } = timeRotaryMove(state, options, findReferenceMove(words, options) || state.rotaryMove.isRapid ? 0 : motionCode);
+	const isAlone = !hasMotionAxisWords(words, options, state) || Boolean(state.cannedCycle);
+	if ((inverseTime || Number.isFinite(length) || Number.isFinite(rapidSeconds)) && !isAlone) return undefined;
+	const isDrawn = isAlone && Boolean(estimateRotaryMove(state, options, motionCode));
 	return {
-		type: timing ? "motion" : "other", lineNumber: lineNumber + 1, instruction: `${state.rotaryMove.text} rotary move`, rapid: false,
+		type: timing || isDrawn ? "motion" : "other", lineNumber: lineNumber + 1, instruction: `${state.rotaryMove.text} rotary move`, rapid: isDrawn && !timing && !inverseTime,
 		start: "", end: "", distance: NaN, timeSeconds, feed: timing ? state.feed : NaN, feedMode: timing ? state.feedMode : "",
 		feedModeWord: timing ? getFeedModeWord(state.feedMode, options) : "", spindle: "", rpmUsed: "",
 		toolColor: getToolColor(toolRange),
-		warnings: [...(Number.isNaN(timeSeconds) ? [describeRotaryTime()] : []), ROTARY_NOT_DRAWN]
+		warnings: [...(Number.isNaN(timeSeconds) ? [describeRotaryTime()] : []), ...(isRotaryDrawn(state, options) ? [] : [ROTARY_NOT_DRAWN])]
 	};
 
 	function describeRotaryTime() {
@@ -6267,12 +6606,15 @@ function makeVisionMotionRow(lineNumber, words, motionCode, estimate, options, t
 				options,
 				estimate.pathCoordinateSystem || (index === 0 ? startCoordinateSystem : coordinateSystem),
 				false,
-				estimate.tiltedPlane
+				estimate.placement || null
 			),
 			// The distance around the cylinder, for the unrolled view.
 			...(Number.isFinite(estimate.cylinderRadius) ? { s: getDistanceAround(point.c || 0, estimate.cylinderRadius) } : {})
 		})),
 		...(estimate.toolAxis ? { toolAxis: estimate.toolAxis } : {}),
+		// Its points are on the part, not at the program's X, Y and Z.
+		...(estimate.placement && (estimate.placement.tiltedPlane || estimate.placement.onSlides && [...estimate.placement.from, ...estimate.placement.to].some(angle => angle !== 0)) ? { isPlaced: true } : {}),
+		...(estimate.toolAxisPath ? { toolAxisPath: estimate.toolAxisPath } : {}),
 		...(estimate.rotary ? { rotary: estimate.rotary } : {}),
 		markerClass: marker.className,
 		markerKind: marker.kind,
@@ -6424,12 +6766,9 @@ function getProgramStopLabel(words) {
 	return "Stop";
 }
 
-function toVisionPoint(point, options, coordinateSystem, machineCoordinate = false, tiltedPlane = null) {
-	let sourcePoint = point;
-	if (tiltedPlane && !machineCoordinate && coordinateSystem !== "G53") {
-		const mapped = tiltedToFrame(tiltedPlane, [point.x || 0, point.y || 0, point.z || 0]);
-		sourcePoint = { ...point, x: mapped[0], y: mapped[1], z: mapped[2] };
-	}
+// `placement` is a move's own; without one, the pass's at this block.
+function toVisionPoint(point, options, coordinateSystem, machineCoordinate = false, placement = options.getPlacement?.(machineCoordinate ? "G53" : coordinateSystem)) {
+	const sourcePoint = placement ? placePoint(point, placement) : point;
 	const displayPoint = shiftVisionPosition(sourcePoint, coordinateSystem, options, machineCoordinate);
 	// Turning is inspected on the C0 plane even when the controller retains C.
 	// Apply this after frame offsets so a C work offset cannot rotate that plane.
@@ -6468,6 +6807,13 @@ function rebaseVisionPositionForCoordinateSystem(state, coordinateSystem, option
 		return;
 	}
 
+	const mode = options.machineMode === "mill" && (state.tiltedPlane || state.tcp) ? getPlacementMode(state, options) : undefined;
+	if (mode && !isPlainMode(mode) && toPointArray(state.position).some(Number.isFinite)) {
+		const slides = toSlides(toPointArray(state.position), previousCoordinateSystem, mode, options);
+		setPlacedPosition(state, fromSlides(slides, coordinateSystem, mode, options), coordinateSystem);
+		state.positionCoordinateSystem = coordinateSystem;
+		return;
+	}
 	const previousOffset = getWorkFrameDisplayOffset(previousCoordinateSystem, options);
 	const nextOffset = getWorkFrameDisplayOffset(coordinateSystem, options);
 	for (const axis of ["x", "y", "z", "c"]) {

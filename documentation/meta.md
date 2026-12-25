@@ -15,7 +15,7 @@ rather than replicate its capabilities.
 | `MetaMacroInspection.js` | Static macro definitions/references and header defaults, undefined uses, unused definitions, macros outside a machine's list (`inspectUnlistedMacros`), alias grouping, ignored ranges and source occurrences | Orphan Killer, Alert |
 | `MetaMotionEngine.js` | Modal state, motion geometry, execution-order arc, feed, corner and machine safety checks (`createMotionCheck`), which blocks move (`isMoveBlock`), system-variable values (`createSystemMacroReader`), cycle/time and distance summaries, shared report rows including Chronoblade custom timing events, status-modal read model, and the state at a line for code written there (`getProgramStateAtLine`) | Alert, Sense, Vision, Chronoblade, Coil, Execution Trace |
 | `MetaMotionTransforms.js` | FANUC 0i-F mill coordinate transforms (`G68`/`G69` rotation, `G51`/`G50` scaling, `G51.1`/`G50.1` mirror image, `G16`/`G15` polar coordinates), rewriting block words into tool coordinates | Motion Engine |
-| `MetaKinematics.js` | 5-axis mill rotary kinematics (`rotaryAxes` table/head chains, `G43.4` TCP conversion, `G53.1`/`G53.6` orientation) and FANUC `G68.2`/`G68.4` tilted working plane geometry (forms P0–P4) | Motion Engine |
+| `MetaKinematics.js` | 5-axis mill rotary kinematics (`rotaryAxes` table/head chains and their validation, `G43.4` TCP conversion, `G53.1`/`G53.6` orientation) and FANUC `G68.2`/`G68.4` tilted working plane geometry (forms P0–P4) | Motion Engine |
 | `MetaExecutionTrace.js` | Sole control-flow execution pass including subprogram and macro calls, jump and call counts, and the program's flow as written (`readProgramFlow`), including literal and computed GOTO targets, WHILE, inline IF, and nested IF THEN / ELSE / ENDIF branches; debounced, sliced and reusable passive runs with observers, the shared detailed trace, occurrence stream, macro history, initial-value overrides, assumed-zero inputs, safety state, and execution-to-formatted-line mapping | Trace, Decomposition, Sense, Vision, Chronoblade, Alert |
 | `MetaSubprograms.js` | Reading calls and returns (M98, M97, M99, G65, G66, G67 and arguments), the programs in a file, each program's N labels (`createLabelReader`, `buildLabelMap`: after an optional `/`, and not a parameter number between G10 L50 or L52 and G11), finding a called program's file (the document's folder, then the machine's `subprogramFolder`), and the call at a position and where it goes (`findCallAt`). An open file is read from the editor, stamped by the document that is open and its version. Runs nothing | Execution Trace, Macro Inspection, Sense, Alert |
 | `MetaMacroEngine.js` | Macro aliases, assignment tokenization, header defaults, expression evaluation, normalization, value resolution, and macro lists such as `1-33, 1001-` (`parseMacroRanges`) | Alias, Trace, Sense, Decomposition, Orphan Killer, Tool Model, Motion Engine, Macro Inspection, Machine Mode, Alert |
@@ -370,12 +370,31 @@ and C follow the same rule on G1 (`noteRotaryMove`, `getMillRotaryFeed`), in eve
 physical rule leaves them unknown, because the radius isn't. A
 configured C rapid rate enables G0 timing using the longest physical linear or
 angular axis travel/rate time. Optional linear axis rates use that same timing
-model; without them, nonrotary G0 preserves distance/base-rate time. Rapid
-geometry remains unchanged and no acceleration/dogleg path is inferred.
+model; without them, nonrotary G0 preserves distance/base-rate time. Rapids
+are straight unless `rapidPath` is `independent` (`computeRapidBends`), and
+no acceleration is inferred.
 Rotary feed alternatives are scaled angular contribution, physical swept
 distance, and linear-only travel. Physical G1 length and time integrate an
 analytic rotated-linear path derivative with fixed numerical quadrature,
 independent of rendering samples. Linear-only pure rotary time is unknown.
+
+### Where a mill's tool is
+
+`state.position` is what the program's X, Y and Z say: usually the slides, under `G43.4` the tip on
+the part, and under `G68.2` its place in the plane. G53 is always the slides. The part is drawn as it
+lies with every rotary axis at 0. Three rules keep these apart:
+
+- A code that changes what X, Y and Z mean (`G68.2`, `G69`, `G53.1`, `G43.4`, `G49`, a turn in a
+  tilted plane) goes through `keepSlides`: the slides stay, and the position is read again.
+- `getPlacement` describes how a move lies on the part, and `samplePlacedPath` and `placePoint` use
+  it to place the points. Lengths and times come from the path before that.
+- `transformBlockWords` rewrites a block's words **in place**. Words that are kept and read more than
+  once (a macro's blocks, a loop's lines, the next block of a corner) need `copyWords` first.
+
+What can't be applied is in `state.refusedTransforms`, and every move after it says so. Notes wait in
+`state.lastTransformWarnings` for the next move, so a block between doesn't lose them; Alert reads
+`state.blockTransformWarnings`. `G49` leaves the last `H` in place, because the tool in the spindle
+is still as long; `M6` clears it.
 Turret timing uses profile station count and indexing direction for circular
 routes, with the existing numeric gap fallback when station count is unknown
 or station identities are outside the configured range. Startup modes initialize

@@ -46,7 +46,7 @@ function withProgramUnitRapidRates(options, state) {
 }
 
 // The machine with its lengths in the program's units: work offsets, shared shift,
-// reference positions, the position after a code, tool change Z limits and the canned
+// reference positions, rotary axis centres, the position after a code, tool change Z limits and the canned
 // cycles' distances. The same machine unless something needed converting.
 function withProgramUnitLengths(machine, programUnits) {
 	if (programUnits !== "inch") return machine;
@@ -64,7 +64,8 @@ function withProgramUnitLengths(machine, programUnits) {
 	for (const key of [...AFTER_NUMBERS, "toolChangeZ", "toolChangeMaxZ"]) if (Number.isFinite(machine[key])) converted[key] = toInch(machine[key]);
 	return Object.assign(converted, {
 		workOffsets: convertPositions(machine.workOffsets), referencePositions: convertPositions(machine.referencePositions),
-		workReferenceShift: convertPosition(machine.workReferenceShift)
+		workReferenceShift: convertPosition(machine.workReferenceShift),
+		...(machine.rotaryAxes ? { rotaryAxes: machine.rotaryAxes.map(axis => ({ ...axis, pivot: axis.pivot.map(toInch) })) } : {})
 	});
 }
 
@@ -73,7 +74,7 @@ function isMetricMachine(machine) {
 	const rates = [machine.rapidRate, ...LINEAR_AXES.map(axis => machine.rapidRates?.[axis])];
 	if (machine.rapidRateUnits === "inch" || machine.rapidRateUnits !== "mm" && !rates.some(isMetricRate)) return false;
 	const positions = [...Object.values(machine.workOffsets || {}), ...Object.values(machine.referencePositions || {}), machine.workReferenceShift || {}];
-	const lengths = [...positions.flatMap(position => LINEAR_AXES.map(axis => position?.[axis])), ...[...AFTER_NUMBERS, "toolChangeZ", "toolChangeMaxZ"].map(key => machine[key])];
+	const lengths = [...(machine.rotaryAxes || []).flatMap(axis => axis.pivot), ...positions.flatMap(position => LINEAR_AXES.map(axis => position?.[axis])), ...[...AFTER_NUMBERS, "toolChangeZ", "toolChangeMaxZ"].map(key => machine[key])];
 	return lengths.some(length => Number.isFinite(length) && Math.abs(length) > MAX_INCH_LENGTH);
 }
 

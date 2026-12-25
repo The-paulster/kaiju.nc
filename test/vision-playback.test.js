@@ -269,3 +269,15 @@ test("the panel prepares the steps with the playback it opens", async () => {
 	assert.equal(payload().playback.steps.filter(([, isMotion]) => isMotion).length, 3);
 	for (const item of host.context.subscriptions) item?.dispose?.();
 });
+
+test("playback shows which way the tool points, turning with the table", () => {
+	const rotaryAxes = [{ letter: "C", carries: "table", axis: [0, 0, 1], pivot: [0, 0, 0], positive: "rightHanded", rapidRate: 3600 }, { letter: "A", carries: "table", axis: [1, 0, 0], pivot: [0, 0, 0], positive: "rightHanded", rapidRate: 3600 }];
+	const document = makeDocument("G21 G90 G17\nG0 X10. Y0. Z0. A90. C0.\nG1 X10. C180. F1080.\nM30");
+	const page = openPage(document, { machineMode: { ...MILL, rotaryAxes } });
+	const tool = () => JSON.parse(page.run("JSON.stringify(getCurrentPlaybackDot(getProjectedPlaneData('xy', planes.xy)).tool.row.toolAxis)"));
+	page.play(5);
+	// Halfway round the tool points along X, neither shortened nor through the part.
+	const halfway = tool();
+	assert.ok(Math.abs(Math.hypot(...halfway) - 1) < 1e-9 && Math.abs(halfway[0]) > 0.95, String(halfway));
+	assert.match(page.run("renderPlaybackDotSvg(getCurrentPlaybackDot(getProjectedPlaneData('xy', planes.xy)), 1)"), /playback-tool-axis/);
+});

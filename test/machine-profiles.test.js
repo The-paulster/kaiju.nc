@@ -801,3 +801,36 @@ test("a timed code shows its name on Timing, and a listed code its time on the M
 	const saved = JSON.parse(JSON.stringify(page.messages[0].profiles.find(item => item.id === "source")));
 	assert.deepEqual(saved.customTimes, { M80: 4, M81: 2.5 }, "times are still saved from Timing only");
 });
+
+test("the machine page sets a mill's rotary axes, G51 steps and G0 path", () => {
+	setup();
+	const dialects = [{ id: "dmgMori", label: "DMG MORI" }];
+	const page = runPage({ profiles: [machine.GENERIC_MACHINE_PROFILE, profile("source", { machineMode: "mill" })], dialects, currentId: "source", defaultId: "generic" });
+	const node = id => page.elements.get(id);
+	const type = (id, value) => { node(id).value = value; node(id).handlers.input(); };
+	assert.equal(node("rotaryAxesFields").hidden, false);
+	assert.deepEqual([node("scalingSteps").value, node("rapidPath").value, node("rotary-0-letter").value, node("rotary-0-axis").disabled], ["unset", "straight", "", true], "nothing is assumed");
+	type("scalingSteps", "thousandth");
+	type("rapidPath", "independent");
+	type("rotary-0-letter", "C");
+	assert.deepEqual([node("rotary-0-axis").value, node("rotary-0-carries").value, node("rotary-0-axis").disabled], ["Z", "table", false], "a new axis starts as the usual one");
+	type("rotary-1-letter", "B");
+	type("rotary-1-carries", "head");
+	type("rotary-1-positive", "rightHanded");
+	type("rotary-1-pivotZ", "150.5");
+	type("rotary-1-min", "-110");
+	type("rotary-1-max", "110");
+	type("rotary-1-rapidRate", "3600");
+	node("save").onclick();
+	const saved = machine.normalizeMachineProfiles(page.messages[0].profiles.filter(item => item.id === "source"))[0];
+	assert.deepEqual([saved.scalingSteps, saved.rapidPath], ["thousandth", "independent"]);
+	assert.deepEqual(JSON.parse(JSON.stringify(saved.rotaryAxes)), [
+		{ letter: "C", carries: "table", axis: [0, 0, 1], pivot: [0, 0, 0], positive: "leftHanded" },
+		{ letter: "B", carries: "head", axis: [0, 1, 0], pivot: [0, 0, 150.5], positive: "rightHanded", min: -110, max: 110, rapidRate: 3600 }
+	]);
+	const other = runPage({ profiles: [machine.GENERIC_MACHINE_PROFILE, saved], dialects, currentId: "source", defaultId: "generic" });
+	for (const id of ["rotary-1-letter", "rotary-0-letter"]) { other.elements.get(id).value = ""; other.elements.get(id).handlers.input(); }
+	other.elements.get("save").onclick();
+	assert.equal(other.messages[0].profiles.find(item => item.id === "source").rotaryAxes.length, 0, "and takes them away");
+	assert.equal(runPage({ profiles: [profile("turning", { machineMode: "latheDiameter" })], dialects, currentId: "turning", defaultId: "turning" }).elements.get("rotaryAxesFields").hidden, true);
+});

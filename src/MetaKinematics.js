@@ -68,6 +68,35 @@ function nearestTurn(base, now, min, max) {
 	return base + 360 * clamped;
 }
 
+// A machine's rotary axes as stored, checked: { letter, carries, axis, pivot, positive, min,
+// max, rapidRate }. The first is the one nearest the part (table) or the tool (head). A row
+// without a letter isn't an axis.
+function normalizeRotaryAxes(value) {
+	if (value === undefined || value === null) return [];
+	if (!Array.isArray(value)) throw new Error(metaText("Rotary axes must be a list."));
+	const letters = new Set();
+	return value.filter(axis => axis && axis.letter).map(raw => {
+		const letter = String(raw.letter).toUpperCase();
+		if (!ROTARY_LETTERS.includes(letter) || letters.has(letter)) throw new Error(metaText("Each rotary axis needs its own letter: A, B or C."));
+		letters.add(letter);
+		const fail = () => { throw new Error(metaText("Check rotary axis {0}: its direction, centre, angles and rapid rate must be numbers, with the lowest angle below the highest.", letter)); };
+		const vector = (given, fallback) => {
+			const values = given === undefined || given === null ? fallback : given;
+			if (!Array.isArray(values) || values.length !== 3) fail();
+			return values.map(number => number === null ? 0 : typeof number === "number" && Number.isFinite(number) ? number : fail());
+		};
+		const optional = number => number === undefined || number === null ? undefined : typeof number === "number" && Number.isFinite(number) ? number : fail();
+		const axis = vector(raw.axis, ROTARY_LETTERS.map(name => name === letter ? 1 : 0));
+		const [min, max, rapidRate] = [raw.min, raw.max, raw.rapidRate].map(optional);
+		if (!unit(axis) || min !== undefined && max !== undefined && min >= max || rapidRate < 0) fail();
+		if (![undefined, "table", "head"].includes(raw.carries) || ![undefined, "rightHanded", "leftHanded"].includes(raw.positive)) fail();
+		return {
+			letter, carries: raw.carries || "table", axis, pivot: vector(raw.pivot, [0, 0, 0]), positive: raw.positive || "rightHanded",
+			...(min === undefined ? {} : { min }), ...(max === undefined ? {} : { max }), ...(rapidRate === undefined ? {} : { rapidRate })
+		};
+	});
+}
+
 function createKinematics(rotaryAxes) {
 	if (!Array.isArray(rotaryAxes) || !rotaryAxes.length) return null;
 	const table = [];
@@ -262,8 +291,11 @@ function createKinematics(rotaryAxes) {
 				}
 			}
 		}
-		if (tied) return { error: "tied", tied };
-		return best ? { angles: best.angles } : { error: "beyondTravel" };
+		if (!best) return { error: "beyondTravel" };
+		if (!tied) return { angles: best.angles };
+		// Both point the tool the same way on the part. The first axis turning forward goes first.
+		const [angles, other] = tied.sort((left, right) => right[first.letter] - left[first.letter]);
+		return { angles, other };
 	}
 
 	return {
@@ -404,6 +436,7 @@ function composeTilted(outer, inner) {
 }
 
 module.exports = {
+	normalizeRotaryAxes,
 	createKinematics,
 	buildTiltedP0,
 	buildTiltedP1,

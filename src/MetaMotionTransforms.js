@@ -12,13 +12,19 @@ const IDENTITY = [
 	[0, 0, 1]
 ];
 
+// How a whole-number P, I, J or K is read: in steps of 0.00001 or 0.001 (the control's
+// parameter), or as the factor itself (Haas). `isSet` is whether the machine says.
+const SCALING_UNITS = Object.freeze({ hundredThousandth: 0.00001, thousandth: 0.001, factor: 1 });
 const DEFAULT_SCALING = Object.freeze({
-	unit: 0.00001, // FANUC SCR: 0.00001 (hundred-thousandth)
-	perAxis: false, // FANUC XSC: false (P scales all axes alike)
+	unit: 0.00001,
+	isSet: false,
+	perAxis: false, // P scales all axes alike
 	x: true,
 	y: true,
 	z: true
 });
+// More holes than this in one block is a mistake, which the cycle itself reports.
+const MAX_REPEATED_SITES = 1000;
 
 function createTransformState() {
 	return {
@@ -240,9 +246,10 @@ function setWordValue(words, letter, value) {
 function getScalingConfig(options) {
 	const s = options && options.scaling;
 	if (!s || typeof s !== "object") return DEFAULT_SCALING;
-	const unit = s.unit === "thousandth" || s.unit === 0.001 ? 0.001 : 0.00001;
+	const unit = SCALING_UNITS[s.unit] ?? (Object.values(SCALING_UNITS).includes(s.unit) ? s.unit : undefined);
 	return {
-		unit,
+		unit: unit ?? DEFAULT_SCALING.unit,
+		isSet: unit !== undefined,
 		perAxis: Boolean(s.perAxis),
 		x: s.x !== false,
 		y: s.y !== false,
@@ -250,14 +257,64 @@ function getScalingConfig(options) {
 	};
 }
 
-// Rewrites `words` in place for active coordinate transforms on a mill.
-// Returns { turnedOn, transformMotionCode, warnings }.
+// A magnification as a factor. One written with a decimal point, or that isn't whole, is
+// the factor itself on every control that takes it.
+const SMALLEST_STEPPED_SCALE = 0.01;
+
+function readFactor(word, unit) {
+	const raw = String(word.raw).trim();
+	// P#1 has no decimal point to go by: a whole number there is steps where that gives a scale
+	// anyone would use, so 150000 is 1.5 and 2 is 2.
+	const isValueOnly = !/^[-+]?\s*[\d.]+$/.test(raw) && Math.abs(word.value * unit) < SMALLEST_STEPPED_SCALE;
+	const isWritten = /^[-+]?\s*(?:\d+\.\d*|\.\d+)$/.test(raw) || !Number.isInteger(word.value) || isValueOnly;
+	return { factor: isWritten ? word.value : word.value * unit, isStepped: !isWritten };
+}
+
+function lastWordOf(words, letter) {
+	return words.findLast(word => word.letter === letter && Number.isFinite(word.value));
+}
+
+// Where a tool position is in the program's own coordinates, before the transforms.
+function toProgramPosition(t, place) {
+	return t && isTransformOn(t) ? affineApply(computeChain(t)[1], place) : place;
+}
+
+const REFUSABLE = Object.freeze({
+	rotation: G_CODE_OPERATIONS.ROTATION_ON, scaling: G_CODE_OPERATIONS.SCALING_ON,
+	mirror: G_CODE_OPERATIONS.MIRROR_ON, polarCoordinates: G_CODE_OPERATIONS.POLAR_COORDINATES_ON
+});
+
+function isIdle(x, motionCode, state) {
+	return !x.polar && !isTransformOn(x) && !x.absoluteFirst.some(Boolean) && x.motion === (Number.isFinite(motionCode) ? motionCode : state.motionCode);
+}
+
+// Whether a block without a transform's own code passes through unchanged, as nearly all do.
+function passesUnchanged(motionCode, state) {
+	const x = state.transformState;
+	if (!x) return false;
+	if (Number.isFinite(motionCode)) x.motion = motionCode;
+	return isIdle(x, motionCode, state);
+}
+
+// Rewrites `words` in place for active coordinate transforms on a mill. Returns
+// { turnedOn, transformMotionCode, warnings, refused, sites }: `refused` are the kinds of
+// transform the block asks for but that aren't applied, and `sites` the holes of a repeated
+// cycle that don't lie one step apart.
 function transformBlockWords(words, motionCode, matches, state, options, helpers) {
+	const refused = [];
+	const result = transformBlock(words, motionCode, matches, state, options, helpers, refused);
+	return { ...result, refused };
+}
+
+function transformBlock(words, motionCode, matches, state, options, helpers, refused) {
 	const warnings = [];
+	const refuse = (kind, message) => {
+		warnings.push(message);
+		if (!refused.includes(kind)) refused.push(kind);
+	};
 	if (options.machineMode !== "mill") return { turnedOn: false, transformMotionCode: undefined, warnings };
 	if (!state.transformState) state.transformState = createTransformState();
 	const x = state.transformState;
-
 	const hasOp = op => matches.some(m => m.operation === op);
 	const programmed = Number.isFinite(motionCode) ? motionCode : x.motion;
 	x.motion = programmed;
@@ -266,9 +323,7 @@ function transformBlockWords(words, motionCode, matches, state, options, helpers
 		const def = G_CODE_OPERATION_DEFINITIONS[m.operation];
 		return def && def.transform && def.transform !== "tiltedPlane";
 	});
-	const activeMotionBefore = Number.isFinite(motionCode) ? motionCode : state.motionCode;
-	const idle = !x.polar && !isTransformOn(x) && !x.absoluteFirst.some(Boolean) && x.motion === activeMotionBefore;
-	if (!isTransformMatch && idle) return { turnedOn: false, transformMotionCode: undefined, warnings };
+	if (!isTransformMatch && isIdle(x, motionCode, state)) return { turnedOn: false, transformMotionCode: undefined, warnings };
 
 	let blockPlane;
 	for (const m of matches) {
@@ -281,16 +336,17 @@ function transformBlockWords(words, motionCode, matches, state, options, helpers
 		: hasOp(G_CODE_OPERATIONS.DISTANCE_ABSOLUTE) ? false
 			: state.distanceMode === "incremental";
 
-	// Inside a tilted working plane, G68/G16/G15 are refused by the tilted plane handler.
-	if (state.tiltedPlane && (hasOp(G_CODE_OPERATIONS.ROTATION_ON) || hasOp(G_CODE_OPERATIONS.POLAR_COORDINATES_ON) || hasOp(G_CODE_OPERATIONS.POLAR_COORDINATES_OFF))) {
-		return { turnedOn: false, transformMotionCode: undefined, warnings };
+	if (state.tiltedPlane) {
+		for (const kind of ["rotation", "polarCoordinates"]) {
+			const match = matches.find(m => m.operation === REFUSABLE[kind]);
+			if (match) refuse(kind, metaText("G{0} inside a tilted working plane is not applied.", match.code));
+		}
+		if (refused.length) return { turnedOn: true, transformMotionCode: undefined, warnings };
 	}
 
-	const place = [
-		Number.isFinite(state.position.x) ? state.position.x : NaN,
-		Number.isFinite(state.position.y) ? state.position.y : NaN,
-		Number.isFinite(state.position.z) ? state.position.z : NaN
-	];
+	// Where the tool is, in the frame this block's own words are in.
+	const placed = helpers.getPosition ? helpers.getPosition(matches) : state.position;
+	const place = ["x", "y", "z"].map(axis => Number.isFinite(placed[axis]) ? placed[axis] : NaN);
 
 	// 1. Cancellations (last-given first: rotation -> scaling -> mirror -> polar).
 	if (hasOp(G_CODE_OPERATIONS.ROTATION_OFF)) {
@@ -341,11 +397,11 @@ function transformBlockWords(words, motionCode, matches, state, options, helpers
 	if (hasOp(G_CODE_OPERATIONS.MIRROR_ON)) {
 		turnedOn = true;
 		if (x.scaling || x.rotation) {
-			warnings.push(metaText("G51.1 with scaling (G51) or coordinate rotation (G68) on: FANUC expects the mirror image given first."));
+			refuse("mirror", metaText("G51.1 with scaling (G51) or coordinate rotation (G68) on: FANUC expects the mirror image given first."));
 		} else {
 			const at = LETTERS.map(l => lastValue(words, l));
 			if (!at.some(Number.isFinite)) {
-				warnings.push(metaText("G51.1 names no axis to mirror."));
+				refuse("mirror", metaText("G51.1 names no axis to mirror."));
 			} else {
 				const programmedPos = affineApply(computeChain(x)[1], place);
 				if (!x.mirror) {
@@ -364,30 +420,38 @@ function transformBlockWords(words, motionCode, matches, state, options, helpers
 	if (hasOp(G_CODE_OPERATIONS.SCALING_ON)) {
 		turnedOn = true;
 		if (x.scaling || x.rotation) {
-			warnings.push(metaText("G51 with scaling (G51) or coordinate rotation (G68) on: FANUC expects scaling given once, before rotation."));
+			refuse("scaling", metaText("G51 with scaling (G51) or coordinate rotation (G68) on: FANUC expects scaling given once, before rotation."));
 		} else {
 			const cfg = getScalingConfig(options);
+			const own = ["I", "J", "K"].map(letter => lastWordOf(words, letter));
+			const p = lastWordOf(words, "P");
 			let factor;
-			if (cfg.perAxis) {
-				factor = ["I", "J", "K"].map(letter => {
-					const v = lastValue(words, letter);
-					if (!Number.isFinite(v)) return NaN;
-					if (v === 0) {
-						warnings.push(metaText("G51 {0}0: a magnification of 0 is invalid.", letter));
-						return NaN;
-					}
-					return v * cfg.unit;
-				});
-			} else {
-				const p = lastValue(words, "P");
-				if (!Number.isFinite(p)) {
-					warnings.push(metaText("G51 without P: magnification is unknown."));
-				} else if (p <= 0) {
-					warnings.push(metaText("G51 requires a positive P magnification."));
-				} else {
-					const f = p * cfg.unit;
-					factor = [f, f, f];
+			const stepped = [];
+			const read = word => {
+				const { factor: value, isStepped } = readFactor(word, cfg.unit);
+				if (isStepped) stepped.push([word, value]);
+				return value;
+			};
+			// Without a P, I, J and K can only be a factor for each axis.
+			if (own.some(Boolean) && (cfg.perAxis || !p)) {
+				if (own.some(word => word && word.value === 0)) refuse("scaling", metaText("G51: a magnification of 0 is invalid."));
+				else {
+					factor = own.map(word => word ? read(word) : 1);
+					const missing = LETTERS.filter((_, k) => !own[k] && [cfg.x, cfg.y, cfg.z][k]);
+					if (missing.length) warnings.push(metaText("G51 gives no magnification for {0}, so KAIJU leaves it as it is. On some controls a parameter scales it.", missing.join(" and ")));
 				}
+			} else if (!p) {
+				refuse("scaling", hasLetter(words, "P") ? metaText("G51: its P couldn't be worked out.")
+					: metaText("G51 without P uses a magnification set on the control, which KAIJU doesn't know."));
+			} else if (p.value <= 0) {
+				refuse("scaling", metaText("G51 requires a positive P magnification."));
+			} else {
+				const f = read(p);
+				factor = [f, f, f];
+			}
+			if (factor && !cfg.isSet && stepped.length) {
+				const [word, value] = stepped[0];
+				warnings.push(metaText("G51 {0} is read as {1} times, in steps of 0.00001. Some controls use steps of 0.001: set Scaling steps on the machine page to be sure.", `${word.letter}${word.raw}`, Number(value.toPrecision(6))));
 			}
 			if (factor) {
 				const scales = [cfg.x, cfg.y, cfg.z];
@@ -402,7 +466,7 @@ function transformBlockWords(words, motionCode, matches, state, options, helpers
 					centre.place[k] = place[k];
 					centre.pending[k] = true;
 					if (!Number.isFinite(centre.given[k])) {
-						warnings.push(metaText("G51 without a centre on {0}, where the tool position is not known.", LETTERS[k]));
+						refuse("scaling", metaText("G51 without a centre on {0}, where the tool position is not known.", LETTERS[k]));
 						ok = false;
 					}
 				}
@@ -413,14 +477,19 @@ function transformBlockWords(words, motionCode, matches, state, options, helpers
 	if (hasOp(G_CODE_OPERATIONS.ROTATION_ON)) {
 		turnedOn = true;
 		if (["I", "J", "K"].some(l => hasLetter(words, l))) {
-			warnings.push(metaText("G68 with I, J, K (3D coordinate conversion) is not applied yet."));
-		} else if (x.rotation) {
-			warnings.push(metaText("G68 with coordinate rotation already on is not applied."));
+			refuse("rotation", metaText("G68 with I, J, K (3D coordinate conversion) is not applied yet."));
 		} else {
-			const degrees = lastValue(words, "R");
-			if (!Number.isFinite(degrees)) {
-				warnings.push(metaText("G68 without R: rotation angle is unknown."));
+			const angle = lastValue(words, "R");
+			if (!Number.isFinite(angle)) {
+				refuse("rotation", hasLetter(words, "R") ? metaText("G68: its R couldn't be worked out.")
+					: metaText("G68 without R uses an angle set on the control, which KAIJU doesn't know."));
 			} else {
+				// Given again, it takes the place of the rotation that is on. In G91, R adds to it.
+				const before = x.rotation;
+				const isAdded = Boolean(before) && incremental && before.plane === plane;
+				const degrees = isAdded ? before.degrees + angle : angle;
+				if (isAdded) warnings.push(metaText("G68 in G91 adds its R to the rotation that is on, so it is now {0} degrees. Some controls need a setting for this.", Number(degrees.toFixed(6))));
+				x.rotation = null;
 				const [u, v] = planeAxes(plane);
 				const programmedPos = affineApply(computeChain(x)[1], place);
 				const gu = lastValue(words, LETTERS[u]);
@@ -434,7 +503,7 @@ function transformBlockWords(words, motionCode, matches, state, options, helpers
 					givenU = programmedPos[u];
 					givenV = programmedPos[v];
 				} else {
-					warnings.push(metaText("G68 expects both centre coordinates in the plane, or neither."));
+					refuse("rotation", metaText("G68 expects both centre coordinates in the plane, or neither."));
 				}
 				if (Number.isFinite(givenU) && Number.isFinite(givenV)) {
 					const centre = { given: [0, 0, 0], place: [0, 0, 0], pending: [false, false, false] };
@@ -445,8 +514,9 @@ function transformBlockWords(words, motionCode, matches, state, options, helpers
 					centre.pending[u] = true;
 					centre.pending[v] = true;
 					x.rotation = { plane, degrees, centre };
-				} else if (warnings.length === 0) {
-					warnings.push(metaText("G68 without a centre, where the tool position is not known."));
+				} else {
+					if (!refused.includes("rotation")) refuse("rotation", metaText("G68 without a centre, where the tool position is not known."));
+					x.rotation = before;
 				}
 			}
 		}
@@ -463,6 +533,12 @@ function transformBlockWords(words, motionCode, matches, state, options, helpers
 
 	// Mirror-only cancel block (G50.1 X0.) names axes to cancel, not a move.
 	if (hasOp(G_CODE_OPERATIONS.MIRROR_OFF)) {
+		return { turnedOn: true, transformMotionCode: undefined, warnings };
+	}
+	// G52 and G92 place the frame itself: their X, Y and Z aren't points in it.
+	const frameShift = matches.find(m => m.operation === G_CODE_OPERATIONS.LOCAL_COORDINATE_SHIFT || m.operation === G_CODE_OPERATIONS.POSITION_SET);
+	if (frameShift) {
+		if (x.polar || isTransformOn(x)) warnings.push(metaText("G{0} while a coordinate transform is on: many controls don't allow it. KAIJU shifts the frame, and the transform keeps its centre in the shifted frame.", frameShift.code));
 		return { turnedOn: true, transformMotionCode: undefined, warnings };
 	}
 
@@ -482,12 +558,18 @@ function transformBlockWords(words, motionCode, matches, state, options, helpers
 	const isCoordSet = hasOp(G_CODE_OPERATIONS.COORDINATE_SETTING);
 	const isRefReturn = hasOp(G_CODE_OPERATIONS.REFERENCE_RETURN) || hasOp(G_CODE_OPERATIONS.SECOND_REFERENCE_RETURN)
 		|| hasOp(G_CODE_OPERATIONS.REFERENCE_RETURN_CHECK) || hasOp(G_CODE_OPERATIONS.RETURN_FROM_REFERENCE);
+	if (isRefReturn && isTransformOn(x) && words.some(w => "XYZ".includes(w.letter) && (!incremental || w.value !== 0))) {
+		warnings.push(metaText("KAIJU takes the point of this reference return as it's written, without the rotation, scaling or mirror image that is on. FANUC asks for those to be cancelled first."));
+	}
 	const isDwell = hasOp(G_CODE_OPERATIONS.DWELL);
 	const isMachineCoord = hasOp(G_CODE_OPERATIONS.MACHINE_COORDINATE);
-	const hasCycleOp = matches.some(m => helpers.isRuntimeCycle(m.operation));
-	const isCycle = !isCycleCancel && !isCoordSet && !Number.isFinite(motionCode)
-		&& (hasCycleOp || (Boolean(state.cannedCycle) && words.some(w => "XYZRUVW".includes(w.letter))));
-	const isMoving = !isCycle && !isRefReturn && !isDwell && !isMachineCoord && words.some(w => "XYZ".includes(w.letter));
+	// A cycle of one block, such as a bolt circle, runs in the program's own coordinates.
+	if (matches.some(m => helpers.isOnceCycle?.(m.operation))) return { turnedOn: false, transformMotionCode: undefined, warnings };
+	const hasCycleOp = matches.some(m => helpers.isRuntimeCycle(m.operation) || G_CODE_OPERATION_DEFINITIONS[m.operation]?.modalCycle);
+	const isCycle = !isCycleCancel && !isCoordSet && !isRefReturn && !isDwell && !isMachineCoord && !Number.isFinite(motionCode)
+		&& (hasCycleOp || (Boolean(state.cannedCycle || state.recognisedCycle) && words.some(w => "XYZRUVW".includes(w.letter))));
+	// A full circle needs no X, Y or Z: G2 I-10.
+	const isMoving = !isCycle && !isRefReturn && !isDwell && !isMachineCoord && (words.some(w => "XYZ".includes(w.letter)) || Boolean(helpers.isFullCircle?.()));
 	if (!isCycle && !isMoving) return { turnedOn: false, transformMotionCode: undefined, warnings };
 
 	const isArc = isMoving && (programmed === 2 || programmed === 3);
@@ -498,27 +580,24 @@ function transformBlockWords(words, motionCode, matches, state, options, helpers
 		if (Number.isFinite(v)) ends[k] = { incremental, value: v };
 	}
 
-	if (x.polar) {
-		const [i, j] = fanucAxes(plane);
-		const radius = lastValue(words, LETTERS[i]);
-		const angle = lastValue(words, LETTERS[j]);
-		if (Number.isFinite(radius) || Number.isFinite(angle)) {
-			if (Number.isFinite(radius)) {
-				x.polar.radius = radius;
-				x.polar.fromTool = incremental;
-			} else if (x.polar.fromTool) {
-				x.polar.radius = 0;
-			}
-			if (Number.isFinite(angle)) {
-				x.polar.angle = incremental ? x.polar.angle + angle : angle;
-			}
-			const [s, c] = sinCosDeg(x.polar.angle);
-			const di = x.polar.radius * c;
-			const dj = x.polar.radius * s;
-			ends[i] = { incremental: x.polar.fromTool, value: di };
-			ends[j] = { incremental: x.polar.fromTool, value: dj };
+	const polarAxes = x.polar ? fanucAxes(plane) : [];
+	const polarRadius = x.polar ? lastValue(words, LETTERS[polarAxes[0]]) : undefined;
+	const polarAngle = x.polar ? lastValue(words, LETTERS[polarAxes[1]]) : undefined;
+	const isPolarMove = Number.isFinite(polarRadius) || Number.isFinite(polarAngle);
+	// The next end in polar coordinates. In G91 the angle goes on from the last one.
+	const takePolarStep = () => {
+		if (Number.isFinite(polarRadius)) {
+			x.polar.radius = polarRadius;
+			x.polar.fromTool = incremental;
+		} else if (x.polar.fromTool) {
+			x.polar.radius = 0;
 		}
-	}
+		if (Number.isFinite(polarAngle)) x.polar.angle = incremental ? x.polar.angle + polarAngle : polarAngle;
+		const [sin, cos] = sinCosDeg(x.polar.angle);
+		ends[polarAxes[0]] = { incremental: x.polar.fromTool, value: x.polar.radius * cos };
+		ends[polarAxes[1]] = { incremental: x.polar.fromTool, value: x.polar.radius * sin };
+	};
+	if (isPolarMove) takePolarStep();
 
 	for (let k = 0; k < 3; k++) {
 		if (ends[k] && ends[k].incremental && x.absoluteFirst[k]) {
@@ -526,47 +605,71 @@ function transformBlockWords(words, motionCode, matches, state, options, helpers
 		}
 	}
 
-	const absolute = ends.map(e => Boolean(e && !e.incremental));
-	const out = [null, null, null];
-	if (!isTransformOn(x)) {
-		for (let k = 0; k < 3; k++) {
-			if (!ends[k]) continue;
-			out[k] = ends[k].incremental
-				? [place[k] + ends[k].value, ends[k].value]
-				: [ends[k].value, ends[k].value - place[k]];
-		}
-	} else {
-		const [before, back] = computeChain(x);
-		if (absolute.some(Boolean)) {
-			const programmedNow = affineApply(back, place);
-			const end = [0, 1, 2].map(k => {
-				if (!ends[k]) return programmedNow[k];
-				return ends[k].incremental ? programmedNow[k] + ends[k].value : ends[k].value;
-			});
-			settleCentres(x, absolute);
-			const [after] = computeChain(x);
-			const tool = affineApply(after, end);
+	// Each axis's end and step in tool coordinates, for a move to `ends` from a tool position.
+	const moveFrom = from => {
+		const absolute = ends.map(e => Boolean(e && !e.incremental));
+		const out = [null, null, null];
+		if (!isTransformOn(x)) {
 			for (let k = 0; k < 3; k++) {
-				if (ends[k] || [0, 1, 2].some(j => j !== k && ends[j] && after.m[k][j] !== 0)) {
-					out[k] = [tool[k], tool[k] - place[k]];
-				}
+				if (!ends[k]) continue;
+				out[k] = ends[k].incremental
+					? [from[k] + ends[k].value, ends[k].value]
+					: [ends[k].value, ends[k].value - from[k]];
 			}
 		} else {
-			const steps = [0, 1, 2].map(k => (ends[k] && ends[k].incremental ? ends[k].value : 0));
-			const step = linear(before.m, steps);
-			for (let k = 0; k < 3; k++) {
-				if (ends[k] || [0, 1, 2].some(j => j !== k && ends[j] && before.m[k][j] !== 0)) {
-					out[k] = [place[k] + step[k], step[k]];
+			const [before, back] = computeChain(x);
+			if (absolute.some(Boolean)) {
+				const programmedNow = affineApply(back, from);
+				const end = [0, 1, 2].map(k => {
+					if (!ends[k]) return programmedNow[k];
+					return ends[k].incremental ? programmedNow[k] + ends[k].value : ends[k].value;
+				});
+				settleCentres(x, absolute);
+				const [after] = computeChain(x);
+				const tool = affineApply(after, end);
+				for (let k = 0; k < 3; k++) {
+					if (ends[k] || [0, 1, 2].some(j => j !== k && ends[j] && after.m[k][j] !== 0)) {
+						out[k] = [tool[k], tool[k] - from[k]];
+					}
+				}
+			} else {
+				const steps = [0, 1, 2].map(k => (ends[k] && ends[k].incremental ? ends[k].value : 0));
+				const step = linear(before.m, steps);
+				for (let k = 0; k < 3; k++) {
+					if (ends[k] || [0, 1, 2].some(j => j !== k && ends[j] && before.m[k][j] !== 0)) {
+						out[k] = [from[k] + step[k], step[k]];
+					}
 				}
 			}
 		}
-	}
+		return out;
+	};
+	const absolute = ends.map(e => Boolean(e && !e.incremental));
+	const lost = [];
+	const out = moveFrom(place);
 
+	// Each repeat of a cycle takes the angle step again, so its holes aren't in a line.
+	const sites = [];
+	const repeats = isCycle && isPolarMove && incremental && helpers.getCycleRepeats ? helpers.getCycleRepeats(words, matches) : 1;
+	if (repeats > 1 && repeats <= MAX_REPEATED_SITES) {
+		let at = place.map((value, k) => out[k] ? out[k][0] : value);
+		sites.push(at);
+		while (sites.length < repeats) {
+			takePolarStep();
+			const next = moveFrom(at);
+			at = at.map((value, k) => next[k] ? next[k][0] : value);
+			sites.push(at);
+		}
+	}
 	for (let k = 0; k < 3; k++) {
 		if (out[k]) {
 			const v = incremental ? out[k][1] : out[k][0];
 			if (Number.isFinite(v)) setWordValue(words, LETTERS[k], v);
-			else warnings.push(metaText("Move under coordinate transform from an unknown position on {0}.", LETTERS[k]));
+			else {
+				// Its programmed value would be a wrong place: the axis is lost instead.
+				lost.push(["x", "y", "z"][k]);
+				for (let i = 0; i < words.length; i++) if (words[i].letter === LETTERS[k]) words[i] = { ...words[i], value: NaN };
+			}
 		}
 		if (absolute[k]) x.absoluteFirst[k] = false;
 	}
@@ -616,23 +719,18 @@ function transformBlockWords(words, motionCode, matches, state, options, helpers
 		const actual = flipped ? 5 - programmed : programmed;
 		if (actual !== programmed) {
 			transformMotionCode = actual;
-			let updated = false;
-			for (let i = 0; i < words.length; i++) {
-				if (words[i].letter === "G" && (words[i].value === 2 || words[i].value === 3)) {
-					words[i] = { ...words[i], value: actual };
-					updated = true;
-				}
-			}
-			if (!updated) words.push({ letter: "G", value: actual, raw: String(actual) });
 		}
 	}
 
-	return { turnedOn: false, transformMotionCode, warnings };
+	return { turnedOn: false, transformMotionCode, warnings, ...(lost.length ? { lost } : {}), ...(sites.length ? { sites: sites.map(([sx, sy]) => ({ x: sx, y: sy })) } : {}) };
 }
 
 module.exports = {
 	createTransformState,
 	cloneTransformState,
 	transformBlockWords,
+	passesUnchanged,
+	toProgramPosition,
+	SCALING_UNITS: Object.freeze(Object.keys(SCALING_UNITS)),
 	DEFAULT_SCALING
 };

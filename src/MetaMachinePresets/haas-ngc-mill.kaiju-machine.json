@@ -2,10 +2,11 @@
   "format": "kaiju-machine/1",
   "preset": {
     "id": "haas-ngc-mill",
-    "version": 3,
+    "version": 4,
     "confidence": "Seen",
     "sources": [
       "Haas mill G-codes (official): https://haascnc.com/service/online-operator-s-manuals/mill-operator-s-manual/mill---g-codes.html",
+      "Haas G51 page: P is the scaling factor, three decimals from 0.001 to 999.999",
       "Haas Mill Operator's Manual (NGC), Settings 34 and 79: F is a surface speed at the part's diameter"
     ]
   },
@@ -17,6 +18,7 @@
     "gCodeDialectId": "fanucIso",
     "m97LocalCall": true,
     "rotaryFeedRule": "physical",
+    "scalingSteps": "factor",
     "description": "Haas VF/UMC mills: G77 is back boring (FANUC G87) and G88 isn't used. G73 and G83 take Haas's variable pecks (I/J/K), and G70-G72 drill their hole patterns. G12/G13, G47 and G150 are recognised, not simulated.",
     "source": "Haas mill G-codes (official)",
     "bindings": {

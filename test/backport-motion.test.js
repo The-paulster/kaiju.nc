@@ -208,7 +208,7 @@ test("G68.2 (P0, P1, P2, P3, P4), G68.4 compose, and G53.1 orient map moves into
 	const p1 = motionRows(motion.analyzeVisionRange(
 		makeDocument("G90 G54 G94\nG0 X0. Y0. Z50. A10. C0.\nG68.2 P1 Q123 X10. Y0. Z0. I0. J90. K0.\nG53.1\nG1 X5. Y0. Z0. F200.\nG69"),
 		undefined, FIVE_AXIS_MILL
-	));
+	)).filter(row => row.lineNumber === 5);
 	closeTo(p1[0].points.at(-1).x, 10);
 	closeTo(p1[0].points.at(-1).y, 0);
 	closeTo(p1[0].points.at(-1).z, -5);

@@ -360,6 +360,11 @@ Cartesian face path until `G13.1` cancels it (X/Y with `G112` on a [Haas lathe](
 physical rotary sweeps, an expanding X/Z/C path, and a polar
 rectangle in the same program.
 
+On a mill whose [rotary axes](machine-mode.md#rotary-axes-on-a-mill) are set, the part stays still and
+the tool goes around it. Point at a move, or play the program, to see an orange line that shows
+which way the tool points, and the angles it ends at. Moves in a tilted plane (`G68.2`) are drawn
+in the plane.
+
 With cylindrical interpolation (`G07.1`), **Plane** also has **Unrolled cylinder**: the
 cylinder's surface laid flat. See [C axis and mill-turn](mill-turn.md).
 

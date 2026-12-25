@@ -1224,6 +1224,34 @@
                   "default": "rapid",
                   "description": "%config.machineProfiles.customProfiles.items.g53Motion.description%"
                 },
+                "scalingSteps": {
+                  "type": "string",
+                  "enum": [
+                    "unset",
+                    "hundredThousandth",
+                    "thousandth",
+                    "factor"
+                  ],
+                  "default": "unset",
+                  "description": "%config.machineProfiles.customProfiles.items.scalingSteps.description%"
+                },
+                "rapidPath": {
+                  "type": "string",
+                  "enum": [
+                    "straight",
+                    "independent"
+                  ],
+                  "default": "straight",
+                  "description": "%config.machineProfiles.customProfiles.items.rapidPath.description%"
+                },
+                "rotaryAxes": {
+                  "type": "array",
+                  "default": [],
+                  "description": "%config.machineProfiles.customProfiles.items.rotaryAxes.description%",
+                  "items": {
+                    "type": "object"
+                  }
+                },
                 "signedAngles": {
                   "type": "boolean",
                   "default": false,

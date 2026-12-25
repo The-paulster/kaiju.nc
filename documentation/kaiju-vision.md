@@ -128,8 +128,13 @@ C travel setting says unless C coordinates are continuous. This inspection conve
 other controller-specific indexing, rotary unwind, or spindle engagement
 M codes. G1 rotary timing uses the conventional one-linear-unit-per-C-degree
 controller-feed model; Vision's distance and path drawing still use physical
-swept travel. Rotary G0 and G2/G3 timing remains unknown. G12.1 continues to
+swept travel. Rotary G0 is timed where the axis has a rapid rate; G2/G3 timing remains unknown. G12.1 continues to
 interpret C as a virtual Cartesian coordinate.
+
+A mill row whose points are on the turned part rather than at its programmed X, Y and Z has
+`isPlaced`. `toolAxis` is which way the tool points at its end, `toolAxisPath` the directions on
+the way where it turns, and `rotary` the angles at both ends. The page draws the tool as a line of
+fixed length on the hovered move and in playback; it doesn't work out any of them itself.
 
 Hovering a move shows its line, tool, speed, length, time and end, and how many
 others are under it. The speed is the length over the time, so an inverse-time or

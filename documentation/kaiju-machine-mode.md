@@ -113,6 +113,17 @@ default) or `wholeNumber` (Mitsubishi and LinuxCNC). The motion options carry it
 **G53 without G0 or G1** (`g53Motion`, Machine tab) is `rapid` (FANUC, the default) or
 `modal` (Mitsubishi and LinuxCNC). `getActiveMotionCode` in `MetaMotionEngine` applies it.
 
+**Scaling steps (G51)** (`scalingSteps`, Machine tab) is `hundredThousandth`, `thousandth`,
+`factor` (Haas) or `unset`, the default: read as 0.00001, with a note. The motion options carry it
+as `scaling.unit`, and `MetaMotionTransforms` applies it. `scaling` itself is only for files
+written by hand (`perAxis`, `x`, `y`, `z`).
+
+**Rotary axes (mill)** (`rotaryAxes`, Machine tab, empty by default) is an ordered list of
+`{ letter, carries, axis, pivot, positive, min, max, rapidRate }`. `MetaKinematics.normalizeRotaryAxes`
+checks it, for the page, machine files and settings alike. The page edits two axes, and keeps an axis
+direction it can't show. `pivot` is in machine coordinates and is converted with the machine's
+other lengths for an inch program.
+
 Where controls differ, a row is named for what it changes and each choice says what
 happens, with the makers in brackets.
 
@@ -260,8 +271,9 @@ base G0 rate; blank C rates leave rotary rapid time unknown. With configured
 linear axis rates or a rotary rapid, elapsed time is the longest moving-axis
 travel/rate time. Zero is an unknown rate for a moving axis. With no axis rates,
 ordinary linear G0 keeps the legacy distance/base-rate calculation. These are
-constant-speed timing estimates; rendering stays on the shared straight/swept
-path and does not infer a controller's dogleg rapid trajectory or acceleration.
+constant-speed timing estimates without acceleration. **G0 path** (`rapidPath`) is
+`straight`, the default, or `independent`: each axis goes at its own rate until it
+arrives, and the shared path has the bends.
 
 **Turret station count** and **Turret indexing** select shortest, increasing,
 or decreasing station-number routes, including wrap-around. Station count zero

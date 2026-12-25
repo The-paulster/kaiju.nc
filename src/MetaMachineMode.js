@@ -15,6 +15,8 @@ const {
 	getCustomCyclesVersion
 } = require("./MetaGCodeDialect");
 const { withProgramUnitLengths } = require("./MetaMachineUnits");
+const { normalizeRotaryAxes } = require("./MetaKinematics");
+const { SCALING_UNITS } = require("./MetaMotionTransforms");
 const { MACHINE_FILE_FORMAT, MACHINE_FILE_EXTENSION, getMachinePreset } = require("./MetaMachinePresets");
 const { AFTER_DEFAULTS, normalizeAfterCode, getAfterCodeOptions, parseMachineCommandCodes, checkMachineCommandCodes, normalizeCommandLabels } = require("./MetaMachineCommands");
 const { parseMacroRanges, formatMacroRanges, setSemicolonCommentReader, getWordRounding } = require("./MetaMacroEngine");
@@ -101,6 +103,11 @@ const GENERIC_MACHINE_PROFILE = Object.freeze({
 	// How a multi-axis G00 travels: "straight" (axes arrive together) or
 	// "independent" (each axis at its own rapid rate, bending as axes arrive).
 	rapidPath: "straight",
+	// What a whole-number P, I, J or K of G51 counts: steps of 0.00001 or 0.001 (FANUC
+	// parameters), or the factor itself (Haas). "unset" reads 0.00001 and says so.
+	scalingSteps: "unset",
+	// A mill's A, B and C (see MetaKinematics.normalizeRotaryAxes); empty isn't known.
+	rotaryAxes: Object.freeze([]),
 	startupFeedMode: "machine", startupPlane: "xy", startupDistanceMode: "absolute", startupSpindleMode: "fixed"
 });
 // Generic with a fixed type, for programs automatic detection reads wrongly.
@@ -173,7 +180,7 @@ function normalizeMachineProfiles(value, { validateGCodeProfiles = true } = {}) 
 			startupFeedMode: ["machine", "perMinute", "perRev"], startupPlane: ["xy", "xz", "yz"],
 			startupDistanceMode: ["absolute", "incremental"], startupSpindleMode: ["fixed", "css"],
 			toolChangeZFrame: ["work", "G54", "G55", "G56", "G57", "G58", "G59", "machine"], cuttingFeedUnits: ["mm", "inch"],
-			semicolonMode: ["endOfBlock", "comment"], emptyMacros: ["empty", "zero"], roundInWords: ["inputStep", "wholeNumber"], g53Motion: ["rapid", "modal"], subprogramNumbers: ["program", "repeatsFirst"], rapidRateUnits: ["program", "mm", "inch"], rapidPath: ["straight", "independent"]
+			semicolonMode: ["endOfBlock", "comment"], emptyMacros: ["empty", "zero"], roundInWords: ["inputStep", "wholeNumber"], g53Motion: ["rapid", "modal"], subprogramNumbers: ["program", "repeatsFirst"], rapidRateUnits: ["program", "mm", "inch"], rapidPath: ["straight", "independent"], scalingSteps: ["unset", ...SCALING_UNITS]
 		};
 		for (const [key, values] of Object.entries(choices)) {
 			profile[key] = raw[key] === undefined ? GENERIC_MACHINE_PROFILE[key] : raw[key];
@@ -204,7 +211,7 @@ function normalizeMachineProfiles(value, { validateGCodeProfiles = true } = {}) 
 		if (profile.rotaryFeedRule === "scaledDegrees" && profile.rotaryFeedScale <= 0) throw new Error(metaText("Angular feed scale must be greater than zero."));
 		if (raw.rapidRates !== undefined && (!raw.rapidRates || typeof raw.rapidRates !== "object" || Array.isArray(raw.rapidRates))) throw new Error("Rapid rates must contain axis rates.");
 		profile.rapidRates = {};
-		if (Array.isArray(raw.rotaryAxes)) profile.rotaryAxes = raw.rotaryAxes;
+		profile.rotaryAxes = normalizeRotaryAxes(raw.rotaryAxes);
 		if (raw.scaling && typeof raw.scaling === "object" && !Array.isArray(raw.scaling)) profile.scaling = raw.scaling;
 		if (raw.tiltedPlane && typeof raw.tiltedPlane === "object" && !Array.isArray(raw.tiltedPlane)) profile.tiltedPlane = raw.tiltedPlane;
 		profile.workOffsets = normalizeMachineWorkOffsets(raw.workOffsets);
@@ -793,8 +800,8 @@ function getMachineModeForDocument(document) {
 			g53Motion, wordRounding: getWordRounding(roundInWords, documentUnits, profile.id !== "mill"),
 			...(useMachineSettings ? {
 			rapidRates: machineProfile.rapidRates, rapidPath: machineProfile.rapidPath, turretStationCount: machineProfile.turretStationCount, turretIndexing: machineProfile.turretIndexing,
-			...(Array.isArray(machineProfile.rotaryAxes) && machineProfile.rotaryAxes.length ? { rotaryAxes: machineProfile.rotaryAxes } : {}),
-			...(machineProfile.scaling ? { scaling: machineProfile.scaling } : {}),
+			...(lengths.rotaryAxes?.length ? { rotaryAxes: lengths.rotaryAxes } : {}),
+			...(machineProfile.scaling || machineProfile.scalingSteps !== "unset" ? { scaling: { ...machineProfile.scaling, ...(machineProfile.scalingSteps === "unset" ? {} : { unit: machineProfile.scalingSteps }) } } : {}),
 			...(machineProfile.tiltedPlane ? { tiltedPlane: machineProfile.tiltedPlane } : {}),
 			cAxisTravel: machineProfile.cAxisTravel, rotaryFeedRule: machineProfile.rotaryFeedRule, rotaryFeedScale: machineProfile.rotaryFeedScale,
 			maxSpindleRpm: machineProfile.maxSpindleRpm, cssSurfaceSpeedUnit: machineProfile.cssSurfaceSpeedUnit,

@@ -385,13 +385,14 @@ function createMotionDiagnosticsCheck(document, options) {
 	return {
 		visitLine: check.visitLine,
 		finish: () => {
-			const { arcs, missingFeeds, corners, unitSwitches, lowToolChanges, safetyFindings } = check.finish();
+			const { arcs, missingFeeds, corners, transforms, unitSwitches, lowToolChanges, safetyFindings } = check.finish();
 			const make = (items, makeWarnings) => items.flatMap(item => [makeWarnings(item)].flat().map(warning => item.place ? putOnCall(document, warning, item) : warning));
 			return [
 				...make(missingFeeds, makeMissingFeedWarning),
 				...make(lowToolChanges, item => makeToolChangeZWarning(item, options)),
 				...make(safetyFindings, makeSafetyWarning),
 				...make(corners, corner => makeNotSimulatedNote(corner.lineNumber, corner.word || { start: 0, end: 1 }, corner.message)),
+				...make(transforms, item => makeNotSimulatedNote(item.lineNumber, item.word, item.messages.map(message => localizeMetaText(message, vscode.l10n.bundle)).join(" "))),
 				...make(unitSwitches, makeUnitSwitchWarning),
 				...make([...arcs.values()], arc => makeIllegalArcWarnings(arc.lineNumber, arc))
 			];

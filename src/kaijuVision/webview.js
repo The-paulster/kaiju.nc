@@ -1559,6 +1559,7 @@ function renderVisionHtml(document, mode, options, result) {
 		.vision-marks .under { stroke: var(--mark-under); stroke-width: 8; stroke-opacity: .75; }
 		.vision-marks circle { fill: none; stroke: var(--mark); stroke-width: 2; }
 		.vision-marks circle.near { stroke-dasharray: 3 2.5; }
+		.vision-marks .tool-axis, .playback-tool-axis { stroke: #ffa24c; stroke-width: 4; }
 		.vision-marks .tape { stroke-width: 1.5; stroke-dasharray: 5 4; stroke-linecap: butt; }
 		.vision-iso-grid path { fill: none; stroke: var(--vscode-foreground, #d4d4d4); stroke-width: 1; vector-effect: non-scaling-stroke; }
 		.vision-iso-grid .iso-plane { stroke-opacity: .34; fill: var(--vscode-foreground, #d4d4d4); fill-opacity: .025; }
@@ -5148,7 +5149,9 @@ function renderVisionHtml(document, mode, options, result) {
 			if (!currentDot || !currentDot.point) return "";
 			const radius = Math.max(0.000001, unitsPerPixel * 5);
 			const stroke = Math.max(0.000001, unitsPerPixel * 1.5);
-			return '<circle class="playback-current-dot" cx="' + round(currentDot.point.x) + '" cy="' + round(currentDot.point.y) + '" r="' + radius + '" fill="' + escapeAttribute(currentDot.color) + '" stroke="#1e1e1e" stroke-width="' + stroke + '" />';
+			const tool = (currentDot.tool ? getToolLine(currentDot.tool.row, currentDot.tool.tip, unitsPerPixel) || [] : []).map(at => project(at, currentDot.plane)).filter(Boolean);
+			const toolLine = tool.length > 1 ? '<polyline class="playback-tool-axis" fill="none" vector-effect="non-scaling-stroke" points="' + tool.map(at => round(at.x) + "," + round(at.y)).join(" ") + '" />' : "";
+			return toolLine + '<circle class="playback-current-dot" cx="' + round(currentDot.point.x) + '" cy="' + round(currentDot.point.y) + '" r="' + radius + '" fill="' + escapeAttribute(currentDot.color) + '" stroke="#1e1e1e" stroke-width="' + stroke + '" />';
 		}
 
 		function drawCanvasLayer(state) {
@@ -5761,14 +5764,24 @@ function renderVisionHtml(document, mode, options, result) {
 			return positions[low - 1];
 		}
 
+		// The tool part of the way through a move that turns it.
+		function turnTool(row, fraction) {
+			const path = row.toolAxisPath;
+			if (!path || fraction >= 1) return row;
+			const at = Math.max(0, fraction) * (path.length - 1), index = Math.floor(at);
+			const axis = path[index].map((value, place) => value + (path[index + 1][place] - value) * (at - index));
+			const length = Math.hypot(axis[0], axis[1], axis[2]) || 1;
+			return { toolAxis: axis.map(value => value / length) };
+		}
+
 		function getCurrentPlaybackDot(projected) {
 			if (!playback || !playback.active) return undefined;
 			const location = getPlaybackLocation(projected);
 			const progress = playback.progress && playback.progress.step.row ? playback.progress : undefined;
 			const point = progress ? project(getPlaybackPath(progress.step.row, progress.fraction).at(-1) || {}, projected.plane) : location && location.point;
 			if (!point) return undefined;
-			return { point, color: getPlaybackDotColor(playback.entries[playback.cursor],
-				progress ? progress.step.row : getPlaybackProjectionIndex(projected).motions.get(playback.cursor)) };
+			const row = progress ? progress.step.row : getPlaybackProjectionIndex(projected).motions.get(playback.cursor);
+			return { point, color: getPlaybackDotColor(playback.entries[playback.cursor], row), tool: row && row.toolAxis ? { row: turnTool(row, progress ? progress.fraction : 1), tip: (progress ? getPlaybackPath(row, progress.fraction) : row.points || []).slice(-1)[0] } : undefined, plane: projected.plane };
 		}
 
 		function getCurrentPlaybackPosition(projected) {
@@ -5789,7 +5802,7 @@ function renderVisionHtml(document, mode, options, result) {
 			const position = { ...end };
 			const path = getPlaybackPath(row, fraction);
 			const here = path[path.length - 1], last = (row.points || [])[row.points.length - 1];
-			const usesPath = here && last && (row.motionCode > 1 || row.startCoordinateSystem !== row.endCoordinateSystem);
+			const usesPath = here && last && !row.isPlaced && (row.motionCode > 1 || row.startCoordinateSystem !== row.endCoordinateSystem);
 			for (const axis of ["x", "y", "z", "c"]) {
 				if (!Number.isFinite(end[axis])) continue;
 				if (usesPath && axis !== "c") position[axis] = end[axis] + (here[axis] - last[axis]) * (axis === "x" && data.options.xAxisMode === "diameter" ? 2 : 1);
@@ -6969,7 +6982,8 @@ function renderVisionHtml(document, mode, options, result) {
 			const code = String(lineDataSelect.value === "trace" && row.traceLine || row.sourceLine || row.instruction).trim();
 			const facts = ['<i class="move-tool" style="background:' + escapeAttribute(row.toolColor ? boostToolColor(row.toolColor) : "#888888") + '"></i>' + svgEscape(row.tool || "No tool"),
 				isRapid ? "rapid" : row.distance > 0 && row.timeSeconds > 0 ? Number((row.distance / row.timeSeconds * 60).toPrecision(4)) + " " + (data.units || "units") + "/min" : "",
-				row.distance > 0 ? [formatLength(row.distance), data.units, "long"].filter(Boolean).join(" ") : "", row.timeSeconds > 0 ? formatSeconds(row.timeSeconds) : ""];
+				row.distance > 0 ? [formatLength(row.distance), data.units, "long"].filter(Boolean).join(" ") : "", row.timeSeconds > 0 ? formatSeconds(row.timeSeconds) : "",
+				row.rotary ? ["A", "B", "C"].map((letter, index) => row.rotary.to[index] ? letter + Number(row.rotary.to[index].toFixed(3)) + "°" : "").filter(Boolean).join(" ") : ""];
 			return '<div class="tooltip-line move-line">' + (lineLabel ? svgEscape(lineLabel) + " " : "") + '<strong>' + svgEscape(code) + '</strong></div>'
 				+ '<div class="move-facts">' + facts.filter(Boolean).map(fact => '<span class="tooltip-line">' + fact + '</span>').join("") + '</div>'
 				+ '<div class="tooltip-line move-line">to ' + svgEscape(getCachedPositionLine(row.end)) + (moves.length > 1 ? " · " + (moves.length - 1) + " more under it" : "") + '</div>';
@@ -6996,6 +7010,13 @@ function renderVisionHtml(document, mode, options, result) {
 			}
 		}
 
+		// From the tip up the tool, 56 pixels long: which way it points on the part.
+		function getToolLine(row, tip, unitsPerPixel) {
+			if (!row.toolAxis || !tip) return undefined;
+			const length = 56 * unitsPerPixel;
+			return [tip, { x: (tip.x || 0) + row.toolAxis[0] * length, y: (tip.y || 0) + row.toolAxis[1] * length, z: (tip.z || 0) + row.toolAxis[2] * length }];
+		}
+
 		// Over the drawing: the move under the mouse, and what is being measured. In
 		// pixels, so that they stay exact at any zoom.
 		function drawMarks(targetViewer, plane, bounds) {
@@ -7011,7 +7032,9 @@ function renderVisionHtml(document, mode, options, result) {
 				return classes.map(name => '<polyline class="' + name + '" points="' + places + '" />').join("");
 			};
 			const ends = [...measure.picks, measure.near].filter(Boolean);
+			const tool = hoveredMove && getToolLine(hoveredMove, (hoveredMove.points || [])[(hoveredMove.points || []).length - 1], bounds.width / Math.max(1, rect.width));
 			const markup = (hoveredMove ? line(hoveredMove.points || [], ["under", "move"]) : "")
+				+ (tool ? line(tool, ["under", "tool-axis"]) : "")
 				+ (measure.picks.length && ends.length > 1 ? line(ends.slice(0, 2).map(end => end.point), ["under", "tape"]) : "")
 				+ ends.map(end => ({ end, at: place(end.point) })).filter(({ at }) => at)
 					.map(({ end, at }) => '<circle' + (end === measure.near ? ' class="near"' : "") + ' cx="' + at[0] + '" cy="' + at[1] + '" r="6" />').join("");

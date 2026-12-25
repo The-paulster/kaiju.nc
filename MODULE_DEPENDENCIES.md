@@ -448,3 +448,5 @@ flowchart LR
 - `MetaReportSource.js` binds Vision, Chronoblade and N Map to the program they were opened on.
 - `MetaMachineMode.js` owns shared profile state; `kaijuMachineMode/` owns its
   commands, notifications, and right-side status presentation.
+  It checks a mill's rotary axes with `MetaKinematics.js` and takes the names of the `G51`
+  steps from `MetaMotionTransforms.js`; neither depends on it.

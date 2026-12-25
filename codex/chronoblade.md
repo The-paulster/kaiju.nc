@@ -75,9 +75,10 @@ table identifies those incomplete contributions to the Total.
 On a mill, a cut that turns a rotary axis (A, B or C) is timed the way FANUC and Mitsubishi do:
 1° counts as 1 mm. `G1 A360. F500.` takes 43.2 s and has its own *rotary move* row. Together
 with X, Y or Z it's part of that move's time. An angle repeated without a change adds nothing,
-and in inverse time (`G93`) the block's `F` gives the time. Vision doesn't draw the turning.
+and in inverse time (`G93`) the block's `F` gives the time. Vision draws the turning once the machine's
+[rotary axes](machine-mode.md#rotary-axes-on-a-mill) are set.
 
-The time stays unknown for `G0`, because KAIJU doesn't know how fast your rotary axis is, for an
+The time stays unknown for `G0` until the machine's rotary axes have a rapid rate, for an
 arc that turns one as well, and on a Haas. There `F` is the speed at the part's surface, for the
 diameter in Setting 34 or 79. To time those, set **Rotary feed interpretation** on the machine
 page to **Scaled degrees** and enter diameter × 3.1416 ÷ 360: `0.8727` for 100 mm.
