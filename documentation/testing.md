@@ -55,6 +55,8 @@ Some suites deserve a note:
   variables (`#4001`…) the engine gives, line by line on every example.
 - `code-definitions.test.js` covers hover definitions and their Codex links.
 - `feed-modes.test.js` covers inverse time feed (G93) and threading (G32/G33).
+- `stopped-feed.test.js` covers feed per revolution and threads with the spindle stopped, in
+  Alert, Chronoblade and the hover; `safety-alerts.test.js` covers the Safety tab's checks.
 - `mill-turn.test.js` covers the live tool, cylindrical interpolation with the Mitsubishi
   manual's examples, the current mode, and Vision's unrolled plane.
 - `reference-returns.test.js` covers G27 to G30 and the machine's reference positions, and

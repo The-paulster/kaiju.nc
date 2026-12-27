@@ -81,6 +81,11 @@ const GUIDE = {
 		summary: vscode.l10n.t("Cautions on the first G01/G02/G03 or canned cycle that runs before any F word (or with F0), following the program's jumps, loops and branches. The control has no feed for it, and Chronoblade can't time it. Subprograms ending in M99 are skipped, since the caller sets their feed."),
 		example: vscode.l10n.t("G00 X0 Y0 Z2.\nG01 Z-1.   →  Feed move before any feed rate is set.")
 	},
+	"kaijuNC.alerts.stoppedFeed.enabled": {
+		title: vscode.l10n.t("Feed per revolution, spindle stopped"), core: true,
+		summary: vscode.l10n.t("Cautions when a move in feed per revolution (G99 on most lathes) or a thread cut runs with its spindle stopped. With no revolutions to feed by, the axis just waits, often without an alarm. A move in feed per minute, such as a bar pull, isn't marked."),
+		example: vscode.l10n.t("M05\nG99 G01 Z-20. F0.2   →  Feed per revolution with the lathe main spindle stopped.")
+	},
 	"kaijuNC.alerts.safety.enabled": {
 		title: vscode.l10n.t("Safety alerts"), core: true,
 		summary: vscode.l10n.t("Turns the checks configured in Machine Profile → Safety on or off together. You can also switch them from KAIJU Quick Toggles."),

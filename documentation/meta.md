@@ -115,10 +115,16 @@ The optional Safety checks use the motion interpreter's unit, feed, RPM, cycle
 and path calculations. A fixed RPM request is checked before capping. CSS RPM
 uses path extrema and the effective cap. The missing limit check requires an
 authored limit in effect and uses the active controller binding in the finding.
-The observer tracks commanded spindle start/stop independently for the main
-spindle and live tool, and avoids assuming what a skipped call did. Stopped
+`applyModalState` tracks commanded spindle start/stop independently for the main
+spindle and live tool in `state.spindles` (`noteSpindleCommands`), and avoids assuming what a
+skipped call did. The checks and the reports' times read it. Stopped
 spindle findings based on the initial state are withheld for standalone
 subprograms that can inherit it.
+
+`isRevolutionFeed` says whether a move goes by the spindle for certain: a thread, or a feed per
+revolution the program chose. With that spindle stopped by the program (`isRevolutionFeedStopped`)
+`estimateMotion` gives no time or RPM, and a warning. One the program never started keeps its time,
+since the lines read may be part of a program.
 
 Tool change Z measures in the frame `toolChangeZFrame` names: the active work
 frame, one of G54-G59, or G53. It remembers the frame Z was last reached in, and reads Z in another

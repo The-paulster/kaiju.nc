@@ -380,10 +380,10 @@ function createMotionDiagnosticsCheck(document, options) {
 	const toolChanges = Boolean(safety) && (Number.isFinite(options.toolChangeZ) || Number.isFinite(options.toolChangeMaxZ));
 	const safetyChecks = safety && (Number.isFinite(safety.maxCuttingFeed) || Number.isFinite(safety.spindleWarningRpm)
 		|| safety.requireCssLimit || safety.warnMillSpindleStopped || safety.warnLatheSpindleStopped || safety.warnLiveToolStopped);
-	if (options.profileError || !(options.warnIllegalArcs || options.warnMissingFeed || options.warnNotSimulated || toolChanges || safetyChecks)) return undefined;
+	if (options.profileError || !(options.warnIllegalArcs || options.warnMissingFeed || options.warnStoppedFeed || options.warnNotSimulated || toolChanges || safetyChecks)) return undefined;
 	const check = createMotionCheck(document, options, {
 		arcs: options.warnIllegalArcs, feed: options.warnMissingFeed, corners: options.warnNotSimulated,
-		toolChanges, safety: safetyChecks
+		toolChanges, safety: safetyChecks, stoppedFeed: options.warnStoppedFeed
 	});
 	return {
 		visitLine: check.visitLine,
@@ -414,7 +414,7 @@ function putOnCall(document, warning, { place, lineNumber }) {
 function getTraceCheckSignature(document) {
 	const options = getAlertOptions(document);
 	return JSON.stringify(Object.entries(options).filter(([name]) => !name.startsWith("warn")
-		|| name === "warnIllegalArcs" || name === "warnMissingFeed" || name === "warnNotSimulated" || name === "warnUsableMacros" || name === "warnUnresolvedGotos"));
+		|| name === "warnIllegalArcs" || name === "warnMissingFeed" || name === "warnStoppedFeed" || name === "warnNotSimulated" || name === "warnUsableMacros" || name === "warnUnresolvedGotos"));
 }
 
 function makeOrphanMacroWarnings(document, options) {
@@ -637,6 +637,8 @@ function makeSafetyWarning(item) {
 				vscode.l10n.t("Constant surface speed is running without a programmed RPM limit. Set the limit with {0} before running in CSS.", item.limitWord));
 		case "spindleStopped":
 			return makeSafetyDiagnostic(item, item.kind, vscode.l10n.t("Cutting move with the {0} stopped.", localizeMetaText(item.spindle, vscode.l10n.bundle)));
+		case "stoppedFeed":
+			return makeSafetyDiagnostic(item, item.kind, vscode.l10n.t("Feed per revolution with the {0} stopped: the axis won't move until it turns. Start it before this move.", localizeMetaText(item.spindle, vscode.l10n.bundle)));
 	}
 }
 

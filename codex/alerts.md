@@ -63,6 +63,34 @@ counts as a feed. A subprogram that ends in `M99` without `M30` is skipped,
 since the caller sets its feed. Turn the check off with
 `kaijuNC.alerts.missingFeed.enabled`.
 
+## Feed per revolution with the spindle stopped
+
+```gcode
+M05
+G99 G01 Z-20. F0.2
+```
+
+`G01` gets a yellow caution: "Feed per revolution with the lathe main spindle stopped:
+the axis won't move until it turns." There are no revolutions to feed by, so the axis just
+waits, often without an alarm. Start the spindle first, or use feed per minute (`G98` on
+most lathes) for a move meant for a stopped spindle, such as a bar pull.
+
+Threads (`G32`, `G76`, `G92`) are checked in any feed mode, and `G95` on a mill as well.
+The first such move after each stop is marked. A program that never starts the spindle is
+marked too, but not a subprogram that ends in `M99`: its caller can have started it.
+
+These aren't marked:
+
+- rapids, probing (`G31`), and a move with the `M05` on its own block;
+- a program that never gives `G99` or your machine's code for it;
+- cuts with the live tool running, and cycles that start the spindle themselves;
+- moves after a code KAIJU doesn't know with an `S` beside it, such as `M203 S1000`. It may
+  start a sub-spindle.
+
+Turn the check off with `kaijuNC.alerts.stoppedFeed.enabled`. To be warned about every
+cut with the spindle stopped, also in feed per minute, use the
+[Safety tab](safety.md#spindle-stopped-on-a-cutting-move).
+
 ## Machine safety
 
 Alert checks tool change Z, cutting feed, spindle RPM, and spindle state using

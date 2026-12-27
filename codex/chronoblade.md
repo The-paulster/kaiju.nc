@@ -144,7 +144,8 @@ Feed mode and spindle state affect cutting estimates. For turning, Chronoblade
 uses the active machine mode and G-code profile to interpret feed per minute,
 feed per revolution, fixed RPM, and constant surface speed. Its CSS estimate
 accounts for changing diameter and a programmed `G50 S` RPM limit when those
-values are available. Rows with unknown time or RPM limit comparison with a
+values are available. After the program stops the spindle, a move in feed per
+revolution has no time, because the axis doesn't move. Rows with unknown time or RPM limit comparison with a
 real cycle; acceleration, tool load, and shop process time can also change the
 result.
 

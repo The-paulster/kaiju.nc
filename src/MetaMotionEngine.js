@@ -400,6 +400,16 @@ function noteDocumentEdit(document, firstChangedLine) {
 	}
 }
 
+// What the program has told each spindle. `running` is undefined where that isn't known, and
+// `isCommanded` is whether the program has said so itself. `changes` counts its commands.
+// `isStopping` is a stop on this very block, which a control may apply after the move, and
+// `mayRun` a code KAIJU doesn't know beside an S since it stopped, such as M203 S1000.
+// `isUnsure` is for a program read as written, past a jump: only the reports' times use it.
+// `selected` is the spindle that was started last. These are replaced, never changed.
+const IDLE_SPINDLE = Object.freeze({ running: false, isCommanded: false, changes: 0, isStopping: false, mayRun: false, isUnsure: false });
+const UNKNOWN_SPINDLE = Object.freeze({ ...IDLE_SPINDLE, running: undefined });
+const UNKNOWN_SPINDLES = Object.freeze({ main: UNKNOWN_SPINDLE, live: UNKNOWN_SPINDLE, selected: undefined, isBackToTurning: false, rigidTapping: false });
+
 function makeInitialState(options = {}) {
 	const initialPosition = options.initialPosition && typeof options.initialPosition === "object"
 		? options.initialPosition
@@ -432,6 +442,7 @@ function makeInitialState(options = {}) {
 		liveToolRpm: undefined,
 		// Whether the program has used any of those: a lathe that hasn't is just turning.
 		usesMillTurn: false,
+		spindles: { ...UNKNOWN_SPINDLES, main: IDLE_SPINDLE, live: hasLiveToolCodes(options) ? IDLE_SPINDLE : UNKNOWN_SPINDLE, selected: "main" },
 		polarPreviousArcPlane: undefined,
 		polarPreviousY: undefined,
 		distanceMode: options.startupDistanceMode === "incremental" ? "incremental" : "absolute",
@@ -442,6 +453,8 @@ function makeInitialState(options = {}) {
 		recognisedCycle: undefined,
 		feed: undefined,
 		feedMode: getStartupFeedMode(options),
+		// Whether the program has chosen it, or it's what the machine starts in.
+		isFeedModeProgrammed: false,
 		spindleMode: options.startupSpindleMode === "css" ? "css" : "fixed",
 		rpm: undefined,
 		cssSurfaceSpeed: undefined,
@@ -1465,8 +1478,8 @@ function applyModalWords(words, motionCode, state, options) {
 			case G_CODE_OPERATIONS.DISTANCE_INCREMENTAL: state.distanceMode = "incremental"; break;
 			case G_CODE_OPERATIONS.ARC_CENTER_ABSOLUTE: state.arcCenterMode = "absolute"; break;
 			case G_CODE_OPERATIONS.ARC_CENTER_INCREMENTAL: state.arcCenterMode = "incremental"; break;
-			case G_CODE_OPERATIONS.FEED_PER_MINUTE: state.feedMode = "perMinute"; break;
-			case G_CODE_OPERATIONS.FEED_PER_REVOLUTION: state.feedMode = "perRev"; break;
+			case G_CODE_OPERATIONS.FEED_PER_MINUTE: state.feedMode = "perMinute"; state.isFeedModeProgrammed = true; break;
+			case G_CODE_OPERATIONS.FEED_PER_REVOLUTION: state.feedMode = "perRev"; state.isFeedModeProgrammed = true; break;
 			case G_CODE_OPERATIONS.FEED_INVERSE_TIME: state.feedMode = "inverseTime"; break;
 			case G_CODE_OPERATIONS.CYCLE_RETURN_INITIAL: state.cannedCycleRetractMode = "initial"; break;
 			case G_CODE_OPERATIONS.CYCLE_RETURN_R: state.cannedCycleRetractMode = "r"; break;
@@ -1509,6 +1522,7 @@ function applyModalWords(words, motionCode, state, options) {
 		}
 	}
 
+	noteSpindleCommands(words, motionCode, matches, state, options);
 	if (state.liveTool || state.polarInterpolation || state.cylinder || state.cAxisMode) state.usesMillTurn = true;
 	updateRecognisedCycle(matches, motionCode, state);
 	noteAxisFrames(words, matches, state, options);
@@ -1818,6 +1832,118 @@ function stopsLiveTool(options) {
 	return !getGCodeWordForOperation(G_CODE_OPERATIONS.LIVE_TOOL_STOP, options);
 }
 
+function hasLiveToolCodes(options) {
+	return options.machineMode !== "mill" && Boolean(getPreferredGCodeBinding(G_CODE_OPERATIONS.LIVE_TOOL_CLOCKWISE, options)
+		|| getPreferredGCodeBinding(G_CODE_OPERATIONS.LIVE_TOOL_COUNTERCLOCKWISE, options));
+}
+
+// M codes that start no spindle on any control: stops, the program's end, the tool change,
+// rigid tapping and the return from a subprogram.
+const PROGRAM_M_CODES = new Set([0, 1, 2, 6, 29, 30, 99]);
+
+const SPINDLE_COMMANDS = new Set([G_CODE_OPERATIONS.SPINDLE_CLOCKWISE, G_CODE_OPERATIONS.SPINDLE_COUNTERCLOCKWISE, G_CODE_OPERATIONS.SPINDLE_STOP,
+	G_CODE_OPERATIONS.SPINDLE_ORIENT, G_CODE_OPERATIONS.LIVE_TOOL_CLOCKWISE, G_CODE_OPERATIONS.LIVE_TOOL_COUNTERCLOCKWISE, G_CODE_OPERATIONS.LIVE_TOOL_STOP,
+	G_CODE_OPERATIONS.C_AXIS_ENABLE, G_CODE_OPERATIONS.C_AXIS_DISABLE, G_CODE_OPERATIONS.SUBPROGRAM_CALL, ...MACRO_CALL_OPERATIONS]);
+
+// Keeps state.spindles, for Alert's checks and for the time of a feed per revolution.
+function noteSpindleCommands(words, motionCode, matches, state, options) {
+	const before = state.spindles;
+	// Nearly every block: it says nothing to a spindle, and nothing waits for its end.
+	if (!before.main.isStopping && !before.live.isStopping && !before.rigidTapping
+		&& !words.some(word => word.letter === "M") && !matches.some(({ operation }) => SPINDLE_COMMANDS.has(operation))) return;
+	const mWords = words.filter(word => word.letter === "M");
+	// What a call that isn't followed does with the spindles isn't known.
+	if (matches.some(({ operation }) => operation === G_CODE_OPERATIONS.SUBPROGRAM_CALL || MACRO_CALL_OPERATIONS.has(operation))) {
+		const forget = ({ changes }) => ({ ...UNKNOWN_SPINDLE, changes: changes + 1 });
+		state.spindles = { ...before, main: forget(before.main), live: forget(before.live), selected: undefined };
+		return;
+	}
+	const next = { ...before };
+	for (const key of ["main", "live"]) {
+		if (next[key].isStopping) next[key] = { ...next[key], isStopping: false };
+	}
+	const setRunning = (key, running) => {
+		next[key] = { running, isCommanded: running !== undefined, changes: next[key].changes + 1, isStopping: running === false, mayRun: false, isUnsure: false };
+	};
+	if (mWords.some(word => !Number.isFinite(word.value))) {
+		setRunning("main", undefined);
+		setRunning("live", undefined);
+		next.selected = undefined;
+	}
+	// A mill's spindle can't turn while its tool is changed. An M3 beside M6 comes after it.
+	if (options.machineMode === "mill" && hasMCode(words, 6)) setRunning("main", false);
+	for (const { operation } of matches) {
+		switch (operation) {
+			case G_CODE_OPERATIONS.SPINDLE_CLOCKWISE:
+			case G_CODE_OPERATIONS.SPINDLE_COUNTERCLOCKWISE:
+				setRunning("main", true);
+				next.selected = "main";
+				break;
+			case G_CODE_OPERATIONS.SPINDLE_STOP:
+			case G_CODE_OPERATIONS.SPINDLE_ORIENT:
+				setRunning("main", false);
+				if (operation === G_CODE_OPERATIONS.SPINDLE_STOP && stopsLiveTool(options) && hasLiveToolCodes(options)) setRunning("live", false);
+				break;
+			case G_CODE_OPERATIONS.LIVE_TOOL_CLOCKWISE:
+			case G_CODE_OPERATIONS.LIVE_TOOL_COUNTERCLOCKWISE:
+				setRunning("live", true);
+				next.selected = "live";
+				break;
+			case G_CODE_OPERATIONS.LIVE_TOOL_STOP:
+				setRunning("live", false);
+				// Turning resumes on a main spindle that is still running.
+				next.selected = next.main.running === true ? "main" : "live";
+				break;
+			case G_CODE_OPERATIONS.C_AXIS_ENABLE: next.isBackToTurning = false; break;
+			case G_CODE_OPERATIONS.C_AXIS_DISABLE: next.isBackToTurning = true; break;
+		}
+	}
+	// With the live tool stopped and the C axis off, the next cut turns.
+	if (next.isBackToTurning && next.selected === "live" && next.live.running === false) next.selected = "main";
+	// M203 S1000 can start another spindle, such as a sub-spindle.
+	if (lastWord(words, "S") && mWords.some(word => !PROGRAM_M_CODES.has(word.value) && !matches.some(match => match.word === word))) {
+		for (const key of ["main", "live"]) {
+			if (next[key].running === false) next[key] = { ...next[key], mayRun: true };
+		}
+	}
+	// M29 until G80 or a motion code: the tapping cycle starts and stops the spindle itself.
+	if (Number.isFinite(motionCode) || matches.some(({ operation }) => operation === G_CODE_OPERATIONS.CYCLE_CANCEL)) next.rigidTapping = false;
+	if (hasMCode(words, 29)) next.rigidTapping = true;
+	state.spindles = next;
+}
+
+// The spindle a cut is made with, or undefined where that isn't known.
+function getCuttingSpindle(state, options) {
+	// C-axis cutting can need the live tool even before it has started.
+	return options.machineMode !== "mill" && (state.polarInterpolation || state.cylinder || state.cAxisMode) ? "live" : state.spindles.selected;
+}
+
+const TAPPING_CYCLES = new Set(["cycle.mill.fanuc.tapping", "cycle.mill.fanuc.leftTapping", "cycle.lathe.fanuc.faceTapping", "cycle.lathe.fanuc.sideTapping"]);
+
+// Whether the cycle that is on starts the spindle itself.
+function cycleDrivesSpindle(state, options) {
+	const { id } = state.cannedCycle;
+	if (getCannedCycle(id).startsSpindle) return true;
+	// Haas's manual says of G84 what M29 does elsewhere.
+	return state.spindles.rigidTapping ? TAPPING_CYCLES.has(id) : isHaasMill(options) && id === "cycle.mill.fanuc.tapping";
+}
+
+// Whether a move goes by the spindle's revolutions for certain: a thread, or a feed per
+// revolution the program chose. What the machine starts in is only the profile's word: a
+// G94 it doesn't know may have changed it.
+function isRevolutionFeed({ feedMode, threading }, state) {
+	return Boolean(threading) || feedMode === "perRev" && state.isFeedModeProgrammed;
+}
+
+// Whether the program itself has stopped the spindle such a move goes by. One it never
+// started isn't enough: the lines read may be only part of a program.
+function isRevolutionFeedStopped(move, state, options) {
+	const spindle = isRevolutionFeed(move, state) && state.spindles[getCuttingSpindle(state, options)];
+	return Boolean(spindle) && spindle.running === false && spindle.isCommanded && !spindle.isStopping && !spindle.mayRun && !spindle.isUnsure;
+}
+
+const REVOLUTION_FEED_STOPPED = metaText("The spindle is stopped, so a feed per revolution doesn't move the axis. Its time isn't known.");
+
 // How a lathe is cutting, for display. Undefined on a mill, and until the program
 // first uses anything but turning.
 function getMachiningMode(state, options = {}) {
@@ -1966,7 +2092,7 @@ function createMotionCheck(document, options = {}, checks = { arcs: true, feed: 
 	const state = makeInitialState(options);
 	const toolChanges = checks.toolChanges && (Number.isFinite(options.toolChangeZ) || Number.isFinite(options.toolChangeMaxZ))
 		? createToolChangeZCheck(state, options) : undefined;
-	const safety = checks.safety ? createMotionSafetyCheck(state, options) : undefined;
+	const safety = checks.safety || checks.stoppedFeed ? createMotionSafetyCheck(state, options, checks) : undefined;
 	const macroAliases = buildMacroAliasMap(document);
 	const macroValues = applyMachineMacroRules(new Map(buildInitialMacroDefaults(document, macroAliases)), options);
 	// Per open macro call: the caller's local macros and the call's arguments.
@@ -2303,106 +2429,34 @@ function isSkippedMotionCheckCall(words, options) {
 		operation === G_CODE_OPERATIONS.SUBPROGRAM_CALL || MACRO_CALL_OPERATIONS.has(operation));
 }
 
-const TAPPING_CYCLES = new Set(["cycle.mill.fanuc.tapping", "cycle.mill.fanuc.leftTapping", "cycle.lathe.fanuc.faceTapping", "cycle.lathe.fanuc.sideTapping"]);
+const SPINDLE_SPEED_OPERATIONS = new Set([G_CODE_OPERATIONS.SPINDLE_CLOCKWISE, G_CODE_OPERATIONS.SPINDLE_COUNTERCLOCKWISE,
+	G_CODE_OPERATIONS.LIVE_TOOL_CLOCKWISE, G_CODE_OPERATIONS.LIVE_TOOL_COUNTERCLOCKWISE, G_CODE_OPERATIONS.SPINDLE_CSS, G_CODE_OPERATIONS.SPINDLE_FIXED_RPM]);
 
-function createMotionSafetyCheck(state, options) {
-	const settings = options.safety;
+// The machine's Safety limits (`checks.safety`), and a feed per revolution on a stopped
+// spindle (`checks.stoppedFeed`), which is wrong on any machine.
+function createMotionSafetyCheck(state, options, checks) {
+	const settings = checks.safety ? options.safety : {};
 	const mill = options.machineMode === "mill";
 	const spindleSwitch = mill ? settings.warnMillSpindleStopped : settings.warnLatheSpindleStopped;
-	const liveSwitch = !mill && settings.warnLiveToolStopped && (
-		getPreferredGCodeBinding(G_CODE_OPERATIONS.LIVE_TOOL_CLOCKWISE, options)
-		|| getPreferredGCodeBinding(G_CODE_OPERATIONS.LIVE_TOOL_COUNTERCLOCKWISE, options));
+	const liveSwitch = settings.warnLiveToolStopped && hasLiveToolCodes(options);
 	const rpmThreshold = settings.spindleWarningRpm;
 	const feedThreshold = settings.maxCuttingFeed;
+	const hasLimits = Number.isFinite(rpmThreshold) || Number.isFinite(feedThreshold);
 	const rpmLimitBinding = getPreferredGCodeBinding(G_CODE_OPERATIONS.SPINDLE_RPM_LIMIT, options);
-	const spindles = {
-		main: { running: false, speedKnown: false, cssKnown: false, reportedStopped: false },
-		live: { running: false, speedKnown: false, reportedStopped: false }
-	};
-	let selectedSpindle = "main";
-	let isBackToTurning = false;
+	const speeds = { main: { speedKnown: false, cssKnown: false }, live: { speedKnown: false } };
+	// The stop each finding was last given for, by spindle: one for each stop.
+	const reported = { spindleStopped: {}, stoppedFeed: {} };
 	let feedKnown = false;
 	let limitKnown = true;
 	let reportedMissingLimit = false;
-	// M29 until G80 or a motion code: the tapping cycle starts and stops the spindle itself.
-	let rigidTapping = false;
-	// Haas's manual says the same of G84 without it.
-	const isHaas = isHaasMill(options);
 	let lastSpindleMode = state.spindleMode;
 	// A CSS speed above the warning RPM over several moves is reported once,
 	// until it drops back or the speed is commanded again.
 	let reportedCssRpm = false;
 
-	function setRunning(key, running) {
-		const spindle = spindles[key];
-		spindle.running = running;
-		spindle.commanded = running !== undefined;
-		spindle.reportedStopped = false;
-	}
-
-	function noteSpindleCommands(words, matches) {
-		let spindleWord;
-		const stopping = new Set();
-		if (words.some(word => word.letter === "M" && !Number.isFinite(word.value))) {
-			setRunning("main", undefined);
-			setRunning("live", undefined);
-			selectedSpindle = undefined;
-		}
-		// A mill's spindle can't turn while its tool is changed. An M3 beside M6 comes after it.
-		if (mill && hasMCode(words, 6)) {
-			setRunning("main", false);
-			stopping.add("main");
-		}
-		for (const match of matches) {
-			switch (match.operation) {
-				case G_CODE_OPERATIONS.SPINDLE_CLOCKWISE:
-				case G_CODE_OPERATIONS.SPINDLE_COUNTERCLOCKWISE:
-					setRunning("main", true);
-					selectedSpindle = "main";
-					spindleWord = match.word;
-					break;
-				case G_CODE_OPERATIONS.SPINDLE_STOP:
-				case G_CODE_OPERATIONS.SPINDLE_ORIENT:
-					setRunning("main", false);
-					stopping.add("main");
-					if (stopsLiveTool(options) && match.operation === G_CODE_OPERATIONS.SPINDLE_STOP) {
-						setRunning("live", false);
-						stopping.add("live");
-					}
-					break;
-				case G_CODE_OPERATIONS.LIVE_TOOL_CLOCKWISE:
-				case G_CODE_OPERATIONS.LIVE_TOOL_COUNTERCLOCKWISE:
-					setRunning("live", true);
-					selectedSpindle = "live";
-					spindleWord = match.word;
-					break;
-				case G_CODE_OPERATIONS.LIVE_TOOL_STOP:
-					setRunning("live", false);
-					stopping.add("live");
-					// Turning resumes on a main spindle that is still running.
-					selectedSpindle = spindles.main.running === true ? "main" : "live";
-					break;
-				case G_CODE_OPERATIONS.C_AXIS_ENABLE: isBackToTurning = false; break;
-				case G_CODE_OPERATIONS.C_AXIS_DISABLE: isBackToTurning = true; break;
-				case G_CODE_OPERATIONS.SPINDLE_CSS:
-				case G_CODE_OPERATIONS.SPINDLE_FIXED_RPM:
-					spindleWord = match.word;
-					break;
-			}
-		}
-		// With the live tool stopped and the C axis off, the next cut turns.
-		if (isBackToTurning && selectedSpindle === "live" && spindles.live.running === false) selectedSpindle = "main";
-		return { spindleWord, stopping };
-	}
-
 	function visitBlock(words, motionCode, previousLiveTool) {
 		if (isSkippedMotionCheckCall(words, options)) {
-			for (const key of ["main", "live"]) {
-				setRunning(key, undefined);
-				spindles[key].speedKnown = false;
-			}
-			selectedSpindle = undefined;
-			spindles.main.cssKnown = false;
+			speeds.main.speedKnown = speeds.live.speedKnown = speeds.main.cssKnown = false;
 			feedKnown = limitKnown = reportedMissingLimit = reportedCssRpm = false;
 			return undefined;
 		}
@@ -2411,26 +2465,25 @@ function createMotionSafetyCheck(state, options) {
 		const matches = resolveGCodeOperations(words, options);
 		const s = lastWord(words, "S");
 		const f = lastWord(words, "F");
-		const { spindleWord, stopping } = noteSpindleCommands(words, matches);
+		const spindleWord = matches.findLast(match => SPINDLE_SPEED_OPERATIONS.has(match.operation))?.word;
 		const limitWord = s && rpmLimitBinding && words.find(word =>
 			word.letter === rpmLimitBinding.letter && word.value === rpmLimitBinding.code);
 		if (limitWord) limitKnown = matches.some(match => match.operation === G_CODE_OPERATIONS.SPINDLE_RPM_LIMIT);
 		if (f) feedKnown = Number.isFinite(f.value);
 		// G97 without S keeps the speed the surface speed had reached.
-		if (lastSpindleMode === "css" && state.spindleMode === "fixed" && !s) spindles.main.speedKnown = spindles.main.cssKnown && limitKnown && Number.isFinite(state.rpm);
+		if (lastSpindleMode === "css" && state.spindleMode === "fixed" && !s) speeds.main.speedKnown = speeds.main.cssKnown && limitKnown && Number.isFinite(state.rpm);
 		lastSpindleMode = state.spindleMode;
 		if (state.liveTool && !previousLiveTool) {
-			spindles.live.speedKnown = spindles.main.speedKnown && Number.isFinite(state.liveToolRpm);
+			speeds.live.speedKnown = speeds.main.speedKnown && Number.isFinite(state.liveToolRpm);
 		}
 		if (s && !limitWord) {
 			const target = state.liveTool ? "live" : "main";
 			const speedField = target === "main" && state.spindleMode === "css" ? "cssKnown" : "speedKnown";
-			spindles[target][speedField] = Number.isFinite(s.value);
-			if (s.value > 0 && spindles[target].running) spindles[target].reportedStopped = false;
+			speeds[target][speedField] = Number.isFinite(s.value);
+			if (s.value > 0 && state.spindles[target].running) reported.spindleStopped[target] = reported.stoppedFeed[target] = undefined;
 		}
 
-		const main = spindles.main;
-		const cssRunning = !mill && main.running === true && state.spindleMode === "css";
+		const cssRunning = !mill && state.spindles.main.running === true && state.spindleMode === "css";
 		const noLimit = cssRunning && limitKnown && !(state.rpmLimit > 0) && rpmLimitBinding;
 		if (settings.requireCssLimit && noLimit && !reportedMissingLimit) {
 			findings.push({ kind: "missingCssLimit", word: spindleWord || limitWord || words[0],
@@ -2438,29 +2491,31 @@ function createMotionSafetyCheck(state, options) {
 		}
 		reportedMissingLimit = Boolean(noLimit);
 
-		const cycle = hasActiveCannedCycleOperation(words, state, getCannedCycleCode(words, options), options);
-		if (Number.isFinite(motionCode) || hasGCodeOperation(words, G_CODE_OPERATIONS.CYCLE_CANCEL, options)) rigidTapping = false;
-		if (hasMCode(words, 29)) rigidTapping = true;
-		const drivesSpindle = cycle && (getCannedCycle(state.cannedCycle.id).startsSpindle || (rigidTapping ? TAPPING_CYCLES.has(state.cannedCycle.id) : isHaas && state.cannedCycle.id === "cycle.mill.fanuc.tapping"));
-		const cutting = !words.some(word => word.letter === "G" && !Number.isFinite(word.value))
-			&& isFeedMoveBlock(words, motionCode, state, options);
-		const activeMotion = getActiveMotionCode(words, motionCode, state, options);
-		// C-axis cutting can need the live tool even before it has started.
-		const cutter = !mill && (state.polarInterpolation || state.cylinder || state.cAxisMode)
-			? "live" : selectedSpindle;
-		const spindle = cutter && spindles[cutter];
+		const cutter = getCuttingSpindle(state, options);
+		const spindle = cutter && state.spindles[cutter];
 		const css = cutter === "main" && state.spindleMode === "css";
-		const speedKnown = css ? main.cssKnown : spindle?.speedKnown;
-		const feedMode = state.threading && activeMotion === 1 ? "perRev" : state.feedMode;
+		const speedKnown = css ? speeds.main.cssKnown : speeds[cutter]?.speedKnown;
 		const speed = cutter === "live" ? state.liveToolRpm : state.rpm;
 		const stopped = spindle && (spindle.running === false || (spindle.running && speedKnown
 			&& (css ? state.cssSurfaceSpeed : speed) === 0));
+		// What the block does takes far longer to work out, and only matters to a limit or a stop.
+		if (!stopped && !hasLimits) return { findings, advancedPosition: false };
+
+		const cycle = hasActiveCannedCycleOperation(words, state, getCannedCycleCode(words, options), options);
+		const cutting = !words.some(word => word.letter === "G" && !Number.isFinite(word.value))
+			&& isFeedMoveBlock(words, motionCode, state, options);
+		const activeMotion = getActiveMotionCode(words, motionCode, state, options);
+		const threading = state.threading && activeMotion === 1;
+		const feedMode = threading ? "perRev" : state.feedMode;
+		const move = { feedMode, threading };
 		// The controller may apply a stop after the move on the same block.
-		const stopCheck = cutting && stopped && !drivesSpindle && !stopping.has(cutter) && !spindle.reportedStopped
-			&& (cutter === "live" ? liveSwitch : spindleSwitch);
-		const estimateCss = cssRunning && main.cssKnown && limitKnown && Number.isFinite(rpmThreshold);
+		const cutsStopped = cutting && stopped && !spindle.isStopping && !(cycle && cycleDrivesSpindle(state, options));
+		const stopCheck = cutsStopped && reported.spindleStopped[cutter] !== spindle.changes && (cutter === "live" ? liveSwitch : spindleSwitch);
+		// A cycle can thread in feed per minute too: its own moves say.
+		const stoppedFeedCheck = checks.stoppedFeed && cutsStopped && !spindle.mayRun && reported.stoppedFeed[cutter] !== spindle.changes && (cycle || isRevolutionFeed(move, state));
+		const estimateCss = cssRunning && speeds.main.cssKnown && limitKnown && Number.isFinite(rpmThreshold);
 		const estimateFeed = cutting && feedKnown && Number.isFinite(feedThreshold);
-		const needPath = stopCheck || estimateCss || (estimateFeed && (feedMode === "inverseTime" || (feedMode === "perRev" && css)));
+		const needPath = stopCheck || stoppedFeedCheck || estimateCss || (estimateFeed && (feedMode === "inverseTime" || (feedMode === "perRev" && css)));
 		let moves;
 		let advancedPosition = false;
 		const atSpindle = estimateCss ? { ...state, position: clonePosition(state.position) } : undefined;
@@ -2476,17 +2531,20 @@ function createMotionSafetyCheck(state, options) {
 		}
 		const hasTravel = !moves || moves.some(move => !Number.isFinite(move.distance) || move.distance > 0 || move.start?.c !== move.end?.c);
 		const moveWord = () => findFeedMoveWord(words, motionCode, state, options);
-		if (stopCheck && hasTravel) {
-			findings.push({ kind: "spindleStopped", spindle: cutter === "live" ? metaText("live tool") : mill ? metaText("mill spindle") : metaText("lathe main spindle"),
-				word: moveWord(), dependsOnEntry: spindle.running === false && !spindle.commanded });
-			spindle.reportedStopped = true;
+		// One finding for a move: the machine's own check comes first.
+		const feedsStopped = stoppedFeedCheck && (cycle && moves ? moves.filter(({ motionCode }) => motionCode !== 0) : [move]).some(item => isRevolutionFeed(item, state));
+		if ((stopCheck || feedsStopped) && hasTravel) {
+			findings.push({ kind: stopCheck ? "spindleStopped" : "stoppedFeed", spindle: cutter === "live" ? metaText("live tool") : mill ? metaText("mill spindle") : metaText("lathe main spindle"),
+				word: moveWord(), dependsOnEntry: spindle.running === false && !spindle.isCommanded });
+			if (stopCheck) reported.spindleStopped[cutter] = spindle.changes;
+			if (feedsStopped) reported.stoppedFeed[cutter] = spindle.changes;
 		}
 
 		if (Number.isFinite(rpmThreshold)) {
 			const startRpm = Number.isFinite(startX) ? getEffectiveRpm({ x: startX }, state, options) || 0 : 0;
 			const rpm = estimateCss
 				? Math.max(startRpm, ...readCssRpms(moves, move => move.safetyMaxRpm ?? move.maxRpm))
-				: !css && spindle?.speedKnown && (s && !limitWord || spindleWord) ? speed : NaN;
+				: !css && speeds[cutter]?.speedKnown && (s && !limitWord || spindleWord) ? speed : NaN;
 			const measured = Boolean(s || spindleWord || advancedPosition);
 			const repeated = estimateCss && reportedCssRpm && !s && !spindleWord;
 			if (rpm > rpmThreshold && measured && !repeated) {
@@ -2604,6 +2662,8 @@ function changeProgramUnits(units, state) {
 function loseFlow(state) {
 	state.unsureAxes = POSITION_AXES;
 	state.lostFlow = true;
+	const { main, live } = state.spindles;
+	state.spindles = { ...state.spindles, main: { ...main, isUnsure: true }, live: { ...live, isUnsure: true } };
 }
 
 // Read as written, a line after a jump, a loop's end or another program's start isn't
@@ -2874,6 +2934,8 @@ function estimateMotion(words, motionCode, state, passOptions, measureCssRpm = f
 	} else {
 		timing = motionCode === 0 ? estimateRapidTime(distance, withProgramUnitRapidRates(options, state)) : estimatePathTime(path, feedState, options);
 	}
+	const isStopped = motionCode !== 0 && !skip && isRevolutionFeedStopped({ feedMode, threading }, state, options);
+	if (isStopped) timing = { timeSeconds: NaN, minRpm: NaN, maxRpm: NaN };
 	// A corner can use up the whole move.
 	const usedUp = trimmed && distance < 1e-9;
 	// Nor does a move to where the tool already is take time, when that's certain.
@@ -2888,7 +2950,7 @@ function estimateMotion(words, motionCode, state, passOptions, measureCssRpm = f
 
 	if (cylinder && !Number.isFinite(cylinder.radius)) warnings.push(cylinder.isHaas ? metaText("The cylinder's radius isn't known: {0} needs an R or Q KAIJU can work out.", cylinder.word)
 		: metaText("The cylinder's radius isn't known: {0} needs a C KAIJU can work out.", cylinder.word));
-	else if (path.rotaryMotion && !isUnknownLength && !Number.isFinite(timing.timeSeconds)) warnings.push(motionCode === 1 && options.rotaryFeedRule === "linearOnly" ? metaText("Linear-only rotary feed needs linear travel to estimate time.") : metaText("Rotary C timing requires a known rate and supported interpolation rule."));
+	else if (path.rotaryMotion && !isUnknownLength && !isStopped && !Number.isFinite(timing.timeSeconds)) warnings.push(motionCode === 1 && options.rotaryFeedRule === "linearOnly" ? metaText("Linear-only rotary feed needs linear travel to estimate time.") : metaText("Rotary C timing requires a known rate and supported interpolation rule."));
 	const unknownCode = describeUnknownCode(words, options);
 	if (unknownCode) warnings.push(unknownCode);
 	const transformWarning = describeActiveTransforms(state, options);
@@ -2942,7 +3004,8 @@ function estimateMotion(words, motionCode, state, passOptions, measureCssRpm = f
 		warnings.push(feedMode === "inverseTime" ? metaText("Feed is unknown or zero: {0} needs an F in each block.", getFeedModeWord(state.feedMode, options)) : metaText("Feed is unknown or zero."));
 	}
 
-	if (motionCode !== 0 && feedMode === "perRev" && spindle.spindleMode === "fixed" && (!Number.isFinite(spindle.rpm) || spindle.rpm <= 0)) {
+	if (isStopped && !staysPut) warnings.push(REVOLUTION_FEED_STOPPED);
+	else if (motionCode !== 0 && feedMode === "perRev" && spindle.spindleMode === "fixed" && (!Number.isFinite(spindle.rpm) || spindle.rpm <= 0)) {
 		warnings.push(metaText("Fixed RPM is unknown or zero."));
 	}
 
@@ -3032,7 +3095,8 @@ function makeCornerEstimate(estimate, plan, start, state, options) {
 	const first = path.points[0];
 	const last = path.points[path.points.length - 1];
 	// The block's inverse time F doesn't say how long its corner takes.
-	const timing = state.feedMode === "inverseTime" ? { timeSeconds: NaN } : estimatePathTime(path, state, options);
+	const timing = state.feedMode === "inverseTime" ? { timeSeconds: NaN }
+		: isRevolutionFeedStopped(estimate, state, options) ? { timeSeconds: NaN, minRpm: NaN, maxRpm: NaN } : estimatePathTime(path, state, options);
 	return {
 		...estimate,
 		...timing,
@@ -3047,7 +3111,7 @@ function makeCornerEstimate(estimate, plan, start, state, options) {
 		geometry: makeMotionGeometry(motionCode, first, last, path, state, options),
 		pathPoints: path.points,
 		usedArcFallback: false,
-		warnings: estimate.warnings.filter(warning => /^(Feed|Fixed RPM|CSS surface|No RPM)/.test(warning))
+		warnings: estimate.warnings.filter(warning => warning === REVOLUTION_FEED_STOPPED || /^(Feed|Fixed RPM|CSS surface|No RPM)/.test(warning))
 	};
 }
 
@@ -5385,6 +5449,7 @@ function runCycleBlocks(blocks, state, options, shape) {
 		// A macro starts in G90, whatever the program is in.
 		distanceMode: "absolute",
 		...(isLathe ? { arcCenterMode: "incremental", arcPlane: "xz" } : {}),
+		...(cycleDrivesSpindle(state, options) ? { spindles: UNKNOWN_SPINDLES } : {}),
 		...(state.feedMode === "inverseTime" ? { feed: undefined } : {}) };
 	// KAIJU's own lathe macros are in FANUC's codes, whatever the machine's are.
 	if (isLathe && entry.library) options = { ...options, gCodeDialectId: "fanucIso" };
@@ -5481,7 +5546,7 @@ function runActiveCycle(words, state, options, readShapeBlocks) {
 		// The block's own words, or a place the cycle goes to.
 		const stepWords = step.words || Object.entries(step.end).map(([axis, value]) => ({ letter: axis.toUpperCase(), value, raw: String(value) }));
 		// An inverse time F gives no rate to split between a cycle's own moves.
-		const motionState = { ...state, cannedCycle: undefined, ...(step.end ? { distanceMode: "absolute" } : {}), ...(state.feedMode === "inverseTime" ? { feed: undefined } : {}) };
+		const motionState = { ...state, cannedCycle: undefined, ...(cycleDrivesSpindle(state, options) ? { spindles: UNKNOWN_SPINDLES } : {}), ...(step.end ? { distanceMode: "absolute" } : {}), ...(state.feedMode === "inverseTime" ? { feed: undefined } : {}) };
 		const estimate = estimateMotion(stepWords, step.motionCode, motionState, options);
 		state.position = motionState.position;
 		state.positionCoordinateSystem = motionState.positionCoordinateSystem;
@@ -6355,13 +6420,13 @@ function estimateRotaryMove(state, options, activeMotionCode) {
 	const motionCode = move.isRapid || activeMotionCode !== 1 ? 0 : 1;
 	const [x, y, z] = pathFrame === "G53" ? slides : toPointArray(state.position);
 	const start = { x, y, z };
-	const { timeSeconds } = timeRotaryMove(state, options, motionCode);
+	const { timeSeconds, isStopped } = timeRotaryMove(state, options, motionCode);
 	return {
 		motionCode, motionWord: move.word || getMotionWord(motionCode, options),
 		coordinateSystem: frame, startCoordinateSystem: frame, endCoordinateSystem: frame, pathCoordinateSystem: pathFrame, machineCoordinate: false,
 		start: clonePosition(state.position), end: clonePosition(state.position), distance: 0, timeSeconds,
 		pathPoints: samplePlacedPath([start, { ...start }], placement), placement, ...getToolAxes(placement, state),
-		warnings: [...state.lastTransformWarnings, ...describePlacement(placement, state, pathFrame === "G53")]
+		warnings: [...(isStopped ? [REVOLUTION_FEED_STOPPED] : []), ...state.lastTransformWarnings, ...describePlacement(placement, state, pathFrame === "G53")]
 	};
 }
 
@@ -6373,8 +6438,9 @@ function timeRotaryMove(state, options, motionCode) {
 	const length = isFeedMove && !inverseTime ? getMillRotaryFeed(state, options) : NaN;
 	const timing = Number.isFinite(length) ? estimateLinearPathTime({ points: [state.position, state.position] }, state, options, length) : undefined;
 	const rapidSeconds = isFeedMove || inverseTime || motionCode === 2 || motionCode === 3 ? NaN : getRotaryRapidSeconds(state, options);
-	const timeSeconds = inverseTime ? state.feed > 0 ? 60 / state.feed : NaN : timing ? timing.timeSeconds : rapidSeconds;
-	return { timeSeconds, length, timing, isFeedMove, inverseTime, rapidSeconds };
+	const isStopped = Boolean(timing) && isRevolutionFeedStopped(state, state, options);
+	const timeSeconds = inverseTime ? state.feed > 0 ? 60 / state.feed : NaN : isStopped ? NaN : timing ? timing.timeSeconds : rapidSeconds;
+	return { timeSeconds, length, timing, isFeedMove, inverseTime, isStopped, rapidSeconds };
 }
 
 // How much of its F length a mill block's rotary words are: undefined where nothing turns,
@@ -6387,7 +6453,7 @@ function getMillRotaryFeed(state, options) {
 // The row for one, or undefined where the block's own row has the whole time: on a feed
 // move KAIJU can time, and in inverse time, where F says how long the block takes.
 function makeRotaryRow(lineNumber, words, motionCode, state, options, toolRange) {
-	const { timeSeconds, length, timing, isFeedMove, inverseTime, rapidSeconds } = timeRotaryMove(state, options, findReferenceMove(words, options) || state.rotaryMove.isRapid ? 0 : motionCode);
+	const { timeSeconds, length, timing, isFeedMove, inverseTime, isStopped, rapidSeconds } = timeRotaryMove(state, options, findReferenceMove(words, options) || state.rotaryMove.isRapid ? 0 : motionCode);
 	const isAlone = !hasMotionAxisWords(words, options, state) || Boolean(state.cannedCycle);
 	if ((inverseTime || Number.isFinite(length) || Number.isFinite(rapidSeconds)) && !isAlone) return undefined;
 	const isDrawn = isAlone && Boolean(estimateRotaryMove(state, options, motionCode));
@@ -6400,6 +6466,7 @@ function makeRotaryRow(lineNumber, words, motionCode, state, options, toolRange)
 	};
 
 	function describeRotaryTime() {
+		if (isStopped) return REVOLUTION_FEED_STOPPED;
 		if ((inverseTime || timing) && !(state.feed > 0)) return inverseTime ? metaText("Feed is unknown or zero: {0} needs an F in each block.", getFeedModeWord(state.feedMode, options)) : metaText("Feed is unknown or zero.");
 		if (timing) return length === 0 ? metaText("Linear-only rotary feed needs linear travel to estimate time.") : metaText("Fixed RPM is unknown or zero.");
 		if (isFeedMove) return Number.isNaN(state.rotaryMove.degrees) ? metaText("Its time isn't known, because the angle it starts or ends at isn't.")

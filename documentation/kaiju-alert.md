@@ -47,7 +47,7 @@ skip the text after it.
   that closes a loop while one inside it is still open is an error on that `END`, unless
   the loop inside has no `END` at all, which has its own error.
 - Consults Alias state/options where alias-aware diagnostics need that context.
-- Runs `MetaMotionEngine.createMotionCheck` (arcs, missing feed, unapplied corners and machine safety) as an
+- Runs `MetaMotionEngine.createMotionCheck` (arcs, missing feed, unapplied corners, machine safety and a feed per revolution on a stopped spindle) as an
   observer of `MetaExecutionTrace`'s passive trace (`addTraceObserver`), using
   the active machine's X radius/diameter mode. There is no second trace or
   source-order pass. Findings are published when the trace finishes, in their
@@ -131,6 +131,13 @@ reported bounds, measured feed/RPM, programmed limit word, or spindle identity a
 warnings. The Safety Alerts quick toggle leaves the per-profile fields in place.
 A tapping cycle under `M29` (rigid tapping) drives the spindle itself, so it isn't
 checked for a stopped spindle until `G80` or a motion code.
+
+The default-on `stoppedFeed.enabled` caution marks a thread or a feed per revolution made with
+its spindle stopped, once for each stop. It is apart from the Safety tab because it is wrong on any
+machine; a move the tab's stopped spindle check also finds gets only that warning. The program has to
+choose feed per revolution itself: what the profile starts in isn't enough, since a program for another
+G-code system changes it with a code this one doesn't know. It stays quiet after a code
+KAIJU doesn't know beside an S (`mayRun`), which can start a sub-spindle; the tab's check doesn't.
 
 The default-on `duplicateAddresses.enabled` caution marks the repeat when an
 axis, arc, feed or spindle address (X Y Z U V W A B C I J K R F S) appears

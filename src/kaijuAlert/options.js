@@ -32,6 +32,7 @@ function getAlertOptions(document) {
 		warnNotSimulated: config.get("notSimulated.enabled", getSettingDefault("kaijuNC.alerts.notSimulated.enabled")),
 		warnDuplicateAddresses: config.get("duplicateAddresses.enabled", getSettingDefault("kaijuNC.alerts.duplicateAddresses.enabled")),
 		warnMissingFeed: config.get("missingFeed.enabled", getSettingDefault("kaijuNC.alerts.missingFeed.enabled")),
+		warnStoppedFeed: config.get("stoppedFeed.enabled", getSettingDefault("kaijuNC.alerts.stoppedFeed.enabled")),
 		toolChangeZFrame: machine?.toolChangeZFrame,
 		safety: safetyEnabled && machine ? {
 			maxCuttingFeed: machine.maxCuttingFeed,

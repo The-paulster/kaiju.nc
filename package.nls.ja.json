@@ -75,6 +75,7 @@
 	"config.alerts.notSimulated.enabled.description": "旋盤の G71/G76 サイクル、G68 による座標回転、G51 によるスケーリング、適用できない ,R/,C のコーナー指定など、KAIJU が認識してもまだシミュレーションできないブロックに参考情報を表示します。呼び出し先が見つからない G65 には警告を表示します。これにより、Vision の工具経路や Chronoblade の時間見積もりが部分的な結果であることが分かります。",
 	"config.alerts.duplicateAddresses.enabled.description": "軸、円弧、送り速度、主軸回転数のアドレスが G01 X10. X20. のように同じブロックで重複する場合に注意を表示します。KAIJU は最後の値を使用しますが、多くのNC装置はアラームで停止します。マクロ呼び出しの引数リストは検査対象外です。",
 	"config.alerts.missingFeed.enabled.description": "ジャンプ、ループ、IF 分岐をたどり、Fワードの指令前または F0 の状態で初めて実行される切削送り（G01/G02/G03 または固定サイクル）に注意を表示します。M30 がなく M99 で終了するサブプログラムは、呼び出し元の送り速度を使うため検査対象外です。",
+	"config.alerts.stoppedFeed.enabled.description": "主軸が停止した状態で実行される毎回転送りの移動やねじ切りに注意を表示します。主軸が回転するまで軸は動きません。ジャンプ、ループ、IF 分岐をたどります。M30 がなく M99 で終了するサブプログラムは、その中で主軸を停止した後だけ検査します。",
 	"config.alerts.safety.enabled.description": "現在の機械プロファイルの「安全」タブで設定した警告を表示します。「KAIJU Quick Toggles > 安全警告」で一括して切り替えます。",
 	"config.alerts.usableMacros.enabled.description": "機械ページで設定した現在の機械の使用可能なマクロ変数の一覧にない変数をプログラムで使用すると、注意を表示します。一覧がない機械では検査を省略します。",
 	"config.alerts.illegalArcs.enabled.description": "明示的に指令した G2/G3 円弧が幾何学的に成立しない場合や、有効な円弧定義がない場合にエラーを表示します。",

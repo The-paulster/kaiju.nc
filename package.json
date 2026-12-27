@@ -534,6 +534,12 @@
             "scope": "resource",
             "description": "%config.alerts.missingFeed.enabled.description%"
           },
+          "kaijuNC.alerts.stoppedFeed.enabled": {
+            "type": "boolean",
+            "default": true,
+            "scope": "resource",
+            "description": "%config.alerts.stoppedFeed.enabled.description%"
+          },
           "kaijuNC.alerts.safety.enabled": {
             "type": "boolean",
             "default": true,

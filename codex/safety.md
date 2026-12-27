@@ -93,4 +93,8 @@ the C axis is off, a cut is the main spindle's again. The check skips rapids and
 `G84`/`G74` tapping after `M29` (rigid tapping), which starts the spindle itself. So does `G84` on
 a Haas mill.
 
+A cut in feed per revolution with the spindle stopped has its own
+[alert](alerts.md#feed-per-revolution-with-the-spindle-stopped), which is on without setting
+anything here. A move that both checks find gets one warning.
+
 [Your machine](machine-mode.md) · [Quick Toggles](quick-toggles.md) · [Alerts](alerts.md)

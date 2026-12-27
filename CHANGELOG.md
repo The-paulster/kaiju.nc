@@ -4,6 +4,9 @@ All notable changes to the "KAIJU.NC" extension will be documented in this file.
 
 ## [Unreleased]
 
+- **New alert: feed per revolution with the spindle stopped.** `M05` and then `G99 G01 Z-20. F0.2` leaves the axis waiting, often without an alarm. It is on by default, and covers threads and lathe cycles. Moves in feed per minute, such as a bar pull, aren't marked. Turn it off with `kaijuNC.alerts.stoppedFeed.enabled`.
+  - Chronoblade, Vision and the hover say such a move has no known time. They used the speed from before the stop.
+
 - **Motion engine accuracy, transforms, dogleg rapids, and 5-axis / tilted planes.**
   - Mill coordinate transforms (`G68`/`G69` rotation, `G51`/`G50` scaling, `G51.1`/`G50.1` mirror image with `G2`/`G3` and `G41`/`G42` reversal, and `G16`/`G15` polar coordinates) are now applied directly to toolpath geometry and arcs.
   - 5-axis mill kinematics (`rotaryAxes`, `G43.4`/`G43.5` TCP) and FANUC tilted working planes (`G68.2` forms P0–P4, `G68.4` composition, `G53.1`/`G53.6` orientation) project moves into 3D Vision space and track the tool axis. The part stays still, and Vision draws the tool going around it as a table or head turns, with a line for the way the tool points.

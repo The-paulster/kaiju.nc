@@ -27,6 +27,7 @@
 	"Programmed spindle speed is {0} RPM, above the profile warning threshold of {1} RPM.": "指令された主軸回転数{0} RPMは、プロファイルの警告しきい値{1} RPMを超えています。",
 	"Constant surface speed is running without a programmed RPM limit. Set the limit with {0} before running in CSS.": "主軸最高回転数制限（RPM）が指令されていない状態で、周速一定制御（CSS）が動作しています。CSSを実行する前に{0}で上限を設定してください。",
 	"Cutting move with the {0} stopped.": "{0}が停止した状態で切削送りが指令されています。",
+	"Feed per revolution with the {0} stopped: the axis won't move until it turns. Start it before this move.": "{0}が停止した状態で毎回転送りが指令されています。回転するまで軸は動きません。この移動の前に回転を開始してください。",
 	"{0} appears twice in this block ({1}{2} and {3}{4}). KAIJU uses the last one; many controls stop with an alarm.": "このブロックに{0}が2回あります（{1}{2}と{3}{4}）。KAIJUは最後の指定を使用しますが、多くのNC装置はアラームを出して停止します。",
 	"G{0} is not listed in the Mill bindings for G-code profile \"{1}\".": "G{0}はGコードプロファイル「{1}」のマシニング（ミル）用の割り当てにありません。",
 	"G{0} is not listed in the Lathe bindings for G-code profile \"{1}\".": "G{0}はGコードプロファイル「{1}」の旋盤用の割り当てにありません。",

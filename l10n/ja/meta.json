@@ -563,6 +563,7 @@
 	"The {0} ({1}) is unresolved.": "{0}（{1}）を求められません。",
 	"{0} was not applied: {1} couldn't be resolved.": "{0} は適用されませんでした。{1} を求められません。",
 	"{0} sets {1} but can't shift the work frames: the current {1} position isn't known yet.": "{0} は {1} を設定しますが、現在の {1} の位置がまだ分からないため、ワーク座標系をシフトできません。",
+	"The spindle is stopped, so a feed per revolution doesn't move the axis. Its time isn't known.": "主軸が停止しているため、毎回転送りでは軸が動きません。時間は不明です。",
 	"Cylinder R{0}": "円筒 R{0}",
 	"Cylinder": "円筒",
 	"Polar": "極座標",
