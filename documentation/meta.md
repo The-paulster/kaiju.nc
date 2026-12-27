@@ -309,6 +309,10 @@ Lathe polar interpolation is also dialect-owned: built-in lathe profiles map
 `MetaMotionEngine` maps authored `X/C` (and incremental `U/H`) motion into its
 Cartesian point stream, including sampled I/J and R arcs; Vision and
 Chronoblade consume that same geometry.
+The C angle at the start (`state.polarPreviousC`) is the shape's zero. Positions, lengths and
+arc checks stay in the shape's own coordinates; only Vision's points are turned, in
+`toVisionPoint` (`options.visionPolarAngle`, set for each block). A turned row has the whole
+angle, C work offset included, as `turnedBy`.
 On a Haas lathe (`isHaasLathe`: its table has Haas's own cycles) `state.polarInterpolation` is
 `"haas"` instead of `true`: the program has X as a radius and Y as the second axis.
 `readHaasAxes` turns those words into the lathe's own X and C where a position is made, so

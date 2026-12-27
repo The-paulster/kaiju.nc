@@ -48,6 +48,19 @@ The DMG MORI codes have `M13` and `M14`; the FANUC / ISO codes have none.
 - The reports and the hover keep showing `X` the way the lathe has it, so `X20.` after a Haas
   `G112` is shown as X40 on a diameter lathe.
 - A compensated path (`G41`, `G42`) is drawn as programmed.
+- The C angle where the mode is switched on is the shape's zero, so the shape is turned with it:
+
+```gcode
+G00 X60. C30.
+G12.1
+G01 X40. C-8. F100.
+```
+
+This cuts 30° round from C0. Give the same shape after `C0`, `C90`, `C180` and `C270` and it is
+cut four times around the part. Inside the shape, the reports show its own `X` and `C`. The
+manuals of FANUC, Mitsubishi (M700 and M800) and Mazak say this. Haas's text on
+`G112` wasn't found, but a CAM system's program for a Haas needs it too: started at `C96.788`, its
+contour matches the same part written for a Siemens control from C0.
 
 **Source:** Haas lathe operator's manual (NGC, 2022), pages 223-224 and 362-364, and FANUC's
 0i-F lathe manual (B-64604EN-1). KAIJU draws Haas's example `o51120` with its exact shape.

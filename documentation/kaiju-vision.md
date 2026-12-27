@@ -92,7 +92,9 @@ motion/geometry changes in Meta and preserve existing report semantics.
 For profiles with lathe polar interpolation bindings, Vision displays the
 Cartesian face path produced by `MetaMotionEngine`, including sampled polar
 linear and arc moves. Select the X-Y plane to inspect that face geometry; the
-lathe default remains the configured Z-X view.
+lathe default remains the configured Z-X view. The points are turned by the C angle `G12.1` was
+given at, and `turnedBy` on the row is that angle: a reader that works a coordinate out from the
+points, as the playback readout does along an arc, turns it back first.
 
 The plane value `unrolled` shows cylindrical interpolation laid flat: Z across, and each
 point's `s` (distance around, from Meta) up. A row without `s` isn't in that plane. It is

@@ -91,7 +91,9 @@ test("C travel rules choose direct, shortest, positive, and negative paths while
 	close(reverse.end.c, -10); close(reverse.timeSeconds, 12);
 	for (const command of ["H720", "G91 C720"]) close(rows("G0 X20 C0\nG1 " + command + " F100", { cAxisTravel: "shortest" })[1].timeSeconds, 432);
 	const polar = rows("G0 X20 C350\nG12.1\nG1 C10 F100", { cAxisTravel: "shortest" }).at(-1);
-	close(polar.points.at(-1).y, 10);
+	// C10 is a length there, whatever the travel rule, on a shape turned by its start angle.
+	close(polar.end.y, 10);
+	close(polar.points.at(-1).y, 20 * Math.sin(350 * Math.PI / 180) + 10 * Math.cos(350 * Math.PI / 180));
 });
 
 test("the first C goes the machine's way round from C0, unless C keeps its turns", () => {

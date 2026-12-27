@@ -151,6 +151,21 @@ test("positions along an arc are read from the path, and X as a diameter on a la
 	near(lathe.position().x, 30, "halfway");
 });
 
+test("along an arc in a turned polar shape, X and C are the program's", () => {
+	const source = c => `G0 X60. Z1.\nG0 C${c}.\nG12.1\nG1 X40. C-8. F600.\nG3 X40. C8. R8. F60.\nG1 X60. C0.\nG13.1\nM30`;
+	const read = c => {
+		const page = openPage(makeDocument(source(c)), { machineMode: { ...LATHE, machineMode: "latheDiameter" } });
+		return JSON.parse(page.run(`JSON.stringify([0.25, 0.5, 0.8].map(fraction => {
+			const row = data.rows.find(item => item.lineNumber === 5 && item.type === "motion");
+			const { x, y } = getPlaybackProgressPosition({ step: { row }, fraction });
+			return [x, y].map(value => Math.round(value * 1e6) / 1e6 + 0);
+		}))`));
+	};
+	const straight = read(0);
+	assert.ok(straight[1][0] > 50 && Math.abs(straight[1][1]) < 1e-6, "half way round, X is out by the radius");
+	for (const c of [30, 90, 200]) assert.deepEqual(read(c), straight, `C${c}`);
+});
+
 test("pausing keeps the place, seeking plays on from there, and the end stops", () => {
 	const page = openPage(makeDocument(PROGRAM));
 	page.play(5);

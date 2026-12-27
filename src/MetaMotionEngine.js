@@ -1761,8 +1761,13 @@ function applyFrameShift(words, match, previousFrame, state, options) {
 // Haas's G112 isn't FANUC's: the second axis is Y instead of C, and X is a radius.
 const HAAS_POLAR = "haas";
 
+// The C angle here is the shape's zero: its X lies through the tool. FANUC, Mitsubishi and
+// Mazak all say so. `polarPreviousC` keeps it, for the drawing and for the end of the mode.
 function enablePolarInterpolation(state, options) {
 	if (state.polarInterpolation) return;
+	// As the work frame that is on has it, where that has its own C zero.
+	const cOffset = frame => getWorkFrameDisplayOffset(frame, options).c;
+	if (cOffset(state.positionCoordinateSystem || state.coordinateSystem) !== cOffset(state.coordinateSystem)) rebaseVisionPositionForCoordinateSystem(state, state.coordinateSystem, options);
 	state.polarPreviousArcPlane = state.arcPlane;
 	state.polarPreviousY = state.position.y;
 	state.polarPreviousC = state.position.c;
@@ -5109,6 +5114,7 @@ function analyzeVisionRange(document, range, options) {
 		if (state.shape) inRange = false;
 		options.visionLathePlane = state.cAxisMode === false && !state.polarInterpolation && !state.cylinder;
 		options.visionCAxisMode = state.cAxisMode;
+		options.visionPolarAngle = state.polarInterpolation ? state.polarPreviousC : undefined;
 		options.getPlacement = frame => getPlacement(state, options, frame);
 		if (cAxisTransition) {
 			positionEvents.push({
@@ -6757,6 +6763,7 @@ function makeVisionMotionRow(lineNumber, words, motionCode, estimate, options, t
 	const start = readablePosition(clonePosition(estimate.start));
 	const end = readablePosition(clonePosition(estimate.end));
 	const marker = makeVisionEndpointMarker(words, options);
+	const turnedBy = Number.isFinite(options.visionPolarAngle) ? options.visionPolarAngle + getWorkFrameDisplayOffset(coordinateSystem, options).c : 0;
 
 	return {
 		type: "motion",
@@ -6791,6 +6798,8 @@ function makeVisionMotionRow(lineNumber, words, motionCode, estimate, options, t
 			...(Number.isFinite(estimate.cylinderRadius) ? { s: getDistanceAround(point.c || 0, estimate.cylinderRadius) } : {})
 		})),
 		...(estimate.toolAxis ? { toolAxis: estimate.toolAxis } : {}),
+		// A polar shape's points are turned by this from its X and C.
+		...(turnedBy ? { turnedBy } : {}),
 		// Its points are on the part, not at the program's X, Y and Z.
 		...(estimate.placement && (estimate.placement.tiltedPlane || estimate.placement.onSlides && [...estimate.placement.from, ...estimate.placement.to].some(angle => angle !== 0)) ? { isPlaced: true } : {}),
 		...(estimate.toolAxisPath ? { toolAxisPath: estimate.toolAxisPath } : {}),
@@ -6947,7 +6956,8 @@ function getProgramStopLabel(words) {
 
 // `placement` is a move's own; without one, the pass's at this block.
 function toVisionPoint(point, options, coordinateSystem, machineCoordinate = false, placement = options.getPlacement?.(machineCoordinate ? "G53" : coordinateSystem)) {
-	const sourcePoint = placement ? placePoint(point, placement) : point;
+	// A polar shape is turned by the C angle it was started at.
+	const sourcePoint = placement ? placePoint(point, placement) : Number.isFinite(options.visionPolarAngle) ? { ...point, c: options.visionPolarAngle } : point;
 	const displayPoint = shiftVisionPosition(sourcePoint, coordinateSystem, options, machineCoordinate);
 	// Turning is inspected on the C0 plane even when the controller retains C.
 	// Apply this after frame offsets so a C work offset cannot rotate that plane.

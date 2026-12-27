@@ -5803,9 +5803,16 @@ function renderVisionHtml(document, mode, options, result) {
 			const path = getPlaybackPath(row, fraction);
 			const here = path[path.length - 1], last = (row.points || [])[row.points.length - 1];
 			const usesPath = here && last && !row.isPlaced && (row.motionCode > 1 || row.startCoordinateSystem !== row.endCoordinateSystem);
+			const left = usesPath && { x: here.x - last.x, y: here.y - last.y, z: here.z - last.z };
+			if (left && row.turnedBy) {
+				// Back to the shape's own X and C.
+				const turn = -row.turnedBy * Math.PI / 180, { x, y } = left;
+				left.x = x * Math.cos(turn) - y * Math.sin(turn);
+				left.y = x * Math.sin(turn) + y * Math.cos(turn);
+			}
 			for (const axis of ["x", "y", "z", "c"]) {
 				if (!Number.isFinite(end[axis])) continue;
-				if (usesPath && axis !== "c") position[axis] = end[axis] + (here[axis] - last[axis]) * (axis === "x" && data.options.xAxisMode === "diameter" ? 2 : 1);
+				if (usesPath && axis !== "c") position[axis] = end[axis] + left[axis] * (axis === "x" && data.options.xAxisMode === "diameter" ? 2 : 1);
 				else if (Number.isFinite(start[axis])) position[axis] = start[axis] + (end[axis] - start[axis]) * fraction;
 			}
 			return position;

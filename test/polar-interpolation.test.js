@@ -134,12 +134,84 @@ test("rotary turns are drawn in full but the next block starts from the wrapped 
 	assert.equal(rows[3].points.length, 2);
 });
 
-test("polar interpolation does not rotate its virtual C coordinates", () => {
-	const rows = motionRows(motion.analyzeVisionRange(makeDocument("G0 X40 C90\nG12.1\nG1 C10 F100\nG13.1\nG1 C180"), undefined, OPTIONS));
-	closeTo(rows[0].points.at(-1).x, 20);
-	closeTo(rows[0].points.at(-1).y, 10);
+const seen = (source, options) => motionRows(motion.analyzeVisionRange(makeDocument(source), undefined, { ...OPTIONS, ...options }));
+
+function samePlace(actual, expected, message) {
+	for (const axis of ["x", "y"]) assert.ok(Math.abs(actual[axis] - expected[axis]) < 1e-6, `${message}: ${JSON.stringify(actual)}, not ${JSON.stringify(expected)}`);
+}
+
+function turned({ x, y }, degrees) {
+	const angle = degrees * Math.PI / 180;
+	return { x: x * Math.cos(angle) - y * Math.sin(angle), y: x * Math.sin(angle) + y * Math.cos(angle) };
+}
+
+test("a polar shape is drawn from the C angle G12.1 was given at", () => {
+	const rows = seen("G0 X40 C90\nG12.1\nG1 C10 F100\nG13.1\nG1 C180");
+	closeTo(rows[0].points.at(-1).x, -10);
+	closeTo(rows[0].points.at(-1).y, 20);
+	// Its own coordinates are still the program's.
+	assert.deepEqual([rows[0].end.x, rows[0].end.y], [40, 10]);
 	// After G13.1 the slide stays at hypot(20, 10) and C at 90 + atan2(10, 20), so C180 lands at -hypot(20, 10).
 	closeTo(rows[1].points.at(-1).x, -Math.hypot(20, 10));
+});
+
+test("the start angle turns the shape without changing its size, time or coordinates", () => {
+	const shape = "G1 X40 C-8 F100\nX76\nG3 X76 C8 R8\nG1 X40\nG2 X40 C-8 I0 J-8\nG1 X60 C0";
+	const program = c => `G0 X60 Z1\nG0 C${c}\nG12.1\n${shape}\nG13.1\nG0 X90\nM30`;
+	const cuts = rows => rows.filter(row => row.lineNumber > 3 && row.lineNumber < 10);
+	const times = c => cuts(motion.analyzeChronobladeRange(makeDocument(program(c)), undefined, OPTIONS).rows).map(row => row.timeSeconds);
+	const base = cuts(seen(program(0)));
+	assert.equal(base.length, 6);
+	for (const c of [30, 90, 200, 345, -45]) {
+		const rows = seen(program(c));
+		cuts(rows).forEach((row, index) => {
+			const { points, turnedBy, ...rest } = row, { points: before, ...same } = base[index];
+			assert.deepEqual({ ...rest, sourceLine: "" }, { ...same, sourceLine: "" }, `C${c}`);
+			assert.equal(turnedBy, (c + 360) % 360);
+			points.forEach((point, at) => samePlace(point, turned(before[at], c), `C${c}`));
+		});
+		// No jump into the shape, in it, or out of it.
+		for (let index = 1; index < rows.length; index++) samePlace(rows[index].points[0], rows[index - 1].points.at(-1), `C${c} line ${rows[index].lineNumber}`);
+		times(c).forEach((time, index) => closeTo(time, times(0)[index]));
+	}
+});
+
+test("the same pocket at four angles is four pockets", () => {
+	const pocket = c => `G0 X60 C${c}\nG12.1\nG1 X40 C-8 F100\nX60 C0\nG13.1\n`;
+	const corners = seen(`G0 X60 Z1\n${[0, 90, 180, 270].map(pocket).join("")}M30`).filter(row => row.end.y === -8).map(row => row.points.at(-1));
+	assert.equal(corners.length, 4);
+	corners.forEach((corner, index) => samePlace(corner, turned({ x: 20, y: -8 }, index * 90), `pocket ${index + 1}`));
+});
+
+test("a Haas G112 and a lathe in radius mode start from their C angle too", () => {
+	const haas = dialect.compileMachineCodes("fanucIso", require("../src/MetaMachinePresets").getMachinePresets().find(({ preset }) => preset.id === "haas-ngc-lathe").machine.bindings, "Haas").profile.id;
+	samePlace(seen("G0 X60 C30\nG112\nG1 X20 Y-8 F100", { gCodeDialectId: haas }).at(-1).points.at(-1), turned({ x: 20, y: -8 }, 30), "Haas");
+	samePlace(seen("G0 X30 C30\nG12.1\nG1 X20 C-8 F100", { machineMode: "latheRadius", xAxisMode: "radius" }).at(-1).points.at(-1), turned({ x: 20, y: -8 }, 30), "radius");
+});
+
+test("the start angle is read where the C zero is: work offsets and G50 C", () => {
+	const workOffsets = { G54: { c: 20 }, G55: { c: 50 } };
+	const end = (source, options) => seen(source, options).find(row => row.end.y === -8).points.at(-1);
+	const at = degrees => turned({ x: 20, y: -8 }, degrees);
+	const cut = "G12.1\nG1 X40 C-8 F100";
+	samePlace(end(`G54 G0 X60 C30\n${cut}`, { workOffsets }), at(50), "G54");
+	samePlace(end(`G54 G0 X60 C30\nG55\n${cut}`, { workOffsets }), at(50), "the chuck doesn't turn when G55 is chosen");
+	samePlace(end(`G0 X60 C30\nG50 C0\n${cut}`), at(30), "nor when G50 sets C there to 0");
+	const rows = seen(`G54 G0 X60 C30\nG55\n${cut}\nX60 C0\nG13.1\nG0 X90`, { workOffsets });
+	samePlace(rows.at(-1).points[0], rows.at(-2).points.at(-1), "after G13.1");
+	assert.equal(rows.at(-1).end.c, 0, "C30 of G54 is C0 of G55");
+});
+
+test("without a C before it, a polar shape starts at C0", () => {
+	const row = seen("G0 X60\nG12.1\nG1 X40 C-8 F100").at(-1);
+	samePlace(row.points.at(-1), { x: 20, y: -8 }, "no C");
+	assert.equal("turnedBy" in row, false);
+});
+
+test("a stop inside a polar shape is marked where the tool is", () => {
+	const { rows } = motion.analyzeVisionRange(makeDocument("G0 X60 C30\nG12.1\nG1 X40 C-8 F100\nM1\nG1 X60 C0"), undefined, OPTIONS);
+	const stop = rows.find(row => row.markerKind === "optionalStop" && row.type === "event");
+	samePlace(stop.point, turned({ x: 20, y: -8 }, 30), "M1");
 });
 
 test("H is incremental motion on the polar C axis", () => {
