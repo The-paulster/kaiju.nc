@@ -6202,8 +6202,10 @@ function describeBlock(codeLine, words, motionCode, state, options) {
 // Puts a block's notes on its first row, from `firstRow` on. Where it has none,
 // `makeRow(notes, name)` gives one, which also says when an unknown code may have cut something.
 function addBlockNotes(rows, firstRow, { notes, names }, words, state, options, makeRow) {
-	const index = rows.findIndex((row, at) => at >= firstRow && (row.type === "motion" || row.type === "cycle" || row.notSimulated));
-	if (index !== -1) {
+	// From the block's own first row: looking from the top would take longer for every line.
+	let index = firstRow;
+	while (index < rows.length && !(rows[index].type === "motion" || rows[index].type === "cycle" || rows[index].notSimulated)) index++;
+	if (index < rows.length) {
 		if (notes.length) rows[index].warnings = [...rows[index].warnings, ...notes];
 		return;
 	}
