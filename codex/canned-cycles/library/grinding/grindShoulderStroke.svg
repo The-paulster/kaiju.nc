@@ -5,7 +5,7 @@
 <text x="79" y="78" font-size="14" fill="#d4d4d4" text-anchor="start" font-weight="600" stroke="#111214" stroke-width="3.5" stroke-linejoin="round" paint-order="stroke">+Z</text>
 <text x="44" y="39" font-size="14" fill="#d4d4d4" text-anchor="middle" font-weight="600" stroke="#111214" stroke-width="3.5" stroke-linejoin="round" paint-order="stroke">+X</text>
 <path d="M122 480L122 200L332 200L332 396L808 396L808 480Z" fill="url(#part)" stroke="#7d8d9c" stroke-width="1.5" />
-<path d="M332 200L423 200L423 396L332 396Z" fill="#ffd500" stroke="none" stroke-width="1.5" opacity="0.3" fill-rule="evenodd"/>
+<path d="M332 200L423 200L423 396L332 396Z" fill="#f4c300" stroke="none" stroke-width="1.5" opacity="0.3" fill-rule="evenodd"/>
 <line x1="108" y1="480" x2="836" y2="480" stroke="#9a9a9a" stroke-width="1" stroke-dasharray="14 4 3 4"/>
 <text x="836" y="501" font-size="14" fill="#9a9a9a" text-anchor="end" font-weight="400" stroke="#111214" stroke-width="3.5" stroke-linejoin="round" paint-order="stroke">center line</text>
 <path d="M472 368L556 368L556 270L472 270Z" fill="url(#cg9)" opacity="0.6"/>
@@ -14,21 +14,21 @@
 <path d="M472 363L467.86 354L476.14 354Z" fill="#ff8800"/>
 <circle cx="490" cy="166.4" r="10.5" fill="#111214" stroke="#ff8800" stroke-width="1.5"/>
 <text x="490" y="171.1" font-size="14" fill="#d4d4d4" text-anchor="middle" font-weight="700">1</text>
-<polyline points="472,368 414.2,368" fill="none" stroke="#ffd500" stroke-width="2.25" stroke-linejoin="round" stroke-linecap="round"/>
-<path d="M407 368L416 363.86L416 372.14Z" fill="#ffd500"/>
-<circle cx="440.5" cy="350" r="10.5" fill="#111214" stroke="#ffd500" stroke-width="1.5"/>
+<polyline points="472,368 414.2,368" fill="none" stroke="#f4c300" stroke-width="2.25" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M407 368L416 363.86L416 372.14Z" fill="#f4c300"/>
+<circle cx="440.5" cy="350" r="10.5" fill="#111214" stroke="#f4c300" stroke-width="1.5"/>
 <text x="440.5" y="354.7" font-size="14" fill="#d4d4d4" text-anchor="middle" font-weight="700">2</text>
-<polyline points="402,368 402,233.2" fill="none" stroke="#ffd500" stroke-width="2.25" stroke-linejoin="round" stroke-linecap="round"/>
-<path d="M402 226L406.14 235L397.86 235Z" fill="#ffd500"/>
-<circle cx="420" cy="294.5" r="10.5" fill="#111214" stroke="#ffd500" stroke-width="1.5"/>
+<polyline points="402,368 402,233.2" fill="none" stroke="#f4c300" stroke-width="2.25" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M402 226L406.14 235L397.86 235Z" fill="#f4c300"/>
+<circle cx="420" cy="294.5" r="10.5" fill="#111214" stroke="#f4c300" stroke-width="1.5"/>
 <text x="420" y="299.2" font-size="14" fill="#d4d4d4" text-anchor="middle" font-weight="700">3</text>
-<polyline points="402,221 382.7,221" fill="none" stroke="#ffd500" stroke-width="2.25" stroke-linejoin="round" stroke-linecap="round"/>
-<path d="M375.5 221L384.5 216.86L384.5 225.14Z" fill="#ffd500"/>
-<circle cx="386.25" cy="201" r="10.5" fill="#111214" stroke="#ffd500" stroke-width="1.5"/>
+<polyline points="402,221 382.7,221" fill="none" stroke="#f4c300" stroke-width="2.25" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M375.5 221L384.5 216.86L384.5 225.14Z" fill="#f4c300"/>
+<circle cx="386.25" cy="201" r="10.5" fill="#111214" stroke="#f4c300" stroke-width="1.5"/>
 <text x="386.25" y="205.7" font-size="14" fill="#d4d4d4" text-anchor="middle" font-weight="700">4</text>
-<polyline points="370.5,221 370.5,355.8" fill="none" stroke="#ffd500" stroke-width="2.25" stroke-linejoin="round" stroke-linecap="round"/>
-<path d="M370.5 363L366.36 354L374.64 354Z" fill="#ffd500"/>
-<circle cx="352.5" cy="294.5" r="10.5" fill="#111214" stroke="#ffd500" stroke-width="1.5"/>
+<polyline points="370.5,221 370.5,355.8" fill="none" stroke="#f4c300" stroke-width="2.25" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M370.5 363L366.36 354L374.64 354Z" fill="#f4c300"/>
+<circle cx="352.5" cy="294.5" r="10.5" fill="#111214" stroke="#f4c300" stroke-width="1.5"/>
 <text x="352.5" y="299.2" font-size="14" fill="#d4d4d4" text-anchor="middle" font-weight="700">5</text>
 <circle cx="472" cy="116" r="5.5" fill="#86c46f" stroke="#111214" stroke-width="1.5"/>
 <circle cx="472" cy="368" r="4.5" fill="#d4d4d4" stroke="#111214" stroke-width="1.5"/>
@@ -56,8 +56,8 @@
 <text x="378.25" y="145.5" font-size="16" fill="#8fd3f4" text-anchor="middle" font-weight="700" stroke="#111214" stroke-width="3.5" stroke-linejoin="round" paint-order="stroke">EJ</text>
 <line x1="122" y1="535" x2="152" y2="535" stroke="#ff8800" stroke-width="2.25" stroke-dasharray="8 6"/>
 <text x="160" y="540" font-size="14" fill="#d4d4d4" text-anchor="start" font-weight="400">rapid</text>
-<line x1="223" y1="535" x2="253" y2="535" stroke="#ffd500" stroke-width="2.25" />
+<line x1="223" y1="535" x2="253" y2="535" stroke="#f4c300" stroke-width="2.25" />
 <text x="261" y="540" font-size="14" fill="#d4d4d4" text-anchor="start" font-weight="400">feed</text>
-<rect x="318.2" y="528" width="16" height="13" fill="#ffd500" opacity=".34"/>
+<rect x="318.2" y="528" width="16" height="13" fill="#f4c300" opacity=".34"/>
 <text x="342.2" y="540" font-size="14" fill="#d4d4d4" text-anchor="start" font-weight="400">cut away</text>
 </svg>

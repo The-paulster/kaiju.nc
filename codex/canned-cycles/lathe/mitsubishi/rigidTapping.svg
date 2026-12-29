@@ -3,13 +3,13 @@
 <line x1="44" y1="74" x2="44" y2="44" stroke="#d4d4d4" stroke-width="1" />
 <text x="79" y="78" font-size="14" fill="#d4d4d4" text-anchor="start" font-weight="600" stroke="#111214" stroke-width="3.5" stroke-linejoin="round" paint-order="stroke">+X</text>
 <text x="44" y="39" font-size="14" fill="#d4d4d4" text-anchor="middle" font-weight="600" stroke="#111214" stroke-width="3.5" stroke-linejoin="round" paint-order="stroke">+Z</text>
-<text x="122" y="50" font-size="18" xml:space="preserve"><tspan fill="#d4d4d4">M29</tspan> <tspan fill="#d4d4d4">S500</tspan> <tspan fill="#d4d4d4">G95</tspan> <tspan fill="#d4d4d4">G98</tspan> <tspan fill="#d4d4d4">G84</tspan> <tspan fill="#d4d4d4">X0.</tspan> <tspan fill="#d4d4d4">Y0.</tspan> <tspan fill="#5b9df0" font-weight="700">Z-24.</tspan> <tspan fill="#c98be0" font-weight="700">R3.</tspan> <tspan fill="#ffd500" font-weight="700">F1.5</tspan></text>
+<text x="122" y="50" font-size="18" xml:space="preserve"><tspan fill="#d4d4d4">M29</tspan> <tspan fill="#d4d4d4">S500</tspan> <tspan fill="#d4d4d4">G95</tspan> <tspan fill="#d4d4d4">G98</tspan> <tspan fill="#d4d4d4">G84</tspan> <tspan fill="#d4d4d4">X0.</tspan> <tspan fill="#d4d4d4">Y0.</tspan> <tspan fill="#5b9df0" font-weight="700">Z-24.</tspan> <tspan fill="#c98be0" font-weight="700">R3.</tspan> <tspan fill="#f4c300" font-weight="700">F1.5</tspan></text>
 <g id="part-1" >
 <path d="M224 248h256V518h-256Z" fill="url(#part)" stroke="none" stroke-width="1.5" />
 <path d="M224 248h256" fill="none" stroke="#7d8d9c" stroke-width="1.5" />
 <path d="M326 248V488.88L352 504.5L378 488.88V248Z" fill="#111214" stroke="#7d8d9c" stroke-width="1.5" />
 <path d="M326 246.65V488.88L352 504.5L378 488.88V246.65Z" fill="#111214" stroke="none" stroke-width="1.5" />
-<path d="M326 249L320.5 253.5L326 258ZM326 258L320.5 262.5L326 267ZM326 267L320.5 271.5L326 276ZM326 276L320.5 280.5L326 285ZM326 285L320.5 289.5L326 294ZM326 294L320.5 298.5L326 303ZM326 303L320.5 307.5L326 312ZM326 312L320.5 316.5L326 321ZM326 321L320.5 325.5L326 330ZM326 330L320.5 334.5L326 339ZM326 339L320.5 343.5L326 348ZM326 348L320.5 352.5L326 357ZM326 357L320.5 361.5L326 366ZM326 366L320.5 370.5L326 375ZM326 375L320.5 379.5L326 384ZM326 384L320.5 388.5L326 393ZM326 393L320.5 397.5L326 402ZM326 402L320.5 406.5L326 411ZM326 411L320.5 415.5L326 420ZM326 420L320.5 424.5L326 429ZM326 429L320.5 433.5L326 438ZM326 438L320.5 442.5L326 447ZM326 447L320.5 451.5L326 456ZM378 249L383.5 253.5L378 258ZM378 258L383.5 262.5L378 267ZM378 267L383.5 271.5L378 276ZM378 276L383.5 280.5L378 285ZM378 285L383.5 289.5L378 294ZM378 294L383.5 298.5L378 303ZM378 303L383.5 307.5L378 312ZM378 312L383.5 316.5L378 321ZM378 321L383.5 325.5L378 330ZM378 330L383.5 334.5L378 339ZM378 339L383.5 343.5L378 348ZM378 348L383.5 352.5L378 357ZM378 357L383.5 361.5L378 366ZM378 366L383.5 370.5L378 375ZM378 375L383.5 379.5L378 384ZM378 384L383.5 388.5L378 393ZM378 393L383.5 397.5L378 402ZM378 402L383.5 406.5L378 411ZM378 411L383.5 415.5L378 420ZM378 420L383.5 424.5L378 429ZM378 429L383.5 433.5L378 438ZM378 438L383.5 442.5L378 447ZM378 447L383.5 451.5L378 456Z" fill="#ffd500" stroke="none" stroke-width="1.5" opacity="0.75" />
+<path d="M326 249L320.5 253.5L326 258ZM326 258L320.5 262.5L326 267ZM326 267L320.5 271.5L326 276ZM326 276L320.5 280.5L326 285ZM326 285L320.5 289.5L326 294ZM326 294L320.5 298.5L326 303ZM326 303L320.5 307.5L326 312ZM326 312L320.5 316.5L326 321ZM326 321L320.5 325.5L326 330ZM326 330L320.5 334.5L326 339ZM326 339L320.5 343.5L326 348ZM326 348L320.5 352.5L326 357ZM326 357L320.5 361.5L326 366ZM326 366L320.5 370.5L326 375ZM326 375L320.5 379.5L326 384ZM326 384L320.5 388.5L326 393ZM326 393L320.5 397.5L326 402ZM326 402L320.5 406.5L326 411ZM326 411L320.5 415.5L326 420ZM326 420L320.5 424.5L326 429ZM326 429L320.5 433.5L326 438ZM326 438L320.5 442.5L326 447ZM326 447L320.5 451.5L326 456ZM378 249L383.5 253.5L378 258ZM378 258L383.5 262.5L378 267ZM378 267L383.5 271.5L378 276ZM378 276L383.5 280.5L378 285ZM378 285L383.5 289.5L378 294ZM378 294L383.5 298.5L378 303ZM378 303L383.5 307.5L378 312ZM378 312L383.5 316.5L378 321ZM378 321L383.5 325.5L378 330ZM378 330L383.5 334.5L378 339ZM378 339L383.5 343.5L378 348ZM378 348L383.5 352.5L378 357ZM378 357L383.5 361.5L378 366ZM378 366L383.5 370.5L378 375ZM378 375L383.5 379.5L378 384ZM378 384L383.5 388.5L378 393ZM378 393L383.5 397.5L378 402ZM378 402L383.5 406.5L378 411ZM378 411L383.5 415.5L378 420ZM378 420L383.5 424.5L378 429ZM378 429L383.5 433.5L378 438ZM378 438L383.5 442.5L378 447ZM378 447L383.5 451.5L378 456Z" fill="#f4c300" stroke="none" stroke-width="1.5" opacity="0.75" />
 </g>
 <g id="tool-t49" mask="url(#t49)" opacity="0.62"><path d="M328 463L321 457L326 452.5L321 448L326 443.5L321 439L326 434.5L321 430L326 425.5L321 421L326 416.5L321 412L326 407.5L321 403L326 398.5L321 394L326 389.5L321 385L326 380.5L321 376L326 371.5L332.78 367V82H371.22V367L378 371.5L383 376L378 380.5L383 385L378 389.5L383 394L378 398.5L383 403L378 407.5L383 412L378 416.5L383 421L378 425.5L383 430L378 434.5L383 439L378 443.5L383 448L378 452.5L383 457L376 463Z" fill="url(#steel)"/><path d="M352 367V460" stroke="#15171a" stroke-width="6" opacity=".5"/></g>
 <g id="part-2" >
@@ -37,14 +37,14 @@
 <path d="M352 216L347.86 207L356.14 207Z" fill="#ff8800"/>
 <circle cx="405" cy="171.5" r="10.5" fill="#111214" stroke="#ff8800" stroke-width="1.5"/>
 <text x="405" y="176.2" font-size="14" fill="#d4d4d4" text-anchor="middle" font-weight="700">1</text>
-<polyline points="352,221 352,451.8" fill="none" stroke="#ffd500" stroke-width="2.25" stroke-linejoin="round" stroke-linecap="round"/>
-<path d="M352 459L347.86 450L356.14 450Z" fill="#ffd500"/>
-<circle cx="405" cy="342.5" r="10.5" fill="#111214" stroke="#ffd500" stroke-width="1.5"/>
+<polyline points="352,221 352,451.8" fill="none" stroke="#f4c300" stroke-width="2.25" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M352 459L347.86 450L356.14 450Z" fill="#f4c300"/>
+<circle cx="405" cy="342.5" r="10.5" fill="#111214" stroke="#f4c300" stroke-width="1.5"/>
 <text x="405" y="347.2" font-size="14" fill="#d4d4d4" text-anchor="middle" font-weight="700">2</text>
 <line x1="362" y1="464" x2="662" y2="464" stroke="#9a9a9a" stroke-width="1" stroke-dasharray="2 4" opacity=".85"/>
-<polyline points="672,464 672,233.2" fill="none" stroke="#ffd500" stroke-width="2.25" stroke-linejoin="round" stroke-linecap="round"/>
-<path d="M672 226L676.14 235L667.86 235Z" fill="#ffd500"/>
-<circle cx="725" cy="342.5" r="10.5" fill="#111214" stroke="#ffd500" stroke-width="1.5"/>
+<polyline points="672,464 672,233.2" fill="none" stroke="#f4c300" stroke-width="2.25" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M672 226L676.14 235L667.86 235Z" fill="#f4c300"/>
+<circle cx="725" cy="342.5" r="10.5" fill="#111214" stroke="#f4c300" stroke-width="1.5"/>
 <text x="725" y="347.2" font-size="14" fill="#d4d4d4" text-anchor="middle" font-weight="700">4</text>
 <polyline points="672,221 672,134.2" fill="none" stroke="#ff8800" stroke-width="2.25" stroke-linejoin="round" stroke-linecap="butt" stroke-dasharray="8 6"/>
 <path d="M672 127L676.14 136L667.86 136Z" fill="#ff8800"/>
@@ -93,7 +93,7 @@
 <text x="303" y="370.4" font-size="14" fill="#35cfc0" text-anchor="end" font-weight="400" stroke="#111214" stroke-width="3.5" stroke-linejoin="round" paint-order="stroke">to spindle</text>
 <line x1="122" y1="565" x2="152" y2="565" stroke="#ff8800" stroke-width="2.25" stroke-dasharray="8 6"/>
 <text x="160" y="570" font-size="14" fill="#d4d4d4" text-anchor="start" font-weight="400">rapid</text>
-<line x1="223" y1="565" x2="253" y2="565" stroke="#ffd500" stroke-width="2.25" />
+<line x1="223" y1="565" x2="253" y2="565" stroke="#f4c300" stroke-width="2.25" />
 <text x="261" y="570" font-size="14" fill="#d4d4d4" text-anchor="start" font-weight="400">feed</text>
 <circle cx="325.2" cy="565" r="11" fill="#111214" stroke="none"/>
 <path d="M332.7 562.3A8 8 0 1 1 322.5 557.5" fill="none" stroke="#7fd06a" stroke-width="2"/><path d="M329.2 555.7l-7.6 -2.7l2.4 7.8z" fill="#7fd06a"/>
@@ -106,6 +106,6 @@
 <circle cx="667" cy="565" r="11" fill="#111214"/>
 <circle cx="667" cy="565" r="8" fill="none" stroke="#ff5a5a" stroke-width="2"/><rect x="664" y="562" width="6" height="6" fill="#ff5a5a"/>
 <text x="684" y="570" font-size="14" fill="#d4d4d4" text-anchor="start" font-weight="400">spindle stops</text>
-<rect x="811.4" y="558" width="16" height="13" fill="#ffd500" opacity=".34"/>
+<rect x="811.4" y="558" width="16" height="13" fill="#f4c300" opacity=".34"/>
 <text x="835.4" y="570" font-size="14" fill="#d4d4d4" text-anchor="start" font-weight="400">cut away</text>
 </svg>

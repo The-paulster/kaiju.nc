@@ -184,7 +184,7 @@
             "name": "Cutting motion G1/G2/G3",
             "scope": "keyword.motion.cut.gcode",
             "settings": {
-              "foreground": "#ffd500"
+              "foreground": "#f4c300"
             }
           },
           {
@@ -254,7 +254,7 @@
             "name": "Feed F",
             "scope": "support.feed.f.gcode",
             "settings": {
-              "foreground": "#ffd84d"
+              "foreground": "#f4c300"
             }
           },
           {

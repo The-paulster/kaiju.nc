@@ -215,7 +215,7 @@ test("code reads setting defaults from package.json instead of repeating them", 
 	assert.deepEqual(repeats.filter(entry => { try { getSettingDefault(entry.split(": ")[1]); return true; } catch { return false; } }), []);
 });
 
-test("the G0 and G1 syntax colours are the shared toolpath colours", () => {
+test("the G0, G1 and F syntax colours are the shared toolpath colours", () => {
 	const { RAPID_COLOR, CUT_COLOR } = require("../src/MetaPalette");
 	const colours = new Map();
 	JSON.stringify(require("../package.json"), (key, value) => {
@@ -224,6 +224,8 @@ test("the G0 and G1 syntax colours are the shared toolpath colours", () => {
 	});
 	assert.equal(colours.get("keyword.motion.rapid.gcode"), RAPID_COLOR);
 	assert.equal(colours.get("keyword.motion.cut.gcode"), CUT_COLOR);
+	// F goes with the cutting move it belongs to.
+	assert.equal(colours.get("support.feed.f.gcode"), CUT_COLOR);
 });
 
 test("Settings panel handles updates, resets (including object settings), commands, scopes, and errors", async () => {

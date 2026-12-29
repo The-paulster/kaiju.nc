@@ -5,7 +5,7 @@
 <text x="79" y="78" font-size="14" fill="#d4d4d4" text-anchor="start" font-weight="600" stroke="#111214" stroke-width="3.5" stroke-linejoin="round" paint-order="stroke">+Z</text>
 <text x="44" y="39" font-size="14" fill="#d4d4d4" text-anchor="middle" font-weight="600" stroke="#111214" stroke-width="3.5" stroke-linejoin="round" paint-order="stroke">+X</text>
 <path d="M122 480L122 214L332 214L332 396L808 396L808 480Z" fill="url(#part)" stroke="#7d8d9c" stroke-width="1.5" />
-<path d="M332 214L395 214L395 396L332 396Z" fill="#ffd500" stroke="none" stroke-width="1.5" opacity="0.3" fill-rule="evenodd"/>
+<path d="M332 214L395 214L395 396L332 396Z" fill="#f4c300" stroke="none" stroke-width="1.5" opacity="0.3" fill-rule="evenodd"/>
 <line x1="108" y1="480" x2="836" y2="480" stroke="#9a9a9a" stroke-width="1" stroke-dasharray="14 4 3 4"/>
 <text x="836" y="501" font-size="14" fill="#9a9a9a" text-anchor="end" font-weight="400" stroke="#111214" stroke-width="3.5" stroke-linejoin="round" paint-order="stroke">center line</text>
 <path d="M472 368L612 368L612 116L472 116Z" fill="url(#cg8)" opacity="0.6"/>
@@ -14,9 +14,9 @@
 <path d="M472 363L467.86 354L476.14 354Z" fill="#ff8800"/>
 <circle cx="490" cy="132.66" r="10.5" fill="#111214" stroke="#ff8800" stroke-width="1.5"/>
 <text x="490" y="137.36" font-size="14" fill="#d4d4d4" text-anchor="middle" font-weight="700">1</text>
-<polyline points="472,368 344.2,368" fill="none" stroke="#ffd500" stroke-width="2.25" stroke-linejoin="round" stroke-linecap="round"/>
-<path d="M337 368L346 363.86L346 372.14Z" fill="#ffd500"/>
-<circle cx="402" cy="382" r="10.5" fill="#111214" stroke="#ffd500" stroke-width="1.5"/>
+<polyline points="472,368 344.2,368" fill="none" stroke="#f4c300" stroke-width="2.25" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M337 368L346 363.86L346 372.14Z" fill="#f4c300"/>
+<circle cx="402" cy="382" r="10.5" fill="#111214" stroke="#f4c300" stroke-width="1.5"/>
 <text x="402" y="386.7" font-size="14" fill="#d4d4d4" text-anchor="middle" font-weight="700">2</text>
 <polyline points="332,343.5 459.8,343.5" fill="none" stroke="#ff8800" stroke-width="2.25" stroke-linejoin="round" stroke-linecap="butt" stroke-dasharray="8 6"/>
 <path d="M467 343.5L458 347.64L458 339.36Z" fill="#ff8800"/>
@@ -44,8 +44,8 @@
 <path d="M647 239l-5 9h10z" fill="#35cfc0" stroke="none" stroke-width="1.5" />
 <line x1="122" y1="535" x2="152" y2="535" stroke="#ff8800" stroke-width="2.25" stroke-dasharray="8 6"/>
 <text x="160" y="540" font-size="14" fill="#d4d4d4" text-anchor="start" font-weight="400">rapid</text>
-<line x1="223" y1="535" x2="253" y2="535" stroke="#ffd500" stroke-width="2.25" />
+<line x1="223" y1="535" x2="253" y2="535" stroke="#f4c300" stroke-width="2.25" />
 <text x="261" y="540" font-size="14" fill="#d4d4d4" text-anchor="start" font-weight="400">feed</text>
-<rect x="318.2" y="528" width="16" height="13" fill="#ffd500" opacity=".34"/>
+<rect x="318.2" y="528" width="16" height="13" fill="#f4c300" opacity=".34"/>
 <text x="342.2" y="540" font-size="14" fill="#d4d4d4" text-anchor="start" font-weight="400">cut away</text>
 </svg>

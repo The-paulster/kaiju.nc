@@ -222,7 +222,7 @@ stays at the last resolved tool position when the event has no motion:
 | Dot colour | Current event |
 | --- | --- |
 | Orange `#ff8800` | `G00` rapid motion. |
-| Yellow `#ffd500` | `G01`, `G02`, or `G03` cutting motion. |
+| Yellow `#f4c300` | `G01`, `G02`, or `G03` cutting motion. |
 | Lime `#88ff00` | Tool change. |
 | Pink `#eb17e4` | Macro assignment or calculation. |
 | Light blue `#9cdcfe` | M command. |

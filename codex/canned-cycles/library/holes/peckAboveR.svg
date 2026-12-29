@@ -3,13 +3,13 @@
 <line x1="44" y1="74" x2="44" y2="44" stroke="#d4d4d4" stroke-width="1" />
 <text x="79" y="78" font-size="14" fill="#d4d4d4" text-anchor="start" font-weight="600" stroke="#111214" stroke-width="3.5" stroke-linejoin="round" paint-order="stroke">+X</text>
 <text x="44" y="39" font-size="14" fill="#d4d4d4" text-anchor="middle" font-weight="600" stroke="#111214" stroke-width="3.5" stroke-linejoin="round" paint-order="stroke">+Z</text>
-<text x="122" y="50" font-size="18" xml:space="preserve"><tspan fill="#d4d4d4">G98</tspan> <tspan fill="#d4d4d4">G83</tspan> <tspan fill="#d4d4d4">X0.</tspan> <tspan fill="#d4d4d4">Y0.</tspan> <tspan fill="#5b9df0" font-weight="700">Z-24.</tspan> <tspan fill="#c98be0" font-weight="700">R3.</tspan> <tspan fill="#35cfc0" font-weight="700">Q9.</tspan> <tspan fill="#ffd500" font-weight="700">F120.</tspan></text>
+<text x="122" y="50" font-size="18" xml:space="preserve"><tspan fill="#d4d4d4">G98</tspan> <tspan fill="#d4d4d4">G83</tspan> <tspan fill="#d4d4d4">X0.</tspan> <tspan fill="#d4d4d4">Y0.</tspan> <tspan fill="#5b9df0" font-weight="700">Z-24.</tspan> <tspan fill="#c98be0" font-weight="700">R3.</tspan> <tspan fill="#35cfc0" font-weight="700">Q9.</tspan> <tspan fill="#f4c300" font-weight="700">F120.</tspan></text>
 <g id="part-1" >
 <path d="M162 248h200V518h-200Z" fill="url(#part)" stroke="none" stroke-width="1.5" />
 <path d="M162 248h200" fill="none" stroke="#7d8d9c" stroke-width="1.5" />
 <path d="M229 248V282.17L262 302L295 282.17V248Z" fill="#111214" stroke="#7d8d9c" stroke-width="1.5" />
 <path d="M229 246.65V282.17L262 302L295 282.17V246.65Z" fill="#111214" stroke="none" stroke-width="1.5" />
-<path d="M229 248V282.17L262 302L295 282.17V248Z" fill="#ffd500" stroke="none" stroke-width="1.5" opacity="0.34" fill-rule="evenodd"/>
+<path d="M229 248V282.17L262 302L295 282.17V248Z" fill="#f4c300" stroke="none" stroke-width="1.5" opacity="0.34" fill-rule="evenodd"/>
 </g>
 <g id="tool-t9" mask="url(#t9)" opacity="0.62"><path d="M231 82V282.37L262 301L293 282.37V82Z" fill="url(#steel)"/><path d="M293 276.37C271.3 268.77 252.7 245.97 231 238.37M293 230.37C271.3 222.77 252.7 199.97 231 192.37M293 184.37C271.3 176.77 252.7 153.97 231 146.37M293 138.37C271.3 130.77 252.7 107.97 231 100.37M293 92.37C271.3 84.77 252.7 61.97 231 54.37" stroke="#15171a" stroke-width="4" fill="none" opacity=".55"/></g>
 <g id="part-2" >
@@ -17,7 +17,7 @@
 <path d="M402 248h200" fill="none" stroke="#7d8d9c" stroke-width="1.5" />
 <path d="M469 248V363.17L502 383L535 363.17V248Z" fill="#111214" stroke="#7d8d9c" stroke-width="1.5" />
 <path d="M469 246.65V363.17L502 383L535 363.17V246.65Z" fill="#111214" stroke="none" stroke-width="1.5" />
-<path d="M469 248V363.17L502 383L535 363.17V248ZM469 248V282.17L502 302L535 282.17V248Z" fill="#ffd500" stroke="none" stroke-width="1.5" opacity="0.34" fill-rule="evenodd"/>
+<path d="M469 248V363.17L502 383L535 363.17V248ZM469 248V282.17L502 302L535 282.17V248Z" fill="#f4c300" stroke="none" stroke-width="1.5" opacity="0.34" fill-rule="evenodd"/>
 </g>
 <g id="tool-t10" mask="url(#t10)" opacity="0.62"><path d="M471 82V363.37L502 382L533 363.37V82Z" fill="url(#steel)"/><path d="M533 357.37C511.3 349.77 492.7 326.97 471 319.37M533 311.37C511.3 303.77 492.7 280.97 471 273.37M533 265.37C511.3 257.77 492.7 234.97 471 227.37M533 219.37C511.3 211.77 492.7 188.97 471 181.37M533 173.37C511.3 165.77 492.7 142.97 471 135.37M533 127.37C511.3 119.77 492.7 96.97 471 89.37" stroke="#15171a" stroke-width="4" fill="none" opacity=".55"/></g>
 <g id="part-3" >
@@ -25,7 +25,7 @@
 <path d="M642 248h200" fill="none" stroke="#7d8d9c" stroke-width="1.5" />
 <path d="M709 248V444.17L742 464L775 444.17V248Z" fill="#111214" stroke="#7d8d9c" stroke-width="1.5" />
 <path d="M709 246.65V444.17L742 464L775 444.17V246.65Z" fill="#111214" stroke="none" stroke-width="1.5" />
-<path d="M709 248V444.17L742 464L775 444.17V248ZM709 248V363.17L742 383L775 363.17V248Z" fill="#ffd500" stroke="none" stroke-width="1.5" opacity="0.34" fill-rule="evenodd"/>
+<path d="M709 248V444.17L742 464L775 444.17V248ZM709 248V363.17L742 383L775 363.17V248Z" fill="#f4c300" stroke="none" stroke-width="1.5" opacity="0.34" fill-rule="evenodd"/>
 </g>
 <g id="tool-t11" mask="url(#t11)" opacity="0.62"><path d="M711 82V444.37L742 463L773 444.37V82Z" fill="url(#steel)"/><path d="M773 438.37C751.3 430.77 732.7 407.97 711 400.37M773 392.37C751.3 384.77 732.7 361.97 711 354.37M773 346.37C751.3 338.77 732.7 315.97 711 308.37M773 300.37C751.3 292.77 732.7 269.97 711 262.37M773 254.37C751.3 246.77 732.7 223.97 711 216.37M773 208.37C751.3 200.77 732.7 177.97 711 170.37M773 162.37C751.3 154.77 732.7 131.97 711 124.37M773 116.37C751.3 108.77 732.7 85.97 711 78.37" stroke="#15171a" stroke-width="4" fill="none" opacity=".55"/></g>
 <g id="levels-4" >
@@ -47,9 +47,9 @@
 <path d="M247 216L242.86 207L251.14 207Z" fill="#ff8800"/>
 <circle cx="206" cy="195.8" r="10.5" fill="#111214" stroke="#ff8800" stroke-width="1.5"/>
 <text x="206" y="200.5" font-size="14" fill="#d4d4d4" text-anchor="middle" font-weight="700">1</text>
-<polyline points="247,221 247,289.8" fill="none" stroke="#ffd500" stroke-width="2.25" stroke-linejoin="round" stroke-linecap="round"/>
-<path d="M247 297L242.86 288L251.14 288Z" fill="#ffd500"/>
-<circle cx="206" cy="261.5" r="10.5" fill="#111214" stroke="#ffd500" stroke-width="1.5"/>
+<polyline points="247,221 247,289.8" fill="none" stroke="#f4c300" stroke-width="2.25" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M247 297L242.86 288L251.14 288Z" fill="#f4c300"/>
+<circle cx="206" cy="261.5" r="10.5" fill="#111214" stroke="#f4c300" stroke-width="1.5"/>
 <text x="206" y="266.2" font-size="14" fill="#d4d4d4" text-anchor="middle" font-weight="700">2</text>
 <polyline points="277,302 277,183.7" fill="none" stroke="#ff8800" stroke-width="2.25" stroke-linejoin="round" stroke-linecap="butt" stroke-dasharray="8 6"/>
 <path d="M277 176.5L281.14 185.5L272.86 185.5Z" fill="#ff8800"/>
@@ -60,17 +60,17 @@
 <path d="M487 279L482.86 270L491.14 270Z" fill="#ff8800"/>
 <circle cx="446" cy="227.75" r="10.5" fill="#111214" stroke="#ff8800" stroke-width="1.5"/>
 <text x="446" y="232.45" font-size="14" fill="#d4d4d4" text-anchor="middle" font-weight="700">4</text>
-<polyline points="487,284 487,370.8" fill="none" stroke="#ffd500" stroke-width="2.25" stroke-linejoin="round" stroke-linecap="round"/>
-<path d="M487 378L482.86 369L491.14 369Z" fill="#ffd500"/>
-<circle cx="446" cy="333.5" r="10.5" fill="#111214" stroke="#ffd500" stroke-width="1.5"/>
+<polyline points="487,284 487,370.8" fill="none" stroke="#f4c300" stroke-width="2.25" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M487 378L482.86 369L491.14 369Z" fill="#f4c300"/>
+<circle cx="446" cy="333.5" r="10.5" fill="#111214" stroke="#f4c300" stroke-width="1.5"/>
 <text x="446" y="338.2" font-size="14" fill="#d4d4d4" text-anchor="middle" font-weight="700">5</text>
 <polyline points="517,383 517,183.7" fill="none" stroke="#ff8800" stroke-width="2.25" stroke-linejoin="round" stroke-linecap="butt" stroke-dasharray="8 6"/>
 <path d="M517 176.5L521.14 185.5L512.86 185.5Z" fill="#ff8800"/>
 <line x1="527" y1="171.5" x2="717" y2="171.5" stroke="#9a9a9a" stroke-width="1" stroke-dasharray="2 4" opacity=".85"/>
 <polyline points="727,171.5 727,352.8" fill="none" stroke="#ff8800" stroke-width="2.25" stroke-linejoin="round" stroke-linecap="butt" stroke-dasharray="8 6"/>
 <path d="M727 360L722.86 351L731.14 351Z" fill="#ff8800"/>
-<polyline points="727,365 727,451.8" fill="none" stroke="#ffd500" stroke-width="2.25" stroke-linejoin="round" stroke-linecap="round"/>
-<path d="M727 459L722.86 450L731.14 450Z" fill="#ffd500"/>
+<polyline points="727,365 727,451.8" fill="none" stroke="#f4c300" stroke-width="2.25" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M727 459L722.86 450L731.14 450Z" fill="#f4c300"/>
 <polyline points="757,464 757,134.2" fill="none" stroke="#ff8800" stroke-width="2.25" stroke-linejoin="round" stroke-linecap="butt" stroke-dasharray="8 6"/>
 <path d="M757 127L761.14 136L752.86 136Z" fill="#ff8800"/>
 <circle cx="795" cy="293" r="10.5" fill="#111214" stroke="#ff8800" stroke-width="1.5"/>
@@ -116,10 +116,10 @@
 <text x="860" y="241" font-size="14" fill="#d4d4d4" text-anchor="start" font-weight="400" stroke="#111214" stroke-width="3.5" stroke-linejoin="round" paint-order="stroke">here</text>
 <line x1="122" y1="565" x2="152" y2="565" stroke="#ff8800" stroke-width="2.25" stroke-dasharray="8 6"/>
 <text x="160" y="570" font-size="14" fill="#d4d4d4" text-anchor="start" font-weight="400">rapid</text>
-<line x1="223" y1="565" x2="253" y2="565" stroke="#ffd500" stroke-width="2.25" />
+<line x1="223" y1="565" x2="253" y2="565" stroke="#f4c300" stroke-width="2.25" />
 <text x="261" y="570" font-size="14" fill="#d4d4d4" text-anchor="start" font-weight="400">feed</text>
 <rect x="316.2" y="561" width="28" height="8" rx="4" fill="#d4d4d4" stroke="#111214" stroke-width="1.5"/>
 <text x="354.2" y="570" font-size="14" fill="#d4d4d4" text-anchor="start" font-weight="400">one point, drawn wide</text>
-<rect x="544" y="558" width="16" height="13" fill="#ffd500" opacity=".34"/>
+<rect x="544" y="558" width="16" height="13" fill="#f4c300" opacity=".34"/>
 <text x="568" y="570" font-size="14" fill="#d4d4d4" text-anchor="start" font-weight="400">cut away</text>
 </svg>

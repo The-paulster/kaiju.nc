@@ -15,7 +15,7 @@ toolpath is valid. [Alerts](alerts.md) handles editor diagnostics.
 | --- | --- | --- |
 | Program and block numbers | `O9003`, `N100` | Gold `#FFD866` for `O`; grey `#C4C4C4` for `N` |
 | Rapid motion | `G0`, `G00` | Orange `#FF8800` |
-| Cutting motion | `G1`, `G2`, `G3` and zero-padded forms | Yellow `#FFD500` |
+| Cutting motion | `G1`, `G2`, `G3` and zero-padded forms | Yellow `#F4C300` |
 | Other G-codes | `G17`, `G90`, `G12.1` | Green `#29C718` |
 | M-codes | `M03`, `M30` | Light blue `#9CDCFE` |
 | Macro variables | `#100`, `#part_name` | White `#FFFFFF` |
@@ -48,7 +48,7 @@ written token; the controller profile determines its actual meaning.
 | `A` | `#8E6BB8` | `B` | `#A878D6` |
 | `C` | `#C678DD` | `I` | `#B94F5A` |
 | `J` | `#5F8F4E` | `K` | `#4B82C2` |
-| `R` | `#D19A66` | `F` | `#FFD84D` |
+| `R` | `#D19A66` | `F` | `#F4C300` |
 | `S` | `#FF0037` | `T` | bold `#88FF00` |
 | `H` | `#DEA6EE` (bold `#A6E66A` after `G43/G44`) | `L` | `#B5CEA8` |
 | `P` | `#D7BA7D` | `Q` | `#CE9178` |

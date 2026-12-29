@@ -32,7 +32,7 @@ const COIL_DISPLAY_STRINGS = Object.freeze([
 
 function renderCoilHtml(nonce = makeWebviewNonce()) {
 	const html = `<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-${nonce}';"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>KAIJU Coil</title><style>
-	body { margin: 0; padding: 0; color: var(--vscode-foreground); font: 13px/1.4 var(--vscode-font-family); font-variant-ligatures: none; --line: var(--vscode-panel-border, #3a3a3a); --mute: var(--vscode-descriptionForeground, #9a9a9a); --cut: #ffd500; --cut-dim: #d9a400; --rapid: #ff8800; --other: #4fc3ff; --good: #7fc97a; --warn: var(--vscode-editorWarning-foreground, #e2b340); --error: var(--vscode-errorForeground, #ff7b72); --stock: #2b2e33; --sketch: #8a8f97; }
+	body { margin: 0; padding: 0; color: var(--vscode-foreground); font: 13px/1.4 var(--vscode-font-family); font-variant-ligatures: none; --line: var(--vscode-panel-border, #3a3a3a); --mute: var(--vscode-descriptionForeground, #9a9a9a); --cut: #f4c300; --cut-dim: #d9a400; --rapid: #ff8800; --other: #4fc3ff; --good: #7fc97a; --warn: var(--vscode-editorWarning-foreground, #e2b340); --error: var(--vscode-errorForeground, #ff7b72); --stock: #2b2e33; --sketch: #8a8f97; }
 	body.vscode-light { --cut: #a17a00; --cut-dim: #c79a1a; --rapid: #b85c00; --other: #0070c0; --good: #2e7d32; --stock: #dfe3e8; --sketch: #7a828c; }
 	* { box-sizing: border-box; min-width: 0; } [hidden] { display: none !important; }
 	button, select, input { font: inherit; color: inherit; } button { background: none; border: 0; padding: 0; cursor: pointer; } button:disabled { opacity: .4; cursor: default; }

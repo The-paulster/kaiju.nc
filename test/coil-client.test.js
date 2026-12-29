@@ -148,7 +148,7 @@ function mountCoilClient() {
 		}
 	};
 	global.acquireVsCodeApi = () => ({ postMessage: msg => posted.push(msg) });
-	global.getComputedStyle = () => ({ getPropertyValue: () => "#ffd500" });
+	global.getComputedStyle = () => ({ getPropertyValue: () => "#f4c300" });
 	global.ResizeObserver = class ResizeObserver { constructor(cb) { this.cb = cb; } observe() {} };
 	global.requestAnimationFrame = cb => { const id = rafId++; rafQueue.push({ id, cb }); return id; };
 	global.cancelAnimationFrame = id => {

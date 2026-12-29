@@ -161,7 +161,7 @@ test("labels and hovers have the decimal places of every other KAIJU readout", a
 });
 
 test("the playback dot's color comes from the words of the line, not its comments", async () => {
-	const RAPID = "#ff8800", CUT = "#ffd500", FLOW = "#2F6DA5", SPINDLE = "#ff2b2b", M_CODE = "#9CDCFE", TOOL = "#88ff00", MACRO = "#eb17e4";
+	const RAPID = "#ff8800", CUT = "#f4c300", FLOW = "#2F6DA5", SPINDLE = "#ff2b2b", M_CODE = "#9CDCFE", TOOL = "#88ff00", MACRO = "#eb17e4";
 	const lines = [
 		["G21 G90 G17 G54 G94", FLOW], ["#139=100", MACRO], ["T1 M6", TOOL], ["T#139 M6", TOOL], ["G0 X0 Y0 (MOVE TO T2 POSITION)", RAPID], ["(M8 IS ON LATER)", FLOW],
 		["G97S1200M3", SPINDLE], ["G96 S[#139] M04", SPINDLE], ["G96 S#139 M04", SPINDLE], ["G40 (G41 IS NOT USED)", "#8e44ad"], ["G43 H1", "#1f7a3a"],
@@ -188,7 +188,7 @@ test("the dot has the cutting color while a cycle feeds", async () => {
 		return [step.row.motionCode, getCurrentPlaybackDot(getProjectedPlaneData("xy", planes.xy)).color];
 	})`);
 	assert.ok(moves.some(([code]) => code === 1) && moves.some(([code]) => code === 0));
-	for (const [code, color] of moves) assert.equal(color, code === 0 ? "#ff8800" : "#ffd500");
+	for (const [code, color] of moves) assert.equal(color, code === 0 ? "#ff8800" : "#f4c300");
 });
 
 test("playback always lists five lines, marks only Trace's own as T, and follows Node line at once", async () => {

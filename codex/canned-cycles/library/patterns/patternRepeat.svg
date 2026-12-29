@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 604" width="960" height="604" role="img" aria-labelledby="t d" font-family="Consolas, 'Cascadia Mono', Menlo, monospace"><title id="t">Holes in a line by repeating</title><desc id="d">An ordinary drilling block in incremental mode, repeated K times, steps along by the same X and Y every time.</desc><defs><linearGradient id="steel" x1="0" x2="1" y1="0" y2="0"><stop offset="0" stop-color="#434951"/><stop offset=".32" stop-color="#a9b1bc"/><stop offset=".6" stop-color="#757d88"/><stop offset="1" stop-color="#353a41"/></linearGradient><linearGradient id="part" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#36434f"/><stop offset="1" stop-color="#232b33"/></linearGradient><linearGradient id="fade" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".45" stop-color="#fff"/></linearGradient></defs><rect width="960" height="604" rx="10" fill="#111214"/><path d="M40 0V604M80 0V604M120 0V604M160 0V604M200 0V604M240 0V604M280 0V604M320 0V604M360 0V604M400 0V604M440 0V604M480 0V604M520 0V604M560 0V604M600 0V604M640 0V604M680 0V604M720 0V604M760 0V604M800 0V604M840 0V604M880 0V604M920 0V604M0 40H960M0 80H960M0 120H960M0 160H960M0 200H960M0 240H960M0 280H960M0 320H960M0 360H960M0 400H960M0 440H960M0 480H960M0 520H960M0 560H960M0 600H960" stroke="#969696" stroke-opacity=".09" fill="none"/>
-<text x="122" y="50" font-size="18" xml:space="preserve"><tspan fill="#d4d4d4">G91</tspan> <tspan fill="#d4d4d4">G81</tspan> <tspan fill="#35cfc0" font-weight="700">X20.</tspan> <tspan fill="#8fd3f4" font-weight="700">Y10.</tspan> <tspan fill="#d4d4d4">Z-10.</tspan> <tspan fill="#d4d4d4">R-5.</tspan> <tspan fill="#b9d36c" font-weight="700">K5</tspan> <tspan fill="#ffd500" font-weight="700">F120.</tspan></text>
+<text x="122" y="50" font-size="18" xml:space="preserve"><tspan fill="#d4d4d4">G91</tspan> <tspan fill="#d4d4d4">G81</tspan> <tspan fill="#35cfc0" font-weight="700">X20.</tspan> <tspan fill="#8fd3f4" font-weight="700">Y10.</tspan> <tspan fill="#d4d4d4">Z-10.</tspan> <tspan fill="#d4d4d4">R-5.</tspan> <tspan fill="#b9d36c" font-weight="700">K5</tspan> <tspan fill="#f4c300" font-weight="700">F120.</tspan></text>
 <line x1="44" y1="74" x2="74" y2="74" stroke="#d4d4d4" stroke-width="1" />
 <line x1="44" y1="74" x2="44" y2="44" stroke="#d4d4d4" stroke-width="1" />
 <text x="79" y="78" font-size="14" fill="#d4d4d4" text-anchor="start" font-weight="600" stroke="#111214" stroke-width="3.5" stroke-linejoin="round" paint-order="stroke">+X</text>
@@ -9,15 +9,15 @@
 </g>
 <g id="holes-2" >
 <circle cx="343.6" cy="393.6" r="23" fill="#111214" stroke="#7d8d9c" stroke-width="1.5"/>
-<circle cx="343.6" cy="393.6" r="23" fill="#ffd500" opacity=".3"/>
+<circle cx="343.6" cy="393.6" r="23" fill="#f4c300" opacity=".3"/>
 <circle cx="435.6" cy="347.6" r="23" fill="#111214" stroke="#7d8d9c" stroke-width="1.5"/>
-<circle cx="435.6" cy="347.6" r="23" fill="#ffd500" opacity=".3"/>
+<circle cx="435.6" cy="347.6" r="23" fill="#f4c300" opacity=".3"/>
 <circle cx="527.6" cy="301.6" r="23" fill="#111214" stroke="#7d8d9c" stroke-width="1.5"/>
-<circle cx="527.6" cy="301.6" r="23" fill="#ffd500" opacity=".3"/>
+<circle cx="527.6" cy="301.6" r="23" fill="#f4c300" opacity=".3"/>
 <circle cx="619.6" cy="255.6" r="23" fill="#111214" stroke="#7d8d9c" stroke-width="1.5"/>
-<circle cx="619.6" cy="255.6" r="23" fill="#ffd500" opacity=".3"/>
+<circle cx="619.6" cy="255.6" r="23" fill="#f4c300" opacity=".3"/>
 <circle cx="711.6" cy="209.6" r="23" fill="#111214" stroke="#7d8d9c" stroke-width="1.5"/>
-<circle cx="711.6" cy="209.6" r="23" fill="#ffd500" opacity=".3"/>
+<circle cx="711.6" cy="209.6" r="23" fill="#f4c300" opacity=".3"/>
 </g>
 <g id="moves-3" >
 <polyline points="251.6,439.6 332.69,399.06" fill="none" stroke="#ff8800" stroke-width="2.25" stroke-linejoin="round" stroke-linecap="butt" stroke-dasharray="8 6"/>
@@ -60,6 +60,6 @@
 </g>
 <line x1="122" y1="583" x2="152" y2="583" stroke="#ff8800" stroke-width="2.25" stroke-dasharray="8 6"/>
 <text x="160" y="588" font-size="14" fill="#d4d4d4" text-anchor="start" font-weight="400">rapid, above the part</text>
-<rect x="349.79999999999995" y="576" width="16" height="13" fill="#ffd500" opacity=".34"/>
+<rect x="349.79999999999995" y="576" width="16" height="13" fill="#f4c300" opacity=".34"/>
 <text x="373.8" y="588" font-size="14" fill="#d4d4d4" text-anchor="start" font-weight="400">hole made here</text>
 </svg>

@@ -4,6 +4,8 @@ All notable changes to the "KAIJU.NC" extension will be documented in this file.
 
 ## [Unreleased]
 
+- **`F` and `G01`/`G02`/`G03` are now the same yellow, `#F4C300`.** They come in pairs, but `F` was a paler yellow. Cutting paths in Vision, Coil's marks and the canned cycle pictures use it too.
+
 - **New alert: feed per revolution with the spindle stopped.** `M05` and then `G99 G01 Z-20. F0.2` leaves the axis waiting, often without an alarm. It is on by default, and covers threads and lathe cycles. Moves in feed per minute, such as a bar pull, aren't marked. Turn it off with `kaijuNC.alerts.stoppedFeed.enabled`.
   - Chronoblade, Vision and the hover say such a move has no known time. They used the speed from before the stop.
 

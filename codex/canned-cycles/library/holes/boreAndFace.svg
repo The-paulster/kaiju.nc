@@ -3,7 +3,7 @@
 <line x1="44" y1="74" x2="44" y2="44" stroke="#d4d4d4" stroke-width="1" />
 <text x="79" y="78" font-size="14" fill="#d4d4d4" text-anchor="start" font-weight="600" stroke="#111214" stroke-width="3.5" stroke-linejoin="round" paint-order="stroke">+X</text>
 <text x="44" y="39" font-size="14" fill="#d4d4d4" text-anchor="middle" font-weight="600" stroke="#111214" stroke-width="3.5" stroke-linejoin="round" paint-order="stroke">+Z</text>
-<text x="122" y="50" font-size="18" xml:space="preserve"><tspan fill="#d4d4d4">G88</tspan> <tspan fill="#d4d4d4">X0.</tspan> <tspan fill="#d4d4d4">Y0.</tspan> <tspan fill="#5b9df0" font-weight="700">Z-24.</tspan> <tspan fill="#c98be0" font-weight="700">ER3.</tspan> <tspan fill="#ffd500" font-weight="700">F80.</tspan></text>
+<text x="122" y="50" font-size="18" xml:space="preserve"><tspan fill="#d4d4d4">G88</tspan> <tspan fill="#d4d4d4">X0.</tspan> <tspan fill="#d4d4d4">Y0.</tspan> <tspan fill="#5b9df0" font-weight="700">Z-24.</tspan> <tspan fill="#c98be0" font-weight="700">ER3.</tspan> <tspan fill="#f4c300" font-weight="700">F80.</tspan></text>
 <g id="part-1" >
 <path d="M224 248h256V518h-256Z" fill="url(#part)" stroke="none" stroke-width="1.5" />
 <path d="M224 248h256" fill="none" stroke="#7d8d9c" stroke-width="1.5" />
@@ -11,7 +11,7 @@
 <path d="M342 246.65V518H362V246.65Z" fill="#111214" stroke="none" stroke-width="1.5" />
 <path d="M320 248V464H384V248Z" fill="#111214" stroke="#7d8d9c" stroke-width="1.5" />
 <path d="M320 246.65V464H384V246.65Z" fill="#111214" stroke="none" stroke-width="1.5" />
-<path d="M320 248V464H384V248ZM342 248V464H362V248Z" fill="#ffd500" stroke="none" stroke-width="1.5" opacity="0.34" fill-rule="evenodd"/>
+<path d="M320 248V464H384V248ZM342 248V464H362V248Z" fill="#f4c300" stroke="none" stroke-width="1.5" opacity="0.34" fill-rule="evenodd"/>
 </g>
 <g id="tool-t116" mask="url(#t116)" opacity="0.62"><path d="M338.56 163V460H365.44V163Z" fill="url(#steel)"/><path d="M352 443H334V456H352Z" fill="#7d848e"/><path d="M320 463h21l-4 -12h-12z" fill="#e6c76a"/></g>
 <g id="part-2" >
@@ -21,7 +21,7 @@
 <path d="M640 248V464H704V248Z" fill="#111214" stroke="#7d8d9c" stroke-width="1.5" />
 <path d="M662 246.65V518H682V246.65Z" fill="#111214" stroke="none" stroke-width="1.5" />
 <path d="M640 246.65V464H704V246.65Z" fill="#111214" stroke="none" stroke-width="1.5" />
-<path d="M640 464H662v-6H640ZM704 464H682v-6H704Z" fill="#ffd500" stroke="none" stroke-width="1.5" opacity="0.75" />
+<path d="M640 464H662v-6H640ZM704 464H682v-6H704Z" fill="#f4c300" stroke="none" stroke-width="1.5" opacity="0.75" />
 </g>
 <g id="tool-t117" mask="url(#t117)" opacity="0.5"><path d="M681.06 163V460H707.94V163Z" fill="url(#steel)"/><path d="M694.5 443H676.5V456H694.5Z" fill="#7d848e"/><path d="M662.5 463h21l-4 -12h-12z" fill="#e6c76a"/></g>
 <g id="levels-3" >
@@ -41,9 +41,9 @@
 <path d="M352 216L347.86 207L356.14 207Z" fill="#ff8800"/>
 <circle cx="405" cy="171.5" r="10.5" fill="#111214" stroke="#ff8800" stroke-width="1.5"/>
 <text x="405" y="176.2" font-size="14" fill="#d4d4d4" text-anchor="middle" font-weight="700">1</text>
-<polyline points="352,221 352,451.8" fill="none" stroke="#ffd500" stroke-width="2.25" stroke-linejoin="round" stroke-linecap="round"/>
-<path d="M352 459L347.86 450L356.14 450Z" fill="#ffd500"/>
-<circle cx="405" cy="342.5" r="10.5" fill="#111214" stroke="#ffd500" stroke-width="1.5"/>
+<polyline points="352,221 352,451.8" fill="none" stroke="#f4c300" stroke-width="2.25" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M352 459L347.86 450L356.14 450Z" fill="#f4c300"/>
+<circle cx="405" cy="342.5" r="10.5" fill="#111214" stroke="#f4c300" stroke-width="1.5"/>
 <text x="405" y="347.2" font-size="14" fill="#d4d4d4" text-anchor="middle" font-weight="700">2</text>
 <line x1="362" y1="464" x2="662" y2="464" stroke="#9a9a9a" stroke-width="1" stroke-dasharray="2 4" opacity=".85"/>
 <polyline points="672,464 682.3,464" fill="none" stroke="#d4d4d4" stroke-width="2.25" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="1 6"/>
@@ -75,13 +75,13 @@
 </g>
 <line x1="122" y1="565" x2="152" y2="565" stroke="#ff8800" stroke-width="2.25" stroke-dasharray="8 6"/>
 <text x="160" y="570" font-size="14" fill="#d4d4d4" text-anchor="start" font-weight="400">rapid</text>
-<line x1="223" y1="565" x2="253" y2="565" stroke="#ffd500" stroke-width="2.25" />
+<line x1="223" y1="565" x2="253" y2="565" stroke="#f4c300" stroke-width="2.25" />
 <text x="261" y="570" font-size="14" fill="#d4d4d4" text-anchor="start" font-weight="400">feed</text>
 <circle cx="325.2" cy="565" r="11" fill="#111214"/>
 <path d="M321.7 559v12M328.7 559v12" stroke="#d4d4d4" stroke-width="3"/>
 <text x="342.2" y="570" font-size="14" fill="#d4d4d4" text-anchor="start" font-weight="400">machine waits for you</text>
 <line x1="530" y1="565" x2="560" y2="565" stroke="#d4d4d4" stroke-width="2.25" stroke-dasharray="1 6" stroke-linecap="round"/>
 <text x="568" y="570" font-size="14" fill="#d4d4d4" text-anchor="start" font-weight="400">moved by hand</text>
-<rect x="695.4" y="558" width="16" height="13" fill="#ffd500" opacity=".34"/>
+<rect x="695.4" y="558" width="16" height="13" fill="#f4c300" opacity=".34"/>
 <text x="719.4" y="570" font-size="14" fill="#d4d4d4" text-anchor="start" font-weight="400">cut away</text>
 </svg>

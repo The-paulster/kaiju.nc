@@ -52,8 +52,8 @@ class CoilViewProvider {
 	constructor() {
 		this.session = createSession();
 		this.decoration = vscode.window.createTextEditorDecorationType({
-			isWholeLine: true, backgroundColor: "rgba(255, 213, 0, 0.06)",
-			borderWidth: "0 0 0 2px", borderStyle: "solid", borderColor: "rgba(255, 213, 0, 0.7)"
+			isWholeLine: true, backgroundColor: "rgba(244, 195, 0, 0.06)",
+			borderWidth: "0 0 0 2px", borderStyle: "solid", borderColor: "rgba(244, 195, 0, 0.7)"
 		});
 	}
 

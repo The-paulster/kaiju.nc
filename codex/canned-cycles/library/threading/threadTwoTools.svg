@@ -6,26 +6,26 @@
 <text x="44" y="39" font-size="14" fill="#d4d4d4" text-anchor="middle" font-weight="600" stroke="#111214" stroke-width="3.5" stroke-linejoin="round" paint-order="stroke">+X</text>
 <path d="M169.6 414L169.6 206L440 206L440 414Z" fill="url(#part)" stroke="#7d8d9c" stroke-width="1.5" />
 <path d="M440 205.74L427 223.68L414 205.74ZM414 205.74L401 223.68L388 205.74ZM388 205.74L375 223.68L362 205.74ZM362 205.74L349 223.68L336 205.74ZM336 205.74L323 223.68L310 205.74ZM310 205.74L297 223.68L284 205.74ZM284 205.74L271 223.68L258 205.74ZM258 205.74L245 223.68L232 205.74Z" fill="#111214" stroke="#7d8d9c" stroke-width="1" />
-<path d="M440 205.74L427 223.68L414 205.74ZM414 205.74L401 223.68L388 205.74ZM388 205.74L375 223.68L362 205.74ZM362 205.74L349 223.68L336 205.74ZM336 205.74L323 223.68L310 205.74ZM310 205.74L297 223.68L284 205.74ZM284 205.74L271 223.68L258 205.74ZM258 205.74L245 223.68L232 205.74Z" fill="#ffd500" stroke="none" stroke-width="1.5" opacity="0.3" />
+<path d="M440 205.74L427 223.68L414 205.74ZM414 205.74L401 223.68L388 205.74ZM388 205.74L375 223.68L362 205.74ZM362 205.74L349 223.68L336 205.74ZM336 205.74L323 223.68L310 205.74ZM310 205.74L297 223.68L284 205.74ZM284 205.74L271 223.68L258 205.74ZM258 205.74L245 223.68L232 205.74Z" fill="#f4c300" stroke="none" stroke-width="1.5" opacity="0.3" />
 <path d="M427 414.26L414 396.32L401 414.26ZM401 414.26L388 396.32L375 414.26ZM375 414.26L362 396.32L349 414.26ZM349 414.26L336 396.32L323 414.26ZM323 414.26L310 396.32L297 414.26ZM297 414.26L284 396.32L271 414.26ZM271 414.26L258 396.32L245 414.26ZM245 414.26L232 396.32L219 414.26Z" fill="#111214" stroke="#7d8d9c" stroke-width="1" />
-<path d="M427 414.26L414 396.32L401 414.26ZM401 414.26L388 396.32L375 414.26ZM375 414.26L362 396.32L349 414.26ZM349 414.26L336 396.32L323 414.26ZM323 414.26L310 396.32L297 414.26ZM297 414.26L284 396.32L271 414.26ZM271 414.26L258 396.32L245 414.26ZM245 414.26L232 396.32L219 414.26Z" fill="#ffd500" stroke="none" stroke-width="1.5" opacity="0.3" />
+<path d="M427 414.26L414 396.32L401 414.26ZM401 414.26L388 396.32L375 414.26ZM375 414.26L362 396.32L349 414.26ZM349 414.26L336 396.32L323 414.26ZM323 414.26L310 396.32L297 414.26ZM297 414.26L284 396.32L271 414.26ZM271 414.26L258 396.32L245 414.26ZM245 414.26L232 396.32L219 414.26Z" fill="#f4c300" stroke="none" stroke-width="1.5" opacity="0.3" />
 <line x1="159.2" y1="310" x2="512.8" y2="310" stroke="#9a9a9a" stroke-width="1" stroke-dasharray="14 4 3 4"/>
-<path d="M349 223.68l15 -26h-30z" fill="#ffd500"/><path d="M336 199.68v-58h26v58z" fill="url(#steel)" opacity=".7"/>
-<text x="395" y="148.6" font-size="15" fill="#ffd500" text-anchor="middle" font-weight="700" stroke="#111214" stroke-width="3.5" stroke-linejoin="round" paint-order="stroke">tool 1</text>
+<path d="M349 223.68l15 -26h-30z" fill="#f4c300"/><path d="M336 199.68v-58h26v58z" fill="url(#steel)" opacity=".7"/>
+<text x="395" y="148.6" font-size="15" fill="#f4c300" text-anchor="middle" font-weight="700" stroke="#111214" stroke-width="3.5" stroke-linejoin="round" paint-order="stroke">tool 1</text>
 <path d="M336 396.32l15 26h-30z" fill="#8fd3f4"/><path d="M323 420.32v58h26v-58z" fill="url(#steel)" opacity=".7"/>
-<polyline points="486.8,223.68 244.2,223.68" fill="none" stroke="#ffd500" stroke-width="2.25" stroke-linejoin="round" stroke-linecap="round"/>
-<path d="M237 223.68L246 219.54L246 227.82Z" fill="#ffd500"/>
-<path d="M418.6 223.68L427.6 219.54L427.6 227.82Z" fill="#ffd500" stroke="none" stroke-width="1.5" />
-<circle cx="346.66" cy="240.68" r="10.5" fill="#111214" stroke="#ffd500" stroke-width="1.5"/>
+<polyline points="486.8,223.68 244.2,223.68" fill="none" stroke="#f4c300" stroke-width="2.25" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M237 223.68L246 219.54L246 227.82Z" fill="#f4c300"/>
+<path d="M418.6 223.68L427.6 219.54L427.6 227.82Z" fill="#f4c300" stroke="none" stroke-width="1.5" />
+<circle cx="346.66" cy="240.68" r="10.5" fill="#111214" stroke="#f4c300" stroke-width="1.5"/>
 <text x="346.66" y="245.38" font-size="14" fill="#d4d4d4" text-anchor="middle" font-weight="700">2</text>
 <circle cx="486.8" cy="223.68" r="4.5" fill="#d4d4d4" stroke="#111214" stroke-width="1.5"/>
 <circle cx="512.8" cy="223.68" r="10.5" fill="#111214" stroke="#d4d4d4" stroke-width="1.5"/>
 <text x="512.8" y="228.38" font-size="14" fill="#d4d4d4" text-anchor="middle" font-weight="700">1</text>
 <text x="382" y="481.4" font-size="15" fill="#8fd3f4" text-anchor="middle" font-weight="700" stroke="#111214" stroke-width="3.5" stroke-linejoin="round" paint-order="stroke">tool 2</text>
-<polyline points="486.8,396.32 244.2,396.32" fill="none" stroke="#ffd500" stroke-width="2.25" stroke-linejoin="round" stroke-linecap="round"/>
-<path d="M237 396.32L246 392.18L246 400.46Z" fill="#ffd500"/>
-<path d="M418.6 396.32L427.6 392.18L427.6 400.46Z" fill="#ffd500" stroke="none" stroke-width="1.5" />
-<circle cx="346.66" cy="379.32" r="10.5" fill="#111214" stroke="#ffd500" stroke-width="1.5"/>
+<polyline points="486.8,396.32 244.2,396.32" fill="none" stroke="#f4c300" stroke-width="2.25" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M237 396.32L246 392.18L246 400.46Z" fill="#f4c300"/>
+<path d="M418.6 396.32L427.6 392.18L427.6 400.46Z" fill="#f4c300" stroke="none" stroke-width="1.5" />
+<circle cx="346.66" cy="379.32" r="10.5" fill="#111214" stroke="#f4c300" stroke-width="1.5"/>
 <text x="346.66" y="384.02" font-size="14" fill="#d4d4d4" text-anchor="middle" font-weight="700">3</text>
 <circle cx="486.8" cy="396.32" r="4.5" fill="#d4d4d4" stroke="#111214" stroke-width="1.5"/>
 <circle cx="512.8" cy="396.32" r="10.5" fill="#111214" stroke="#d4d4d4" stroke-width="1.5"/>
@@ -35,15 +35,15 @@
 <path d="M625.66 170L770 420L914.34 170Z" fill="#111214" stroke="none" stroke-width="1.5" />
 <path d="M625.66 170L770 420L914.34 170Z" fill="#8fd3f4" stroke="#8fd3f4" stroke-width="1.5" opacity="0.45" />
 <path d="M638.24 170L770 398.22L901.76 170Z" fill="#111214" stroke="none" stroke-width="1.5" />
-<path d="M638.24 170L770 398.22L901.76 170Z" fill="#ffd500" stroke="#ffd500" stroke-width="1.5" opacity="0.45" />
+<path d="M638.24 170L770 398.22L901.76 170Z" fill="#f4c300" stroke="#f4c300" stroke-width="1.5" opacity="0.45" />
 <path d="M652.15 170L770 374.12L887.85 170Z" fill="#111214" stroke="none" stroke-width="1.5" />
 <path d="M652.15 170L770 374.12L887.85 170Z" fill="#8fd3f4" stroke="#8fd3f4" stroke-width="1.5" opacity="0.45" />
 <path d="M667.94 170L770 346.78L872.06 170Z" fill="#111214" stroke="none" stroke-width="1.5" />
-<path d="M667.94 170L770 346.78L872.06 170Z" fill="#ffd500" stroke="#ffd500" stroke-width="1.5" opacity="0.45" />
+<path d="M667.94 170L770 346.78L872.06 170Z" fill="#f4c300" stroke="#f4c300" stroke-width="1.5" opacity="0.45" />
 <path d="M686.67 170L770 314.34L853.33 170Z" fill="#111214" stroke="none" stroke-width="1.5" />
 <path d="M686.67 170L770 314.34L853.33 170Z" fill="#8fd3f4" stroke="#8fd3f4" stroke-width="1.5" opacity="0.45" />
 <path d="M711.07 170L770 272.06L828.93 170Z" fill="#111214" stroke="none" stroke-width="1.5" />
-<path d="M711.07 170L770 272.06L828.93 170Z" fill="#ffd500" stroke="#ffd500" stroke-width="1.5" opacity="0.45" />
+<path d="M711.07 170L770 272.06L828.93 170Z" fill="#f4c300" stroke="#f4c300" stroke-width="1.5" opacity="0.45" />
 <text x="770" y="231.13" font-size="15" fill="#d4d4d4" text-anchor="middle" font-weight="700" stroke="#111214" stroke-width="3.5" stroke-linejoin="round" paint-order="stroke">1</text>
 <text x="770" y="298.2" font-size="15" fill="#d4d4d4" text-anchor="middle" font-weight="700" stroke="#111214" stroke-width="3.5" stroke-linejoin="round" paint-order="stroke">2</text>
 <text x="770" y="335.56" font-size="15" fill="#d4d4d4" text-anchor="middle" font-weight="700" stroke="#111214" stroke-width="3.5" stroke-linejoin="round" paint-order="stroke">3</text>
@@ -52,6 +52,6 @@
 <text x="770" y="414.11" font-size="15" fill="#d4d4d4" text-anchor="middle" font-weight="700" stroke="#111214" stroke-width="3.5" stroke-linejoin="round" paint-order="stroke">6</text>
 <text x="330" y="520" font-size="15" fill="#9a9a9a" text-anchor="middle" font-weight="400">both tools follow the same groove</text>
 <text x="770" y="520" font-size="15" fill="#9a9a9a" text-anchor="middle" font-weight="400">the groove: passes 1 to 6</text>
-<line x1="122" y1="547" x2="152" y2="547" stroke="#ffd500" stroke-width="2.25" />
+<line x1="122" y1="547" x2="152" y2="547" stroke="#f4c300" stroke-width="2.25" />
 <text x="160" y="552" font-size="14" fill="#d4d4d4" text-anchor="start" font-weight="400">feed, both at the same time</text>
 </svg>

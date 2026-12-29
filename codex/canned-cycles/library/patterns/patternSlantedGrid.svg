@@ -14,37 +14,37 @@
 </g>
 <g id="holes-3" >
 <circle cx="311" cy="452.5" r="22.5" fill="#111214" stroke="#7d8d9c" stroke-width="1.5"/>
-<circle cx="311" cy="452.5" r="22.5" fill="#ffd500" opacity=".3"/>
+<circle cx="311" cy="452.5" r="22.5" fill="#f4c300" opacity=".3"/>
 <circle cx="432.71" cy="419.89" r="22.5" fill="#111214" stroke="#7d8d9c" stroke-width="1.5"/>
-<circle cx="432.71" cy="419.89" r="22.5" fill="#ffd500" opacity=".3"/>
+<circle cx="432.71" cy="419.89" r="22.5" fill="#f4c300" opacity=".3"/>
 <circle cx="554.41" cy="387.28" r="22.5" fill="#111214" stroke="#7d8d9c" stroke-width="1.5"/>
-<circle cx="554.41" cy="387.28" r="22.5" fill="#ffd500" opacity=".3"/>
+<circle cx="554.41" cy="387.28" r="22.5" fill="#f4c300" opacity=".3"/>
 <circle cx="676.12" cy="354.67" r="22.5" fill="#111214" stroke="#7d8d9c" stroke-width="1.5"/>
-<circle cx="676.12" cy="354.67" r="22.5" fill="#ffd500" opacity=".3"/>
+<circle cx="676.12" cy="354.67" r="22.5" fill="#f4c300" opacity=".3"/>
 <circle cx="694.75" cy="285.12" r="22.5" fill="#111214" stroke="#7d8d9c" stroke-width="1.5"/>
-<circle cx="694.75" cy="285.12" r="22.5" fill="#ffd500" opacity=".3"/>
+<circle cx="694.75" cy="285.12" r="22.5" fill="#f4c300" opacity=".3"/>
 <circle cx="573.05" cy="317.73" r="22.5" fill="#111214" stroke="#7d8d9c" stroke-width="1.5"/>
-<circle cx="573.05" cy="317.73" r="22.5" fill="#ffd500" opacity=".3"/>
+<circle cx="573.05" cy="317.73" r="22.5" fill="#f4c300" opacity=".3"/>
 <circle cx="451.34" cy="350.34" r="22.5" fill="#111214" stroke="#7d8d9c" stroke-width="1.5"/>
-<circle cx="451.34" cy="350.34" r="22.5" fill="#ffd500" opacity=".3"/>
+<circle cx="451.34" cy="350.34" r="22.5" fill="#f4c300" opacity=".3"/>
 <circle cx="329.63" cy="382.95" r="22.5" fill="#111214" stroke="#7d8d9c" stroke-width="1.5"/>
-<circle cx="329.63" cy="382.95" r="22.5" fill="#ffd500" opacity=".3"/>
+<circle cx="329.63" cy="382.95" r="22.5" fill="#f4c300" opacity=".3"/>
 <circle cx="348.27" cy="313.41" r="22.5" fill="#111214" stroke="#7d8d9c" stroke-width="1.5"/>
-<circle cx="348.27" cy="313.41" r="22.5" fill="#ffd500" opacity=".3"/>
+<circle cx="348.27" cy="313.41" r="22.5" fill="#f4c300" opacity=".3"/>
 <circle cx="469.98" cy="280.8" r="22.5" fill="#111214" stroke="#7d8d9c" stroke-width="1.5"/>
-<circle cx="469.98" cy="280.8" r="22.5" fill="#ffd500" opacity=".3"/>
+<circle cx="469.98" cy="280.8" r="22.5" fill="#f4c300" opacity=".3"/>
 <circle cx="591.68" cy="248.18" r="22.5" fill="#111214" stroke="#7d8d9c" stroke-width="1.5"/>
-<circle cx="591.68" cy="248.18" r="22.5" fill="#ffd500" opacity=".3"/>
+<circle cx="591.68" cy="248.18" r="22.5" fill="#f4c300" opacity=".3"/>
 <circle cx="713.39" cy="215.57" r="22.5" fill="#111214" stroke="#7d8d9c" stroke-width="1.5"/>
-<circle cx="713.39" cy="215.57" r="22.5" fill="#ffd500" opacity=".3"/>
+<circle cx="713.39" cy="215.57" r="22.5" fill="#f4c300" opacity=".3"/>
 <circle cx="732.02" cy="146.03" r="22.5" fill="#111214" stroke="#7d8d9c" stroke-width="1.5"/>
-<circle cx="732.02" cy="146.03" r="22.5" fill="#ffd500" opacity=".3"/>
+<circle cx="732.02" cy="146.03" r="22.5" fill="#f4c300" opacity=".3"/>
 <circle cx="610.32" cy="178.64" r="22.5" fill="#111214" stroke="#7d8d9c" stroke-width="1.5"/>
-<circle cx="610.32" cy="178.64" r="22.5" fill="#ffd500" opacity=".3"/>
+<circle cx="610.32" cy="178.64" r="22.5" fill="#f4c300" opacity=".3"/>
 <circle cx="488.61" cy="211.25" r="22.5" fill="#111214" stroke="#7d8d9c" stroke-width="1.5"/>
-<circle cx="488.61" cy="211.25" r="22.5" fill="#ffd500" opacity=".3"/>
+<circle cx="488.61" cy="211.25" r="22.5" fill="#f4c300" opacity=".3"/>
 <circle cx="366.9" cy="243.86" r="22.5" fill="#111214" stroke="#7d8d9c" stroke-width="1.5"/>
-<circle cx="366.9" cy="243.86" r="22.5" fill="#ffd500" opacity=".3"/>
+<circle cx="366.9" cy="243.86" r="22.5" fill="#f4c300" opacity=".3"/>
 </g>
 <g id="moves-4" >
 <polyline points="311,452.5 420.92,423.05" fill="none" stroke="#ff8800" stroke-width="2.25" stroke-linejoin="round" stroke-linecap="butt" stroke-dasharray="8 6"/>
@@ -129,11 +129,11 @@
 <line x1="725.38" y1="367.87" x2="715.72" y2="365.28" stroke="#e8a87c" stroke-width="1.5" />
 <line x1="781.29" y1="159.23" x2="771.63" y2="156.64" stroke="#e8a87c" stroke-width="1.5" />
 <text x="758.16" y="267.25" font-size="16" fill="#e8a87c" text-anchor="start" font-weight="700" stroke="#111214" stroke-width="3.5" stroke-linejoin="round" paint-order="stroke">Y</text>
-<circle cx="311" cy="490.5" r="10.5" fill="#111214" stroke="#ffd500" stroke-width="1.5"/>
+<circle cx="311" cy="490.5" r="10.5" fill="#111214" stroke="#f4c300" stroke-width="1.5"/>
 <text x="311" y="495.2" font-size="14" fill="#d4d4d4" text-anchor="middle" font-weight="700">1</text>
 </g>
 <line x1="122" y1="583" x2="152" y2="583" stroke="#ff8800" stroke-width="2.25" stroke-dasharray="8 6"/>
 <text x="160" y="588" font-size="14" fill="#d4d4d4" text-anchor="start" font-weight="400">rapid, above the part</text>
-<rect x="349.79999999999995" y="576" width="16" height="13" fill="#ffd500" opacity=".34"/>
+<rect x="349.79999999999995" y="576" width="16" height="13" fill="#f4c300" opacity=".34"/>
 <text x="373.8" y="588" font-size="14" fill="#d4d4d4" text-anchor="start" font-weight="400">hole made here</text>
 </svg>

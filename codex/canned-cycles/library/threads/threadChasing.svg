@@ -9,7 +9,7 @@
 <path d="M224 248h256" fill="none" stroke="#7d8d9c" stroke-width="1.5" />
 <path d="M328 248V518H376V248Z" fill="#111214" stroke="#7d8d9c" stroke-width="1.5" />
 <path d="M328 246.65V518H376V246.65Z" fill="#111214" stroke="none" stroke-width="1.5" />
-<path d="M328 249L322.5 253.5L328 258ZM328 258L322.5 262.5L328 267ZM328 267L322.5 271.5L328 276ZM328 276L322.5 280.5L328 285ZM328 285L322.5 289.5L328 294ZM328 294L322.5 298.5L328 303ZM328 303L322.5 307.5L328 312ZM328 312L322.5 316.5L328 321ZM328 321L322.5 325.5L328 330ZM328 330L322.5 334.5L328 339ZM328 339L322.5 343.5L328 348ZM328 348L322.5 352.5L328 357ZM328 357L322.5 361.5L328 366ZM328 366L322.5 370.5L328 375ZM328 375L322.5 379.5L328 384ZM328 384L322.5 388.5L328 393ZM328 393L322.5 397.5L328 402ZM328 402L322.5 406.5L328 411ZM328 411L322.5 415.5L328 420ZM328 420L322.5 424.5L328 429ZM328 429L322.5 433.5L328 438ZM328 438L322.5 442.5L328 447ZM328 447L322.5 451.5L328 456ZM376 249L381.5 253.5L376 258ZM376 258L381.5 262.5L376 267ZM376 267L381.5 271.5L376 276ZM376 276L381.5 280.5L376 285ZM376 285L381.5 289.5L376 294ZM376 294L381.5 298.5L376 303ZM376 303L381.5 307.5L376 312ZM376 312L381.5 316.5L376 321ZM376 321L381.5 325.5L376 330ZM376 330L381.5 334.5L376 339ZM376 339L381.5 343.5L376 348ZM376 348L381.5 352.5L376 357ZM376 357L381.5 361.5L376 366ZM376 366L381.5 370.5L376 375ZM376 375L381.5 379.5L376 384ZM376 384L381.5 388.5L376 393ZM376 393L381.5 397.5L376 402ZM376 402L381.5 406.5L376 411ZM376 411L381.5 415.5L376 420ZM376 420L381.5 424.5L376 429ZM376 429L381.5 433.5L376 438ZM376 438L381.5 442.5L376 447ZM376 447L381.5 451.5L376 456Z" fill="#ffd500" stroke="none" stroke-width="1.5" opacity="0.75" />
+<path d="M328 249L322.5 253.5L328 258ZM328 258L322.5 262.5L328 267ZM328 267L322.5 271.5L328 276ZM328 276L322.5 280.5L328 285ZM328 285L322.5 289.5L328 294ZM328 294L322.5 298.5L328 303ZM328 303L322.5 307.5L328 312ZM328 312L322.5 316.5L328 321ZM328 321L322.5 325.5L328 330ZM328 330L322.5 334.5L328 339ZM328 339L322.5 343.5L328 348ZM328 348L322.5 352.5L328 357ZM328 357L322.5 361.5L328 366ZM328 366L322.5 370.5L328 375ZM328 375L322.5 379.5L328 384ZM328 384L322.5 388.5L328 393ZM328 393L322.5 397.5L328 402ZM328 402L322.5 406.5L328 411ZM328 411L322.5 415.5L328 420ZM328 420L322.5 424.5L328 429ZM328 429L322.5 433.5L328 438ZM328 438L322.5 442.5L328 447ZM328 447L322.5 451.5L328 456ZM376 249L381.5 253.5L376 258ZM376 258L381.5 262.5L376 267ZM376 267L381.5 271.5L376 276ZM376 276L381.5 280.5L376 285ZM376 285L381.5 289.5L376 294ZM376 294L381.5 298.5L376 303ZM376 303L381.5 307.5L376 312ZM376 312L381.5 316.5L376 321ZM376 321L381.5 325.5L376 330ZM376 330L381.5 334.5L376 339ZM376 339L381.5 343.5L376 348ZM376 348L381.5 352.5L376 357ZM376 357L381.5 361.5L376 366ZM376 366L381.5 370.5L376 375ZM376 375L381.5 379.5L376 384ZM376 384L381.5 388.5L376 393ZM376 393L381.5 397.5L376 402ZM376 402L381.5 406.5L376 411ZM376 411L381.5 415.5L376 420ZM376 420L381.5 424.5L376 429ZM376 429L381.5 433.5L376 438ZM376 438L381.5 442.5L376 447ZM376 447L381.5 451.5L376 456Z" fill="#f4c300" stroke="none" stroke-width="1.5" opacity="0.75" />
 </g>
 <g id="tool-t118" mask="url(#t118)" opacity="0.62"><path d="M341 82V465H363V82Z" fill="url(#steel)"/><path d="M352 446H333V464H352Z" fill="#7d848e"/><path d="M321 455L334 448.5V461.5Z" fill="#e6c76a"/></g>
 <g id="part-2" >
@@ -37,9 +37,9 @@
 <path d="M352 216L347.86 207L356.14 207Z" fill="#ff8800"/>
 <circle cx="405" cy="171.5" r="10.5" fill="#111214" stroke="#ff8800" stroke-width="1.5"/>
 <text x="405" y="176.2" font-size="14" fill="#d4d4d4" text-anchor="middle" font-weight="700">1</text>
-<polyline points="352,221 352,451.8" fill="none" stroke="#ffd500" stroke-width="2.25" stroke-linejoin="round" stroke-linecap="round"/>
-<path d="M352 459L347.86 450L356.14 450Z" fill="#ffd500"/>
-<circle cx="405" cy="342.5" r="10.5" fill="#111214" stroke="#ffd500" stroke-width="1.5"/>
+<polyline points="352,221 352,451.8" fill="none" stroke="#f4c300" stroke-width="2.25" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M352 459L347.86 450L356.14 450Z" fill="#f4c300"/>
+<circle cx="405" cy="342.5" r="10.5" fill="#111214" stroke="#f4c300" stroke-width="1.5"/>
 <text x="405" y="347.2" font-size="14" fill="#d4d4d4" text-anchor="middle" font-weight="700">2</text>
 <line x1="362" y1="464" x2="662" y2="464" stroke="#9a9a9a" stroke-width="1" stroke-dasharray="2 4" opacity=".85"/>
 <polyline points="672,464 677.8,464" fill="none" stroke="#ff8800" stroke-width="2.25" stroke-linejoin="round" stroke-linecap="butt" stroke-dasharray="8 6"/>
@@ -86,7 +86,7 @@
 <text x="698" y="498.7" font-size="16" fill="#35cfc0" text-anchor="start" font-weight="700" stroke="#111214" stroke-width="3.5" stroke-linejoin="round" paint-order="stroke">P</text>
 <line x1="122" y1="565" x2="152" y2="565" stroke="#ff8800" stroke-width="2.25" stroke-dasharray="8 6"/>
 <text x="160" y="570" font-size="14" fill="#d4d4d4" text-anchor="start" font-weight="400">rapid</text>
-<line x1="223" y1="565" x2="253" y2="565" stroke="#ffd500" stroke-width="2.25" />
+<line x1="223" y1="565" x2="253" y2="565" stroke="#f4c300" stroke-width="2.25" />
 <text x="261" y="570" font-size="14" fill="#d4d4d4" text-anchor="start" font-weight="400">feed</text>
 <text x="316.2" y="570" font-size="16" fill="#f28fb1" text-anchor="start" font-weight="700">EF</text>
 <text x="348.2" y="570" font-size="14" fill="#d4d4d4" text-anchor="start" font-weight="400">wait</text>
@@ -96,6 +96,6 @@
 <circle cx="571.6" cy="565" r="11" fill="#111214" stroke="none"/>
 <circle cx="571.6" cy="565" r="8" fill="none" stroke="#ff5a5a" stroke-width="2"/><line x1="571.6" y1="565" x2="563.6" y2="565" stroke="#ff5a5a" stroke-width="2"/>
 <text x="588.6" y="570" font-size="14" fill="#d4d4d4" text-anchor="start" font-weight="400">spindle stopped at its fixed angle</text>
-<rect x="124" y="582" width="16" height="13" fill="#ffd500" opacity=".34"/>
+<rect x="124" y="582" width="16" height="13" fill="#f4c300" opacity=".34"/>
 <text x="148" y="594" font-size="14" fill="#d4d4d4" text-anchor="start" font-weight="400">cut away</text>
 </svg>
